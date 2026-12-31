@@ -151,7 +151,7 @@ struct CityOptionsSheet: View {
     // Green is for live times.
     let old = journey.updating(at: now)
     if trip.legs.first?.walking == true { return (stage.kicker, old ? .plain : stage.tone) }
-    return (stage.number == "Now" ? "Leaving now" : "Leaves in \(stage.number)", old ? .plain : .good)
+    return (stage.number == "Now" ? "Leaving now" : "Leaves in \(stage.number)", old || !ride.live ? .plain : .good)
   }
 
   /// "Be at Church by 8:37, K leaves 8:38, 8:48".
@@ -163,8 +163,7 @@ struct CityOptionsSheet: View {
   private func summary(_ trip: CityPlanner.Trip) -> String {
     let rides = trip.rides.count
     if rides == 0 { return "Walking only" }
-    let certainty = !trip.live ? "Estimate" : journey.updating(at: now) ? "Updating…" : "Live"
-    return "\(certainty) · \(trip.minutes) min, \(trip.walking) walking" + (rides == 1 ? "" : " · " + plural(rides - 1, "transfer"))
+    return "\(TripStage.certainty(trip, fresh: !journey.updating(at: now))) · \(trip.minutes) min, \(trip.walking) walking" + (rides == 1 ? "" : " · " + plural(rides - 1, "transfer"))
   }
 
   private func spoken(_ trip: CityPlanner.Trip) -> String {
@@ -382,7 +381,7 @@ struct CityActiveTrip: View {
         row(ahead[i].name, last ? "Get off here" : i == 0 ? "Next stop" : "", at: ahead[i].at > now ? ahead[i].at : nil, of: leg)
       }
     } else {
-      let estimate = leg.tracked ? TripStage.certainty(leg, fresh: !journey.updating(at: now)) : "Estimate"
+      let estimate = leg.tracked ? TripStage.certainty(leg, fresh: !journey.updating(at: now)) : "Estimated"
       let kind = lines.service(leg.line, id: leg.vehicleId)?.name ?? CityRail.serviceName(leg.mode)
       row("Toward \(leg.destination)", "Board at \(leg.from) · \(estimate)", at: leg.startAt, of: leg)
       row("Get off at \(leg.to)", "\(kind) · \(leg.shownMinutes) min · \(plural(leg.stops, "stop"))", at: leg.endAt, symbol: "mappin.and.ellipse")

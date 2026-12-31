@@ -50,6 +50,29 @@ struct TripStageTests {
     }
   }
 
+  @Test func bartTimesAreEstimates() throws {
+    var bart = trip
+    (bart.legs[1].line, bart.legs[1].mode) = ("Y", "bart")
+    let walk = try #require(stage(bart, TripProgress(), 0))
+    #expect(walk.number == "~7 min" && walk.kicker == "Leave in ~3 min" && walk.tone == .plain)
+    #expect(walk.detail == "4 min walk · Y leaves at 9:46 · Estimated")
+    var progress = TripProgress()
+    progress.step = 1
+    #expect(stage(trip, progress, 300)?.kicker == "Live" && stage(trip, progress, 300)?.number == "3 min")
+    let wait = try #require(stage(bart, progress, 300))
+    #expect(wait.number == "~3 min" && wait.kicker == "Estimated" && wait.tone == .plain)
+    #expect(stage(bart, progress, 460)?.number == "Now")
+    progress.aboard = true
+    let ride = try #require(stage(bart, progress, 1300))
+    #expect(ride.kicker == "Get off next" && ride.number == "~1 min" && ride.detail.hasSuffix(" · Estimated"))
+    #expect(TripStage.certainty(bart, fresh: true) == "Estimated" && TripStage.certainty(bart, fresh: false) == "Updating…")
+    // Muni's are its own predictions, and stay live.
+    #expect(TripStage.certainty(trip, fresh: true) == "Live")
+    // One BART ride makes the whole trip an estimate.
+    bart.legs.insert(trip.legs[1], at: 1)
+    #expect(TripStage.certainty(bart, fresh: true) == "Estimated")
+  }
+
   @Test func saysWhereTheTrainIs() throws {
     var ride = trip.legs[1]
     #expect(ride.trainNow(aboard: false, now: start, badge: "M") == nil)
