@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type AccountsEnv, accountsConfig, BUNDLE_ID } from "../src/accounts/config";
 import { appleClientSecret, seal, sha256, unseal } from "../src/accounts/crypto";
-import { handleAccounts } from "../src/accounts/routes";
+import { type AccountDeps, handleAccounts } from "../src/accounts/routes";
 import { SESSION_SECONDS } from "../src/accounts/store";
 import { testD1 } from "./d1";
 
@@ -15,7 +15,7 @@ const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
 const b64 = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 /** A browser with a cookie jar, and Google and Apple played by `who`. */
-function browser(env: AccountsEnv) {
+function browser(env: AccountsEnv, more: Partial<AccountDeps> = {}) {
   const jar = new Map<string, { value: string; sameSite: string }>();
   const calls: { url: string; form: URLSearchParams }[] = [];
   const state = { now: NOW, who: { sub: "g1", email: "a@gmail.com", email_verified: true as unknown, hd: undefined as string | undefined }, claims: {} as object, nonce: "", tokenError: "", revokeStatus: 200 };
@@ -38,7 +38,7 @@ function browser(env: AccountsEnv) {
     const cookies = [...jar].filter(([, c]) => !crossSitePost || c.sameSite === "None").map(([k, c]) => `${k}=${c.value}`);
     if (cookies.length) headers.set("cookie", cookies.join("; "));
     const res = await handleAccounts(new Request(`${ORIGIN}${path}`, { ...init, headers }), env, {
-      fetch: fakeFetch, now: () => state.now,
+      fetch: fakeFetch, now: () => state.now, ...more,
     });
     if (!res) return new Response("not handled", { status: 404, headers: { "x-unhandled": "1" } });
     for (const c of res.headers.getSetCookie()) {
@@ -322,6 +322,12 @@ describe("counting sign-ins", () => {
       { event: "auth.signin", provider: "google", platform: "web", free: false },
       { event: "auth.signin", provider: "apple", platform: "web", free: false },
     ]);
+  });
+
+  it("goes on without 'free' when nobody can say", async () => {
+    const b = browser(env, { isFree: async () => { throw new Error("no database"); } });
+    expect(await b.signIn("google")).toBe("/?signin=new");
+    expect(signIns()).toEqual([{ event: "auth.signin", provider: "google", platform: "web" }]);
   });
 
   it("logs none for one that was cancelled or refused", async () => {

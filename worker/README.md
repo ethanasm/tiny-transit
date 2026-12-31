@@ -24,4 +24,4 @@ Sign-in and payment are tried on a private second Worker, [`worker/wrangler.test
 
 ## Logs
 
-In production the Worker also sends its logs to [Axiom](https://axiom.co) when the `AXIOM_TOKEN` secret is set. Without it, logs go to the console only. Once an hour it logs `users.stats`: how many accounts there are, how many are new, on trial and paying. Only counts, and not the iPhone subscribers who never signed in, whom only RevenueCat sees.
+In production the Worker also sends its logs to [Axiom](https://axiom.co) when the `AXIOM_TOKEN` secret is set. Without it, logs go to the console only. Once an hour it logs `users.stats`: how many accounts there are, how many are new, on trial and paying. Only counts, and not the iPhone subscribers who never signed in, whom only RevenueCat sees. Each finished sign-in logs `auth.signin` with its `provider` (`google` or `apple`), `platform` (`web` or `app`) and `free`, whether the account never has to pay, and nothing about whose it is. `free` is left out when nobody can say.

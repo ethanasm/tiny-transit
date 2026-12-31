@@ -280,6 +280,9 @@ describe("the list of people who get in free", () => {
     expect(await isFree()).toBe(false);
     env.FREE_PEOPLE = "rider@example.com";
     expect(await isFree()).toBe(true);
+    // Then nobody can say, which isn't the same as no.
+    env.FREE_PEOPLE = "not an address";
+    await expect(isFree()).rejects.toThrow();
   });
   it("counts for nobody else", async () => {
     env.FREE_PEOPLE = "rider@example.com";

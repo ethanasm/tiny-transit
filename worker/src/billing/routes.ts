@@ -63,7 +63,11 @@ export function accountHooks(env: BillingEnv, overrides: Partial<BillingDeps> = 
   };
   let farewell = async () => {};
   return {
-    isFree: async (userId) => billing().isFree(userId),
+    async isFree(userId) {
+      const free = await billing().isFree(userId);
+      if (!free && !accountsConfig(env)?.freePeople) throw new Error("the free list can't be read");
+      return free;
+    },
     async beforeDelete(userId) {
       farewell = await billing().close(userId, deps.now());
     },
