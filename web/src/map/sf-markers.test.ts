@@ -14,7 +14,7 @@ const view = { w: 390, h: 700 };
 const open = () => true;
 const around = ({ x, y }: Pt, side: number): Box => ({ x: x - side / 2, y: y - side / 2, w: side, h: side });
 const marker = (x: number, y: number, bus = false, angle = 0): Marker =>
-  ({ p: { x, y }, angle, bus, box: around({ x, y }, 36) });
+  ({ p: { x, y }, angle, bus, box: around({ x, y }, 36), small: [11, 11] });
 const apart = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 
 describe("placing every vehicle", () => {
@@ -50,7 +50,7 @@ describe("placing every vehicle", () => {
     expect(named!.tier).toBe("small");
     // Clear of the label, but still next to its real position.
     expect(behind!.tier).toBe("small");
-    expect(apart(behind!.p, { x: 300, y: 300 })).toBeLessThanOrEqual(23);
+    expect(apart(behind!.p, { x: 300, y: 300 })).toBeLessThanOrEqual(28.01);
     expect(overlap({ ...behind!.box, w: 5, h: 5 }, { x: 290, y: 294, w: 40, h: 12 })).toBe(false);
   });
 
@@ -60,10 +60,15 @@ describe("placing every vehicle", () => {
     expect(placed).toHaveLength(60);
     for (const { tier, p } of placed) {
       expect(tier).toBe("small");
-      expect(apart(p, { x: 200, y: 200 })).toBeLessThanOrEqual(23.01);
+      expect(apart(p, { x: 200, y: 200 })).toBeLessThanOrEqual(28.01);
     }
     expect(placeMarkers([marker(200, 200)], view, [around({ x: 200, y: 200 }, 80)], () => false)).toHaveLength(1);
   });
+});
+
+it("brings a marker back from past the edge when no spot is clear", () => {
+  const crowd = Array.from({ length: 60 }, (): Marker => ({ ...marker(384, 200), held: { tier: "small", dx: 14, dy: 0, ready: false } }));
+  for (const { p } of placeMarkers(crowd, view, [], open)) expect(p.x).toBeLessThanOrEqual(384);
 });
 
 describe("keeping markers calm", () => {
@@ -104,7 +109,7 @@ describe("keeping markers calm", () => {
     expect(moved.p.y).toBeGreaterThanOrEqual(200);
     // A badge that stood far off leaves no dot out there.
     const home = place(dot(200, 200, hold("small")), dot(200, 200, hold("badge", 120, 0)))[1]!;
-    expect(apart(home.p, { x: 200, y: 200 })).toBeLessThanOrEqual(23.01);
+    expect(apart(home.p, { x: 200, y: 200 })).toBeLessThanOrEqual(28.01);
     // One on its way back never pushes out a dot that is there, whichever comes first.
     const [back, there] = place(dot(205, 200, hold("small", 0, 12)), dot(200, 200, hold("small")));
     expect([back!.p, there!.p]).toEqual([{ x: 205, y: 212 }, { x: 200, y: 200 }]);

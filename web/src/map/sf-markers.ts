@@ -24,6 +24,7 @@ export type Marker = {
   angle: number; // radians clockwise from up
   bus: boolean;
   box: Box; // the badge and its nose, on screen
+  small: readonly [w: number, h: number]; // the small marker
   /** Lower numbers claim space first. */
   priority?: number;
   /** Unset for a vehicle that has just come on screen. */
@@ -37,15 +38,13 @@ export type Placement = {
   wants?: boolean;
 };
 
-/** The room a small marker takes, across. */
-export const DOT = 11;
-const RINGS = [10, 14, 18, 23];
+const RINGS = [10, 14, 18, 23, 28];
 const APART = 12;
 const CLEAR = 4;
 /** Extra room, in px, that a vehicle needs before it changes to a better marker or place. */
 const SPARE = 3;
 
-const dotBox = ({ x, y }: Pt): Box => ({ x: x - DOT / 2, y: y - DOT / 2, w: DOT, h: DOT });
+const dotBox = ({ x, y }: Pt, [w, h]: Marker["small"]): Box => ({ x: x - w / 2, y: y - h / 2, w, h });
 export const touches = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 /** A box with `by` px more on every side. */
 export const grow = ({ x, y, w, h }: Box, by: number): Box => ({ x: x - by, y: y - by, w: w + 2 * by, h: h + 2 * by });
@@ -53,38 +52,38 @@ export const grow = ({ x, y, w, h }: Box, by: number): Box => ({ x: x - by, y: y
 /** Small markers (dots, for short) for the items that have no badge. Each stays where it is while that
  * spot is clear. One that has to move goes beside its position, starting on
  * the right of the heading so opposing trains part to their own sides. */
-export function placeDots(items: Pick<Marker, "p" | "angle" | "held">[], view: { w: number; h: number },
+export function placeDots(items: Pick<Marker, "p" | "angle" | "held" | "small">[], view: { w: number; h: number },
                           taken: Box[], open: (box: Box) => boolean): Placement[] {
   const dots: Pt[] = [];
   /** `spare` is the room needed on top of a bare fit. */
-  const free = (at: Pt, spare: number) => {
-    const box = dotBox(at), room = grow(box, spare);
-    return box.x >= 0 && box.y >= 0 && box.x + box.w <= view.w && box.y + box.h <= view.h &&
-      dots.every(d => Math.hypot(d.x - at.x, d.y - at.y) >= APART + spare) && !taken.some(b => touches(b, room)) && open(box);
-  };
+  const free = (at: Pt, small: Marker["small"], spare: number) =>
+    dots.every(d => Math.hypot(d.x - at.x, d.y - at.y) >= APART + spare) && clear(dotBox(at, small), spare);
+  /** Whether only other dots could be in the way. */
+  const clear = (box: Box, spare = 0) => box.x >= 0 && box.y >= 0 && box.x + box.w <= view.w && box.y + box.h <= view.h &&
+    !taken.some(b => touches(b, grow(box, spare))) && open(box);
   // Settle the ones that can stay first, so no other dot takes their spot.
-  const staying = items.map(({ p, held }) => {
+  const staying = items.map(({ p, held, small }) => {
     // A follower's badge can stand much further off than a dot may.
     const at = held && (held.tier === "small" || !(held.dx || held.dy)) ? { x: p.x + held.dx, y: p.y + held.dy } : undefined;
-    if (!at || !free(at, -SPARE / 2)) return;
+    if (!at || !free(at, small, -SPARE / 2)) return;
     dots.push(at);
     return at;
   });
   // Then let those that stand aside go back to their position, if none of the
   // others is near it.
-  items.forEach(({ p, held }, i) => {
+  items.forEach(({ p, held, small }, i) => {
     const at = staying[i];
     if (!at || !(held!.dx || held!.dy)) return;
     const own = dots.indexOf(at);
     dots.splice(own, 1);
-    if (free(p, SPARE)) staying[i] = p;
+    if (free(p, small, SPARE)) staying[i] = p;
     dots.splice(own, 0, staying[i]!);
   });
-  return items.map(({ p, angle, held }, i) => {
+  return items.map(({ p, angle, held, small }, i) => {
     let at = staying[i];
     if (!at) {
       at = p;
-      if (!free(p, 0)) {
+      if (!free(p, small, 0)) {
         let least = Infinity;
         search: for (const r of RINGS) {
           for (let i = 0; i < 8; i++) {
@@ -94,7 +93,7 @@ export function placeDots(items: Pick<Marker, "p" | "angle" | "held">[], view: {
             // spot along, not across to the other side.
             const cost = held ? r + Math.hypot(dx - held.dx, dy - held.dy) : r;
             const q = { x: p.x + dx, y: p.y + dy };
-            if (cost >= least || !free(q, 0)) continue;
+            if (cost >= least || !free(q, small, 0)) continue;
             at = q;
             least = cost;
             if (!held) break search;
@@ -102,15 +101,14 @@ export function placeDots(items: Pick<Marker, "p" | "angle" | "held">[], view: {
         }
         // No spot is clear. Stay where it is, or start where the others leave the most of it to see.
         if (least === Infinity) {
-          if (held?.tier === "small") at = { x: p.x + held.dx, y: p.y + held.dy };
+          const stay = held?.tier === "small" ? { x: p.x + held.dx, y: p.y + held.dy } : p;
+          if (stay !== p && clear(dotBox(stay, small))) at = stay;
           else {
             const room = (q: Pt) => Math.min(...dots.map(d => Math.hypot(d.x - q.x, d.y - q.y)));
             let most = room(p);
             for (const r of RINGS) for (let i = 0; i < 8; i++) {
               const a = angle + i * Math.PI / 4, q = { x: p.x + r * Math.cos(a), y: p.y + r * Math.sin(a) };
-              const box = dotBox(q);
-              if (room(q) <= most || !open(box) || taken.some(b => touches(b, box)) ||
-                box.x < 0 || box.y < 0 || box.x + box.w > view.w || box.y + box.h > view.h) continue;
+              if (room(q) <= most || !clear(dotBox(q, small))) continue;
               most = room(q);
               at = q;
             }
@@ -119,7 +117,7 @@ export function placeDots(items: Pick<Marker, "p" | "angle" | "held">[], view: {
       }
       dots.push(at);
     }
-    return { tier: "small", p: at, box: dotBox(at) };
+    return { tier: "small", p: at, box: dotBox(at, small) };
   });
 }
 

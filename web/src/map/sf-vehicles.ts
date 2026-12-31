@@ -2,7 +2,7 @@ import { iconURL, regional, type RegionalAgency } from "./agencies";
 import type { Sprites } from "../vehicles/sprites";
 import { type Fix, type Mode, clamp, FULL_SPRITES, SfCamera, vehicleVisibility } from "./sf";
 import { type Box, overlap } from "./sf-draw";
-import { BADGE_EDGE, NOSE, type Size, body, drawNose, drawSmall, reach } from "./sf-marks";
+import { BADGE_EDGE, NOSE, type Size, body, drawNose, drawSmall, noseBase, smallBox } from "./sf-marks";
 import { DOT_SCALE, MarkerMotion, type Placement, grow, placeDots, placeMarkers, touches } from "./sf-markers";
 import { SignMotion, type Spot } from "./sf-signs";
 import { CityFleet, lineBadge, type LineLookup, type Service } from "./sf-fleet";
@@ -180,7 +180,7 @@ export class CityVehicles {
       const mark = shield(fix, mode, this.lineOf);
       const angle = car.angle * Math.PI / 180;
       const dx = Math.sin(angle), dy = -Math.cos(angle);
-      const tip = reach(mode, mark.size, angle) + NOSE;
+      const tip = noseBase(mode, mark.size, angle) + NOSE;
       const [w, h] = mark.size.map(side => (side / 2 + BADGE_EDGE + 1) * scale) as [number, number];
       const tx = dx * tip * scale, ty = dy * tip * scale;
       const left = Math.min(-w, tx), top = Math.min(-h, ty);
@@ -188,7 +188,7 @@ export class CityVehicles {
       const bus = mode === "bus";
       const priority = active ? -1 : (bus ? 2 : 0) + (alpha < 1 ? 1 : 0);
       const held = this.markers.held(fix.id, ms, cam.scale);
-      candidates.push({ p, world: { x: car.x, y: car.y }, scale, fix, angle, bus, mode, mark, tip, opacity, fresh: alpha === 1, box, priority, held });
+      candidates.push({ p, world: { x: car.x, y: car.y }, scale, fix, angle, bus, mode, mark, tip, opacity, fresh: alpha === 1, box, small: smallBox(mode), priority, held });
     }
     // Keep the selected vehicle anchored. If followers are close together,
     // connect their badges back to the actual positions on the line.

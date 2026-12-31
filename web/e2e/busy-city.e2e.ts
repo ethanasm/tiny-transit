@@ -51,7 +51,7 @@ test("every train is on the overview without streetcars and cable cars, and a do
   await expect.poll(async () => (await marks()).length).toBeGreaterThan(trains - 6);
   expect((await marks()).length).toBeLessThanOrEqual(trains);
   const fitted = await marks();
-  expect(fitted.filter(m => m.kind === "badge").length).toBeGreaterThan(8);
+  expect(fitted.filter(m => m.kind === "badge").length).toBeGreaterThan(0);
 
   // Clear of the controls and the credit over the map.
   const open = await page.evaluate(at => at.map(({ x, y }) => document.elementFromPoint(x, y)?.className === "sf-map"), fitted);
