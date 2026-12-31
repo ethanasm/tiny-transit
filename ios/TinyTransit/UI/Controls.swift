@@ -298,6 +298,22 @@ struct EmptyState: View {
   }
 }
 
+/// Views in a row, or one under the other at the largest text sizes, where a row is too narrow for its words.
+struct SideBySide<Content: View>: View {
+  var spacing: CGFloat = 8
+  var stackedSpacing: CGFloat = 4
+  var alignment = VerticalAlignment.center
+  @ViewBuilder let content: () -> Content
+  @Environment(\.dynamicTypeSize) private var typeSize
+
+  var body: some View {
+    let layout = typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: stackedSpacing))
+      : AnyLayout(HStackLayout(alignment: alignment, spacing: spacing))
+    layout { content() }
+  }
+}
+
 struct Hairline: View {
   var body: some View { Rectangle().fill(Theme.divider).frame(height: 1).accessibilityHidden(true) }
 }

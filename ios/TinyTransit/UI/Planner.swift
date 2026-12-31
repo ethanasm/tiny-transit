@@ -229,34 +229,12 @@ struct ResultRowView: View {
   let following: Bool
   let tap: () -> Void
   @State private var width = 0.0
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
-    let fit = self.fit
     Button(action: tap) {
-      HStack(spacing: 12) {
-        BadgeTile(text: row.badge, color: row.color, textColor: row.textColor, size: 38)
-          .opacity(row.tone == .scheduled ? 0.55 : 1)
-        VStack(alignment: .leading, spacing: 3) {
-          HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(row.arrive).font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.ink).monospacedDigit()
-              .fixedSize()
-            if fit != .noRide {
-              Text(row.ride).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted).fixedSize()
-            }
-          }
-          HStack(spacing: 7) {
-            ToneDot(tone: .init(row.tone), size: 8)
-            Text(statusText).font(.system(size: 13.5)).foregroundStyle(Theme.muted)
-          }
-        }
-        .lineLimit(1)
-        Spacer(minLength: 4)
-        VStack(alignment: .trailing, spacing: 0) {
-          Text(row.board == "now" ? "Now" : row.board).font(.system(size: 27, weight: .bold)).foregroundStyle(["now", "1"].contains(row.board) ? Theme.now : Theme.ink).monospacedDigit()
-            .contentTransition(.numericText(countsDown: true))
-          Text(fit == .full ? row.boardUnit : shortUnit).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted)
-        }
-        .fixedSize()
+      Group {
+        if typeSize.isAccessibilitySize { large } else { regular }
       }
       .padding(.horizontal, 10)
       .padding(.vertical, 10)
@@ -270,6 +248,43 @@ struct ResultRowView: View {
     .accessibilityAddTraits(selected ? .isSelected : [])
     .accessibilityIdentifier("option-\(row.tripId)")
     .animation(.snappy, value: row.board)
+  }
+
+  private var regular: some View {
+    let fit = self.fit
+    return HStack(spacing: 12) {
+      BadgeTile(text: row.badge, color: row.color, textColor: row.textColor, size: 38)
+        .opacity(row.tone == .scheduled ? 0.55 : 1)
+      VStack(alignment: .leading, spacing: 3) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+          Text(row.arrive).font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.ink).monospacedDigit()
+            .fixedSize()
+          if fit != .noRide {
+            Text(row.ride).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted).fixedSize()
+          }
+        }
+        HStack(spacing: 7) {
+          ToneDot(tone: .init(row.tone), size: 8)
+          Text(statusText).font(.system(size: 13.5)).foregroundStyle(Theme.muted)
+        }
+      }
+      .lineLimit(1)
+      Spacer(minLength: 4)
+      VStack(alignment: .trailing, spacing: 0) {
+        Text(row.board == "now" ? "Now" : row.board).font(.system(size: 27, weight: .bold)).foregroundStyle(["now", "1"].contains(row.board) ? Theme.now : Theme.ink).monospacedDigit()
+          .contentTransition(.numericText(countsDown: true))
+        Text(fit == .full ? row.boardUnit : shortUnit).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted)
+      }
+      .fixedSize()
+    }
+  }
+
+  /// The row above has no room for the largest text, so it takes the shape of a station's rows.
+  private var large: some View {
+    let tone: DepartureTone = switch row.tone { case .live: .live; case .estimated, .faded: .estimated; case .scheduled: .scheduled }
+    return StationRow(badge: row.badge, color: row.color, textColor: row.textColor, title: row.arrive,
+                      sub: [row.ride, statusText].filter { !$0.isEmpty }.joined(separator: " · "),
+                      first: row.board == "now" ? "now" : "\(row.board) \(shortUnit)", tone: tone)
   }
 
   private var shortUnit: String { row.boardUnit == "min to board" ? "min" : row.boardUnit }

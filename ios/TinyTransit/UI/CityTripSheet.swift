@@ -398,13 +398,15 @@ struct CityActiveTrip: View {
           }
         }
         .frame(minWidth: 34)
-        VStack(alignment: .leading, spacing: 1) {
-          Text(title).font(.rowTitle).foregroundStyle(Theme.ink)
-          if !detail.isEmpty { Text(detail).font(.rowDetail).foregroundStyle(Theme.muted) }
+        SideBySide(spacing: 12) {
+          VStack(alignment: .leading, spacing: 1) {
+            Text(title).font(.rowTitle).foregroundStyle(Theme.ink)
+            if !detail.isEmpty { Text(detail).font(.rowDetail).foregroundStyle(Theme.muted) }
+          }
+          .fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          if let time { Text(clockTime(time)).font(.system(.subheadline, weight: .semibold)).foregroundStyle(Theme.text).monospacedDigit() }
         }
-        .fixedSize(horizontal: false, vertical: true)
-        Spacer(minLength: 4)
-        if let time { Text(clockTime(time)).font(.system(.subheadline, weight: .semibold)).foregroundStyle(Theme.text).monospacedDigit() }
       }
       .padding(.vertical, 8)
       .frame(minHeight: 56)

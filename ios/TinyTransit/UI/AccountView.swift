@@ -277,9 +277,10 @@ struct SignInButtons: View {
         Button { google() } label: {
           HStack(spacing: 8) {
             Image(.googleLogo).resizable().frame(width: 18, height: 18)
-            Text("Continue with Google").font(.action)
+            Text("Continue with Google").font(.action).lineLimit(1).minimumScaleFactor(0.4)
           }
           .foregroundStyle(Theme.text)
+          .padding(.horizontal, 12)
           .frame(maxWidth: .infinity).frame(height: 54)
           .contentShape(.rect)
           .overlay { RoundedRectangle(cornerRadius: 27).strokeBorder(Theme.divider, lineWidth: 1.5) }

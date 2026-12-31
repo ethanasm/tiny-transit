@@ -226,12 +226,14 @@ struct PlansView: View {
       VStack(spacing: 0) {
         HStack(spacing: 14) {
           Image(systemName: on ? "largecircle.fill.circle" : "circle").font(.system(size: 22)).foregroundStyle(on ? Theme.ink : Theme.handle)
-          VStack(alignment: .leading, spacing: 1) {
-            Text(plan.name).font(.rowTitle)
-            Text(plan.period == .year ? "Billed every year" : "Billed every month").font(.rowDetail).foregroundStyle(Theme.muted)
+          SideBySide(spacing: 18) {
+            VStack(alignment: .leading, spacing: 1) {
+              Text(plan.name).font(.rowTitle)
+              Text(plan.period == .year ? "Billed every year" : "Billed every month").font(.rowDetail).foregroundStyle(Theme.muted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(plan.cost).font(.rowTitle)
           }
-          Spacer(minLength: 4)
-          Text(plan.cost).font(.rowTitle)
         }
         .foregroundStyle(Theme.ink)
         .frame(minHeight: 66)
