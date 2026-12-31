@@ -80,8 +80,17 @@ export class Billing {
       // Also after a failure: one of the two may have answered.
       subscriptions = await this.store.subscriptions(userId);
     }
-    const until = Math.max(0, ...subscriptions.map((s) => openUntil(s)));
+    const until = Math.max(0, ...subscriptions.filter((s) => !this.unproven(s)).map((s) => openUntil(s)));
     return { until: until > now ? until : null, free: false, subscriptions };
+  }
+
+  /**
+   * Test purchases on iPhone, which open nothing for the account in live. RevenueCat also lists ones made
+   * in Xcode, which anyone can make up, until the app has had its first real sale. App Review and TestFlight
+   * still get in: the app sends Apple's own record of the purchase (apple.ts), signed in or not.
+   */
+  private unproven(s: Subscription): boolean {
+    return this.accounts.mode === "live" && s.store === "app_store" && s.sandbox;
   }
 
   /**

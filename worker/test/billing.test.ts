@@ -363,8 +363,8 @@ describe("the live website's front page", () => {
     setPurchase("tinytransit_yearly", paid({ store: "app_store", is_sandbox: true }));
     now += DAY + 1;
     await post("/api/billing/refresh");
-    expect(await account()).toMatchObject({ access: true, free: false });
-    expect((await post("/api/pass")).status).toBe(200);
+    expect(await account()).toMatchObject({ access: false, free: false, subscriptions: [{ store: "app_store" }] });
+    expect((await post("/api/pass")).status).toBe(402);
     // Taken off both lists, and with nothing bought.
     rc.customers.clear();
     d1.sqlite.exec("DELETE FROM subscriptions");
@@ -524,13 +524,20 @@ describe("what RevenueCat says", () => {
     await see(paid({ store: "app_store" }));
     expect((await account()).subscriptions.map((s) => s.plan)).toEqual(["yearly"]);
   });
-  it("counts Apple's test purchases in live, for App Review, and never Stripe's", async () => {
+  it("doesn't open an account for test purchases in live, but lists Apple's", async () => {
     env.BILLING_MODE = "live";
     env.STRIPE_SECRET_KEY = "rk_live_1";
     expect(await see(paid({ store: "stripe" }))).toBe(false);
     expect(await see(paid({ store: "stripe", is_sandbox: false }))).toBe(true);
     d1.sqlite.exec("DELETE FROM subscriptions");
-    expect(await see(paid({ store: "app_store" }))).toBe(true);
+    expect(await see(paid({ store: "app_store", expires_date: iso(now + 900 * DAY) }))).toBe(false);
+    expect((await account()).subscriptions).toMatchObject([{ store: "app_store", plan: "monthly" }]);
+    expect((await post("/api/pass")).status).toBe(402);
+    expect(await see(paid({ store: "app_store", is_sandbox: false }))).toBe(true);
+    // A test one that ends later changes nothing for a real one.
+    d1.sqlite.exec("DELETE FROM subscriptions");
+    setPurchase("tinytransit_yearly", paid({ store: "app_store" }));
+    expect(await see(paid({ is_sandbox: false }))).toBe(true);
   });
   it("ends access at a refund", async () => {
     expect(await see(paid({ store: "app_store", refunded_at: iso(now - 60) }))).toBe(false);
@@ -778,6 +785,19 @@ describe("App Store records, for people who never sign in", () => {
       expect(expiresAt).toBe(now + HOUR);
       expect((await send("/api/snapshot", { headers: { authorization: `Bearer ${pass}` } }, "")).headers.get("x-open")).toBe("1");
     }
+  });
+  it("keeps the app open for a reviewer or tester who buys and then signs in, in live", async () => {
+    env.BILLING_MODE = "live";
+    env.STRIPE_SECRET_KEY = "rk_live_1";
+    setPurchase("tinytransit_yearly", paid({ store: "app_store" }));
+    const session = { authorization: `Bearer ${token}` };
+    expect((await send("/api/billing/refresh", { method: "POST", headers: session }, "")).status).toBe(200);
+    // What the app does each hour: it asks with its session, and then with Apple's record.
+    expect((await send("/api/pass", { method: "POST", headers: session }, "")).status).toBe(402);
+    const res = await ask(apple.sign(record()));
+    expect(res.status).toBe(200);
+    const { pass } = (await res.json()) as { pass: string };
+    for (const path of ["/api/snapshot", "/api/sf-vehicles"]) expect((await send(path, { headers: { authorization: `Bearer ${pass}` } }, "")).headers.get("x-open")).toBe("1");
   });
   it("refuses what isn't a current subscription to this app", async () => {
     for (const over of [
