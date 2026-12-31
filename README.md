@@ -2,7 +2,7 @@
 
 **See San Francisco's trains and buses moving on an illustrated map.** Find out what's coming, when to leave for it and which one to board.
 
-**Opening soon** at [tiny-transit.ethanasm.me](https://tiny-transit.ethanasm.me) · [About](https://tiny-transit.ethanasm.me/about) · [Support](https://tiny-transit.ethanasm.me/support) · [Privacy](https://tiny-transit.ethanasm.me/privacy)
+**[tiny-transit.ethanasm.me](https://tiny-transit.ethanasm.me)** · [About](https://tiny-transit.ethanasm.me/about) · [Support](https://tiny-transit.ethanasm.me/support) · [Privacy](https://tiny-transit.ethanasm.me/privacy)
 
 It covers Muni, BART, Caltrain, Golden Gate Transit and SamTrans, in your browser and in an iPhone app. Both are still being tested, so for now only invited people can sign in to the website, and the app isn't on the App Store. You can [run it yourself](#run-it-yourself) with recorded trains.
 
