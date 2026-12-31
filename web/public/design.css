@@ -3,8 +3,8 @@
    Night is `data-night` on the body (the map's own clock) or the `night` class on any part of a page.
    A page with no map puts `auto-night` on <html> to follow the system instead. */
 @font-face {
-  font-family: "Archivo"; src: url("/fonts/archivo.woff2") format("woff2");
-  font-weight: 600 800; font-style: normal; font-display: swap;
+  font-family: "Hanken Grotesk"; src: url("/fonts/hanken-grotesk.woff2") format("woff2");
+  font-weight: 300 600; font-style: normal; font-display: swap;
 }
 :root, .day {
   color-scheme: light;
@@ -30,9 +30,7 @@
   --on-navy: #cbd7f2;
   --lift: 0 2px 12px rgba(8, 16, 36, 0.28);
   --lift-sheet: 0 -6px 30px rgba(8, 16, 36, 0.26);
-  --title-font: "Archivo", system-ui, sans-serif;
-  /* The titles and big numbers over the map. */
-  --map-title-font: var(--body-font);
+  --title-font: "Hanken Grotesk", system-ui, sans-serif;
   --body-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, "Segoe UI", system-ui, sans-serif;
   /* Page and sheet edges, and the round corners of a sheet, a box and a control. */
   --edge: 20px;
@@ -87,13 +85,13 @@ body[data-night], .night {
 :is(.night, .day) { color: var(--text); }
 
 /* ---------- type ---------- */
-.d-display { font: 750 clamp(35px, 4.3vw, 62px)/1.04 var(--title-font); letter-spacing: -0.02em; text-wrap: balance; color: var(--ink); }
-.d-title { font: 750 24px/1.15 var(--title-font); letter-spacing: -0.01em; color: var(--ink); }
+.d-display { font: 600 clamp(35px, 4.3vw, 62px)/1.04 var(--title-font); letter-spacing: -0.02em; text-wrap: balance; color: var(--ink); }
+.d-title { font: 600 24px/1.15 var(--title-font); letter-spacing: -0.03em; color: var(--ink); }
 .d-heading { font: 700 17px/1.2 var(--body-font); color: var(--ink); }
 .d-sub { font: 400 15px/1.4 var(--body-font); color: var(--muted); }
 /* The minutes left on a trip, and their unit. */
-.d-count { font: 750 60px/0.95 var(--title-font); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--ink); }
-.d-unit { font: 700 22px/1 var(--title-font); letter-spacing: 0; color: var(--ink); }
+.d-count { font: 600 60px/0.95 var(--title-font); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.d-unit { font: 600 22px/1 var(--title-font); letter-spacing: 0; color: var(--ink); }
 
 /* ---------- controls ---------- */
 .d-btn {

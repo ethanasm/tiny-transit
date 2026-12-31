@@ -988,6 +988,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     const { left, bottom } = sheet.room(!stop && !stage && listed());
     // The demo has a bar along the bottom and none of these panels.
     cam.makeRoom(left, bottom || parseFloat(getComputedStyle(root).getPropertyValue("--footer-h")) || 0);
+    // Also when the rider's own view stays: the location button frames the trip, not the next train to take over.
     framed = coming();
     if (stop) cam.move(stop, cam.middle, cam.scale);
     else if (legs.length && !own) {
