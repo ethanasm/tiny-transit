@@ -483,6 +483,8 @@ struct TripStage: Equatable {
     let spare = there - now - leg.left(now)
     // Time to have set off, with no word of where they are.
     let assumed = !progress.located && (leg.startAt.map { now >= $0 + 60 } ?? false)
+    // Green is for live times.
+    let good = fresh ? Tone.good : .plain
     let kicker: String
     let tone: Tone
     if spare < -120 {
@@ -490,14 +492,14 @@ struct TripStage: Equatable {
     } else if spare < 0 {
       (kicker, tone) = ("Hurry", .hurry)
     } else if progress.underway || progress.step > 0 {
-      (kicker, tone) = spare < 60 ? ("On time, just", .good) : ("On time, \(Int(spare / 60)) min to spare", .good)
+      (kicker, tone) = spare < 60 ? ("On time, just", good) : ("On time, \(Int(spare / 60)) min to spare", good)
     } else if assumed {
-      (kicker, tone) = ("You should be on your way", .good)
+      (kicker, tone) = ("You should be on your way", good)
     } else {
       kicker = spare < 60 ? "Leave now" : "Leave in \(live ? "" : "~")\(Int(spare / 60)) min"
-      tone = live ? .good : .plain
+      tone = live ? good : .plain
     }
-    let sure = live ? "" : " · " + certainty(ride, fresh: fresh)
+    let sure = live && fresh ? "" : " · " + certainty(ride, fresh: fresh)
     return TripStage(kind: .go, kicker: kicker, tone: tone, number: until(there), title: "Be at \(ride.from) by \(clockTime(there))",
                      detail: "\(leg.minutes) min walk · \(badge(ride)) leaves at \(clockTime(board))\(sure)", fallback: fallback, done: "I’m at \(ride.from)")
   }

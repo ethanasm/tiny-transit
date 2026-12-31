@@ -148,12 +148,12 @@ struct LockScreenView: View {
   var body: some View {
     let a = attributes
     if let city = state.city, let stage = state.stage(stale: stale) {
-      VStack(spacing: 9) {
+      VStack(spacing: 7) {
         HStack(spacing: 12) {
           ActivityBadge(attributes: a, stage: stage, size: 19)
           VStack(alignment: .leading, spacing: 2) {
             Text(stage.kicker).font(.caption.bold()).foregroundStyle(Self.muted).lineLimit(1)
-            Text(stage.title).font(.headline).lineLimit(1).minimumScaleFactor(0.65)
+            Text(stage.title).font(.headline).lineLimit(2).minimumScaleFactor(0.65)
             Text(stage.detail).font(.caption).foregroundStyle(Self.muted).lineLimit(1)
           }
           Spacer(minLength: 0)

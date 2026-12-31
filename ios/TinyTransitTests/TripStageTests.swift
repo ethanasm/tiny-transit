@@ -50,6 +50,12 @@ struct TripStageTests {
     }
   }
 
+  @Test func oldTimesAreNotGreen() throws {
+    let old = try #require(TripStage.of(trip, TripProgress(), now: start, fresh: false, badge: \.line))
+    #expect(old.kicker == "Leave in 3 min" && old.tone == .plain)
+    #expect(old.detail == "4 min walk · M leaves at 9:46 · Updating…")
+  }
+
   @Test func bartTimesAreEstimates() throws {
     var bart = trip
     (bart.legs[1].line, bart.legs[1].mode) = ("Y", "bart")

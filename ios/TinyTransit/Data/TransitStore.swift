@@ -27,6 +27,8 @@ final class TransitStore {
   let interval: Duration
   private let sleep: Sleep
   private let fallbackStatic: StaticData?
+  /// How long to wait for the server before showing the bundled copy.
+  private let patience: Duration
   @ObservationIgnored private var task: Task<Void, Never>?
 
   init(
@@ -34,6 +36,7 @@ final class TransitStore {
     interval: Duration = .seconds(15),
     clock: ServerClock = .system,
     fallbackStatic: StaticData? = nil,
+    patience: Duration = .seconds(2),
     sleep: @escaping Sleep = { try await Task.sleep(for: $0) }
   ) {
     self.source = source
@@ -41,19 +44,29 @@ final class TransitStore {
     self.sleep = sleep
     self.clock = clock
     self.fallbackStatic = fallbackStatic
+    self.patience = patience
   }
 
   var serverNow: Double { clock.now() }
   var hasSnapshot: Bool { snapshot.generatedAt > 0 }
 
-  /// Loads static data unless it is loaded; falls back to the bundled copy when the server has none.
+  /// Loads static data unless it is loaded; falls back to the bundled copy when the server has none
+  /// or is slow, so that a weak signal doesn't leave the map blank.
   func loadStatic() async {
     guard staticData == nil else { return }
-    do {
-      staticData = try await source.loadStatic()
-    } catch {
-      staticData = fallbackStatic
+    let wait = Task { [weak self, patience] in
+      try? await Task.sleep(for: patience)
+      guard !Task.isCancelled else { return }
+      self?.useStatic(self?.fallbackStatic)
     }
+    let loaded = try? await source.loadStatic()
+    wait.cancel()
+    useStatic(loaded ?? fallbackStatic)
+  }
+
+  /// The first copy stays: the map is built on it.
+  private func useStatic(_ data: StaticData?) {
+    if staticData == nil { staticData = data }
   }
 
   /// One poll. A failure keeps the last snapshot and reports reconnecting.

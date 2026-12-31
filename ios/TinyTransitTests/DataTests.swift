@@ -157,6 +157,15 @@ private final class ScriptedSource: TransitSource {
   }
 }
 
+/// A source whose static data doesn't come until the caller stops waiting.
+private struct SilentSource: TransitSource {
+  func loadStatic() async throws -> StaticData {
+    try await Task.sleep(for: .seconds(3600))
+    throw CancellationError()
+  }
+  func loadSnapshot() async throws -> Snapshot { throw CancellationError() }
+}
+
 @MainActor
 @Suite("Transit store")
 struct TransitStoreTests {
@@ -185,6 +194,18 @@ struct TransitStoreTests {
     let fallback = try Repo.sampleStatic
     let store = TransitStore(source: ScriptedSource([], staticResult: .failure(.init())), fallbackStatic: fallback)
     await store.loadStatic()
+    #expect(store.staticData == fallback)
+  }
+
+  @Test(.timeLimit(.minutes(5)))
+  func showsTheBundledStaticDataWhileTheServerIsSlow() async throws {
+    let fallback = try Repo.sampleStatic
+    let store = TransitStore(source: SilentSource(), fallbackStatic: fallback, patience: .milliseconds(1))
+    let load = Task { await store.loadStatic() }
+    while store.staticData == nil { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(store.staticData == fallback)
+    load.cancel()
+    await load.value
     #expect(store.staticData == fallback)
   }
 
