@@ -18,14 +18,18 @@ async function openCity(page: Page, fleet = vehicles, stale?: { muni: boolean; b
   await expect(page.locator(".sf-status")).toBeHidden();
 }
 
+/** When to set off for a train that has been seen. For the others it says "About". */
+const knownTrain = (page: Page) => page.locator(".sf-leave", { hasText: /^(Leave|Board)/ });
 /** The options whose train is in sight. */
-const liveOptions = (page: Page) => page.locator(".sf-option").filter({ has: page.locator(".sf-live") });
+const liveOptions = (page: Page) => page.locator(".sf-option").filter({ has: knownTrain(page) });
 const next = (page: Page) => page.locator(".sf-next");
 
 test("My location to the Ferry Building offers a live train and both walks, then guides through each", async ({ page, context }) => {
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation({ latitude: 37.769, longitude: -122.431 });
-  const train = { id: "train", line: "M", x: 543, y: 685, angle: 55, time: snapshot.generatedAt };
+  const train = { id: "train", line: "M", x: 543, y: 685, angle: 55, time: snapshot.generatedAt,
+    // Muni says when it gets there, so its time is live.
+    stops: { Church: snapshot.generatedAt + 660, Embarcadero: snapshot.generatedAt + 1200 } };
   await openCity(page, [train]);
   const locate = page.getByRole("button", { name: "Show my location" });
   await expect(locate).toHaveAttribute("aria-pressed", "true");
@@ -45,14 +49,14 @@ test("My location to the Ferry Building offers a live train and both walks, then
   const route = liveOptions(page).first(), pick = route.locator(".sf-pick");
   await pick.tap();
   await expect(pick).toHaveAttribute("aria-expanded", "true");
-  await expect(pick).toHaveAccessibleName(/^Leave (in \d+ min|now), arrive \d+:\d+\. walk \d+ minutes, M \d+ minutes, walk \d+ minutes\. Be at Church by \d+:\d+, M leaves \d+:\d+\.$/);
+  await expect(pick).toHaveAccessibleName(/^Leave (in \d+ min|now), arrive \d+:\d+\. walk \d+ minutes, M \d+ minutes, walk \d+ minutes\. Be at Church by \d+:\d+, M toward Embarcadero leaves \d+:\d+\.$/);
   // Returning to the tab triggers the same refresh as the next feed poll.
   const leave = route.locator(".sf-leave"), plan = route.locator(".sf-plan");
   const before = await plan.innerText();
-  Object.assign(train, { x: 590.67, y: 649.18 });
+  Object.assign(train, { x: 590.67, y: 649.18, stops: { Church: snapshot.generatedAt + 540, Embarcadero: snapshot.generatedAt + 1080 } });
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(plan).not.toHaveText(before);
-  await expect(plan).toHaveText(/^Be at Church by .*, M leaves /);
+  await expect(plan).toHaveText(/^Be at Church by .*, M toward Embarcadero leaves /);
   await expect(leave).toHaveClass(/sf-live/);
   await expect(pick).toHaveAttribute("aria-expanded", "true");
   await route.getByRole("button", { name: "Start this trip" }).tap();
@@ -70,10 +74,10 @@ test("My location to the Ferry Building offers a live train and both walks, then
   await expect(guide).toContainText(/(Leave in \d+ min|Leave now)\d+ minBe at Church by \d+:\d+\d+ min walk · M leaves at/);
   await expect(next(page)).toHaveText("I’m at Church");
   await next(page).tap();
-  await expect(guide).toContainText(/Live estimate\d minM toward .*Leaves Church at/);
+  await expect(guide).toContainText(/Live\d minM toward .*Leaves Church at/);
   const waiting = await guide.locator(".sf-count").innerText();
   // A report brings the train closer, and the countdown with it.
-  Object.assign(train, { x: 665.21, y: 609.74 });
+  Object.assign(train, { x: 665.21, y: 609.74, stops: { Church: snapshot.generatedAt + 360, Embarcadero: snapshot.generatedAt + 900 } });
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(guide.locator(".sf-count")).not.toHaveText(waiting);
   await expect(next(page)).toHaveText("I’m on the M");
@@ -148,7 +152,7 @@ test("manual SF endpoints work without location, reject out-of-city searches and
   await pickPlace(page, "From", "Church");
   await pickPlace(page, "To", "Union Square");
   await expect(page.locator(".sf-leave").first()).toHaveText(/^About \d+ min$/);
-  await expect(page.locator(".sf-live")).toHaveCount(0);
+  await expect(knownTrain(page)).toHaveCount(0);
   const change = (from: string, to: string) => page.getByRole("button", { name: `Change trip, from ${from} to ${to}`, exact: true });
   await change("Church", "Union Square").tap();
   // Backing out of the search leaves the trip, and the way into it, as they were.
@@ -191,11 +195,13 @@ test("the chosen option stays open when the next report makes other lines better
   const open = page.locator(".sf-option.open");
   await liveOptions(page).locator(".sf-pick").tap();
   await expect(open.locator(".sf-pick")).toHaveAccessibleName(/Yellow Line/);
-  await expect(open.locator(".sf-live")).toBeVisible();
+  // BART's times are estimates here as on its boards.
+  await expect(open.locator(".sf-leave")).toHaveText(/^Board (in ~\d+ min|now), estimated$/);
+  await expect(open.locator(".sf-live")).toHaveCount(0);
   // The train has gone, and other lines now come first.
   fleet.length = 0;
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-  await expect(page.locator(".sf-live")).toHaveCount(0);
+  await expect(knownTrain(page)).toHaveCount(0);
   await expect(open).toHaveCount(1);
   await expect(open.locator(".sf-pick")).toHaveAccessibleName(/Yellow Line/);
   await expect(open.getByRole("button", { name: "Start this trip" })).toBeVisible();
@@ -211,9 +217,9 @@ test("an option keeps its train's times without signal, and says that they are o
   const option = liveOptions(page).first(), live = await option.locator(".sf-pick").getAttribute("data-focus");
   await option.locator(".sf-pick").tap();
   const open = page.locator(".sf-option.open"), leave = open.locator(".sf-leave");
-  await expect(leave).toHaveText(/^Board in \d+ min$/);
+  await expect(leave).toHaveText(/^Board in ~\d+ min, estimated$/);
   const times = async () => [await open.locator(".sf-arrive").innerText(), await open.locator(".sf-plan").innerText()];
-  const minutes = async () => parseInt((await leave.innerText()).replace("Board in ", ""));
+  const minutes = async () => parseInt((await leave.innerText()).replace("Board in ~", ""));
   const known = await times(), before = await minutes();
   await page.unroute("**/api/sf-vehicles?buses=1");
   await page.route("**/api/sf-vehicles?buses=1", r => r.abort());
@@ -240,7 +246,7 @@ test("without signal, a trip whose train has left doesn't outlast it when an est
   const live = liveOptions(page);
   await expect(live).toHaveCount(1);
   const arrive = await live.locator(".sf-arrive").innerText();
-  await page.locator(".sf-option").filter({ hasNot: page.locator(".sf-live") }).first().locator(".sf-pick").tap();
+  await page.locator(".sf-option").filter({ hasNot: knownTrain(page) }).first().locator(".sf-pick").tap();
   await page.unroute("**/api/sf-vehicles?buses=1");
   await page.route("**/api/sf-vehicles?buses=1", r => r.abort());
   await page.clock.runFor(75_000);

@@ -1,7 +1,6 @@
 // Signing in, subscribing and the account, and the bar under the recorded demo. Loaded only for
 // people the server turned away or who have signed in here before (main.ts).
 import "./account.css";
-import { keepClear } from "./bottom-sheet";
 import { isClosed, wouldOpen } from "../data/access";
 import { ACCOUNT_KEY } from "./account-key";
 import { type Currency, type Plan, LAST_REMINDER_DAYS, moneyText, PRICES, priceText, RENEWAL_REMINDER_DAYS, TRIAL_DAYS, TRIAL_REMINDER_DAYS, WITHDRAWAL_DAYS } from "../../../shared/src/prices";
@@ -628,7 +627,6 @@ export function demo(app: HTMLElement, outcome: Outcome): void {
   bar.append(text, press("", "demo-go", () => void ready().open()), press("", "demo-in", () => void ready().open()));
   fillBar(bar, last);
   app.append(label, bar);
-  keepClear(label);
   // As tall as its words need, and the map makes room for it.
   const offer = bar;
   new ResizeObserver(() => app.style.setProperty("--demo-h", `${Math.ceil(offer.getBoundingClientRect().height)}px`)).observe(offer);

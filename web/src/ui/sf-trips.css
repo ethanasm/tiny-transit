@@ -9,6 +9,8 @@
   background: var(--sunken); color: var(--ink); font: 650 18px/1.2 var(--body-font);
 }
 .sf-where svg { flex: none; width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; }
+/* Its script comes later, and only for someone with an account (account.ts). */
+#app:not([data-account]) .map-account { display: none; }
 .home-bar .map-account { width: 52px; height: 52px; border-radius: 26px; }
 .home-recents { display: flex; gap: 8px; padding: 4px 16px; overflow-x: auto; scrollbar-width: none; }
 .home-recents::-webkit-scrollbar { display: none; }

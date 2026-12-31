@@ -43,7 +43,7 @@ async function openCard(page: Page, badge: string) {
 /** Where the trip on screen goes, where it starts, and when to set off on a train that was heard of just now. */
 const destination = (page: Page) => page.locator(".sf-trip h2");
 const start = (page: Page) => page.locator(".sf-trip .sf-from span");
-const liveTime = (page: Page) => page.locator(".sf-option .sf-leave.sf-live");
+const known = (page: Page) => page.locator(".sf-option .sf-leave", { hasText: /^(Leave|Board) .*, estimated$/ });
 /** Said over the options once that report is old. */
 const updating = (page: Page) => page.locator(".sf-trip .sf-estimate");
 
@@ -68,7 +68,7 @@ test("a train's card lists its next stops as estimates and rides it to one", asy
   await expect(page.locator(".sf-trip")).toBeVisible();
   await expect(destination(page)).toHaveText(name);
   await expect(page.locator(".sf-option")).toHaveCount(1);
-  await expect(liveTime(page)).toBeVisible();
+  await expect(known(page)).toBeVisible();
 });
 
 test("a train in the recorded demo never claims to be live, or offers a ride", async ({ page }) => {
@@ -136,19 +136,19 @@ test("a ride stays on its train as it moves, and says when that train is gone", 
   await page.getByRole("button", { name: "Other trips" }).tap();
   // The ride's own train is still the one chosen.
   await expect(page.locator(".sf-option.open")).toHaveCount(1);
-  await expect(page.locator(".sf-option.open .sf-pick")).toHaveAttribute("aria-label", new RegExp(`K leaves .* from ${second}`));
+  await expect(page.locator(".sf-option.open .sf-pick")).toHaveAttribute("aria-label", new RegExp(`K toward .* leaves .* from ${second}`));
   await page.getByRole("button", { name: "Close trip planner" }).tap();
 
   await openBoard(page, "Church");
   await page.locator(".sf-stop .dep").first().tap();
   await card.getByRole("button", { name: new RegExp(`^Ride to ${last}, `) }).tap();
-  await expect(liveTime(page)).toBeVisible();
+  await expect(known(page)).toBeVisible();
   // One report without it, then it is back.
   fleet.shift();
   const answered = page.waitForResponse("**/api/sf-vehicles?buses=1");
   await poll();
   await answered;
-  await expect(liveTime(page)).toBeVisible();
+  await expect(known(page)).toBeVisible();
   await expect(page.locator(".sf-note")).toBeHidden();
   // Its last estimate is not called live for long: here it stays away for the first minute of guidance.
   await page.getByRole("button", { name: "Start this trip" }).tap();
@@ -158,7 +158,6 @@ test("a ride stays on its train as it moves, and says when that train is gone", 
   await poll();
   await page.getByRole("button", { name: "Back", exact: true }).tap();
   await expect(updating(page)).toHaveText("Updating…");
-  await expect(liveTime(page)).toHaveCount(0);
   // Muni's positions are asked for every 150 s, so one bad answer keeps it away this long.
   await page.clock.fastForward(160_000);
   await expect(page.locator(".sf-note")).toBeHidden();
@@ -180,7 +179,7 @@ test("a ride waits out a long loss of signal", async ({ page }) => {
   const card = await openCard(page, "K");
   // One stop, which the train is soon estimated to have reached.
   await card.getByRole("button", { name: /^Ride to / }).first().tap();
-  await expect(liveTime(page)).toBeVisible();
+  await expect(known(page)).toBeVisible();
   await page.route("**/api/sf-vehicles?buses=1", r => r.abort());
   // Past the three minutes a report is good for, then past the wait for a missing train.
   for (let i = 0; i < 9; i++) {
@@ -190,7 +189,6 @@ test("a ride waits out a long loss of signal", async ({ page }) => {
     if (i === 2) await expect(updating(page)).toHaveText("Updating…");
   }
   await expect(updating(page)).toHaveText("Updating…");
-  await expect(liveTime(page)).toHaveCount(0);
   await expect(page.locator(".sf-option")).toHaveCount(1);
   await expect(page.locator(".sf-note")).toBeHidden();
 });

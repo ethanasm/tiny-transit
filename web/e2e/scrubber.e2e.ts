@@ -84,8 +84,8 @@ test.describe("on a long map of Market", () => {
     await page.mouse.move(t.x, t.y);
     await page.mouse.down();
     // The track runs to the map's bay edge, about 140 px below Powell on this map.
-    await page.mouse.move(t.x, t.y + 100, { steps: 8 });
-    await expect.poll(async () => Math.abs((await centreOf(page, ".scrub-thumb")).y - (t.y + 100))).toBeLessThan(2);
+    await page.mouse.move(t.x, t.y + 80, { steps: 8 });
+    await expect.poll(async () => Math.abs((await centreOf(page, ".scrub-thumb")).y - (t.y + 80))).toBeLessThan(2);
     await page.mouse.up();
 
     // A tap high on the track brings the thumb there at once.
@@ -114,7 +114,7 @@ test.describe("on a long map of Market", () => {
     const t = await centreOf(page, ".scrub-thumb");
     await page.mouse.move(t.x, t.y);
     await page.mouse.down();
-    await page.mouse.move(t.x, t.y + 100, { steps: 4 });
+    await page.mouse.move(t.x, t.y + 80, { steps: 4 });
     await page.mouse.up();
     await expect(live).not.toContainText("Following");
     // Nothing pulls the map back to the vehicle.

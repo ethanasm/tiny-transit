@@ -156,7 +156,6 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   ask.append(icon("search"), el("span", "", "Where to?"));
   // The account's own script shows this for those who have one.
   const account = round("person", () => {}, "Account", "map-account");
-  account.hidden = true;
   const bar = el("div", "home-bar");
   bar.append(ask, account);
   const recents = el("div", "home-recents");

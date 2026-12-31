@@ -1173,7 +1173,10 @@ async function start(): Promise<void> {
   const account = () => import("./ui/account");
   whenClosed(() => {
     coverage.show(true);
-    void account().then((a) => a.demo(app, outcome));
+    void account().then((a) => {
+      a.demo(app, outcome);
+      keepClear(app.querySelector(".demo-label")!);
+    });
   });
   // A subscriber always has a way to their account, even where the browser keeps nothing for us.
   whenPassed(() => void account().then((a) => a.start(app, { signin: null, subscribe: null })));

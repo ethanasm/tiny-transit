@@ -173,7 +173,8 @@ export class BottomSheet {
     }
     show();
     const { left, bottom } = this.room();
-    const now = `${left} ${bottom}`;
+    // The level counts by itself: a short panel can be as tall at two of them, and `room(true)` still differs.
+    const now = `${left} ${bottom} ${this.level}`;
     if (now === this.said) return;
     this.said = now;
     this.o.changed?.();
