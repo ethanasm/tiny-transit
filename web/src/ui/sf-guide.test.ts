@@ -53,6 +53,16 @@ describe("what to do next on an All SF trip", () => {
     expect(at({ walkFrom: 4 }, 640, walked(4, 880))).toMatchObject({ kicker: "That M has left", number: "9 min", detail: "4 min walk left to Church" });
   });
 
+  it("never calls a time live that isn't the agency's own prediction, nor any of BART's", () => {
+    const with_ = (over: Partial<Leg>) => ({ ...trip, legs: trip.legs.map(l => l.kind === "ride" ? { ...l, ...over } : l) });
+    for (const over of [{ mode: "bart", line: "Yellow" }, { predicted: false }]) {
+      expect(at({}, 0, with_(over))).toMatchObject({ kicker: "Leave in ~5 min", tone: "", number: "~9 min" });
+      expect(at({}, 0, with_(over)).detail).toMatch(/ · Estimated$/);
+      expect(at({ step: 1 }, 480, with_(over))).toMatchObject({ kicker: "Estimated", tone: "", number: "~2 min" });
+      expect(at({ step: 1, aboard: true }, 640, with_(over)).detail).toMatch(/ · Estimated$/);
+    }
+  });
+
   it("counts to the train at the stop, then the stops on board", () => {
     expect(at({ step: 1 }, 480)).toMatchObject({ kicker: "Live", number: "2 min", title: "M toward Embarcadero" });
     expect(at({ step: 1 }, 480, trip, false).kicker).toBe("Updating…");

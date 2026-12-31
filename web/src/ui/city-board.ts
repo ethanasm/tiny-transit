@@ -1,6 +1,6 @@
 // All SF's station board as departure rows, in the same shape as Market Street's.
 import type { Arrival } from "@tms/shared/city-planner";
-import { clockTime } from "./format";
+import { clockTime, isLive } from "./format";
 import { type RowView, TIMES, shortSign } from "./departures";
 
 export interface CityRow extends RowView {
@@ -54,7 +54,6 @@ export function cityRows(arrivals: readonly Arrival[], source: CityRowSource): C
     const { text, bg, fg } = source.badge(a, service);
     const minutes = times.map((t) => t.minutes);
     const [m] = minutes;
-    const isLive = (t: Arrival) => t.predicted && t.mode !== "bart";
     const live = isLive(a);
     const about = live || a.scheduled ? "" : "~";
     // The row's tone covers later times of the same kind. An estimate after a live time says so itself.

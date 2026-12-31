@@ -385,3 +385,39 @@ test("Sunnydale stays above the station sheet as it grows and beside it in lands
   await page.getByRole("button", { name: "Close stop details" }).tap();
   await expect(board).toBeHidden();
 });
+
+test("a trip's panel holds still on small phones, and the rider's own view of the map outlasts a taller panel", async ({ page }) => {
+  await openCity(page);
+  const height = () => page.locator(".sf-trip").evaluate(async (el: HTMLElement) => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 40; i++) {
+      await new Promise(requestAnimationFrame);
+      seen.add(el.style.height);
+    }
+    return seen.size;
+  });
+  await page.locator(".sf-where:visible").tap();
+  await pickPlace(page, "From", "Church");
+  await pickPlace(page, "To", "Powell");
+  await page.getByRole("button", { name: "Start this trip" }).tap();
+  for (const size of [{ width: 320, height: 568 }, { width: 360, height: 740 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(size);
+    await expect.poll(height, `${size.width}x${size.height}`).toBe(1);
+  }
+  await page.getByRole("button", { name: "Back", exact: true }).tap();
+  const map = page.locator(".sf-stops");
+  const picture = () => map.evaluate((c: HTMLCanvasElement) => c.toDataURL());
+  await expect.poll(height).toBe(1);
+  const framed = await picture();
+  await page.mouse.move(150, 150);
+  await page.mouse.down();
+  await page.mouse.move(80, 90, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await picture()) === framed).toBe(false);
+  await expect.poll(async () => (await picture()) === (await picture())).toBe(true);
+  const own = await picture();
+  await page.locator(".sf-trip").getByRole("button", { name: "Make the panel taller" }).tap();
+  await expect(page.locator(".sf-trip")).toHaveAttribute("data-level", "tall");
+  await expect.poll(height).toBe(1);
+  expect((await picture()) === own).toBe(true);
+});

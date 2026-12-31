@@ -2,7 +2,7 @@
 // iPhone's TripStage says the same (ios/TinyTransit/Logic/CityTrip.swift). Pure, no DOM.
 import type { Boarding, Leg, Trip } from "@tms/shared/city-planner";
 import { minutesUntil } from "./describe";
-import { clockTime } from "./format";
+import { clockTime, isLive } from "./format";
 
 /** Seconds after a train is due before it counts as gone. */
 const GRACE = 20;
@@ -108,14 +108,16 @@ export function guide(trip: Trip, progress: Progress, now: number, fresh: boolea
   }
 
   const name = named(ride);
-  const certainty = !fresh ? "Updating…" : ride.predicted ? "Live" : "Live estimate";
+  const live = isLive(ride), certainty = !fresh ? "Updating…" : live ? "Live" : "Estimated";
+  /** Minutes until then, with a "~" where that is an estimate. */
+  const until = (at: number) => left(at, now).replace(/^(?=\d)/, live ? "" : "~");
   if (aboard) {
     const end = ride.endAt ?? now, stops = ahead(ride, now), title = `Get off at ${ride.to}`;
     // Past its time and still short of the stop, by its last report.
     const late = end <= now && stops.length > 0;
     const n = stops.length, count = `${n} stop${n === 1 ? "" : "s"}`;
     return { kicker: n > 1 ? `On ${ride.mode === "train" ? "" : "the "}${name}` : n ? "Get off next" : "Get off now", tone: n > 1 ? "good" : "hurry",
-      number: late ? count : left(end, now), title, detail: `${late ? "Was due at" : "At"} ${clockTime(end)}${n > 1 && !late ? ` · ${count}` : ""} · ${certainty}` };
+      number: late ? count : until(end), title, detail: `${late ? "Was due at" : "At"} ${clockTime(end)}${n > 1 && !late ? ` · ${count}` : ""} · ${certainty}` };
   }
 
   if (!ride.vehicleId || ride.startAt === undefined) {
@@ -134,7 +136,7 @@ export function guide(trip: Trip, progress: Progress, now: number, fresh: boolea
   // Due by now, and still short of the stop. Until then the agency's time is the one to be there for.
   const held = board <= now && leaves > now;
   if (leg.kind === "ride") {
-    return { kicker: certainty, tone: fresh ? "good" : "", number: held ? "Late" : left(board, now), title: `${name} toward ${ride.destination}`,
+    return { kicker: certainty, tone: fresh && live ? "good" : "", number: held ? "Late" : until(board), title: `${name} toward ${ride.destination}`,
       detail: held ? `Was due at ${ride.from} at ${clockTime(board)}` : `Leaves ${ride.from} at ${clockTime(board)}` };
   }
 
@@ -150,7 +152,7 @@ export function guide(trip: Trip, progress: Progress, now: number, fresh: boolea
     spare < 0 ? ["Hurry", "hurry"] :
     underway ? [whole ? `On time, ${whole} min to spare` : "On time, just", "good"] :
     assumed ? ["You should be on your way", "good"] :
-    [whole ? `Leave in ${whole} min` : "Leave now", "good"];
-  return { kicker, tone, number: left(there, now), title: `Be at ${ride.from} by ${clockTime(there)}`,
-    detail: `${leg.minutes} min walk · ${name} leaves at ${clockTime(board)}${fresh ? "" : " · Updating…"}` };
+    [whole ? `Leave in ${live ? "" : "~"}${whole} min` : "Leave now", live ? "good" : ""];
+  return { kicker, tone, number: until(there), title: `Be at ${ride.from} by ${clockTime(there)}`,
+    detail: `${leg.minutes} min walk · ${name} leaves at ${clockTime(board)}${fresh && live ? "" : ` · ${certainty}`}` };
 }

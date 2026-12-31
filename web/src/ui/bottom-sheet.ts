@@ -70,6 +70,8 @@ export class BottomSheet {
   private dragged = false;
   private queued = false;
   private said = "";
+  /** How tall its contents were when last measured. */
+  private natural = 0;
   /** How tall it was with its whole list. */
   private whole = 0;
 
@@ -148,7 +150,10 @@ export class BottomSheet {
     // What is laid out, and what the scroller keeps out of sight.
     const last = Math.max(0, ...[...root.children].filter((c): c is HTMLElement => c instanceof HTMLElement && !!c.offsetHeight && getComputedStyle(c).position !== "absolute").map((c) => c.offsetTop + c.offsetHeight));
     const s = this.o.scroller();
-    const now = Math.ceil(last + (s?.offsetHeight ? s.scrollHeight - s.clientHeight : 0) + pad);
+    let now = Math.ceil(last + (s?.offsetHeight ? s.scrollHeight - s.clientHeight : 0) + pad);
+    // Rounding can say 1 px less at each height it asks for, back and forth without end.
+    if (this.natural - now === 1) now = this.natural;
+    this.natural = now;
     if (!this.o.part?.()) this.whole = now;
     const natural = steady ? Infinity : Math.max(now, this.whole);
     const under = parseFloat(css.bottom) || 0;
@@ -173,8 +178,8 @@ export class BottomSheet {
     }
     show();
     const { left, bottom } = this.room();
-    // The level counts by itself: a short panel can be as tall at two of them, and `room(true)` still differs.
-    const now = `${left} ${bottom} ${this.level}`;
+    // A short panel can be as tall at two levels, and `room(true)` still differs.
+    const now = `${left} ${bottom} ${this.room(true).bottom}`;
     if (now === this.said) return;
     this.said = now;
     this.o.changed?.();

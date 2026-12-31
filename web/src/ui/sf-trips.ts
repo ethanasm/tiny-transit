@@ -8,7 +8,7 @@ import { BottomSheet, keepClear } from "./bottom-sheet";
 import { cityRowLabel, cityRows, endsAt } from "./city-board";
 import { departureItem, replaceDepartures } from "./departure-row";
 import { directionControl } from "./directions";
-import { badgeShape, clockTime } from "./format";
+import { badgeShape, clockTime, isLive } from "./format";
 import type { Located, SearchRequest, Step } from "./picker";
 import { type Endpoint, inCity, toCity } from "./places";
 import { button, el } from "./sf-elements";
@@ -775,8 +775,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     const at = first!.kind === "walk" ? first!.startAt ?? ride.startAt : ride.startAt;
     const n = Math.max(0, Math.floor((at - serverNow()) / 60));
     const verb = first!.kind === "walk" ? "Leave" : "Board";
-    // As on the boards: only the agency's own prediction is live, and BART's times are estimates.
-    const live = ride.predicted && ride.mode !== "bart" && !old(trip);
+    const live = isLive(ride) && !old(trip);
     return { text: `${n ? `${verb} in ${live ? "" : "~"}${n} min` : `${verb} now`}${live ? "" : ", estimated"}`, tone: !live ? "" : n ? "live" : "now" };
   }
 

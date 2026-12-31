@@ -4,7 +4,7 @@ import type { Arrival, NearbyLine, NearbyStop } from "@tms/shared/city-planner";
 import { departureItem, replaceDepartures } from "./departure-row";
 import { shortSign } from "./departures";
 import type { RowView } from "./departures";
-import { clockTime } from "./format";
+import { clockTime, isLive } from "./format";
 import { button, el } from "./sf-elements";
 
 export interface NearbySource {
@@ -25,7 +25,6 @@ export function nearbyRow(stop: NearbyStop, { leave, times }: NearbyLine, source
   const { text, bg, fg } = source.badge(a, service);
   const title = shortSign(a.destination);
   // As on a station's board: Muni's own predictions are live, BART's and worked-out times are estimates.
-  const isLive = (t: Arrival) => t.predicted && t.mode !== "bart";
   const live = isLive(a);
   const about = live || a.scheduled ? "" : "~";
   const minutes = times.map((t) => `${live && !isLive(t) ? "~" : ""}${t.minutes}`);

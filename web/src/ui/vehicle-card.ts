@@ -314,8 +314,8 @@ export class VehicleCard {
 
   /** Put the card beside its vehicle with a notch pointing at it, or park it top right when that is off the map (null). */
   placeBeside(at: Pt | null, area: CardArea): void {
-    // A phone on its side has no room for both: the card takes the panel's place.
-    if (area.left + area.width < 960) return this.unplace();
+    // With no room for it beside a vehicle in the middle of the open map, the card takes the panel's place.
+    if (area.width < 2 * (340 + 30 + 8)) return this.unplace();
     const el = this.root;
     el.style.maxHeight = `${area.height - 16 - CREDIT_ROOM}px`;
     const W = el.offsetWidth;

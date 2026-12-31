@@ -39,3 +39,6 @@ export function badgeShape(text: string): "square" | "circle" | "soft" | "pill" 
   if (text.startsWith("CT")) return "pill";
   return /^[JKLMNT]$/.test(text) ? "circle" : "wide";
 }
+
+/** Whether a time is the agency's own prediction. BART's are worked out from its schedule and train positions, so those are estimates. */
+export const isLive = (t: { predicted?: boolean; mode: string }): boolean => !!t.predicted && t.mode !== "bart";

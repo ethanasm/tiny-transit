@@ -472,14 +472,16 @@ async function start(): Promise<void> {
   /** Starts from where the rider is. Returns what is wrong with that place, if anything. */
   async function useLocation(): Promise<string | undefined> {
     let away = "";
-    const from = state.origin, ask = ++asks;
+    const from = state.origin, to = state.dest, ask = ++asks;
     const geo = await locate();
     // Asked again since, so that answer counts.
     if (ask !== asks) return;
     if ("coords" in geo) state.me = { lat: geo.coords.latitude, lon: geo.coords.longitude };
     const r = resolveOrigin(geo, staticData);
-    if (state.origin !== from || (state.origin && state.dest)) {
-      // A trip on screen, or a place chosen while waiting, keeps its own start.
+    // Other places were chosen while waiting, so the map is theirs.
+    if (state.origin !== from || state.dest !== to) return away;
+    if (from && to) {
+      // The trip on screen keeps its own start.
       if ("place" in r) centreOnPlace(r.place);
       else away = wordsFor(r.fallback);
     } else if ("place" in r) {
@@ -501,7 +503,7 @@ async function start(): Promise<void> {
       return refresh();
     }
     clearSelection();
-    say("Finding your location…");
+    say("Finding your location…", true);
     const away = await useLocation();
     if (away === undefined) return;
     say(away);
@@ -1108,11 +1110,12 @@ async function start(): Promise<void> {
   /** What the location button came to, for a few seconds in place of the note on the data. */
   let said = "";
   let sayTimer = 0;
-  function say(text: string): void {
+  /** `stay` until the next word. */
+  function say(text: string, stay = false): void {
     clearTimeout(sayTimer);
     said = text;
     showNote();
-    if (text) sayTimer = window.setTimeout(() => say(""), 4500);
+    if (text && !stay) sayTimer = window.setTimeout(() => say(""), 4500);
   }
   function showNote(): void {
     const text = said || (status === "reconnecting" ? "Reconnecting…" : behindNote(snap.stale, hiddenAgencies));
