@@ -149,13 +149,14 @@ struct DepartureRowView: View {
 struct ResultsHeader: View {
   let model: AppModel
   let choose: (PickerStep) -> Void
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       SheetHeader(title: model.dest?.name ?? "", closeLabel: "Close trip", closeID: "close-trip", close: model.backToDepartures) {
         Button { choose(.from) } label: {
           HStack(spacing: 6) {
-            Text("from \(model.origin?.name ?? "")").lineLimit(1)
+            Text("from \(model.origin?.name ?? "")").lineLimit(typeSize.isAccessibilitySize ? 3 : 1).multilineTextAlignment(.leading)
             Image(systemName: "pencil").font(.system(size: 13, weight: .bold))
           }
           .font(.rowDetail).foregroundStyle(Theme.muted)

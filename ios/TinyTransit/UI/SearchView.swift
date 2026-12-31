@@ -421,6 +421,7 @@ struct SearchView: View {
               Text(detail).font(.rowDetail).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
             }
           }
+          .fixedSize(horizontal: false, vertical: true)
           .frame(maxWidth: .infinity, alignment: .leading)
           if let side { sideText(side, highlight: isFrom || isTo) }
         }

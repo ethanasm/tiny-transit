@@ -21,6 +21,7 @@ struct CityOptionsSheet: View {
   let now: Double
   let part: SheetPart
   let close: () -> Void
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     if part == .header { header } else { list }
@@ -33,7 +34,7 @@ struct CityOptionsSheet: View {
       if let pair = journey.pair {
         Button { journey.picker = .from } label: {
           HStack(spacing: 6) {
-            Text("from \(pair.from.name)").lineLimit(1)
+            Text("from \(pair.from.name)").lineLimit(typeSize.isAccessibilitySize ? 3 : 1).multilineTextAlignment(.leading)
             Image(systemName: "pencil").font(.system(size: 13, weight: .bold))
           }
           .font(.rowDetail).foregroundStyle(Theme.muted)
