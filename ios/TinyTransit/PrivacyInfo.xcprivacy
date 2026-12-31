@@ -20,7 +20,7 @@
       </array>
     </dict>
     <!-- Once accounts and subscriptions open: the sign-in's email address and ID, and what was bought.
-         Analytics is RevenueCat's totals of subscribers and income. -->
+         Analytics is RevenueCat's totals of subscribers and income, and the server's hourly count of accounts. -->
     <dict>
       <key>NSPrivacyCollectedDataType</key>
       <string>NSPrivacyCollectedDataTypeEmailAddress</string>
@@ -43,6 +43,7 @@
       <key>NSPrivacyCollectedDataTypePurposes</key>
       <array>
         <string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+        <string>NSPrivacyCollectedDataTypePurposeAnalytics</string>
       </array>
     </dict>
     <dict>
@@ -55,6 +56,20 @@
       <key>NSPrivacyCollectedDataTypePurposes</key>
       <array>
         <string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+        <string>NSPrivacyCollectedDataTypePurposeAnalytics</string>
+      </array>
+    </dict>
+    <!-- The server logs each finished sign-in to count them: Google or Apple, and whether the account never pays.
+         It names nobody, but its time could be matched to a session, so it counts as linked. -->
+    <dict>
+      <key>NSPrivacyCollectedDataType</key>
+      <string>NSPrivacyCollectedDataTypeProductInteraction</string>
+      <key>NSPrivacyCollectedDataTypeLinked</key>
+      <true/>
+      <key>NSPrivacyCollectedDataTypeTracking</key>
+      <false/>
+      <key>NSPrivacyCollectedDataTypePurposes</key>
+      <array>
         <string>NSPrivacyCollectedDataTypePurposeAnalytics</string>
       </array>
     </dict>
