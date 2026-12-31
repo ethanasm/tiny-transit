@@ -46,7 +46,8 @@ enum SheetKind: Sendable, Equatable {
   case station
   /// The ways to make a trip, on All SF and on Market Street.
   case options, results
-  /// A trip under way, on All SF and on Market Street: as tall as its contents.
+  /// A trip under way, on All SF and on Market Street. The second is as tall as its contents. The
+  /// first is longer, and leaves the train and the way to it in view.
   case trip, follow
   case vehicle
 
@@ -55,7 +56,8 @@ enum SheetKind: Sendable, Equatable {
     switch self {
     case .home, .station, .results, .vehicle: 0.54
     case .options: 0.66
-    case .trip, .follow: 1
+    case .trip: 0.58
+    case .follow: 1
     }
   }
 

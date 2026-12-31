@@ -157,8 +157,8 @@ struct MapSheet<Header: View, Content: View, Footer: View>: View {
       VStack(alignment: .leading, spacing: 0) {
         if !pinned { top.padding(.horizontal, -SheetMetrics.edge).padding(.top, docked ? 18 : 0).padding(.bottom, SheetMetrics.headerGap) }
         content()
-        // The sheet can cover the map and its credit, but for a trip, which is only as tall as its contents.
-        if !docked, kind != .trip, kind != .follow { CreditsLine(floats: false, showAll: credits).padding(.top, 8) }
+        // The sheet can cover the map and its credit, but for a ride on Market Street, which is only as tall as its contents.
+        if !docked, kind != .follow { CreditsLine(floats: false, showAll: credits).padding(.top, 8) }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { bodyHeight = $0 }

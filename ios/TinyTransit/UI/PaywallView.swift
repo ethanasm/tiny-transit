@@ -114,7 +114,7 @@ struct PaywallView: View {
 
   /// "Then $1.99 a month or $19.99 a year", with "Then" only for someone who has a free trial coming.
   nonisolated static func prices(_ plans: [Plan]) -> String {
-    let costs = plans.map(\.cost).joined(separator: " or ")
+    let costs = plans.sorted { $0.period == .month && $1.period != .month }.map(\.cost).joined(separator: " or ")
     return plans.contains { $0.trialDays != nil } ? "Then \(costs)" : costs
   }
 

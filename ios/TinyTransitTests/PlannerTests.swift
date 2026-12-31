@@ -198,8 +198,13 @@ struct SheetMetricsTests {
     #expect(snaps(.vehicle, header: 48, body: 900, footer: 54).peek == 22 + 48 + 12 + 10 + 54 + 34)
   }
 
-  @Test func aTripIsAsTallAsItsContents() {
-    let trip = snaps(.trip, header: 150, body: 160, footer: 54)
+  @Test func aTripLeavesTheTrainInView() {
+    let trip = snaps(.trip, header: 165, body: 420, footer: 64)
+    #expect(abs(trip.half - 874 * 0.58) < 0.001 && trip.full > trip.half)
+  }
+
+  @Test func aRideIsAsTallAsItsContents() {
+    let trip = snaps(.follow, header: 150, body: 160, footer: 54)
     #expect(trip.full == 22 + 150 + 12 + 2 + 160 + 4 + 10 + 54 + 34)
     #expect(trip.half == trip.full && trip.peek < trip.half)
   }

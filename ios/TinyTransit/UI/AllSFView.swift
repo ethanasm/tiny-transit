@@ -156,7 +156,7 @@ struct AllSFView: View {
   /// What the map is framed in. At its tallest the sheet covers the map, which stays where it was.
   private var openMap: CGRect {
     if kind == .home { return listMap }
-    return open(over: min(sheetHeight, screen.height * (kind == .options ? kind.middle : 0.54)))
+    return open(over: min(sheetHeight, screen.height * kind.middle))
   }
   /// The map beside the list of departures. Its middle is the place that the list is about, at every height of the sheet.
   private var listMap: CGRect { open(over: screen.height * SheetKind.home.middle) }
