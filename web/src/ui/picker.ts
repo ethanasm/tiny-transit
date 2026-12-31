@@ -9,7 +9,7 @@ import type { CityPlanner } from "../data/city";
 import type { MapFilter } from "../map/agencies";
 import { excludedModes } from "../map/sf-fleet";
 import {
-  type Endpoint, type KeyValue, type PlaceList, corridorTwin, inCity, isStation, loadRecents, onCorridor, placeBadges, sameEnd,
+  type Endpoint, type KeyValue, type PlaceList, corridorTwin, endpointBadges, inCity, isStation, loadRecents, onCorridor, sameEnd,
   saveRecents, searchFromMarket,
 } from "./places";
 
@@ -279,7 +279,7 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): void {
     if (!place && !isStation(end)) pip.append(icon(PIN, 20));
     const mid = el("span", "pk-mid");
     mid.append(el("span", "pk-name", end.name));
-    const badges = place ? placeBadges(place, o.lines, o.hidden) : [];
+    const badges = endpointBadges(end, o.lines, o.hidden);
     if (badges.length && !small) {
       const row = el("span", "pk-badges");
       for (const bd of badges) {

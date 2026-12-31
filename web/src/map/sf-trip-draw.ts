@@ -25,6 +25,25 @@ export function fitTrip(cam: SfCamera, legs: Pick<Leg, "path" | "vehicleId">[], 
 /** A part of the trip on the map. An `approach` is the line from the rider's train to where they board it. */
 export type MapLeg = Leg & { approach?: true };
 
+function segHitsBox(ax: number, ay: number, bx: number, by: number, x0: number, y0: number, x1: number, y1: number) {
+  let t0 = 0, t1 = 1;
+  for (const [p, q] of [[-(bx - ax), ax - x0], [bx - ax, x1 - ax], [-(by - ay), ay - y0], [by - ay, y1 - ay]] as const) {
+    if (Math.abs(p) < 1e-6) {
+      if (q < 0) return false;
+    } else {
+      const t = q / p;
+      if (p < 0) {
+        if (t > t1) return false;
+        if (t > t0) t0 = t;
+      } else {
+        if (t < t0) return false;
+        if (t < t1) t1 = t;
+      }
+    }
+  }
+  return t0 <= t1;
+}
+
 /** The art layer is unchanged. Use the stop layer to show only the route's relevant stops. */
 export function drawTrip(ctx: CanvasRenderingContext2D, cam: SfCamera, legs: MapLeg[], color: (ride: Leg) => string, me?: Place) {
   ctx.save();
@@ -42,12 +61,17 @@ export function drawTrip(ctx: CanvasRenderingContext2D, cam: SfCamera, legs: Map
   if (legs.length) {
     ctx.fillStyle = "#1025424a";
     ctx.fillRect(0, 0, cam.width, cam.height);
+    const segments: [number, number, number, number][] = [];
     for (const leg of legs) {
       const walk = leg.kind === "walk";
       ctx.beginPath();
-      for (const p of leg.path) {
-        const {x, y} = cam.screen(p);
+      for (let i = 0; i < leg.path.length; i++) {
+        const {x, y} = cam.screen(leg.path[i]!);
         ctx.lineTo(x, y);
+        if (i > 0) {
+          const prev = cam.screen(leg.path[i - 1]!);
+          segments.push([prev.x, prev.y, x, y]);
+        }
       }
       ctx.strokeStyle = "#0b233f";
       ctx.lineWidth = walk ? 7 : 11;
@@ -63,6 +87,24 @@ export function drawTrip(ctx: CanvasRenderingContext2D, cam: SfCamera, legs: Map
         ctx.stroke();
       }
     }
+    const stopDots: { point: Point; name: string }[] = [];
+    for (const leg of legs) {
+      if (leg.kind !== "ride" || !leg.path.length) continue;
+      if (!leg.approach) stopDots.push({ point: leg.path[0]!, name: leg.from });
+      stopDots.push({ point: leg.path.at(-1)!, name: leg.to });
+    }
+    const start = legs.find(l => !l.approach)?.path[0], end = legs.at(-1)!.path.at(-1);
+    const obstacles: { x: number; y: number; r: number }[] = [
+      ...stopDots.map(({ point }) => ({ ...cam.screen(point), r: 11 })),
+      ...(start ? [{ ...cam.screen(start), r: 12 }] : []),
+      ...(end ? [{ ...cam.screen(end), r: 14 }] : []),
+      ...(me ? [{ ...cam.screen(me), r: 13 }] : []),
+    ];
+    const hitsDot = (x: number, y: number, width: number) => obstacles.some(d =>
+      Math.hypot(Math.max(0, Math.abs(d.x - x) - width / 2), Math.max(0, Math.abs(d.y - y) - 13)) < d.r);
+    const hitsPath = (x: number, y: number, width: number) => segments.some(([ax, ay, bx, by]) =>
+      segHitsBox(ax, ay, bx, by, x - width / 2 - 2, y - 15, x + width / 2 + 2, y + 15));
+
     const labels: {x: number; y: number; width: number}[] = [];
     const named = new Set<string>();
     ctx.font = "bold 13px system-ui,sans-serif";
@@ -75,29 +117,46 @@ export function drawTrip(ctx: CanvasRenderingContext2D, cam: SfCamera, legs: Map
       if (p.x < 0 || p.x > cam.width || p.y < 0 || p.y > cam.height) return;
       const width = Math.min(184, ctx.measureText(name).width + 20);
       const { width: open, height: bottom } = cam.open, left = cam.width - open;
-      for (const y of [p.y + 32, p.y - 32, p.y + 62, p.y - 62]) {
+      const candidates: Point[] = [
+        { x: p.x, y: p.y + 32 },
+        { x: p.x, y: p.y - 32 },
+        { x: p.x + width / 2 + 18, y: p.y },
+        { x: p.x - width / 2 - 18, y: p.y },
+        { x: p.x + width / 2 + 18, y: p.y - 24 },
+        { x: p.x - width / 2 - 18, y: p.y - 24 },
+        { x: p.x + width / 2 + 18, y: p.y + 24 },
+        { x: p.x - width / 2 - 18, y: p.y + 24 },
+        { x: p.x, y: p.y + 62 },
+        { x: p.x, y: p.y - 62 },
+      ];
+      let chosen: Point | undefined;
+      for (const cand of candidates) {
+        const y = cand.y;
         // Beside the buttons at the top right.
-        const x = Math.max(left + width / 2 + 6, Math.min(cam.width - width / 2 - (y < 140 ? 72 : 6), p.x));
+        const x = Math.max(left + width / 2 + 6, Math.min(cam.width - width / 2 - (y < 140 ? 72 : 6), cand.x));
         // The credit is there.
         if (y > bottom - 62 && x - width / 2 < left + 275) continue;
-        if (y < 14 || y > cam.height - 14 || labels.some(l => Math.abs(l.y - y) < 29 && Math.abs(l.x - x) < (l.width + width) / 2 + 4)) continue;
-        labels.push({x, y, width});
-        named.add(name);
-        ctx.fillStyle = "#fff";
-        ctx.beginPath();
-        ctx.roundRect(x - width / 2, y - 13, width, 26, 13);
-        ctx.fill();
-        ctx.fillStyle = "#11253c";
-        ctx.fillText(name, x, y, width - 16);
-        break;
+        if (y < 14 || y > bottom - 14) continue;
+        if (labels.some(l => Math.abs(l.y - y) < 29 && Math.abs(l.x - x) < (l.width + width) / 2 + 4)) continue;
+        if (hitsDot(x, y, width)) continue;
+        if (!hitsPath(x, y, width)) {
+          chosen = { x, y };
+          break;
+        }
+        chosen ??= { x, y };
       }
+      if (!chosen) return;
+      const { x, y } = chosen;
+      labels.push({x, y, width});
+      named.add(name);
+      ctx.fillStyle = "#fff";
+      ctx.beginPath();
+      ctx.roundRect(x - width / 2, y - 13, width, 26, 13);
+      ctx.fill();
+      ctx.fillStyle = "#11253c";
+      ctx.fillText(name, x, y, width - 16);
     }
-    for (const leg of legs) {
-      if (leg.kind !== "ride" || !leg.path.length) continue;
-      if (!leg.approach) label(leg.path[0]!, leg.from);
-      label(leg.path.at(-1)!, leg.to);
-    }
-    const start = legs.find(l => !l.approach)?.path[0], end = legs.at(-1)!.path.at(-1);
+    for (const s of stopDots) label(s.point, s.name);
     if (start) dot(start, "#217aff", 7);
     if (end) dot(end, "#d93950", 9);
   }

@@ -483,7 +483,8 @@ body[data-view="follow"] .scrub { display: none; }
 .tok[data-badge="diamond"].beyond-start::after { content: "‹"; right: calc(100% + 6px); }
 .tok[data-badge="diamond"].beyond-end::after { content: "›"; left: calc(100% + 6px); }
 :is(.ln, .tok, .vc-badge, .pk-badge, .fw-token, .vr-token)[data-badge="dome"] { border-radius: 50% 50% 14% 14% / 62% 62% 14% 14%; }
-:is(.ln, .vc-badge)[data-badge="pill"] { border-radius: 99px; }
+:is(.ln, .vc-badge, .pk-badge)[data-badge="pill"] { border-radius: 99px; }
+.pk-badge[data-badge="pill"] { padding: 0 6px; }
 :is(.row, .dep) .ln[data-badge="pill"] { height: 32px; padding: 0 8px; font-size: 16px; }
 :is(.ln, .tok, .vc-badge, .pk-badge, .fw-token, .vr-token)[data-badge="circle"] { border-radius: 50%; }
 .vr-token.beyond { opacity: 0.6; }

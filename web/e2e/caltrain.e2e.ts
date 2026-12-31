@@ -60,6 +60,15 @@ test("Caltrain badges, vehicle details and station arrivals distinguish service 
     await expect(board.locator(".dep-sub").filter({ hasText: service })).toHaveCount(1);
     await expect(board.getByLabel(`San Francisco, Caltrain ${service} · Northbound: `)).toHaveCount(1);
   }
+  await page.getByRole("button", { name: "Close stop details" }).tap();
+  await page.locator(".sf-where:visible").tap();
+  const dlg = page.getByRole("dialog", { name: "Plan a trip" });
+  await dlg.getByRole("textbox", { name: "To", exact: true }).fill("Caltrain");
+  const fourth = dlg.locator(".pk-sec.search .pk-place", { hasText: "4th & King" });
+  await expect(fourth.locator(".pk-badge")).toHaveText(["N", "T", "Caltrain"]);
+  await expect(fourth.locator('[data-badge="pill"]')).toHaveText("Caltrain");
+  await expect(fourth).toHaveAccessibleDescription("N Judah, T Third, Caltrain");
+  await expect(dlg.locator(".pk-sec.search .pk-place", { hasText: "22nd Street" }).locator(".pk-detail")).toHaveText("Caltrain");
 });
 
 test("the first server clock sync restores trains aged out by a fast device clock", async ({ page }) => {
