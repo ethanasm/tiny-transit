@@ -156,6 +156,7 @@ test("a failed payment leads to fixing it, and nothing is for sale", async ({ pa
   await expect(dialog(page).getByRole("heading", { name: "Payment didn’t go through" })).toBeVisible();
   await expect(dialog(page).getByRole("radio")).toHaveCount(0);
   await expect(dialog(page).getByRole("button", { name: /Subscribe|free trial/ })).toHaveCount(0);
+  await expect(dialog(page)).toContainText("then “Pay failed amount”. Choose a card that works and press “Pay and save”");
   await dialog(page).getByRole("button", { name: "I’ve paid, check again" }).click();
   await expect(dialog(page)).toContainText("The payment hasn’t gone through yet.");
   await dialog(page).getByRole("button", { name: "Fix payment" }).click();

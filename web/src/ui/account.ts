@@ -78,6 +78,9 @@ export function subscriptionText(s: Subscription, now = Date.now() / 1000): stri
   return `Free trial until ${day(until)}, then ${known ?? (s.plan ? `you pay every ${EVERY[s.plan]}` : "you pay")}. ${where}.${deadline}`;
 }
 
+/** What to press on Stripe's page, in the words its buttons have. */
+const FIX_PAYMENT = "On the next page, press your plan’s name, then “Pay failed amount”. Choose a card that works and press “Pay and save”. Then use the link back to Tiny Transit.";
+
 /**
  * The terms above the button, which the person agrees to by pressing it. EU and UK law wants all of
  * them there: the price, the dates, that it renews, how to cancel, the right to withdraw and the reminders.
@@ -436,10 +439,12 @@ class AccountDialog {
       if (!res.ok) throw new Error(`portal: HTTP ${res.status}`);
       location.assign(((await res.json()) as { url: string }).url);
     }, "Couldn’t open the billing page. Please try again."));
-    if (!s.withdrawUntil) return manage;
+    if (!s.withdrawUntil && !s.paymentProblem) return manage;
     const both = el("div", "acct-paid");
-    both.append(
-      manage,
+    both.append(manage);
+    // Only paying from the plan's own page puts the new card on the plan, and Stripe's page sends nobody back.
+    if (s.paymentProblem) both.append(el("p", "acct-note", FIX_PAYMENT));
+    if (s.withdrawUntil) both.append(
       el("p", "acct-note", `Changed your mind? You can withdraw until ${day(s.withdrawUntil, "UTC")}${s.trial ? "." : " and get your last payment back."}`),
       press("Withdraw from contract here", "acct-second", () => this.renderWithdraw(s, account)),
     );
