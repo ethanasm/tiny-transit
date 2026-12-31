@@ -49,7 +49,7 @@ extension CityPlanner {
   struct Leg: Codable, Sendable, Equatable {
     let kind, from: String
     var to, line: String
-    let mode: String
+    var mode: String
     var destination: String
     var vehicleId: String
     var path: [Point]
@@ -72,6 +72,9 @@ extension CityPlanner {
     var train: Sighting? = nil
 
     var walking: Bool { kind == "walk" }
+    /// Its times are the agency's own predictions. BART's are worked out from its schedule and train
+    /// positions, so those are estimates.
+    var live: Bool { predicted == true && mode != "bart" }
     /// A vehicle is on its way for this ride, so its times are worth counting down to.
     var tracked: Bool { !walking && !vehicleId.isEmpty && startAt != nil && endAt != nil }
     /// When to be at the station for this ride: in time to go down to the platform.
@@ -399,7 +402,15 @@ struct TripStage: Equatable {
   }
 
   static func certainty(_ ride: CityPlanner.Leg, fresh: Bool) -> String {
-    !fresh ? "Updating…" : ride.predicted == true ? "Live" : "Live estimate"
+    !fresh ? "Updating…" : ride.live ? "Live" : "Estimated"
+  }
+
+  /// "~7 min" as VoiceOver should say it.
+  static func spoken(_ text: String) -> String { text.replacingOccurrences(of: "~", with: "about ") }
+
+  /// For a whole trip in the list, which is only as sure as its least sure ride.
+  static func certainty(_ trip: CityPlanner.Trip, fresh: Bool) -> String {
+    !trip.live ? "Estimated" : !fresh ? "Updating…" : trip.rides.allSatisfy(\.live) ? "Live" : "Estimated"
   }
 
   /// `badge` names a line as its badge does. `fresh` is false while the reports are old.
@@ -409,6 +420,12 @@ struct TripStage: Equatable {
     let leg = trip.legs[progress.step]
     let last = progress.step + 1 == trip.legs.count
     let ride = leg.walking ? (last ? nil : trip.legs[progress.step + 1]) : leg
+    let live = ride?.live == true
+    /// Minutes until a time of the ride's, with a "~" where that is an estimate.
+    func until(_ at: Double) -> String {
+      let text = left(at, now)
+      return live || text == "Now" ? text : "~" + text
+    }
     var fallback: String?
     if let ride, !progress.aboard, let next = ride.onNext, let at = next.startAt {
       fallback = "Miss it? The \(next.line == ride.line ? "next " : "")\(badge(next)) is at \(clockTime(at))."
@@ -443,7 +460,7 @@ struct TripStage: Equatable {
         return TripStage(kind: .ride, kicker: "Next stop: \(ahead[0].name)", tone: .plain, number: "\(ahead.count) stops",
                          title: off, detail: time, done: done)
       }
-      return TripStage(kind: .ride, kicker: "Get off next", tone: .hurry, number: late ? "1 stop" : left(end, now), title: off, detail: time, done: done)
+      return TripStage(kind: .ride, kicker: "Get off next", tone: .hurry, number: late ? "1 stop" : until(end), title: off, detail: time, done: done)
     }
 
     guard ride.tracked, let board = ride.startAt else {
@@ -457,7 +474,7 @@ struct TripStage: Equatable {
     }
 
     if !leg.walking {
-      return TripStage(kind: .wait, kicker: certainty(ride, fresh: fresh), tone: fresh ? .good : .plain, number: left(board, now),
+      return TripStage(kind: .wait, kicker: certainty(ride, fresh: fresh), tone: fresh && live ? .good : .plain, number: until(board),
                        title: toward(ride, badge(ride)), detail: "Leaves \(ride.from) at \(clockTime(board))", fallback: fallback, done: aboard(ride, badge(ride)))
     }
 
@@ -477,10 +494,12 @@ struct TripStage: Equatable {
     } else if assumed {
       (kicker, tone) = ("You should be on your way", .good)
     } else {
-      (kicker, tone) = spare < 60 ? ("Leave now", .good) : ("Leave in \(Int(spare / 60)) min", .good)
+      kicker = spare < 60 ? "Leave now" : "Leave in \(live ? "" : "~")\(Int(spare / 60)) min"
+      tone = live ? .good : .plain
     }
-    return TripStage(kind: .go, kicker: kicker, tone: tone, number: left(there, now), title: "Be at \(ride.from) by \(clockTime(there))",
-                     detail: "\(leg.minutes) min walk · \(badge(ride)) leaves at \(clockTime(board))", fallback: fallback, done: "I’m at \(ride.from)")
+    let sure = live ? "" : " · " + certainty(ride, fresh: fresh)
+    return TripStage(kind: .go, kicker: kicker, tone: tone, number: until(there), title: "Be at \(ride.from) by \(clockTime(there))",
+                     detail: "\(leg.minutes) min walk · \(badge(ride)) leaves at \(clockTime(board))\(sure)", fallback: fallback, done: "I’m at \(ride.from)")
   }
 
   static func miles(_ metres: Double) -> String { String(format: "%.2f mi", metres / 1609.344) }

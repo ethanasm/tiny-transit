@@ -151,7 +151,7 @@ struct CityOptionsSheet: View {
     // Green is for live times.
     let old = journey.updating(at: now)
     if trip.legs.first?.walking == true { return (stage.kicker, old ? .plain : stage.tone) }
-    return (stage.number == "Now" ? "Leaving now" : "Leaves in \(stage.number)", old ? .plain : .good)
+    return (stage.number == "Now" ? "Leaving now" : "Leaves in \(stage.number)", old || !ride.live ? .plain : .good)
   }
 
   /// "Be at Church by 8:37, K leaves 8:38, 8:48".
@@ -163,15 +163,14 @@ struct CityOptionsSheet: View {
   private func summary(_ trip: CityPlanner.Trip) -> String {
     let rides = trip.rides.count
     if rides == 0 { return "Walking only" }
-    let certainty = !trip.live ? "Estimate" : journey.updating(at: now) ? "Updating…" : "Live"
-    return "\(certainty) · \(trip.minutes) min, \(trip.walking) walking" + (rides == 1 ? "" : " · " + plural(rides - 1, "transfer"))
+    return "\(TripStage.certainty(trip, fresh: !journey.updating(at: now))) · \(trip.minutes) min, \(trip.walking) walking" + (rides == 1 ? "" : " · " + plural(rides - 1, "transfer"))
   }
 
   private func spoken(_ trip: CityPlanner.Trip) -> String {
     let legs = trip.legs.map { leg in
       leg.walking ? "walk \(plural(leg.minutes, "minute"))" : "\(CityRail.serviceName(leg.mode)) \(lines.name(leg)) toward \(leg.destination)"
     }
-    return ([headline(trip).0, arrival(trip, journey)] + legs + [note(trip), summary(trip)].compactMap { $0 }).joined(separator: ", ")
+    return ([TripStage.spoken(headline(trip).0), arrival(trip, journey)] + legs + [note(trip), summary(trip)].compactMap { $0 }).joined(separator: ", ")
   }
 
   /// "9:40, 10:00", with its line on one that differs: "9:40, K 9:41".
@@ -290,10 +289,11 @@ struct CityActiveTrip: View {
   private func heading(_ stage: TripStage, _ trip: CityPlanner.Trip) -> some View {
     let time = BigTime(stage.number)
     return VStack(alignment: .leading, spacing: 3) {
-      if !stage.kicker.isEmpty { Text(stage.kicker).font(.rowTitle).foregroundStyle(color(stage.tone)) }
+      if !stage.kicker.isEmpty { Text(stage.kicker).font(.rowTitle).foregroundStyle(color(stage.tone)).accessibilityLabel(TripStage.spoken(stage.kicker)) }
       HStack(alignment: .firstTextBaseline, spacing: 6) {
         Text(time.number).font(.system(size: min(84, (time.unit.isEmpty ? 38 : 60) * scale), weight: .bold).width(.expanded)).monospacedDigit()
           .contentTransition(.numericText(countsDown: true))
+          .accessibilityLabel(TripStage.spoken(time.number))
         if !time.unit.isEmpty { Text(time.unit).font(.sheetTitle) }
       }
       .lineLimit(1).minimumScaleFactor(0.5)
@@ -382,7 +382,7 @@ struct CityActiveTrip: View {
         row(ahead[i].name, last ? "Get off here" : i == 0 ? "Next stop" : "", at: ahead[i].at > now ? ahead[i].at : nil, of: leg)
       }
     } else {
-      let estimate = leg.tracked ? TripStage.certainty(leg, fresh: !journey.updating(at: now)) : "Estimate"
+      let estimate = leg.tracked ? TripStage.certainty(leg, fresh: !journey.updating(at: now)) : "Estimated"
       let kind = lines.service(leg.line, id: leg.vehicleId)?.name ?? CityRail.serviceName(leg.mode)
       row("Toward \(leg.destination)", "Board at \(leg.from) · \(estimate)", at: leg.startAt, of: leg)
       row("Get off at \(leg.to)", "\(kind) · \(leg.shownMinutes) min · \(plural(leg.stops, "stop"))", at: leg.endAt, symbol: "mappin.and.ellipse")
