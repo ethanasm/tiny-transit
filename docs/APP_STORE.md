@@ -86,8 +86,17 @@
   attribution and any permissions for marks. The [license](../LICENSE)
   covers original work only. Review the [BART agreement](https://www.bart.gov/schedules/developers/developer-license-agreement)
   and the registered [511 agreement](https://511.org/media/6658/show).
-  Retain evidence of the linked 511 credit and send launch documentation
-  to MTC within 30 days of launch under section 2(g).
+  The sources' own terms were read on December 30, 2026, except that USGS's page
+  didn't load and Golden Gate Transit has none we could find. In the listing, use
+  511's own credit, "Data provided by 511.org": section 5(c) allows its name in
+  marketing only for the credit. Still open: OpenStreetMap's credit has to be
+  readable on both maps without a tap.
+- [ ] Send MTC the launch documentation that section 2(g) of the 511 agreement
+  wants within 30 days of launch: screenshots, the live address and proof of the
+  linked 511 credit.
+  The agreement doesn't say what counts as launch. The website was first deployed
+  from this repository on December 12, 2026 and was open to everyone until
+  December 30, so the safe date is January 11, 2027.
 - [ ] Confirm rights for [Golden Gate Transit and SamTrans](../NOTICE.md)
   route names, shapes, passenger stops and artwork. Golden Gate's come from
   511 and are covered by its agreement, which doesn't warrant who owns the data. The SamTrans routes
@@ -179,8 +188,8 @@ at departures between Castro and the Ferry Building.
 Bus positions appear on the map. The planner does not route trips by bus.
 Walking routes are approximate and vehicle reports can be delayed. BART
 positions are estimated from arrival predictions. Tiny Transit is independent
-of the transit agencies. Transit data comes from 511.org, BART, Caltrain and
-SamTrans.
+of the transit agencies. Data provided by 511.org. More data comes from BART,
+Caltrain and SamTrans.
 
 The download is free. The live map needs a subscription: $1.99 a month or
 $19.99 a year, after a 14-day free trial. Until you subscribe, you can explore
@@ -200,7 +209,7 @@ in order, for both sizes: 1320x2868 for the large Dynamic Island display and
 [Apple requires](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/).
 Retake 02-compare-trips and 03-trip-preview first, once
 [#207](https://github.com/ethanasm/tiny-transit/pull/207) changes the trip
-screens. They were taken on December 30, 2026 on iOS 26 from the code released
+screens. The ten pictures were taken on December 30, 2026 on iOS 26 from the code released
 as 0.56.0. All SF plays
 back the recorded weekday morning in `web/public/demo/sf.json`, with three
 example Caltrain trains added, and Market Street its recorded snapshot. The

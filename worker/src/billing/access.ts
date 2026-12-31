@@ -21,7 +21,7 @@ const DAY = 86_400;
  * Stripe charges about an hour late and RevenueCat reports it only once paid. It also covers
  * RevenueCat being down.
  */
-const RENEWAL_SECONDS = DAY;
+export const RENEWAL_SECONDS = DAY;
 /** How often to ask again while a renewal is due. */
 const RETRY_SECONDS = 300;
 

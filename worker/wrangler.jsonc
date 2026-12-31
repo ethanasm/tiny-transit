@@ -27,14 +27,14 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TransitHub"] }],
   // Accounts and payment. BILLING_MODE is the switch: without it all of this is off, and the live map is
   // open to everyone. SITE_OPEN opens the website. Until "SITE_OPEN": "on" is under vars, which needs the
-  // maintainer's yes, visitors get web/public/closed.html, only the people in the FREE_PEOPLE secret can
-  // sign in, and nobody can buy. RESEND_API_KEY is only for selling in the EU and the UK.
+  // maintainer's yes, visitors get web/public/closed.html, only the people in the FREE_PEOPLE and
+  // SIGN_IN_PEOPLE secrets can sign in, and nobody can buy. RESEND_API_KEY is only for selling in the EU and the UK.
   // After adding a file to migrations/, run
   // `npx wrangler d1 migrations apply ACCOUNTS --remote -c worker/wrangler.jsonc`.
   "d1_databases": [
     { "binding": "ACCOUNTS", "database_name": "tiny-transit-accounts", "database_id": "a4bf6623-e4f2-43f1-bde5-416730af76b5", "migrations_dir": "migrations" }
   ],
-  // Once an hour, src/billing/jobs.ts: reminders, reports and a daily check of each subscription. To try it
+  // Once an hour, src/billing/jobs.ts: account totals for the log, reminders, reports and a daily check of each subscription. To try it
   // locally: an ACCOUNTS database with the migrations, BILLING_MODE "test", ACCOUNTS_SECRET and the test
   // keys in .dev.vars, then `wrangler dev --test-scheduled` and a request to /__scheduled.
   "triggers": { "crons": ["17 * * * *"] },

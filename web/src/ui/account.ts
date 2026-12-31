@@ -25,6 +25,8 @@ interface Offer {
   currency: Currency | null;
   /** Until the website opens, the server shows this page only to people with access. */
   open?: false;
+  /** While new subscriptions are stopped. There is no currency then either. */
+  selling?: false;
 }
 
 export type Account = Offer & (
@@ -48,7 +50,7 @@ const cost = (currency: Currency, plan: Plan) => `${priceText(currency, plan)} a
 /** Under a plan's name. */
 const billed = (currency: Currency, plan: Plan) => plan === "monthly" ? "Billed every month"
   : `Saves ${moneyText(currency, 12 * PRICES[currency].monthly - PRICES[currency].yearly)} over a year of monthly`;
-const NOT_SOLD_HERE = "Not sold on our website in your country yet.";
+const unsoldText = (account: Offer) => account.selling === false ? "Subscriptions aren’t on sale here right now." : "Not sold on our website in your country yet.";
 const NAME: Record<Provider, string> = { google: "Google", apple: "Apple" };
 const LOGO: Record<Provider, string> = {
   google: '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>',
@@ -342,7 +344,7 @@ class AccountDialog {
         "See every train and bus, live",
         el("p", "", account.currency
           ? `Try it free for ${TRIAL_DAYS} days. After that it’s ${cost(account.currency, "monthly")} or ${cost(account.currency, "yearly")}, on iPhone and the web.`
-          : NOT_SOLD_HERE),
+          : unsoldText(account)),
         el("p", "", account.currency ? "Sign in to start, or to use the subscription you already have." : "Sign in to use the subscription you already have."),
         this.signInLinks(account.providers),
         this.legal(),
@@ -394,7 +396,7 @@ class AccountDialog {
     showTerms();
     this.show(
       trial && currency ? `Try it free for ${TRIAL_DAYS} days` : "Subscribe to see it live",
-      ...(!account.canSubscribe ? [el("p", "", "Subscriptions aren’t on sale here right now.")] : currency ? [plans, terms, buy] : [el("p", "", NOT_SOLD_HERE)]),
+      ...(!account.canSubscribe ? [el("p", "", "Subscriptions aren’t on sale here right now.")] : currency ? [plans, terms, buy] : [el("p", "", unsoldText(account))]),
       this.check("Check for a subscription bought on iPhone", "This account has no subscription. If you subscribed with another sign-in, sign out here and use that one. If you paid on iPhone, sign in to the app with the same Google or Apple account."),
       this.signedInAs(account),
       this.legal(),
@@ -605,7 +607,7 @@ function fillBar(at: HTMLElement, account: Account | null): void {
   main.hidden = currency === null;
   at.querySelector<HTMLElement>(".demo-in")!.textContent = account?.signedIn ? "Account" : "Sign in";
   // The price waits for the server, which knows what this visitor pays in.
-  at.querySelector("p")!.textContent = currency === null ? NOT_SOLD_HERE
+  at.querySelector("p")!.textContent = account && currency === null ? unsoldText(account)
     : !currency ? `${TRIAL_DAYS} days free to start.`
     : `${trial ? `${TRIAL_DAYS} days free, then ` : ""}${cost(currency, "monthly")} or ${cost(currency, "yearly")}.`;
 }

@@ -181,11 +181,14 @@ and [municipal data notes](art/pilot/CITY.md).
 - `shared/data/market-streets.json`, Market cross streets extracted from `routes.json`.
 - The street route shapes in `shared/data/static.json`, which are the GTFS
   shapes map-matched to those roads and rails.
+- The Caltrain approach to 4th & King in `web/public/sf/rail.json`, drawn through the yard tracks
+  in the BBBike extract, and the copy of it in `shared/data/city-network.json`.
 
 © OpenStreetMap contributors. This data is available under the
 [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/),
-and `lanes.json`, `market-stations.json`, `city-stations.json`, `market-streets.json`, and the street route shapes, as data
-derived from it, are available under the ODbL too. See <https://www.openstreetmap.org/copyright>.
+and `lanes.json`, `market-stations.json`, `city-stations.json`, `market-streets.json`,
+the street route shapes and that Caltrain approach, as data derived from it, are
+available under the ODbL too. See <https://www.openstreetmap.org/copyright>.
 
 ### Transit data from 511.org and BART
 

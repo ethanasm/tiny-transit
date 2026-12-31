@@ -16,9 +16,15 @@ export interface AccountsEnv {
   TEST_PEOPLE?: string;
   /**
    * "on" opens the live website to everyone: anyone can sign in and buy. Until then it shows a page that
-   * says so, only FREE_PEOPLE can sign in, and nobody can buy there. It means nothing in "test".
+   * says so, only FREE_PEOPLE and SIGN_IN_PEOPLE can sign in, and nobody can buy there. It means nothing in "test".
    */
   SITE_OPEN?: string;
+  /**
+   * Set to "off", it stops new subscriptions on the website after it has opened. Anything but "on" does,
+   * so a typo can't keep selling. Subscribers still sign in, watch,
+   * fix a payment, cancel and get refunds. Apple's sales are stopped in App Store Connect.
+   */
+  WEB_SALES?: string;
   /**
    * People who use it for free: email addresses with commas between them. A secret, because the
    * addresses are private. It counts only for an address its owner has proved: Gmail or Google Workspace
@@ -26,6 +32,11 @@ export interface AccountsEnv {
    * list count for nobody.
    */
   FREE_PEOPLE?: string;
+  /**
+   * People who can sign in before the website opens and pay like anyone else, to try subscribing on
+   * iPhone. Written as FREE_PEOPLE is, and a secret for the same reason. It means nothing once open.
+   */
+  SIGN_IN_PEOPLE?: string;
   ACCOUNTS?: Database;
   /** Encrypts Apple's tokens and the account a sign-in is being added to. At least 32 characters. */
   ACCOUNTS_SECRET?: string;
@@ -60,12 +71,16 @@ export interface AccountsConfig {
   open: boolean;
   /** Lower-case addresses, or null when the list is set and can't be read. */
   freePeople: ReadonlySet<string> | null;
+  /** The same, for people who can sign in early but get nothing free. Empty once the website is open. */
+  signInPeople: ReadonlySet<string> | null;
+  /** Whether the website sells new subscriptions. */
+  selling: boolean;
   /** Whether this person may sign in. */
   welcomes: (who: Pick<Identity, "email" | "trustedEmail">) => boolean;
 }
 
 const ADDRESS = /^[^\s@,;<>"']+@[^\s@,;<>"'.]+(?:\.[^\s@,;<>"'.]+)+$/;
-function readFreePeople(list = ""): ReadonlySet<string> | null {
+function readPeople(list = ""): ReadonlySet<string> | null {
   if (!list.trim()) return new Set();
   const people = list.toLowerCase().split(",").map((p) => p.trim());
   return people.every((p) => ADDRESS.test(p)) ? new Set(people) : null;
@@ -86,9 +101,10 @@ export function accountsConfig(env: AccountsEnv): AccountsConfig | null {
     : null;
   const people = new Set((env.TEST_PEOPLE ?? "").toLowerCase().split(",").map((p) => p.trim()).filter(Boolean));
   const open = mode === "test" || env.SITE_OPEN === "on";
-  const freePeople = readFreePeople(env.FREE_PEOPLE);
+  const freePeople = readPeople(env.FREE_PEOPLE);
+  const signInPeople = open ? new Set<string>() : readPeople(env.SIGN_IN_PEOPLE);
   const welcomes = ({ email, trustedEmail }: Pick<Identity, "email" | "trustedEmail">) => mode === "test"
     ? people.has("*") || (email !== null && people.has(email))
-    : open || (!!trustedEmail && !!freePeople?.has(trustedEmail.toLowerCase()));
-  return { mode, db: env.ACCOUNTS, secret: env.ACCOUNTS_SECRET, google, apple, open, freePeople, welcomes };
+    : open || (!!trustedEmail && [freePeople, signInPeople].some((list) => list?.has(trustedEmail.toLowerCase())));
+  return { mode, db: env.ACCOUNTS, secret: env.ACCOUNTS_SECRET, google, apple, open, selling: open && (env.WEB_SALES || "on") === "on", freePeople, signInPeople, welcomes };
 }

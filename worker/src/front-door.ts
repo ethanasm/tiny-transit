@@ -1,12 +1,12 @@
 // Until the live website opens (SITE_OPEN in accounts/config.ts), the map's page is only for people with
-// access. Everyone else gets web/public/closed.html in its place. Once it is open, someone who isn't
+// access, or on the SIGN_IN_PEOPLE list. Everyone else gets web/public/closed.html in its place. Once it is open, someone who isn't
 // signed in gets web/public/open.html, which leads to signing in and to the demo. The live data has its
 // own check.
 import { priceText } from "../../shared/src/prices";
 import { accountsConfig } from "./accounts/config";
 import { cookie, reason, SESSION } from "./accounts/http";
 import type { Log } from "./axiom";
-import { type BillingDeps, currencyFor, hasAccess } from "./billing/routes";
+import { type BillingDeps, currencyFor, mayEnter } from "./billing/routes";
 import type { ServeEnv } from "./serve";
 
 /** What the page says about the sign-in that led back to it, by the result in the address. */
@@ -20,6 +20,9 @@ const SAID: Record<string, string> = {
 const SAID_OPEN: Record<string, string> = { ...SAID, uninvited: "This account can’t use the test site. Please use a different one." };
 /** An address with one of these is for the map: the demo, or a trip someone shared. */
 const FOR_THE_MAP = ["demo", "from", "to"];
+/** In web/public/open.html, and what it says while sales are stopped. */
+const UNSOLD = "Not sold on our website in your country yet.";
+const STOPPED = "Subscriptions aren’t on sale here right now.";
 const SLOT = "<!-- said -->";
 
 /** Null leaves the request to the usual files. */
@@ -39,9 +42,10 @@ export async function frontDoor(request: Request, env: ServeEnv, log: Log, overr
     if (open) {
       if (worker || cookie(request, SESSION) || FOR_THE_MAP.some((name) => url.searchParams.has(name))) return null;
       const currency = currencyFor(request, env, accounts);
-      edit = (html) => !currency ? html.replace("<html", "<html data-unsold")
+      edit = (html) => !accounts.selling ? html.replace("<html", "<html data-unsold").replace(UNSOLD, STOPPED)
+        : !currency ? html.replace("<html", "<html data-unsold")
         : (["monthly", "yearly"] as const).reduce((page, plan) => page.replaceAll(priceText("usd", plan), priceText(currency, plan)), currency === "usd" ? html : html.replace("Plus tax where it applies", "VAT included"));
-    } else known = !worker && await hasAccess(request, env, accounts, { log, ...overrides });
+    } else known = !worker && await mayEnter(request, env, accounts, { log, ...overrides });
   } catch (err) {
     // Closed stays closed when the database can't be asked.
     log(JSON.stringify({ event: "front_door_failed", error: reason(err) }));

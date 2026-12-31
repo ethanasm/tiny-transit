@@ -75,6 +75,14 @@ const toSaved = (r: Row): Saved => endWithdrawn({
 /** Longer than sending one takes. */
 const EMAIL_CLAIM_SECONDS = 60;
 
+export interface Totals {
+  total: number;
+  new_1d: number;
+  new_7d: number;
+  trialing: number;
+  paying: number;
+}
+
 export class BillingStore {
   constructor(private readonly db: Database, private readonly secret: string, private readonly mode: "test" | "live") {}
 
@@ -85,6 +93,11 @@ export class BillingStore {
   /** Set by hand on the account, or one of its verified addresses is on the list. */
   async isFree(userId: string, people: ReadonlySet<string>): Promise<boolean> {
     if ((await this.db.prepare("SELECT free FROM users WHERE id = ?").bind(userId).first<number>("free")) === 1) return true;
+    return this.isListed(userId, people);
+  }
+
+  /** Whether one of its verified addresses is on the list. */
+  async isListed(userId: string, people: ReadonlySet<string>): Promise<boolean> {
     if (!people.size) return false;
     const { results } = await this.db.prepare("SELECT trusted_email AS email FROM identities WHERE user_id = ? AND trusted_email IS NOT NULL").bind(userId).all<{ email: string }>();
     return results.some(({ email }) => people.has(email.toLowerCase()));
@@ -217,6 +230,29 @@ export class BillingStore {
       `UPDATE subscriptions SET country = CASE WHEN sold_at = ?1 THEN COALESCE(?3, country) ELSE ?3 END, currency = ?2, sold_at = ?1
        WHERE user_id = ?4 AND store = 'stripe' AND (sold_at IS NULL OR sold_at <= ?1)`,
     ).bind(sale.at, sale.currency, sale.country, userId).run();
+  }
+
+  /**
+   * How many accounts there are, for the hourly log. Days are UTC days, today included. Someone with both
+   * a trial and a paid subscription is paying. Purchases that cost nothing, such as TestFlight's,
+   * don't count. Nor do iPhone subscribers who never signed in: they have no account, and only RevenueCat sees them.
+   */
+  async totals(now: number, renewalSeconds: number): Promise<Totals> {
+    const today = now - (now % 86_400);
+    const row = await this.db.prepare(
+      `WITH open AS (
+         SELECT user_id, MIN(is_trial) AS trial FROM subscriptions
+         WHERE sandbox = ? AND expires_at + (CASE WHEN will_renew = 1 AND problem_since IS NULL THEN ? ELSE 0 END) > ?
+           AND NOT (store = 'stripe' AND withdrawn_at IS NOT NULL AND period_started_at <= withdrawn_at)
+         GROUP BY user_id
+       )
+       SELECT (SELECT COUNT(*) FROM users) AS total,
+         (SELECT COUNT(*) FROM users WHERE created_at >= ?) AS new_1d,
+         (SELECT COUNT(*) FROM users WHERE created_at >= ?) AS new_7d,
+         (SELECT COUNT(*) FROM open WHERE trial = 1) AS trialing,
+         (SELECT COUNT(*) FROM open WHERE trial = 0) AS paying`,
+    ).bind(Number(this.mode === "test"), renewalSeconds, now, today, today - 6 * 86_400).first<Totals>();
+    return row!;
   }
 
   /** Ends the website's subscription for good. `ended` are Stripe's ids, for RevenueCat. */
