@@ -43,11 +43,13 @@ struct CityMarkerMotion {
     var scale: Double
   }
 
-  /// The scale of a dot next to the badges'.
-  static let dotScale = 0.3
+  /// A large marker shrinks to this scale while the small one fades in over it.
+  static let dotScale = 0.5
   /// Halfway between the two, both are solid. From here down a marker is
-  /// tapped as a dot, so there is exactly one of the two targets at any moment.
-  static let tapsAsDot = 0.42
+  /// tapped as a small one, so there is exactly one of the two targets at any moment.
+  static let tapsAsDot = 0.62
+  /// From here up nothing shows of the small one.
+  static let fullOnly = 0.74
   /// There must be room for a bigger marker for this long before a vehicle takes it.
   private static let dwell = 0.9
   /// Keep drawing this much longer, for one that is ready to have its turn.
@@ -61,7 +63,7 @@ struct CityMarkerMotion {
   private struct State {
     var hold: CityMarkers.Hold
     var x, y: Spring
-    /// From 0, a dot, through 1, the mini badge, to 2, the full one.
+    /// From 0, the small marker, to 1, the large one.
     var grown: Spring
     /// When there first was room for a bigger marker.
     var since: Double?
@@ -106,7 +108,7 @@ struct CityMarkerMotion {
     for item in items {
       let placement = item.placement
       let dx = Double(placement.centre.x - item.centre.x), dy = Double(placement.centre.y - item.centre.y)
-      let grown = Double(2 - placement.tier.rawValue)
+      let grown = placement.tier == .full ? 1.0 : 0
       let was = states[item.id]
       var state = State(hold: .init(tier: placement.tier, offset: CGPoint(x: dx, y: dy)), x: Spring(at: dx),
                         y: Spring(at: dy), grown: Spring(at: grown), since: nil, world: item.world)
@@ -132,7 +134,7 @@ struct CityMarkerMotion {
       if let since = state.since, !reduced, clock - since < Self.dwell + Self.turn { moving = true }
       next[item.id] = state
       drawn.append(Drawn(centre: CGPoint(x: item.centre.x + state.x.at, y: item.centre.y + state.y.at),
-                         scale: Self.size(state.grown.at, full: item.full)))
+                         scale: Self.dotScale + (item.full - Self.dotScale) * state.grown.at))
     }
     states = next
     last = clock
@@ -140,10 +142,6 @@ struct CityMarkerMotion {
     return drawn
   }
 
-  private static func size(_ grown: Double, full: Double) -> Double {
-    let mini = CityMarkers.miniScale
-    return grown < 1 ? dotScale + (mini - dotScale) * grown : mini + (full - mini) * (grown - 1)
-  }
 }
 
 /// The route badges beside full-size vehicles at street zoom. Each keeps its

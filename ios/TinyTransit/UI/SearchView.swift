@@ -27,6 +27,7 @@ struct SearchView: View {
   @State private var spin = 0.0
   @FocusState private var focused: PickerStep?
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   init(model: AppModel, journey: CityJourney, step: PickerStep, onMarket: Bool, plan: @escaping (CityJourney.Pair) -> Void,
        board: @escaping (CityPlanner.Place) -> Void) {
@@ -168,22 +169,24 @@ struct SearchView: View {
     let name = place?.name ?? (waitingForLocation == step ? "My location" : nil)
     return HStack(spacing: 12) {
       icon().frame(width: 20)
-      Text(step == .from ? "From" : "To").font(.system(.subheadline, weight: .semibold)).foregroundStyle(Theme.muted).frame(minWidth: 40, alignment: .leading)
-      TextField(
-        "", text: on ? $query : .constant(name ?? ""),
-        prompt: Text(on && name != nil ? name! : "Station, address or landmark").foregroundStyle(Theme.muted)
-      )
-      .font(.rowTitle)
-      .foregroundStyle(Theme.ink)
-      .textInputAutocapitalization(.words)
-      .autocorrectionDisabled()
-      .submitLabel(.search)
-      .onSubmit { if let first = found.first { choose(first) } }
-      .focused($focused, equals: step)
-      .onTapGesture { focused = step }
-      .accessibilityLabel(step == .from ? "From" : "To")
-      .accessibilityValue(name ?? "")
-      .accessibilityIdentifier("field-\(step.rawValue)")
+      SideBySide(spacing: 12, stackedSpacing: 0) {
+        Text(step == .from ? "From" : "To").font(.system(.subheadline, weight: .semibold)).foregroundStyle(Theme.muted).frame(minWidth: 40, alignment: .leading)
+        TextField(
+          "", text: on ? $query : .constant(name ?? ""),
+          prompt: Text(on && name != nil ? name! : "Station, address or landmark").foregroundStyle(Theme.muted)
+        )
+        .font(.rowTitle)
+        .foregroundStyle(Theme.ink)
+        .textInputAutocapitalization(.words)
+        .autocorrectionDisabled()
+        .submitLabel(.search)
+        .onSubmit { if let first = found.first { choose(first) } }
+        .focused($focused, equals: step)
+        .onTapGesture { focused = step }
+        .accessibilityLabel(step == .from ? "From" : "To")
+        .accessibilityValue(name ?? "")
+        .accessibilityIdentifier("field-\(step.rawValue)")
+      }
     }
     .padding(.horizontal, 14)
     .frame(minHeight: 56)
@@ -361,14 +364,19 @@ struct SearchView: View {
 
   private func place(_ place: SearchPlace) -> Place? { place.corridor.flatMap { model.place($0) } }
 
+  /// A row holds a name, its badges, the distance and "Departures", so it fills up early.
+  private static let stacksFrom = DynamicTypeSize.xxLarge
+
   private func row(_ place: SearchPlace, rides: [String: Int]? = nil, track: Track? = nil) -> some View {
     let onCorridor = self.place(place)
-    return HStack(spacing: 4) {
+    return SideBySide(spacing: 4, stackedSpacing: 0, from: Self.stacksFrom) {
       placeButton(place, onCorridor, rides: rides, track: track)
       if onCorridor?.station ?? place.city?.station ?? false {
         Button { departures(place) } label: {
           Text("Departures").font(.system(.subheadline, weight: .semibold)).foregroundStyle(Theme.muted).fixedSize()
             .padding(.horizontal, 6)
+            // Under the name, it lines up with it.
+            .padding(.leading, typeSize >= Self.stacksFrom ? 34 : 0)
             .frame(minHeight: 44)
             .contentShape(.rect)
         }
@@ -401,20 +409,23 @@ struct SearchView: View {
     } label: {
       HStack(spacing: 14) {
         marker(track, highlight: isFrom || isTo, small: small)
-        VStack(alignment: .leading, spacing: 5) {
-          Text(place.name)
-            .font(.system(small ? .subheadline : .body, weight: small ? .medium : .semibold))
-            .foregroundStyle(current?.id == place.id ? Theme.ink : small ? Theme.muted : Theme.ink)
-            .multilineTextAlignment(.leading)
-          if !badges.isEmpty {
-            badgeRows(badges)
-          } else if let detail {
-            Text(detail).font(.rowDetail).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
+        SideBySide(spacing: 18) {
+          VStack(alignment: .leading, spacing: 5) {
+            Text(place.name)
+              .font(.system(small ? .subheadline : .body, weight: small ? .medium : .semibold))
+              .foregroundStyle(current?.id == place.id ? Theme.ink : small ? Theme.muted : Theme.ink)
+              .multilineTextAlignment(.leading)
+            if !badges.isEmpty {
+              badgeRows(badges)
+            } else if let detail {
+              Text(detail).font(.rowDetail).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
+            }
           }
+          .fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          if let side { sideText(side, highlight: isFrom || isTo) }
         }
         .padding(.vertical, small ? 9 : 12)
-        Spacer(minLength: 4)
-        if let side { sideText(side, highlight: isFrom || isTo) }
       }
       .frame(minHeight: small ? 44 : 64)
       .contentShape(.rect)

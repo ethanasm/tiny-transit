@@ -21,6 +21,7 @@ struct CityOptionsSheet: View {
   let now: Double
   let part: SheetPart
   let close: () -> Void
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     if part == .header { header } else { list }
@@ -33,7 +34,7 @@ struct CityOptionsSheet: View {
       if let pair = journey.pair {
         Button { journey.picker = .from } label: {
           HStack(spacing: 6) {
-            Text("from \(pair.from.name)").lineLimit(1)
+            Text("from \(pair.from.name)").lineLimit(typeSize.isAccessibilitySize ? 3 : 1).multilineTextAlignment(.leading)
             Image(systemName: "pencil").font(.system(size: 13, weight: .bold))
           }
           .font(.rowDetail).foregroundStyle(Theme.muted)
@@ -319,6 +320,8 @@ struct CityActiveTrip: View {
       .buttonStyle(.action)
       .accessibilityIdentifier("city-next")
     }
+    // The buttons stay on screen, so past this size they would push the trip itself off it.
+    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
   }
 
   // MARK: - The rest
@@ -398,13 +401,15 @@ struct CityActiveTrip: View {
           }
         }
         .frame(minWidth: 34)
-        VStack(alignment: .leading, spacing: 1) {
-          Text(title).font(.rowTitle).foregroundStyle(Theme.ink)
-          if !detail.isEmpty { Text(detail).font(.rowDetail).foregroundStyle(Theme.muted) }
+        SideBySide(spacing: 12) {
+          VStack(alignment: .leading, spacing: 1) {
+            Text(title).font(.rowTitle).foregroundStyle(Theme.ink)
+            if !detail.isEmpty { Text(detail).font(.rowDetail).foregroundStyle(Theme.muted) }
+          }
+          .fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          if let time { Text(clockTime(time)).font(.system(.subheadline, weight: .semibold)).foregroundStyle(Theme.text).monospacedDigit() }
         }
-        .fixedSize(horizontal: false, vertical: true)
-        Spacer(minLength: 4)
-        if let time { Text(clockTime(time)).font(.system(.subheadline, weight: .semibold)).foregroundStyle(Theme.text).monospacedDigit() }
       }
       .padding(.vertical, 8)
       .frame(minHeight: 56)

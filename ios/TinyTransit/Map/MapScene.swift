@@ -1112,7 +1112,7 @@ private struct TextureCache {
       let kind = BadgeShape(text)
       return Self.pill(text, font: .systemFont(ofSize: 12, weight: .heavy), height: 20, minWidth: 20, padding: kind.long ? 11 : 0,
         fill: UIColor(red: bg.r, green: bg.g, blue: bg.b, alpha: 1), textColor: UIColor(red: fg.r, green: fg.g, blue: fg.b, alpha: 1),
-        stroke: Self.ink, radius: kind.radius(20, wide: 10))
+        stroke: Self.ink, outline: BadgeOutline(text, wide: 10))
     }
   }
 
@@ -1148,7 +1148,7 @@ private struct TextureCache {
 
   private static func pill(
     _ text: String, font: UIFont, height: CGFloat, minWidth: CGFloat, padding: CGFloat, fill: UIColor, textColor: UIColor,
-    stroke: UIColor, radius: CGFloat? = nil, icon: UIImage? = nil
+    stroke: UIColor, radius: CGFloat? = nil, outline: BadgeOutline? = nil, icon: UIImage? = nil
   ) -> SKTexture {
     let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: textColor]
     let textSize = (text as NSString).size(withAttributes: attrs)
@@ -1158,7 +1158,7 @@ private struct TextureCache {
     let size = CGSize(width: w + margin * 2, height: height + margin * 2)
     let image = UIGraphicsImageRenderer(size: size).image { ctx in
       let rect = CGRect(x: margin, y: margin, width: w, height: height)
-      let path = UIBezierPath(roundedRect: rect, cornerRadius: radius ?? height / 2)
+      let path = outline.map { UIBezierPath(cgPath: $0.path(in: rect).cgPath) } ?? UIBezierPath(roundedRect: rect, cornerRadius: radius ?? height / 2)
       ctx.cgContext.setShadow(offset: CGSize(width: 0, height: 1), blur: 3, color: UIColor(white: 0, alpha: 0.45).cgColor)
       fill.setFill()
       path.fill()

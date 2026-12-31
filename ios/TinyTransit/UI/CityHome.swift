@@ -52,9 +52,8 @@ struct CityNearby: View {
 
   private func group(_ stop: CityPlanner.NearbyStop, first: Bool) -> some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack(alignment: .firstTextBaseline, spacing: 8) {
-        heading(stop)
-        Spacer(minLength: 0)
+      SideBySide(alignment: .firstTextBaseline) {
+        heading(stop).frame(maxWidth: .infinity, alignment: .leading)
         if first { TimeHeading(text: place == nil ? "Leave in" : "Arrives in") }
       }
       .padding(.bottom, 2)

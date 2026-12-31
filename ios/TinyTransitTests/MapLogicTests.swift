@@ -236,7 +236,8 @@ struct DescribeTests {
     for letter in ["J", "K", "L", "M", "N", "T"] {
       #expect(BadgeShape(badgeLabel(agency: .muni, line: letter)) == .circle)
     }
-    #expect(BadgeShape("F") == .soft)
+    #expect(BadgeShape("F") == .diamond)
+    for text in ["PM", "PH", "CA"] { #expect(BadgeShape(text) == .dome) }
     for text in ["CT", "CT»"] { #expect(BadgeShape(text) == .pill) }
     #expect(BadgeShape("38R") == .wide)
     #expect(BadgeShape("NBUS") == .wide)

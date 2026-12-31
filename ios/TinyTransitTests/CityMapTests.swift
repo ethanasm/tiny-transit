@@ -864,17 +864,19 @@ struct CitySelectionTests {
       _ = UIGraphicsImageRenderer(size: camera.size).image { _ in fleet.draw(fleet.bounds) }
     }
     draw()
-    // The J keeps a small badge. The N and the 9 beside it become dots.
+    // Three on one spot all get small markers, and the J keeps its place.
     #expect(fleet.labelObstacles().count == 4)
     #expect(fleet.hit(at: left) == j.key && fleet.hit(at: right) == other.key)
     fleet.modeFilter = "metro"
     draw()
     #expect(fleet.hit(at: left) == j.key && fleet.hit(at: right) == nil)
     fleet.modeFilter = nil
-    // A station name takes the space of a badge but never hides the train.
+    // A station name on its spot moves the train aside but never hides it.
     fleet.reserved = [CGRect(x: left.x - 15, y: left.y - 15, width: 30, height: 30)]
     draw()
-    #expect(fleet.hit(at: left) == j.key && fleet.hit(at: right) == other.key)
+    let near = stride(from: -36.0, through: 36, by: 4)
+    let found = near.flatMap { dx in near.map { fleet.hit(at: CGPoint(x: left.x + dx, y: left.y + $0)) } }
+    #expect(found.contains(j.key) && fleet.hit(at: right) == other.key)
     draw(bus.key)
     #expect(fleet.hit(at: left) == bus.key && fleet.hit(at: right) == nil)
     fleet.reserved = []

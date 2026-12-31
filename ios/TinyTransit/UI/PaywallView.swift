@@ -13,6 +13,7 @@ struct PaywallView: View {
   @State private var plans: [Plan] = []
   @State private var sheet: Page?
   @State private var managing = false
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   private var failing: Access.Payer? {
     switch AppConfig.samplePaywall {
@@ -73,6 +74,8 @@ struct PaywallView: View {
     ZStack(alignment: beside ? .leading : .bottom) {
       LinearGradient(stops: [.init(color: Theme.navy.opacity(0), location: 0.12), .init(color: Theme.navy, location: 0.5)],
                      startPoint: beside ? .trailing : .top, endPoint: beside ? .leading : .bottom)
+      // The largest text reaches up over the map, and is read from its top.
+      if typeSize.isAccessibilitySize { Theme.navy.opacity(0.85) }
       ScrollView {
         VStack(alignment: .leading, spacing: 14) {
           Text(failing == nil ? "Know when to leave for your train" : "Payment didn’t go through")
@@ -85,7 +88,7 @@ struct PaywallView: View {
             Text(Self.prices(plans)).font(.subheadline).foregroundStyle(Theme.onNavy).frame(maxWidth: .infinity)
               .multilineTextAlignment(.center)
           }
-          HStack(spacing: 0) {
+          SideBySide(spacing: 0, stackedSpacing: 0) {
             link("See the demo") { demo = true }
             link(access.signedIn ? "Account" : "Sign in") { sheet = .account }
           }
@@ -98,6 +101,7 @@ struct PaywallView: View {
         .padding(.leading, safe.leading)
       }
       .defaultScrollAnchor(.bottom)
+      .defaultScrollAnchor(typeSize.isAccessibilitySize ? .top : .bottom, for: .initialOffset)
       .scrollBounceBehavior(.basedOnSize)
       .frame(maxWidth: beside ? max(380, screen.width * 0.5) : .infinity)
     }
@@ -226,14 +230,18 @@ struct PlansView: View {
       VStack(spacing: 0) {
         HStack(spacing: 14) {
           Image(systemName: on ? "largecircle.fill.circle" : "circle").font(.system(size: 22)).foregroundStyle(on ? Theme.ink : Theme.handle)
-          VStack(alignment: .leading, spacing: 1) {
-            Text(plan.name).font(.rowTitle)
-            Text(plan.period == .year ? "Billed every year" : "Billed every month").font(.rowDetail).foregroundStyle(Theme.muted)
+          SideBySide(spacing: 18, from: .xxxLarge) {
+            VStack(alignment: .leading, spacing: 1) {
+              Text(plan.name).font(.rowTitle)
+              Text(plan.period == .year ? "Billed every year" : "Billed every month").font(.rowDetail).foregroundStyle(Theme.muted)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(plan.cost).font(.rowTitle)
           }
-          Spacer(minLength: 4)
-          Text(plan.cost).font(.rowTitle)
         }
         .foregroundStyle(Theme.ink)
+        .padding(.vertical, 10)
         .frame(minHeight: 66)
         Hairline()
       }

@@ -26,7 +26,7 @@ struct BadgeTile: View {
       .padding(.horizontal, 5)
       .frame(minWidth: kind.long ? size * 1.2 : size)
       .frame(height: height)
-      .background(fill, in: RoundedRectangle(cornerRadius: kind.radius(height, wide: height * 0.3)))
+      .background(fill, in: BadgeOutline(text, wide: height * 0.3))
       // One width for all of them, so the words beside them line up.
       .frame(minWidth: size * 1.2, minHeight: size)
       .accessibilityHidden(true)
@@ -50,7 +50,7 @@ struct BadgeChip: View {
       .fixedSize()
       .padding(.horizontal, kind.long ? size * 0.45 : 0)
       .frame(minWidth: kind.long ? size * 1.75 : height, minHeight: height)
-      .background(Color(hex: color), in: RoundedRectangle(cornerRadius: kind.radius(height, wide: size * 0.4)))
+      .background(Color(hex: color), in: BadgeOutline(text, wide: size * 0.4))
   }
 }
 

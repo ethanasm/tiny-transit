@@ -142,18 +142,19 @@ struct LockScreenView: View {
   let attributes: TripActivityAttributes
   let state: TripActivityAttributes.ContentState
   let stale: Bool
+  @Environment(\.dynamicTypeSize) private var typeSize
   /// Dark enough to read on the Lock Screen's glass, where .secondary washes out.
   static let muted = Color(red: 0.24, green: 0.26, blue: 0.31)
 
   var body: some View {
     let a = attributes
     if let city = state.city, let stage = state.stage(stale: stale) {
-      VStack(spacing: 9) {
+      VStack(spacing: 7) {
         HStack(spacing: 12) {
           ActivityBadge(attributes: a, stage: stage, size: 19)
           VStack(alignment: .leading, spacing: 2) {
             Text(stage.kicker).font(.caption.bold()).foregroundStyle(Self.muted).lineLimit(1)
-            Text(stage.title).font(.headline).lineLimit(1).minimumScaleFactor(0.65)
+            Text(stage.title).font(.headline).lineLimit(typeSize > .large ? 1 : 2).minimumScaleFactor(0.65)
             Text(stage.detail).font(.caption).foregroundStyle(Self.muted).lineLimit(1)
           }
           Spacer(minLength: 0)
@@ -177,7 +178,10 @@ struct LockScreenView: View {
         .font(.caption).foregroundStyle(Self.muted).lineLimit(1)
       }
       .foregroundStyle(.black)
-      .padding(16)
+      .padding(.horizontal, 16)
+      // iOS cuts the view off at 160 points, which larger text or a second title line would pass.
+      .padding(.vertical, 12)
+      .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     } else {
       HStack(alignment: .center, spacing: 12) {
         ActivityBadge(attributes: a, stage: nil, size: 17)

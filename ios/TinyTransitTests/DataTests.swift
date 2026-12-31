@@ -157,6 +157,17 @@ private final class ScriptedSource: TransitSource {
   }
 }
 
+/// A source whose static data never comes.
+private struct SlowSource: TransitSource {
+  let snapshot: Snapshot
+  func loadStatic() async throws -> StaticData {
+    // Doesn't stop when cancelled, like a request that is waiting for a subscription pass.
+    await withUnsafeContinuation { (_: UnsafeContinuation<Void, Never>) in }
+    throw CancellationError()
+  }
+  func loadSnapshot() async throws -> Snapshot { snapshot }
+}
+
 @MainActor
 @Suite("Transit store")
 struct TransitStoreTests {
@@ -186,6 +197,16 @@ struct TransitStoreTests {
     let store = TransitStore(source: ScriptedSource([], staticResult: .failure(.init())), fallbackStatic: fallback)
     await store.loadStatic()
     #expect(store.staticData == fallback)
+  }
+
+  @Test(.timeLimit(.minutes(5)))
+  func aSlowServerGetsTheBundledStaticDataAndDoesNotHoldUpTheFirstSnapshot() async throws {
+    let fallback = try Repo.sampleStatic, snap = try Repo.sampleSnapshot
+    let store = TransitStore(source: SlowSource(snapshot: snap), fallbackStatic: fallback, patience: .milliseconds(1))
+    store.start()
+    while store.status == .loading { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(store.staticData == fallback && store.snapshot == snap)
+    await store.stop()?.value
   }
 
   // The poll loop's sleep is stepped by hand, so the test does not depend on wall-clock timing

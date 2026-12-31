@@ -74,7 +74,7 @@ struct MapMenu: View {
 
   private var light: some View {
     VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 0) {
+      SideBySide(spacing: 0, stackedSpacing: 0) {
         segment("Auto", .auto)
         segment("Day", .day)
         segment("Night", .night)
