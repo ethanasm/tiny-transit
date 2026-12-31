@@ -2,7 +2,7 @@
 // - web/public/icons/: the installed web app icons, the maskable icon and the PNG favicon
 // - web/public/favicon.svg: the SVG favicon (the icon on a rounded tile)
 // - ios/TinyTransit/Assets.xcassets/AppIcon.appiconset/: the iPhone icon, light, dark and tinted
-// The front page's bare mark, web/public/front/mark.svg, is a hand copy of the art: change it too.
+// Change by hand too: the front page's bare mark (web/public/front/mark.svg) and the link preview (web/public/share.jpg).
 // Run: npx tsx tools/icons/render-icons.ts  (only when the icon art changes; the outputs are committed)
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -15,8 +15,10 @@ const source = await readFile(join(here, "icon.svg"), "utf8");
 const dataUri = (svg: string) => `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
 
 /** The icon with its art scaled about the centre; the background still reaches the edges. */
-const scaled = (svg: string, scale: number) =>
-  svg.replace('<g id="art"', `<g id="art" transform="translate(512 512) scale(${scale}) translate(-512 -512)"`);
+const scaled = (svg: string, scale: number) => {
+  if (!svg.includes('<g id="art"')) throw new Error('icon.svg has no <g id="art"');
+  return svg.replace('<g id="art"', `<g id="art" transform="translate(512 512) scale(${scale}) translate(-512 -512)"`);
+};
 /** Swaps colours, and fails if the art no longer has one of them. */
 const recolour = (svg: string, colours: Record<string, string>) =>
   Object.entries(colours).reduce((out, [from, to]) => {
@@ -67,9 +69,10 @@ try {
     await page.setContent(`<body style="margin:0;background:${icon.opaque ? "#000" : "transparent"}"><img src="${dataUri(icon.svg)}" style="${style}"></body>`);
     // A string, because this tsconfig has no DOM types.
     await page.waitForFunction("document.images[0]?.complete && document.images[0].naturalWidth > 0");
-    const png = await page.screenshot({ path: icon.path, omitBackground: !icon.opaque });
+    const png = await page.screenshot({ omitBackground: !icon.opaque });
     // Byte 25 is the PNG colour type: 2 is RGB, 6 is RGB with alpha.
     if (icon.opaque && png[25] !== 2) throw new Error(`${icon.path} has an alpha channel`);
+    await writeFile(icon.path, png);
     await page.close();
     console.log(`wrote ${icon.path.slice(icon.path.indexOf(icon.path.includes("/ios/") ? "ios/" : "web/"))}`);
   }
