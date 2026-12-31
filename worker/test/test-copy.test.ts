@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { replay } from "../src/test-copy";
+import { describe, expect, it, vi } from "vitest";
+import { log, replay } from "../src/test-copy";
 
 const NOW = 1_800_000_030;
 
@@ -26,5 +26,16 @@ describe("the test copy's trains", () => {
     const regional = await data.sfVehicles("regional");
     expect(Object.keys(regional)).toEqual(["vehicles"]);
     expect(regional.vehicles.every((v) => v.lat != null)).toBe(true);
+  });
+});
+
+describe("the test copy's logs", () => {
+  it("print to the console, but never a sign-in", () => {
+    const out = vi.spyOn(console, "log").mockImplementation(() => {});
+    log(JSON.stringify({ event: "auth.signin", provider: "google", platform: "web" }));
+    expect(out).not.toHaveBeenCalled();
+    log(JSON.stringify({ event: "users.stats" }));
+    expect(out).toHaveBeenCalledOnce();
+    out.mockRestore();
   });
 });
