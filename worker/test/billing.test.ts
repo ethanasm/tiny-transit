@@ -337,6 +337,31 @@ describe("the live website's front page", () => {
     expect((await post("/api/billing/checkout", { plan: "yearly", trial: true }, undefined, "US")).status).toBe(403);
     expect(stripe.calls).toEqual([]);
   });
+  it("shows someone who can only sign in the plans page, with nothing free and nothing for sale", async () => {
+    env.FREE_PEOPLE = "other@example.com";
+    env.SIGN_IN_PEOPLE = "Rider@example.com";
+    expect(await get("/")).toBeNull();
+    const said = await account();
+    expect(said).toMatchObject({ access: false, free: false, canSubscribe: false, selling: false, currency: null });
+    // Or the page would go back to the front page.
+    expect(said).not.toHaveProperty("open");
+    expect((await post("/api/pass")).status).toBe(402);
+    expect((await send("/api/snapshot")).status).toBe(402);
+    expect((await post("/api/billing/checkout", { plan: "yearly", trial: true }, undefined, "US")).status).toBe(403);
+    expect(stripe.calls).toEqual([]);
+    // Apple's test money, spent in TestFlight.
+    setPurchase("tinytransit_yearly", paid({ store: "app_store", is_sandbox: true }));
+    now += DAY + 1;
+    await post("/api/billing/refresh");
+    expect(await account()).toMatchObject({ access: true, free: false });
+    expect((await post("/api/pass")).status).toBe(200);
+    // Taken off both lists, and with nothing bought.
+    rc.customers.clear();
+    d1.sqlite.exec("DELETE FROM subscriptions");
+    env.SIGN_IN_PEOPLE = "other@example.com";
+    expect(await (await get("/"))!.text()).toContain("Not open yet");
+    expect(await account()).toMatchObject({ open: false, access: false });
+  });
   it("stays closed when the accounts can't be read", async () => {
     env.ACCOUNTS = undefined;
     expect(await (await get("/"))!.text()).toContain("Not open yet");

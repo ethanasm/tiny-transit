@@ -293,6 +293,17 @@ describe("the live website before it opens", () => {
     }
     expect(count("users")).toBe(0);
   });
+  it("lets in the people on the list for signing in too, and nobody when that one is broken", async () => {
+    env.FREE_PEOPLE = "someone@example.com";
+    expect(await browser({ ...env, SIGN_IN_PEOPLE: "other@example.com, A@gmail.com" }).signIn("google")).toBe("/?signin=new");
+    for (const list of [undefined, "other@example.com", "a@gmail.com b@gmail.com", "*"]) {
+      vi.mocked(console.error).mockClear();
+      expect(await browser({ ...env, SIGN_IN_PEOPLE: list }).signIn("google"), String(list)).toBe("/?signin=uninvited");
+      const said = vi.mocked(console.error).mock.calls.join();
+      expect(said.includes("sign_in_people_misconfigured"), String(list)).toBe(!!list && !list.startsWith("other"));
+      expect(said).not.toContain("gmail.com");
+    }
+  });
   it("opens to everyone only when the setting says on", async () => {
     env.FREE_PEOPLE = undefined;
     for (const setting of ["", "off", "true", "1"]) expect(await browser({ ...env, SITE_OPEN: setting }).signIn("google")).toBe("/?signin=uninvited");
