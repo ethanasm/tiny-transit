@@ -188,7 +188,7 @@ test("withdrawing takes one confirmation, then gives the date and time", async (
 
 for (const [result, first, role] of [
   ["cancelled", "Sign-in was cancelled.", "status"], ["expired", "That sign-in took too long.", "alert"],
-  ["failed", "We couldn’t sign you in.", "alert"], ["uninvited", "This account can’t use the test site.", "alert"],
+  ["failed", "We couldn’t sign you in.", "alert"], ["uninvited", "That account can’t sign in here", "alert"],
 ] as const) test(`a sign-in that ended with ${result} says what happened and what to do`, async ({ page }) => {
   await server(page, signedOut);
   await page.goto(`/?signin=${result}`);

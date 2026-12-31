@@ -407,7 +407,7 @@ describe("the live website's front page", () => {
     env.BILLING_MODE = "test";
     env.STRIPE_SECRET_KEY = "rk_test_1";
     expect(await from("/", "DE")).toBe("<html>Not sold on our website in your country yet. €2.49 €22.99 VAT included");
-    expect(await from("/?signin=uninvited", "US")).toContain("can’t use the test site");
+    expect(await from("/?signin=uninvited", "US")).toContain("can’t sign in here");
   });
   it("leaves other files alone, and steps aside once the site is open", async () => {
     for (const path of ["/about", "/privacy", "/terms", "/support", "/sf/manifest.json"]) expect(await get(path, "")).toBeNull();

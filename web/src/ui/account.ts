@@ -113,8 +113,8 @@ const SIGN_IN_RESULT: Record<string, Said> = {
   cancelled: { text: "Sign-in was cancelled. You can try again whenever you like." },
   expired: { text: "That sign-in took too long. Please sign in again.", error: true },
   failed: { text: "We couldn’t sign you in. Please try again. If it keeps happening, contact support.", error: true },
-  // Only the private test copy has a list.
-  uninvited: { text: "This account can’t use the test site. Only invited accounts can sign in here. Use a different Google or Apple account.", error: true },
+  // Only in test mode, or while the website is closed.
+  uninvited: { text: "That account can’t sign in here. Please use a different one.", error: true },
 };
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] => {

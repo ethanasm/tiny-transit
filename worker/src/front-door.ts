@@ -16,8 +16,8 @@ const SAID: Record<string, string> = {
   failed: "We couldn’t sign you in. Please try again.",
   cancelled: "Sign-in was cancelled.",
 };
-/** The private test copy is open too, but has a list. */
-const SAID_OPEN: Record<string, string> = { ...SAID, uninvited: "This account can’t use the test site. Please use a different one." };
+/** Once it is open, only test mode has a list. */
+const SAID_OPEN: Record<string, string> = { ...SAID, uninvited: "That account can’t sign in here. Please use a different one." };
 /** An address with one of these is for the map: the demo, or a trip someone shared. */
 const FOR_THE_MAP = ["demo", "from", "to"];
 /** In web/public/open.html, and what it says while sales are stopped. */
