@@ -157,11 +157,12 @@ private final class ScriptedSource: TransitSource {
   }
 }
 
-/// A source whose static data doesn't come until the caller stops waiting.
+/// A source whose static data never comes.
 private struct SlowSource: TransitSource {
   let snapshot: Snapshot
   func loadStatic() async throws -> StaticData {
-    try await Task.sleep(for: .seconds(3600))
+    // Doesn't stop when cancelled, like a request that is waiting for a subscription pass.
+    await withUnsafeContinuation { (_: UnsafeContinuation<Void, Never>) in }
     throw CancellationError()
   }
   func loadSnapshot() async throws -> Snapshot { snapshot }

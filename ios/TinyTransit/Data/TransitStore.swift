@@ -55,20 +55,22 @@ final class TransitStore {
   func loadStatic() async {
     guard staticData == nil else { return }
     let source = source, patience = patience, bundled = fallbackStatic
-    let loaded = await withTaskGroup(of: StaticData?.self) { group in
-      group.addTask { try? await source.loadStatic() }
-      if bundled != nil {
-        group.addTask {
-          try? await Task.sleep(for: patience)
-          return nil
-        }
-      }
-      // The first to finish decides. The first poll waits for this, so the other one is dropped.
-      let first = await group.next() ?? nil
-      group.cancelAll()
-      return first
+    let (answers, answer) = AsyncStream.makeStream(of: StaticData?.self)
+    // Not a task group: that would also wait for a request that doesn't stop when cancelled.
+    let request = Task { answer.yield(try? await source.loadStatic()) }
+    let limit = bundled == nil ? nil : Task {
+      try? await Task.sleep(for: patience)
+      answer.yield(nil)
     }
-    staticData = loaded ?? bundled
+    // The first to finish decides. The first poll waits for this, so the other one is dropped.
+    var loaded: StaticData?
+    for await first in answers {
+      loaded = first
+      break
+    }
+    request.cancel()
+    limit?.cancel()
+    if staticData == nil { staticData = loaded ?? bundled }
   }
 
   /// One poll. A failure keeps the last snapshot and reports reconnecting.
