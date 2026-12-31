@@ -704,11 +704,11 @@ final class CityVehicles: UIView {
 
   /// The small marker. The shape stays upright and only the arrow in it turns, in steps of ten degrees.
   private func smallImage(_ fix: Vehicle, _ mode: String, turned: Double) -> UIImage {
-    let step = Int((turned / (.pi / 18)).rounded(.down) + 36) % 36
+    let step = Int((turned / (.pi / 18)).rounded() + 36) % 36
     return cached("dot:\(step):" + key(fix), CGSize(width: 26, height: 26)) { ctx in
       let style = style(fix)
       Self.paint(ctx, mode, CityMarks.small(mode), edge: CityMarks.smallEdge, color: UIColor(Color(hex: style.color)))
-      ctx.rotate(by: (Double(step) + 0.5) * .pi / 18)
+      ctx.rotate(by: Double(step) * .pi / 18)
       ctx.addPath(CityMarks.arrow)
       ctx.setFillColor(UIColor(Color(hex: style.textColor)).cgColor)
       ctx.fillPath()

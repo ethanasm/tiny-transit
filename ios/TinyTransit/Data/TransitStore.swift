@@ -54,19 +54,21 @@ final class TransitStore {
   /// or is slow, so that a weak signal doesn't leave the map blank.
   func loadStatic() async {
     guard staticData == nil else { return }
-    let wait = Task { [weak self, patience] in
-      try? await Task.sleep(for: patience)
-      guard !Task.isCancelled else { return }
-      self?.useStatic(self?.fallbackStatic)
+    let source = source, patience = patience, bundled = fallbackStatic
+    let loaded = await withTaskGroup(of: StaticData?.self) { group in
+      group.addTask { try? await source.loadStatic() }
+      if bundled != nil {
+        group.addTask {
+          try? await Task.sleep(for: patience)
+          return nil
+        }
+      }
+      // The first to finish decides. The first poll waits for this, so the other one is dropped.
+      let first = await group.next() ?? nil
+      group.cancelAll()
+      return first
     }
-    let loaded = try? await source.loadStatic()
-    wait.cancel()
-    useStatic(loaded ?? fallbackStatic)
-  }
-
-  /// The first copy stays: the map is built on it.
-  private func useStatic(_ data: StaticData?) {
-    if staticData == nil { staticData = data }
+    staticData = loaded ?? bundled
   }
 
   /// One poll. A failure keeps the last snapshot and reports reconnecting.

@@ -79,11 +79,13 @@ Express. Plain CT means the service type is unknown. Tap a train to read
 its full service name. Every reported Metro, BART and Caltrain train stays on the map at every zoom level.
 Streetcars, cable cars and their tracks appear one zoom step in from the opening view, or at
 any zoom when picked on a station's board or in a trip.
-Where badges would overlap they shrink, then become dots in the line's color with
-a point in the direction of travel: a circle for Metro, a square for BART, a pill
-for Caltrain and a rounded rectangle for buses, like the badges and the icons in the map menu. Tap a dot
-to select that vehicle. Dots sharing a spot are drawn side by side. Zoom in to
-turn them back into badges and to see more names.
+Each service has its own shape on the map, in lists and in the map menu: a circle for Metro,
+a square for BART, a pill for Caltrain, a diamond for streetcars, a dome for cable cars and a
+rounded rectangle for buses. A badge shows its line, with an arrowhead beside it in the direction
+of travel. Where badges would overlap they become small markers of the same shape with an arrow
+inside. Tap one to select that vehicle. Small markers sharing a spot are drawn side by side.
+Zoom in to turn them back into badges and to see more names. The sizes are the website's
+(`web/src/map/sf-marks.ts`) and are in `Logic/CityMarks.swift`.
 Buses appear at medium zoom. Zoom closer to see thin red bus
 routes and local stop names. Tap a stop for its lines or a vehicle for its destination
 and report age. BART train length is illustrative. Vehicles move between reports

@@ -177,7 +177,9 @@ struct LockScreenView: View {
         .font(.caption).foregroundStyle(Self.muted).lineLimit(1)
       }
       .foregroundStyle(.black)
-      .padding(16)
+      .padding(.horizontal, 16)
+      // iOS cuts the view off at 160 points.
+      .padding(.vertical, 12)
     } else {
       HStack(alignment: .center, spacing: 12) {
         ActivityBadge(attributes: a, stage: nil, size: 17)
