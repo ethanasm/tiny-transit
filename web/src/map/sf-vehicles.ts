@@ -2,44 +2,33 @@ import { iconURL, regional, type RegionalAgency } from "./agencies";
 import type { Sprites } from "../vehicles/sprites";
 import { type Fix, type Mode, clamp, FULL_SPRITES, SfCamera, vehicleVisibility } from "./sf";
 import { type Box, overlap } from "./sf-draw";
-import { DOT, DOT_SCALE, MINI, MarkerMotion, type Placement, grow, placeDots, placeMarkers, touches } from "./sf-markers";
+import { BADGE_EDGE, NOSE, type Size, body, drawNose, drawSmall, reach } from "./sf-marks";
+import { DOT_SCALE, MarkerMotion, type Placement, grow, placeDots, placeMarkers, touches } from "./sf-markers";
 import { SignMotion, type Spot } from "./sf-signs";
 import { CityFleet, lineBadge, type LineLookup, type Service } from "./sf-fleet";
 import { marketPoint, marketTaper } from "./sf-tracks";
 import type { Pt } from "./view";
 
 type Target = Pt & { fix: Fix; dx: number; dy: number; width: number; length: number };
-type Shield = ReturnType<typeof lineBadge> & { width: number; radius: number };
+type Shield = ReturnType<typeof lineBadge> & { mode: Service; size: Size };
 type SignSpot = Spot & { fix: Fix; mark: Shield; opacity: number; tie?: Pt };
 const ink = "#102039";
-const height = 25;
 
 // Upright shapes stay identifiable as the heading changes. A bus can have
 // a long route code (e.g. NBUS), so only its width follows the text.
 function shield(fix: Fix, mode: Service, lineOf: LineLookup): Shield {
   const mark = lineBadge(fix.line, mode, lineOf, fix.service);
-  switch (mode) {
-    case "metro": return { ...mark, width: 25, radius: 12.5 };
-    case "bart": return { ...mark, width: 24, radius: 4 };
-    case "train": return { ...mark, width: mark.text.length > 2 ? 40 : 34, radius: 12.5 };
-    case "cable": return { ...mark, width: 30, radius: 5 };
-    case "f": return { ...mark, width: 25, radius: 9 };
-    case "bus": return { ...mark, width: Math.max(23, mark.text.length * 9 + 9) + (mark.operator ? 21 : 0), radius: 6 };
-  }
+  const sizes: Record<Service, Size> = {
+    metro: [25, 25], bart: [23.5, 23.5], train: [mark.text.length > 2 ? 40 : 34, 23], f: [33, 33], cable: [32, 25],
+    bus: [Math.max(23, mark.text.length * 9 + 9) + (mark.operator ? 21 : 0), 23],
+  };
+  return { ...mark, mode, size: sizes[mode] };
 }
 
 function drawShield(ctx: CanvasRenderingContext2D, mark: Shield, icons: Record<RegionalAgency, HTMLImageElement>) {
-  const { width, radius, bg, fg, text } = mark;
-  ctx.beginPath();
-  ctx.roundRect(-width / 2, -height / 2, width, height, radius);
-  ctx.strokeStyle = ink;
-  ctx.lineWidth = 6;
-  ctx.stroke();
-  ctx.fillStyle = bg;
-  ctx.fill();
-  ctx.strokeStyle = "#fff";
-  ctx.lineWidth = 3;
-  ctx.stroke();
+  const { mode, size, bg, fg, text } = mark;
+  const [width] = size;
+  body(ctx, mode, size, bg, BADGE_EDGE);
   ctx.fillStyle = fg;
   ctx.font = `800 ${text.length === 1 ? 16 : 12}px -apple-system,system-ui,"Helvetica Neue",sans-serif`;
   ctx.textAlign = "center";
@@ -52,9 +41,11 @@ function drawShield(ctx: CanvasRenderingContext2D, mark: Shield, icons: Record<R
     } else {
       ctx.fillText((mark.operator === "ggt" ? "GG " : "SM ") + text, 0, .5, width - 6);
     }
-  } else ctx.fillText(text, 0, .5, width - 6);
+  // A dome is widest at its foot.
+  } else ctx.fillText(text, 0, mode === "cable" ? 1.5 : .5, width - 6);
 }
 
+/** The point ahead of a vehicle that shows itself. */
 function pointer(ctx: CanvasRenderingContext2D, tip: number) {
   ctx.beginPath();
   ctx.moveTo(-5, 8 - tip);
@@ -66,34 +57,6 @@ function pointer(ctx: CanvasRenderingContext2D, tip: number) {
   ctx.lineWidth = 4;
   ctx.stroke();
   ctx.fillStyle = "#fff";
-  ctx.fill();
-}
-
-// The badge's color and outline, small enough for a crowded tunnel: how wide, how tall and how round.
-const dots: Record<Service, [number, number, number]> = {
-  metro: [DOT, DOT, DOT / 2], bart: [DOT, DOT, .8], train: [13, 7, 3.5], f: [DOT, DOT, 2.75], cable: [11, DOT, 2], bus: [11, DOT, 2.4],
-};
-/** Like the badge it stays upright, so that a square never looks like a diamond. Only the pointer goes round. */
-function drawDot(ctx: CanvasRenderingContext2D, bg: string, angle: number, mode: Service) {
-  const [width, tall, radius] = dots[mode];
-  // From the middle to the edge that way.
-  const r = Math.min(width / 2 / Math.max(1e-6, Math.abs(Math.sin(angle))), tall / 2 / Math.max(1e-6, Math.abs(Math.cos(angle))));
-  const sin = Math.sin(angle), cos = Math.cos(angle);
-  const at = (x: number, y: number) => [x * cos - y * sin, x * sin + y * cos] as const;
-  ctx.beginPath();
-  ctx.moveTo(...at(-2.75, .5 - r));
-  ctx.lineTo(...at(0, -r - 4));
-  ctx.lineTo(...at(2.75, .5 - r));
-  ctx.closePath();
-  ctx.roundRect(-width / 2, -tall / 2, width, tall, radius);
-  ctx.lineJoin = "round";
-  ctx.strokeStyle = ink;
-  ctx.lineWidth = 4;
-  ctx.stroke();
-  ctx.strokeStyle = "#fff";
-  ctx.lineWidth = 2.25;
-  ctx.stroke();
-  ctx.fillStyle = bg;
   ctx.fill();
 }
 
@@ -115,13 +78,13 @@ function pulse(ctx: CanvasRenderingContext2D, id: string, ms: number, reduced: b
   ctx.stroke();
 }
 
-// Between the mini badge and the dot, the dot shows through the badge as it
+// Between the badge and the small marker (the dot), the dot shows through the badge as it
 // shrinks away, so one of the two is always solid.
 const badgeAlpha = (size: number) => clamp((size - DOT_SCALE) / .12, 0, 1);
-const dotAlpha = (size: number) => clamp((.54 - size) / .12, 0, 1);
+const dotAlpha = (size: number) => clamp((.74 - size) / .12, 0, 1);
 /** Halfway, both are solid. From here down it is tapped as a dot, so there is
  * exactly one of the two targets at any moment. */
-const tapsAsDot = (size: number) => size <= .42;
+const tapsAsDot = (size: number) => size <= .62;
 
 function centered(p: Pt, w: number, h: number): Box {
   return { x: p.x - w / 2, y: p.y - h / 2, w, h };
@@ -217,21 +180,15 @@ export class CityVehicles {
       const mark = shield(fix, mode, this.lineOf);
       const angle = car.angle * Math.PI / 180;
       const dx = Math.sin(angle), dy = -Math.cos(angle);
-      // Project the rounded rectangle onto the heading so even the
-      // corner of a wide bus badge cannot obscure the nose.
-      const r = mark.radius;
-      const tip = 12 + r + (mark.width / 2 - r) * Math.abs(dx) + (height / 2 - r) * Math.abs(dy);
-      const box = (scale: number): Box => {
-        const w = (mark.width + 6) * scale / 2, h = (height + 6) * scale / 2;
-        const tx = dx * (tip + 2) * scale, ty = dy * (tip + 2) * scale;
-        const x = Math.min(-w, tx), y = Math.min(-h, ty);
-        return { x: p.x + x, y: p.y + y, w: Math.max(w, tx) - x, h: Math.max(h, ty) - y };
-      };
+      const tip = reach(mode, mark.size, angle) + NOSE;
+      const [w, h] = mark.size.map(side => (side / 2 + BADGE_EDGE + 1) * scale) as [number, number];
+      const tx = dx * tip * scale, ty = dy * tip * scale;
+      const left = Math.min(-w, tx), top = Math.min(-h, ty);
+      const box = { x: p.x + left, y: p.y + top, w: Math.max(w, tx) - left, h: Math.max(h, ty) - top };
       const bus = mode === "bus";
       const priority = active ? -1 : (bus ? 2 : 0) + (alpha < 1 ? 1 : 0);
-      const boxes: [Box, Box] = [box(scale), box(MINI)];
       const held = this.markers.held(fix.id, ms, cam.scale);
-      candidates.push({ p, world: { x: car.x, y: car.y }, scale, fix, angle, bus, mode, mark, tip, opacity, fresh: alpha === 1, boxes, priority, held });
+      candidates.push({ p, world: { x: car.x, y: car.y }, scale, fix, angle, bus, mode, mark, tip, opacity, fresh: alpha === 1, box, priority, held });
     }
     // Keep the selected vehicle anchored. If followers are close together,
     // connect their badges back to the actual positions on the line.
@@ -243,14 +200,14 @@ export class CityVehicles {
     else {
       const boxes: Box[] = [];
       const waiting = new Set<string>();
-      const badges = candidates.map(({ boxes: [box], fix, p, held }): Placement | undefined => {
+      const badges = candidates.map(({ box, fix, p, held }): Placement | undefined => {
         const place = (dx: number, dy: number, at: Box): Placement => {
           boxes.push(at);
-          return { tier: 0, p: { x: p.x + dx, y: p.y + dy }, box: at };
+          return { tier: "badge", p: { x: p.x + dx, y: p.y + dy }, box: at };
         };
         if (fix.id === selected) return place(0, 0, box);
         const inside = (at: Box) => at.x >= 0 && at.y >= 0 && at.x + at.w <= cam.width && at.y + at.h <= cam.height;
-        if (held && held.tier < 2) {
+        if (held?.tier === "badge") {
           // Stay put until something is in the way. Go back to the line
           // only once there is room to spare.
           const { dx, dy } = held;
@@ -258,7 +215,7 @@ export class CityVehicles {
           if ((dx || dy) && !boxes.some(b => overlap(b, grow(box, 4)))) return place(0, 0, box);
           if (!boxes.some(b => touches(b, at)) && (!(dx || dy) || (inside(at) && onMap(cam, at)))) return place(dx, dy, at);
         }
-        if (held?.tier === 2) {
+        if (held?.tier === "small") {
           // Without a place it stays in line, instead of starting its wait over.
           waiting.add(fix.id);
           if (!held.ready) return;
@@ -289,7 +246,7 @@ export class CityVehicles {
     const visible = candidates.map((c, i) => {
       const { x, y, size } = drawn[i]!;
       return { ...c, anchor: c.p, p: { x, y }, tier: placed[i]!.tier, full: c.scale, scale: size,
-        width: (c.mark.width + 6) * size, length: (height + 6) * size };
+        width: (c.mark.size[0] + 2 * BADGE_EDGE) * size, length: (c.mark.size[1] + 2 * BADGE_EDGE) * size };
     });
     return { visible, moving: moving || settling };
   }
@@ -321,7 +278,7 @@ export class CityVehicles {
       const { visible, moving } = this.shields(cam, fleet, now, ms, reduced, selected, labels);
       // Paint every pulse underneath the shields, including its neighbors.
       for (const { p, anchor, fix, fresh, opacity, tier, scale, full } of visible) {
-        if (selected && tier < 2 && (p.x !== anchor.x || p.y !== anchor.y)) {
+        if (selected && tier === "badge" && (p.x !== anchor.x || p.y !== anchor.y)) {
           ctx.beginPath();
           ctx.moveTo(anchor.x, anchor.y);
           ctx.lineTo(p.x, p.y);
@@ -332,8 +289,8 @@ export class CityVehicles {
           ctx.strokeStyle = ink;
           ctx.stroke();
         }
-        // Rings mark the full badges. Around the small ones they'd be clutter.
-        const ring = clamp((scale - MINI) / (full - MINI), 0, 1);
+        // Rings mark the badges. Around the small markers they'd be clutter.
+        const ring = clamp((scale - DOT_SCALE) / (full - DOT_SCALE), 0, 1);
         if (!fresh || !ring || (selected && selected !== fix.id)) continue;
         ctx.save();
         ctx.translate(p.x, p.y);
@@ -349,29 +306,26 @@ export class CityVehicles {
         ctx.translate(p.x, p.y);
         ctx.globalAlpha = opacity * badge;
         ctx.scale(scale, scale);
-        ctx.save();
-        ctx.rotate(angle);
-        pointer(ctx, tip);
-        ctx.restore();
+        drawNose(ctx, mark.mode, mark.size, mark.bg, angle);
         drawShield(ctx, mark, this.icons);
         ctx.restore();
         if (tapsAsDot(scale)) continue;
         this.hits.push({ ...p, fix, dx: 0, dy: 1, width, length },
-          { x: p.x + Math.sin(angle) * (tip - 4) * scale, y: p.y - Math.cos(angle) * (tip - 4) * scale,
+          { x: p.x + Math.sin(angle) * (tip - 6) * scale, y: p.y - Math.cos(angle) * (tip - 6) * scale,
             fix, dx: 0, dy: 1, width: 10, length: 10 });
       }
       // Dots go on top, so a badge can never hide one. A target smaller than
       // the ink lets the nearest of two touching dots win the tap.
-      for (const { p, scale, fix, angle, mode, mark, opacity } of visible) {
+      for (const { p, scale, fix, angle, mark, opacity } of visible) {
         const dot = dotAlpha(scale);
         if (!dot) continue;
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.globalAlpha = opacity * dot;
-        drawDot(ctx, mark.bg, angle, mode);
+        drawSmall(ctx, mark.mode, mark.bg, mark.fg, angle);
         ctx.restore();
         if (!tapsAsDot(scale)) continue;
-        this.hits.push({ ...p, fix, dx: 0, dy: 1, width: 5, length: 5 });
+        this.hits.push({ ...p, fix, dx: 0, dy: 1, width: 6, length: 6 });
       }
       return { moving, pulsing };
     }
@@ -443,7 +397,7 @@ export class CityVehicles {
     const spots: SignSpot[] = [];
     for (const { target, alpha, mark, bus, car, head } of signs) {
       const { x, y, dx, dy, length, fix } = target;
-      const w = (mark.width + 6) * scale, h = (height + 6) * scale;
+      const [w, h] = mark.size.map(side => (side + 2 * BADGE_EDGE) * scale) as [number, number];
       const distance = length / 2 + 12 + h / 2 + Math.abs(dx) * (w - h) / 2;
       // Clear the diagonals of the upright badge and the car's exclusion boxes.
       const away = Math.max(4, length / 8) * Math.SQRT2 + Math.hypot(w, h) / 2 + 7;

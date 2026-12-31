@@ -17,13 +17,18 @@ describe("route symbols", () => {
       if (line.agency === "bart") expect(badgeShape(text)).toBe("square");
       else {
         expect(text).toBe(line.line);
-        expect(badgeShape(text)).toBe(line.mode === "metro" ? "circle" : line.mode === "streetcar" ? "soft" : "wide");
+        expect(badgeShape(text)).toBe(line.mode === "metro" ? "circle" : line.mode === "streetcar" ? "diamond" : line.mode === "cablecar" ? "dome" : "wide");
       }
     }
   });
 
   it("tells Caltrain from the buses, whichever stops it makes", () => {
     for (const text of ["CT", "CT•", "CT›", "CT»"]) expect(badgeShape(text)).toBe("pill");
-    for (const text of ["38R", "NBUS", "5", "PH"]) expect(badgeShape(text)).toBe("wide");
+    for (const text of ["38R", "NBUS", "5"]) expect(badgeShape(text)).toBe("wide");
+  });
+
+  it("gives streetcars and cable cars shapes of their own", () => {
+    expect(badgeShape("F")).toBe("diamond");
+    for (const text of ["PH", "PM", "CA"]) expect(badgeShape(text)).toBe("dome");
   });
 });

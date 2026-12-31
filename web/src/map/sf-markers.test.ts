@@ -14,61 +14,54 @@ const view = { w: 390, h: 700 };
 const open = () => true;
 const around = ({ x, y }: Pt, side: number): Box => ({ x: x - side / 2, y: y - side / 2, w: side, h: side });
 const marker = (x: number, y: number, bus = false, angle = 0): Marker =>
-  ({ p: { x, y }, angle, bus, boxes: [around({ x, y }, 36), around({ x, y }, 22)] });
+  ({ p: { x, y }, angle, bus, box: around({ x, y }, 36) });
 const apart = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 
 describe("placing every vehicle", () => {
-  it("keeps the full badge where there is room, then the mini badge, then a dot", () => {
+  it("gives a badge where there is room, and a small marker otherwise", () => {
     const tiers = (gap: number) => placeMarkers([marker(100, 100), marker(100 + gap, 100)], view, [], open).map(m => m.tier);
-    expect(tiers(60)).toEqual([0, 0]);
-    expect(tiers(36)).toEqual([0, 1]);
-    expect(tiers(18)).toEqual([1, 2]);
-  });
-
-  it("names one of two close trains and keeps the other's dot beside it", () => {
-    const [named, dot] = placeMarkers([marker(100, 100), marker(104, 100)], view, [], open);
-    expect(named!.tier).toBe(1);
-    expect(dot!.tier).toBe(2);
-    expect(apart(dot!.p, { x: 104, y: 100 })).toBeLessThanOrEqual(18);
-    expect(dot!.box.y + dot!.box.h <= named!.box.y || dot!.box.y >= named!.box.y + named!.box.h ||
-      dot!.box.x + dot!.box.w <= named!.box.x || dot!.box.x >= named!.box.x + named!.box.w).toBe(true);
-    // A third train there would be pushed too far, so all three are dots.
-    expect(placeMarkers([marker(100, 100), marker(104, 100), marker(108, 100)], view, [], open).map(m => m.tier)).toEqual([2, 2, 2]);
+    expect(tiers(60)).toEqual(["badge", "badge"]);
+    expect(tiers(30)).toEqual(["badge", "small"]);
+    // Too close for a badge without covering the other.
+    expect(tiers(18)).toEqual(["small", "small"]);
   });
 
   it("gives trains reported at one point a dot each, on their own side of the track", () => {
     const [east, west, third] = placeMarkers([
       marker(200, 200, false, Math.PI / 2), marker(200, 200, false, -Math.PI / 2), marker(200, 200, false, Math.PI / 2),
     ], view, [], open);
-    expect(east).toMatchObject({ tier: 2, p: { x: 200, y: 200 } });
-    expect(west!.p.y).toBeCloseTo(193);
-    expect(third!.p.y).toBeCloseTo(207);
+    expect(east).toMatchObject({ tier: "small", p: { x: 200, y: 200 } });
+    expect(west!.p.y).toBeCloseTo(186);
+    expect(third!.p.y).toBeCloseTo(214);
   });
 
   it("never covers another train with a badge, and never gives up a train's badge for a bus", () => {
     const [train, bus] = placeMarkers([marker(100, 100), marker(110, 100, true)], view, [], open);
-    expect(train!.tier).toBe(0);
-    expect(bus!.tier).toBe(2);
+    expect(train!.tier).toBe("badge");
+    expect(bus!.tier).toBe("small");
     expect(bus!.p.x).toBeGreaterThan(118);
   });
 
   it("uses a smaller marker at the edge and beside a label", () => {
     const [edge, corner, named, behind] = placeMarkers([marker(15, 300), marker(2, 2), marker(200, 300), marker(300, 300)], view,
       [{ x: 215, y: 290, w: 60, h: 20 }, { x: 290, y: 290, w: 40, h: 20 }], open);
-    expect(edge!.tier).toBe(1);
-    expect(corner).toMatchObject({ tier: 2 });
-    expect(named!.tier).toBe(1);
+    expect(edge!.tier).toBe("small");
+    expect(corner!.tier).toBe("small");
+    expect(named!.tier).toBe("small");
     // Clear of the label, but still next to its real position.
-    expect(behind!.tier).toBe(2);
-    expect(apart(behind!.p, { x: 300, y: 300 })).toBeLessThanOrEqual(18);
+    expect(behind!.tier).toBe("small");
+    expect(apart(behind!.p, { x: 300, y: 300 })).toBeLessThanOrEqual(23);
     expect(overlap({ ...behind!.box, w: 5, h: 5 }, { x: 290, y: 294, w: 40, h: 12 })).toBe(false);
   });
 
-  it("falls back to the true position instead of dropping a vehicle", () => {
+  it("keeps a vehicle close by when no spot is clear, instead of dropping it", () => {
     const crowd = Array.from({ length: 60 }, () => marker(200, 200));
     const placed = placeMarkers(crowd, view, [], open);
     expect(placed).toHaveLength(60);
-    expect(placed.at(-1)).toMatchObject({ tier: 2, p: { x: 200, y: 200 } });
+    for (const { tier, p } of placed) {
+      expect(tier).toBe("small");
+      expect(apart(p, { x: 200, y: 200 })).toBeLessThanOrEqual(23.01);
+    }
     expect(placeMarkers([marker(200, 200)], view, [around({ x: 200, y: 200 }, 80)], () => false)).toHaveLength(1);
   });
 });
@@ -78,52 +71,50 @@ describe("keeping markers calm", () => {
   const place = (...items: Marker[]) => placeMarkers(items, view, [], open);
 
   it("keeps a badge until it is covered, and takes a bigger one only with room to spare for a while", () => {
-    const second = (gap: number, held?: Hold) => place({ ...marker(100, 100), held: hold(0) }, { ...marker(100 + gap, 100), held })[1]!;
+    const second = (gap: number, held?: Hold) => place({ ...marker(100, 100), held: hold("badge") }, { ...marker(100 + gap, 100), held })[1]!;
     // 38 px is a little too close for a new badge, and fine for one that is there.
-    expect(second(38).tier).toBe(1);
-    expect(second(38, hold(0)).tier).toBe(0);
-    expect(second(35, hold(0)).tier).toBe(1);
-    expect(second(41, hold(1, 0, 0, true))).toMatchObject({ tier: 1, wants: false });
-    expect(second(44, hold(1))).toMatchObject({ tier: 1, wants: true });
-    expect(second(44, hold(1, 0, 0, true)).tier).toBe(0);
+    expect(second(38, hold("small", 0, 0, true)).tier).toBe("small");
+    expect(second(38, hold("badge")).tier).toBe("badge");
+    expect(second(44, hold("small"))).toMatchObject({ tier: "small", wants: true });
+    expect(second(44, hold("small", 0, 0, true)).tier).toBe("badge");
   });
 
   it("lets the vehicle with the badge keep it, without changing the order they are painted in", () => {
-    const [first, second] = place({ ...marker(100, 100), held: hold(2) }, { ...marker(104, 100), held: hold(1) });
-    expect([first!.tier, second!.tier]).toEqual([2, 1]);
+    const [first, second] = place({ ...marker(100, 100), held: hold("small", 0, 0, true) }, { ...marker(130, 100), held: hold("badge") });
+    expect([first!.tier, second!.tier]).toEqual(["small", "badge"]);
     // But a stale report still gives way to a live one.
-    const [live, stale] = place({ ...marker(100, 100), priority: 0, held: hold(2, 0, 0, true) }, { ...marker(104, 100), priority: 1, held: hold(1) });
-    expect([live!.tier, stale!.tier]).toEqual([1, 2]);
+    const [live, stale] = place({ ...marker(100, 100), priority: 0, held: hold("small", 0, 0, true) }, { ...marker(130, 100), priority: 1, held: hold("badge") });
+    expect([live!.tier, stale!.tier]).toEqual(["badge", "small"]);
   });
 
   it("lets a vehicle wait for its badge while a name is in the way", () => {
     const name = [{ x: 90, y: 85, w: 40, h: 8 }];
-    expect(placeMarkers([{ ...marker(100, 100), held: hold(2) }], view, name, open)[0]).toMatchObject({ tier: 2, wants: true });
+    expect(placeMarkers([{ ...marker(100, 100), held: hold("small") }], view, name, open)[0]).toMatchObject({ tier: "small", wants: true });
   });
 
   it("leaves a dot on its side, and moves it to the next spot along when that is taken", () => {
     // No room for a badge anywhere near the edge, so these are all dots.
-    const dot = (x: number, y: number, held?: Hold): Marker => ({ ...marker(x, y), boxes: [around({ x: -50, y: 0 }, 1), around({ x: -50, y: 0 }, 1)], held });
-    const beside = place(dot(200, 200, hold(2)), dot(205, 200, hold(2, 0, 7)))[1]!;
-    expect(beside.p).toEqual({ x: 205, y: 207 });
+    const dot = (x: number, y: number, held?: Hold): Marker => ({ ...marker(x, y), box: around({ x: -50, y: 0 }, 1), held });
+    const beside = place(dot(200, 200, hold("small")), dot(205, 200, hold("small", 0, 12)))[1]!;
+    expect(beside.p).toEqual({ x: 205, y: 212 });
     // It returns to its position only once the other is well clear.
-    expect(place(dot(200, 200, hold(2)), dot(208, 200, hold(2, 0, 7)))[1]!.p.y).toBe(207);
-    expect(place(dot(200, 200, hold(2)), dot(211, 200, hold(2, 0, 7)))[1]!.p).toEqual({ x: 211, y: 200 });
-    const moved = place(dot(200, 200, hold(2)), dot(200, 207, hold(2)), dot(200, 200, hold(2, 0, 7)))[2]!;
+    expect(place(dot(200, 200, hold("small")), dot(213, 200, hold("small", 0, 12)))[1]!.p.y).toBe(212);
+    expect(place(dot(200, 200, hold("small")), dot(216, 200, hold("small", 0, 12)))[1]!.p).toEqual({ x: 216, y: 200 });
+    const moved = place(dot(200, 200, hold("small")), dot(200, 212, hold("small")), dot(200, 200, hold("small", 0, 12)))[2]!;
     expect(moved.p.y).toBeGreaterThanOrEqual(200);
     // A badge that stood far off leaves no dot out there.
-    const home = place(dot(200, 200, hold(2)), dot(200, 200, hold(0, 120, 0)))[1]!;
-    expect(apart(home.p, { x: 200, y: 200 })).toBeLessThanOrEqual(18.01);
+    const home = place(dot(200, 200, hold("small")), dot(200, 200, hold("badge", 120, 0)))[1]!;
+    expect(apart(home.p, { x: 200, y: 200 })).toBeLessThanOrEqual(23.01);
     // One on its way back never pushes out a dot that is there, whichever comes first.
-    const [back, there] = place(dot(205, 200, hold(2, 0, 7)), dot(200, 200, hold(2)));
-    expect([back!.p, there!.p]).toEqual([{ x: 205, y: 207 }, { x: 200, y: 200 }]);
+    const [back, there] = place(dot(205, 200, hold("small", 0, 12)), dot(200, 200, hold("small")));
+    expect([back!.p, there!.p]).toEqual([{ x: 205, y: 212 }, { x: 200, y: 200 }]);
   });
 
   it("changes little and never abruptly as two trains creep past each other", () => {
     const run = (calm: boolean) => {
       const motion = new MarkerMotion();
       let last: { x: number; y: number; size: number }[] | undefined;
-      let tiers: number[] = [], changes = 0, step = 0, grow = 0;
+      let tiers: string[] = [], changes = 0, step = 0, grow = 0;
       for (let f = 0; f < 60 * 30; f++) {
         const ms = f * 1000 / 30;
         // 2 px/s each, with a wobble of half a pixel.
@@ -189,15 +180,15 @@ describe("keeping markers calm", () => {
       expect(moving).toBe(false);
       return placed[1]!.tier;
     };
-    expect(second(104, 0)).toBeGreaterThan(0);
-    expect(second(200, 15_000)).toBe(0);
+    expect(second(104, 0)).toBe("small");
+    expect(second(200, 15_000)).toBe("badge");
   });
 
   it("stops asking for frames when a vehicle can't have the room it waits for", () => {
     const motion = new MarkerMotion();
     const name = [{ x: 90, y: 85, w: 40, h: 8 }];
     const run = (ms: number) => {
-      const item = { ...marker(100, 100), held: motion.held("a", ms, 1) ?? hold(2) };
+      const item = { ...marker(100, 100), held: motion.held("a", ms, 1) ?? hold("small") };
       return motion.step([{ id: "a", p: item.p, world: item.p, full: 1, placed: placeMarkers([item], view, name, open)[0]! }], ms, 1, false).moving;
     };
     expect(run(0)).toBe(true);
