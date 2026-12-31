@@ -284,6 +284,25 @@ describe("the list of people who get in free", () => {
     env.FREE_PEOPLE = "not an address";
     await expect(isFree()).rejects.toThrow();
   });
+  it("knows a test account before and after the website opens", async () => {
+    const isTester = () => accountHooks(env, { fetch: fakeFetch, now: () => now }).isTester(userId);
+    trust("rider@example.com");
+    env.BILLING_MODE = "live";
+    env.STRIPE_SECRET_KEY = "rk_live_1";
+    expect(await isTester()).toBe(false);
+    env.SIGN_IN_PEOPLE = "Rider@example.com";
+    for (const open of [undefined, "on"]) {
+      env.SITE_OPEN = open;
+      expect(await isTester(), String(open)).toBe(true);
+    }
+    env.SIGN_IN_PEOPLE = "other@example.com";
+    expect(await isTester()).toBe(false);
+    expect(console.error).not.toHaveBeenCalled();
+    // A list that can't be read says so, and counts them.
+    env.SIGN_IN_PEOPLE = "not an address";
+    expect(await isTester()).toBe(false);
+    expect(vi.mocked(console.error).mock.calls).toEqual([['{"event":"sign_in_people_misconfigured"}']]);
+  });
   it("counts for nobody else", async () => {
     env.FREE_PEOPLE = "rider@example.com";
     for (const email of ["x@privaterelay.appleid.com", "arider@example.com", null]) {

@@ -34,7 +34,8 @@ export interface AccountsEnv {
   FREE_PEOPLE?: string;
   /**
    * People who can sign in before the website opens and pay like anyone else, to try subscribing on
-   * iPhone. Written as FREE_PEOPLE is, and a secret for the same reason. It means nothing once open.
+   * iPhone. Written as FREE_PEOPLE is, and a secret for the same reason. Once open it
+   * lets nobody in, but still keeps their sign-ins out of the count, so leave it set.
    */
   SIGN_IN_PEOPLE?: string;
   ACCOUNTS?: Database;
@@ -73,6 +74,8 @@ export interface AccountsConfig {
   freePeople: ReadonlySet<string> | null;
   /** The same, for people who can sign in early but get nothing free. Empty once the website is open. */
   signInPeople: ReadonlySet<string> | null;
+  /** The same list, also once the website is open. Their sign-ins aren't counted. */
+  testers: ReadonlySet<string> | null;
   /** Whether the website sells new subscriptions. */
   selling: boolean;
   /** Whether this person may sign in. */
@@ -102,9 +105,10 @@ export function accountsConfig(env: AccountsEnv): AccountsConfig | null {
   const people = new Set((env.TEST_PEOPLE ?? "").toLowerCase().split(",").map((p) => p.trim()).filter(Boolean));
   const open = mode === "test" || env.SITE_OPEN === "on";
   const freePeople = readPeople(env.FREE_PEOPLE);
-  const signInPeople = open ? new Set<string>() : readPeople(env.SIGN_IN_PEOPLE);
+  const testers = readPeople(env.SIGN_IN_PEOPLE);
+  const signInPeople = open ? new Set<string>() : testers;
   const welcomes = ({ email, trustedEmail }: Pick<Identity, "email" | "trustedEmail">) => mode === "test"
     ? people.has("*") || (email !== null && people.has(email))
     : open || (!!trustedEmail && [freePeople, signInPeople].some((list) => list?.has(trustedEmail.toLowerCase())));
-  return { mode, db: env.ACCOUNTS, secret: env.ACCOUNTS_SECRET, google, apple, open, selling: open && (env.WEB_SALES || "on") === "on", freePeople, signInPeople, welcomes };
+  return { mode, db: env.ACCOUNTS, secret: env.ACCOUNTS_SECRET, google, apple, open, selling: open && (env.WEB_SALES || "on") === "on", freePeople, signInPeople, testers, welcomes };
 }
