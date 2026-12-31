@@ -19,7 +19,7 @@ It covers Muni, BART, Caltrain, Golden Gate Transit and SamTrans, in your browse
 
 - **Tap a station** to see everything leaving it, in one direction or both.
 - **Zoom in** for cable cars and streetcars, then buses, then station entrances.
-- **Learn the shapes:** Muni Metro is a circle, BART a square, Caltrain a pill, a bus a rounded rectangle, a streetcar a diamond and a cable car a dome. On iPhone, streetcars and cable cars don't have theirs yet.
+- **Learn the shapes:** Muni Metro is a circle, BART a square, Caltrain a pill, a bus a rounded rectangle, a streetcar a diamond and a cable car a dome.
 
 ### Plan a trip
 
@@ -27,7 +27,7 @@ Tap **Where to?** and pick a place. Each option says when to leave and when you'
 
 | Pick a trip | Watch your train come | Count down on the Lock Screen |
 | --- | --- | --- |
-| <img src="docs/screenshots/iphone-choices.webp" alt="Three trips to the Ferry Building, each with when to leave, the walks and the train" width="260"> | <img src="docs/screenshots/iphone-trip.webp" alt="A trip at night, with three minutes until the N leaves and the train two stops away" width="260"> | <img src="docs/screenshots/iphone-lock-screen.webp" alt="The Lock Screen counting down four minutes until the N leaves, with where to get off and when" width="260"> |
+| <img src="docs/screenshots/iphone-choices.webp" alt="Trips to the Ferry Building, each with when to leave, the walks and the train" width="260"> | <img src="docs/screenshots/iphone-trip.webp" alt="A trip at night, with three minutes until the N leaves and the train two stops away" width="260"> | <img src="docs/screenshots/iphone-lock-screen.webp" alt="The Lock Screen counting down three minutes until the N leaves, with where to get off and when" width="260"> |
 
 These are from the iPhone app. Trips work the same way on the website, apart from the Lock Screen.
 
