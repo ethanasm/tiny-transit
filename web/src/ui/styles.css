@@ -85,7 +85,7 @@ button:focus-visible { outline: 2.5px solid var(--blue); outline-offset: 2px; }
 
 /* ---------- Market Street's panel: the ways to go ---------- */
 .sheet-head { padding: 8px var(--edge) 2px; }
-.sheet h1 { font: 750 22px/1.15 var(--title-font); letter-spacing: -0.01em; color: var(--ink); }
+.sheet h1 { font: 600 22px/1.15 var(--title-font); letter-spacing: -0.03em; color: var(--ink); }
 .sheet .sub { margin-top: 2px; font-size: 15px; color: var(--muted); }
 .list-tabs[hidden] { display: none; }
 
@@ -189,7 +189,7 @@ button.dep:active { background: var(--selected); }
 }
 .vc-badge[data-badge="regional"] { display: flex; align-items: center; gap: 5px; padding-left: 7px; }
 .vc-titles { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.vc-titles h2 { font: 750 22px/1.15 var(--title-font); letter-spacing: -0.01em; color: var(--ink); }
+.vc-titles h2 { font: 600 22px/1.15 var(--title-font); letter-spacing: -0.03em; color: var(--ink); }
 .vc-titles h2:focus { outline: none; }
 .vc-sub { font-size: 15px; color: var(--muted); margin-top: 2px; }
 .vcard .vc-body { flex: 0 1 auto; min-height: 0; padding: 0 var(--edge) 10px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
@@ -377,7 +377,7 @@ body[data-view="follow"] .scrub { display: none; }
 .fw-kicker { font-size: 15px; color: var(--muted); }
 .fw-headline { margin-top: 2px; font: 700 20px/1.2 var(--body-font); color: var(--ink); text-wrap: balance; }
 .fw-count { flex: none; display: flex; flex-direction: column; align-items: flex-end; min-width: 52px; }
-.fw-big { font: 750 50px/0.95 var(--title-font); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.fw-big { font: 600 50px/0.95 var(--title-font); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--ink); }
 .fw-big[hidden] { display: none; }
 .fw-unit { margin-top: 3px; font-size: 14px; color: var(--muted); white-space: nowrap; }
 .fw-status { display: flex; align-items: center; gap: 7px; margin-top: 10px; font-size: 15px; color: var(--muted); min-width: 0; }

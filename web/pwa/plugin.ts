@@ -12,9 +12,9 @@ const isLidar = (path: string) => path.startsWith("lidar/");
 const isCity = (path: string) => path.startsWith("sf/");
 const SHELL_MAP_FILES = ["manifest.json", "extent.json", "water.json", "water.png", "windows.json", "occlusion.json", "occlusion.png"];
 /** Only for crawlers, link previews and iOS, so not worth a rider's download. */
-const NOT_FOR_RIDERS = ["_headers", ".well-known/apple-app-site-association", "robots.txt", "share.jpg", "fonts/archivo-LICENSE.txt", "fonts/hanken-grotesk-LICENSE.txt"];
+const NOT_FOR_RIDERS = ["_headers", ".well-known/apple-app-site-association", "robots.txt", "share.jpg", "fonts/hanken-grotesk-LICENSE.txt"];
 /** Shown only to people who haven't subscribed, and fetched when it is: the demo and the front page. */
-const isDemo = (path: string) => path.startsWith("demo/") || path.startsWith("front/") || ["front.css", "fonts/hanken-grotesk.woff2", "help.css"].includes(path);
+const isDemo = (path: string) => path.startsWith("demo/") || path.startsWith("front/") || ["front.css", "help.css"].includes(path);
 const isShellPublicFile = (path: string) =>
   !isDemo(path) && !NOT_FOR_RIDERS.includes(path) && !path.endsWith(".html") &&
   !isCity(path) && (!isLidar(path) || SHELL_MAP_FILES.includes(path.slice("lidar/".length)));

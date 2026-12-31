@@ -4,12 +4,12 @@ html { -webkit-text-size-adjust: 100%; }
 body { display: flex; flex-direction: column; min-height: 100dvh; margin: 0; background: var(--surface); color: var(--text); font: 400 17px/1.6 var(--body-font); -webkit-font-smoothing: antialiased; }
 header, main, footer { padding-inline: max(20px, calc(50% - 21rem)); }
 header { background: var(--navy); padding-block: 14px; }
-header a { display: inline-flex; gap: 12px; align-items: center; min-height: 44px; font: 750 20px/1 var(--title-font); text-decoration: none; color: #fff; }
+header a { display: inline-flex; gap: 12px; align-items: center; min-height: 44px; font: 600 20px/1 var(--title-font); text-decoration: none; color: #fff; }
 header img { width: 40px; height: 40px; border-radius: 10px; }
 main { flex: 1; padding-block: clamp(32px, 6vw, 60px) 56px; }
 h1, h2 { color: var(--ink); font-family: var(--title-font); text-wrap: balance; }
-h1 { font-size: clamp(34px, 7vw, 46px); font-weight: 750; line-height: 1.06; letter-spacing: -.02em; margin: 0 0 1rem; }
-h2 { margin: 2.2rem 0 .5rem; font-size: 21px; font-weight: 700; line-height: 1.2; letter-spacing: -.01em; }
+h1 { font-size: clamp(34px, 7vw, 46px); font-weight: 600; line-height: 1.06; letter-spacing: -.04em; margin: 0 0 1rem; }
+h2 { margin: 2.2rem 0 .5rem; font-size: 21px; font-weight: 600; line-height: 1.2; letter-spacing: -.03em; }
 p { margin: .5rem 0 1rem; }
 main a { color: var(--link); text-underline-offset: .15em; }
 ul { margin: .5rem 0 1rem; padding-left: 1.2rem; }

@@ -1,7 +1,7 @@
 /* Every panel over the map (bottom-sheet.ts), and what floats beside it. */
 #app {
   /* The space a panel at the left edge takes, with the gaps on both sides. */
-  --panel-w: 390px; --panel-gap: 16px; --title-font: var(--map-title-font);
+  --panel-w: 390px; --panel-gap: 16px;
   /* How far down the buttons over the map come, for what stands under them. */
   --float-b: 126px;
 }
