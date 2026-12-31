@@ -27,5 +27,6 @@
     "APPLE_KEY_ID": "53K3JGCDY3",
     "APPLE_WEB_CLIENT_ID": "me.ethanasm.tinytransit.web"
   },
-  "observability": { "enabled": true, "head_sampling_rate": 1, "logs": { "enabled": true, "invocation_logs": false } }
+  // Cloudflare keeps the request address next to every log line, and a sign-in comes back with a one-time code in its query.
+  "observability": { "redact_query_string": true, "enabled": true, "head_sampling_rate": 1, "logs": { "enabled": true, "invocation_logs": false } }
 }

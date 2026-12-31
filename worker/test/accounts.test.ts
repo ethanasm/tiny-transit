@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type AccountsEnv, accountsConfig, BUNDLE_ID } from "../src/accounts/config";
 import { appleClientSecret, seal, sha256, unseal } from "../src/accounts/crypto";
-import { handleAccounts } from "../src/accounts/routes";
+import { type AccountDeps, handleAccounts } from "../src/accounts/routes";
 import { SESSION_SECONDS } from "../src/accounts/store";
 import { testD1 } from "./d1";
 
@@ -15,7 +15,7 @@ const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
 const b64 = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 /** A browser with a cookie jar, and Google and Apple played by `who`. */
-function browser(env: AccountsEnv) {
+function browser(env: AccountsEnv, more: Partial<AccountDeps> = {}) {
   const jar = new Map<string, { value: string; sameSite: string }>();
   const calls: { url: string; form: URLSearchParams }[] = [];
   const state = { now: NOW, who: { sub: "g1", email: "a@gmail.com", email_verified: true as unknown, hd: undefined as string | undefined }, claims: {} as object, nonce: "", tokenError: "", revokeStatus: 200 };
@@ -38,7 +38,7 @@ function browser(env: AccountsEnv) {
     const cookies = [...jar].filter(([, c]) => !crossSitePost || c.sameSite === "None").map(([k, c]) => `${k}=${c.value}`);
     if (cookies.length) headers.set("cookie", cookies.join("; "));
     const res = await handleAccounts(new Request(`${ORIGIN}${path}`, { ...init, headers }), env, {
-      fetch: fakeFetch, now: () => state.now,
+      fetch: fakeFetch, now: () => state.now, ...more,
     });
     if (!res) return new Response("not handled", { status: 404, headers: { "x-unhandled": "1" } });
     for (const c of res.headers.getSetCookie()) {
@@ -311,6 +311,34 @@ describe("the live website before it opens", () => {
   });
 });
 
+describe("counting sign-ins", () => {
+  const signIns = () => vi.mocked(console.error).mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>).filter((l) => l.event === "auth.signin");
+
+  it("logs each finished one on the website, and nothing about who it was", async () => {
+    const b = browser(env);
+    await b.signIn("google");
+    await b.signIn("apple");
+    expect(signIns()).toEqual([
+      { event: "auth.signin", provider: "google", platform: "web", free: false },
+      { event: "auth.signin", provider: "apple", platform: "web", free: false },
+    ]);
+  });
+
+  it("goes on without 'free' when nobody can say", async () => {
+    const b = browser(env, { isFree: async () => { throw new Error("no database"); } });
+    expect(await b.signIn("google")).toBe("/?signin=new");
+    expect(signIns()).toEqual([{ event: "auth.signin", provider: "google", platform: "web" }]);
+  });
+
+  it("logs none for one that was cancelled or refused", async () => {
+    const b = browser(env);
+    await b.signIn("google", "", { error: "access_denied" });
+    b.state.tokenError = "invalid_grant";
+    await b.signIn("google");
+    expect(signIns()).toEqual([]);
+  });
+});
+
 describe("a second way to sign in", () => {
   it("can't be added by hand: another one that nothing matches opens its own account", async () => {
     const b = browser(env);
@@ -404,6 +432,16 @@ describe("the iPhone app", () => {
     const account = await b.send("/api/account", app(await tokenOf(res)));
     const { id } = d1.sqlite.prepare("SELECT id FROM users").get() as { id: string };
     expect(await account.json()).toMatchObject({ signedIn: true, id, identities: [{ provider: "google", email: "a@gmail.com" }] });
+  });
+
+  it("counts a sign-in once, when the app has its session", async () => {
+    const lines = () => vi.mocked(console.error).mock.calls.map(([line]) => String(line)).filter((l) => l.includes("auth.signin"));
+    const b = browser(env);
+    const code = (await page(b)).get("code")!;
+    expect(lines()).toEqual([]);
+    await trade(b, "google", { code, verifier: VERIFIER });
+    await appleToken(b);
+    expect(lines()).toEqual(["google", "apple"].map((provider) => JSON.stringify({ event: "auth.signin", provider, platform: "app", free: false })));
   });
 
   it("leaves whoever is signed in on the browser signed in", async () => {

@@ -54,7 +54,7 @@ const describeOne = (s: Saved, now: number) => ({
 });
 
 /** What the account routes need to know about payment. */
-export function accountHooks(env: BillingEnv, overrides: Partial<BillingDeps> = {}): Pick<AccountDeps, "describe" | "offer" | "beforeDelete" | "afterDelete"> {
+export function accountHooks(env: BillingEnv, overrides: Partial<BillingDeps> = {}): Pick<AccountDeps, "describe" | "isFree" | "offer" | "beforeDelete" | "afterDelete"> {
   const deps = { ...defaults, ...overrides };
   const billing = () => {
     const accounts = accountsConfig(env);
@@ -63,6 +63,11 @@ export function accountHooks(env: BillingEnv, overrides: Partial<BillingDeps> = 
   };
   let farewell = async () => {};
   return {
+    async isFree(userId) {
+      const free = await billing().isFree(userId);
+      if (!free && !accountsConfig(env)?.freePeople) throw new Error("the free list can't be read");
+      return free;
+    },
     async beforeDelete(userId) {
       farewell = await billing().close(userId, deps.now());
     },

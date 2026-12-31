@@ -5,6 +5,7 @@ import recording from "../../web/public/demo/sf.json";
 import recorded from "../../shared/fixtures/snapshot.recorded.json";
 import type { Snapshot } from "../../shared/src/contract";
 import { type DemoRecording, playDemo, shifted } from "../../shared/src/demo";
+import { createLog } from "./axiom";
 import type { CityFeed, Health } from "./poller";
 import { serve, type ServeEnv, type TransitData } from "./serve";
 
@@ -28,6 +29,9 @@ export function replay(now: () => number): TransitData {
   };
 }
 
+/** It has no Axiom key and gets none here, so its lines stay on the console, less the ones kept off it. */
+export const log = createLog({}, { fetch: (url, init) => fetch(url, init), waitUntil: () => {} });
+
 export default {
-  fetch: (request: Request, env: ServeEnv, ctx: { waitUntil: (work: Promise<unknown>) => void }) => serve(request, env, replay(() => Math.floor(Date.now() / 1000)), (line) => console.log(line), (work) => ctx.waitUntil(work)),
+  fetch: (request: Request, env: ServeEnv, ctx: { waitUntil: (work: Promise<unknown>) => void }) => serve(request, env, replay(() => Math.floor(Date.now() / 1000)), log, (work) => ctx.waitUntil(work)),
 };

@@ -69,5 +69,6 @@
   },
   // Keep the Worker's own log lines (feed results and errors) but not a record of each request, which
   // would hold the rider's IP address and browser for up to seven days.
-  "observability": { "enabled": true, "head_sampling_rate": 1, "logs": { "enabled": true, "invocation_logs": false } }
+  // Cloudflare keeps the request address next to every log line, and a sign-in comes back with a one-time code in its query.
+  "observability": { "redact_query_string": true, "enabled": true, "head_sampling_rate": 1, "logs": { "enabled": true, "invocation_logs": false } }
 }

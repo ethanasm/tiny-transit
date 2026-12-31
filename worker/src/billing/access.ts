@@ -62,10 +62,14 @@ export class Billing {
     this.stripe = config.stripe && new Stripe(config.stripe, deps.fetch);
   }
 
+  /** Marked in the database, or on the list of people who never pay. */
+  isFree(userId: string): Promise<boolean> {
+    return this.store.isFree(userId, this.accounts.freePeople ?? new Set());
+  }
+
   async access(userId: string, now: number): Promise<Access> {
-    const { freePeople } = this.accounts;
-    if (!freePeople) this.deps.log(JSON.stringify({ event: "free_people_misconfigured" }));
-    if (await this.store.isFree(userId, freePeople ?? new Set())) return { until: Number.MAX_SAFE_INTEGER, free: true, subscriptions: await this.store.subscriptions(userId) };
+    if (!this.accounts.freePeople) this.deps.log(JSON.stringify({ event: "free_people_misconfigured" }));
+    if (await this.isFree(userId)) return { until: Number.MAX_SAFE_INTEGER, free: true, subscriptions: await this.store.subscriptions(userId) };
     let subscriptions = await this.store.subscriptions(userId);
     if (subscriptions.some((s) => outOfDate(s, now))) {
       try {
