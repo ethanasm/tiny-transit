@@ -1,0 +1,47 @@
+# Temporary: the last iPhone checks before 1.0.0. Removed before merging.
+name: iPhone screenshots
+on:
+  push:
+    branches: [claude/project-thread-8x203k]
+    paths: [".github/ios-shots/**", ".github/workflows/ios-shots.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: ios-shots-checks
+  cancel-in-progress: true
+jobs:
+  shots:
+    strategy:
+      fail-fast: false
+      matrix:
+        tests: [testA1Largest, testA2Larger, "testB1NoConnectionAtLaunch testB2LosingIt testB3LockScreen testB4Audit"]
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          which xcodegen || brew install xcodegen
+          mkdir -p /tmp/shots
+          xcodebuild build -quiet -project ios/TinyTransit.xcodeproj -scheme TinyTransit -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$RUNNER_TEMP/app" CODE_SIGNING_ALLOWED=NO ARCHS=arm64 2>&1 | grep -E "error|FAILED" || true
+          cd .github/ios-shots && xcodegen
+      - name: Run
+        env:
+          TESTS: ${{ matrix.tests }}
+        run: |
+          python3 .github/ios-shots/serve.py 8787 > /tmp/shots/serve.log 2>&1 &
+          udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS-26-")) | .value[] | select(.name | startswith("iPhone"))] | (map(select(.name == "iPhone 17 Pro")) + .)[0].udid')
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100
+          xcrun simctl install "$udid" "$RUNNER_TEMP/app/Build/Products/Debug-iphonesimulator/TinyTransit.app"
+          xcrun simctl privacy "$udid" grant location me.ethanasm.tinytransit
+          xcrun simctl location "$udid" set 37.7706,-122.4262
+          cd .github/ios-shots
+          only=(); for t in $TESTS; do only+=("-only-testing:Shots/Shots/$t"); done
+          TEST_RUNNER_OUT=/tmp/shots xcodebuild test -project Shots.xcodeproj -scheme Shots "${only[@]}" \
+            -destination "id=$udid" -derivedDataPath "$RUNNER_TEMP/ui" CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/shots/log.txt | grep --line-buffered -E "SHOTS|error:|Test Case|TEST" || true
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: {name: "shots-${{ strategy.job-index }}", path: /tmp/shots, retention-days: 3}
