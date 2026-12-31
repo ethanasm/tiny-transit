@@ -1,0 +1,60 @@
+/* The map menu (lighting.ts). */
+.map-menu.panel { z-index: 7; }
+#app[data-menu] :is(.panel, .vcard):not(.map-menu) { visibility: hidden; }
+.map-menu .panel-scroll { padding-top: 12px; }
+.map-menu .panel-scroll > * { flex: none; }
+.menu-maps { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.menu-map { font: 650 16px/1.3 var(--body-font); color: var(--ink); }
+.menu-map img {
+  display: block; box-sizing: border-box; width: 100%; height: 92px; margin-bottom: 7px; object-fit: cover; border-radius: 17px;
+  border: 3px solid var(--surface); box-shadow: 0 0 0 1px var(--divider);
+}
+.menu-map[aria-pressed="true"] img { box-shadow: 0 0 0 3px var(--ink); }
+.map-menu .d-segment { margin: 16px 0 6px; }
+.menu-name { flex: 1; min-width: 0; }
+.map-menu .d-row img { flex: none; }
+/* How its line is drawn on the map. */
+.menu-line { flex: none; width: 36px; height: 16px; }
+/* As the bus routes are on the map from street scale on. */
+.menu-line.buses::before { content: ""; display: block; margin: 7px 1px 0; border-top: 3px solid #b83a3a; }
+.map-menu .d-row svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.map-menu .d-row[aria-expanded="true"] svg { transform: rotate(90deg); }
+.menu-show-all { margin: 10px 0; }
+.menu-show-all[hidden] { display: none; }
+.map-menu .d-row:last-child { border-bottom: 0; }
+.menu-more { padding: 6px 0 14px; border-bottom: 1px solid var(--divider); }
+@media (any-pointer: fine) { .menu-zoom { display: none; } }
+@media (forced-colors: active) { .menu-map[aria-pressed="true"] img { outline: 3px solid Highlight; } }
+
+/* How vehicles are drawn. */
+.key-row { display: flex; gap: 12px; align-items: center; padding: 7px 0; font-size: 15px; line-height: 1.35; color: var(--muted); }
+.key-row strong { color: var(--ink); font-weight: 650; }
+/* Icons sit on a map-colored tile so they look as they do on the map. */
+.key-icon {
+  flex: none; width: 44px; height: 28px; border-radius: 8px; background: #9aa0aa;
+  position: relative; overflow: hidden;
+}
+/* Sprites are drawn nose-down; turn them to run across the tile. */
+.key-icon img {
+  position: absolute; left: 50%; top: 50%; width: 8px; height: 34px;
+  transform: translate(-50%, -50%) rotate(90deg); filter: drop-shadow(1px 1px 1px rgba(0, 0, 0, 0.4));
+}
+.key-icon.faded img { opacity: 0.45; }
+/* Out of sight: 45% strength, a white outline over a dark edge, no shadow (see BEHIND_DIM in layer.ts). */
+.key-icon.hidden img, .key-icon.estimated img {
+  opacity: 0.45; filter: none; border-radius: 2px; outline-offset: 1px;
+  outline: 1.5px solid rgba(255, 255, 255, 0.95); box-shadow: 0 0 0 4px rgba(14, 19, 32, 0.45);
+}
+/* BART: estimated (0.88) and always underground (x 0.45), so its one outline is dashed. */
+.key-icon.estimated img { opacity: 0.4; outline-style: dashed; }
+.key-icon.hidden, .key-icon.estimated {
+  background:
+    linear-gradient(transparent 6px, rgba(14, 19, 32, 0.68) 6px, rgba(14, 19, 32, 0.68) 22px, transparent 22px),
+    #9aa0aa;
+}
+
+.credits-list { list-style: none; padding: 0; }
+.credits-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; padding: 7px 0; font-size: 15px; line-height: 1.35; }
+.credits-what { color: var(--muted); }
+.credits-row a { color: var(--link); font-weight: 600; text-decoration: none; }
+.credits-foot { margin: 8px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); }

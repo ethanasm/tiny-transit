@@ -1,6 +1,5 @@
 // The corner line stays on screen because 511's terms (Data Disseminator Agreement, 5.b) want
-// "Powered by 511.org", with a link, next to the data. The rest sit one tap away in a card, the
-// way map apps fold their attributions behind a small button.
+// "Powered by 511.org", with a link, next to the data, and OpenStreetMap wants its name on the map. The rest are in the map menu.
 
 export interface Credit {
   id: string;
@@ -42,6 +41,8 @@ export const SF_CREDITS: readonly Credit[] = [
 
 /** The always-visible credit beside the map. */
 export const CORNER_CREDIT = { text: "Powered by 511.org", href: "https://511.org" } as const;
+/** OpenStreetMap wants its credit seen without a tap on a map drawn from its data, and both of ours are. */
+export const CORNER_OSM = { text: "© OpenStreetMap", href: "https://www.openstreetmap.org/copyright" } as const;
 
 export const NOT_AFFILIATED = "Tiny Transit is an independent project, not affiliated with BART, SFMTA, Caltrain, Golden Gate Transit, SamTrans or 511.org.";
 
@@ -61,42 +62,24 @@ function link(text: string, href: string): HTMLAnchorElement {
   return a;
 }
 
-export function credits(app: HTMLElement): HTMLElement {
+/** The credits that stay on screen, just above the open panel on both maps. */
+export function credits(): HTMLElement {
   const wrap = document.createElement("div");
   wrap.className = "attrib";
-
-  const line = document.createElement("div");
-  line.className = "attrib-line";
   const corner = link(CORNER_CREDIT.text, CORNER_CREDIT.href);
   corner.className = "attrib-511";
-  const dot = () => {
-    const span = document.createElement("span");
-    span.className = "attrib-dot";
-    span.setAttribute("aria-hidden", "true");
-    span.textContent = "·";
-    return span;
-  };
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "attrib-btn";
-  button.textContent = "Credits";
-  button.setAttribute("aria-label", "Data and map credits");
-  button.setAttribute("aria-expanded", "false");
-  button.setAttribute("aria-controls", "credits");
-  // California wants the policy linked from the first page by name.
-  line.append(corner, dot(), button, dot(), link("Privacy", "/privacy"));
+  const dot = document.createElement("span");
+  dot.textContent = "·";
+  dot.setAttribute("aria-hidden", "true");
+  wrap.append(corner, dot, link(CORNER_OSM.text, CORNER_OSM.href));
+  return wrap;
+}
 
-  const card = document.createElement("div");
-  card.id = "credits";
-  card.className = "credits-card";
-  card.setAttribute("role", "dialog");
-  card.setAttribute("aria-label", "Data and map credits");
-  card.hidden = true;
-  const h = document.createElement("h2");
-  h.textContent = "Data and map credits";
+/** All of them, for the map on screen. */
+export function creditList(city: boolean): HTMLElement[] {
   const list = document.createElement("ul");
   list.className = "credits-list";
-  function row(c: Credit) {
+  list.append(...(city ? SF_CREDITS : CREDITS).map((c) => {
     const li = document.createElement("li");
     li.className = "credits-row";
     li.dataset.credit = c.id;
@@ -105,37 +88,11 @@ export function credits(app: HTMLElement): HTMLElement {
     what.textContent = c.what;
     li.append(what, link(c.text, c.href));
     return li;
-  }
-  list.append(...CREDITS.map(row));
-  app.addEventListener("coveragechange", () => {
-    const entries = app.hasAttribute("data-sf") ? SF_CREDITS : CREDITS;
-    list.replaceChildren(...entries.map(row));
-    setOpen(false);
-  });
-  const feet = [NOT_AFFILIATED, ...SFMTA_NOTICE].map((text) => {
+  }));
+  return [list, ...[NOT_AFFILIATED, ...SFMTA_NOTICE].map((text) => {
     const foot = document.createElement("p");
     foot.className = "credits-foot";
     foot.textContent = text;
     return foot;
-  });
-  card.append(h, list, ...feet);
-
-  const setOpen = (open: boolean) => {
-    card.hidden = !open;
-    button.setAttribute("aria-expanded", String(open));
-  };
-  button.addEventListener("click", () => setOpen(card.hidden === true));
-  // A tap anywhere outside the credits closes the card; taps on the button are left to its click.
-  app.addEventListener("pointerdown", (e) => {
-    if (card.hidden !== true && !wrap.contains(e.target as Node)) setOpen(false);
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !card.hidden) {
-      setOpen(false);
-      button.focus();
-    }
-  });
-
-  wrap.append(card, line);
-  return wrap;
+  })];
 }

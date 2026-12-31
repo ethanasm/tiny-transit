@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import type { Network } from "../src/map/sf";
 import { busyCity } from "../src/test/busy-city";
-import { expect, test } from "./page";
+import { expect, test, withZoomButtons, zoomAllOut } from "./page";
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const snapshot = read("../../shared/fixtures/snapshot.recorded.json");
@@ -17,7 +17,7 @@ test("every train is on the overview without streetcars and cable cars, and a do
   // Every badge and dot starts with its own translate at the vehicle.
   await page.addInitScript(() => {
     const proto = CanvasRenderingContext2D.prototype;
-    const clear = proto.clearRect, translate = proto.translate, text = proto.fillText, arc = proto.arc;
+    const clear = proto.clearRect, translate = proto.translate, text = proto.fillText, outline = proto.roundRect;
     type Mark = { x: number; y: number; kind?: "badge" | "dot" };
     let marks: Mark[] = [];
     const vehicles = (c: CanvasRenderingContext2D) => c.canvas.classList.contains("sf-vehicles");
@@ -33,28 +33,32 @@ test("every train is on the overview without streetcars and cable cars, and a do
       if (vehicles(this)) marks.at(-1)!.kind = "badge";
       return text.apply(this, args);
     };
-    proto.arc = function (...args) {
-      if (vehicles(this) && args[2] === 4) marks.at(-1)!.kind = "dot";
-      return arc.apply(this, args);
+    // A dot is 8 px tall whatever its outline, Caltrain's 7. Badges are all taller.
+    proto.roundRect = function (...args) {
+      if (vehicles(this) && args[3] <= 8) marks.at(-1)!.kind = "dot";
+      return outline.apply(this, args);
     };
     Object.assign(window, { cityMarks: () => marks.filter(m => m.kind) });
   });
+  await withZoomButtons(page);
   await page.goto("/");
   const marks = () => page.evaluate(() =>
     (window as unknown as { cityMarks(): { x: number; y: number; kind: string }[] }).cityMarks());
 
   // On a phone the whole city fits after this, apart from the fog's edge.
   const trains = vehicles.filter(v => !["F", "PH", "PM", "CA"].includes(v.line)).length;
-  await page.getByLabel("Fit all of San Francisco").tap();
+  await zoomAllOut(page);
   await expect.poll(async () => (await marks()).length).toBeGreaterThan(trains - 6);
   expect((await marks()).length).toBeLessThanOrEqual(trains);
   const fitted = await marks();
   expect(fitted.filter(m => m.kind === "badge").length).toBeGreaterThan(8);
 
-  const dots = fitted.filter(m => m.kind === "dot");
+  // Clear of the controls and the credit over the map.
+  const open = await page.evaluate(at => at.map(({ x, y }) => document.elementFromPoint(x, y)?.className === "sf-map"), fitted);
+  const dots = fitted.filter((m, i) => m.kind === "dot" && open[i]);
   const names = new Set<string>();
   const map = page.locator(".sf-map");
-  // Clear of the controls above the map, take a few spread over the feed.
+  // Take a few spread over the feed.
   for (const dot of dots.filter((_, i) => i % Math.ceil(dots.length / 6) === 0)) {
     await map.tap({ position: dot });
     await expect(page.locator(".sf .vcard")).toBeVisible();

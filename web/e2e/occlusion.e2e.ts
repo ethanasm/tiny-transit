@@ -45,11 +45,12 @@ test("a cable car behind a building on Powell is drawn dimmed with an outline, i
   await expect(page.getByRole("button", { name: /^Where to\?/ })).toBeVisible();
   await page.waitForFunction(() => (window as unknown as Partial<Hook>).__tinyTransit);
   await mapOnScreenByClock(page);
-  // From Powell the turntable is just off the right of the screen: drag the map left to bring it in.
-  await page.mouse.move(330, 300);
+  // From Powell the turntable is just off the right of the screen: drag the map left to bring it in,
+  // starting clear of the slider at the right edge.
+  await page.mouse.move(310, 300);
   await page.mouse.down();
-  await page.mouse.move(180, 300, { steps: 5 });
-  await page.mouse.move(30, 300, { steps: 5 });
+  await page.mouse.move(160, 300, { steps: 5 });
+  await page.mouse.move(10, 300, { steps: 5 });
   await page.mouse.up();
   // The mask loads alongside the page; draw frames until it is in and the car has eased behind.
   await expect

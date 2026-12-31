@@ -19,21 +19,24 @@ import { type DepartureRow, departureLabel, departureDirections, departures, inb
 import { beyondCorridor, describeVehicle, minutesUntil } from "./ui/describe";
 import { FollowPanel, type RailModel } from "./ui/follow-panel";
 import { type Followed, followModel, refreshFollowed, routeFor } from "./ui/following";
+import { BESIDE, BottomSheet, keepClear } from "./ui/bottom-sheet";
 import { coverageControl } from "./ui/coverage";
 import { ACCOUNT_KEY } from "./ui/account-key";
 import { credits } from "./ui/credits";
 import { behindNote, hiddenAgenciesKey, readHiddenAgencies } from "./map/agencies";
 import { mapSettings } from "./ui/lighting";
-import { mapKey } from "./ui/key";
+import { MapControls } from "./ui/map-controls";
 import { locate, resolveOrigin } from "./ui/locate";
 import { type Located, type SearchRequest, openPicker, type Step } from "./ui/picker";
 import { type Endpoint, placeList as buildPlaceList, inCity, loadRecents, onCorridor, rideMinutes, sameEnd, saveRecents } from "./ui/places";
 import { marketScrubber } from "./ui/scrubber";
 import { type ResultRow, resultsNote, resultsTitle, rowModel, stopsBefore } from "./ui/results";
 import { Sheet, type StripModel } from "./ui/sheet";
+import { button, el } from "./ui/sf-elements";
+import { icon, round as roundButton } from "./ui/sf-trips";
 import { type Strip, buildStrip, stripX } from "./ui/strip";
-import { type CardLine, KIND, VehicleCard, backTo, cardModel, regionalCard } from "./ui/vehicle-card";
-import { zoomControl } from "./ui/zoom";
+import { NOTE_ROOM, type CardLine, KIND, VehicleCard, backTo, cardModel, regionalCard } from "./ui/vehicle-card";
+import { stepZoom } from "./ui/zoom";
 import { MotionClock } from "./motion/clock";
 import { Fleet } from "./motion/fleet";
 import { freshness } from "./vehicles/freshness";
@@ -55,10 +58,6 @@ const PLACE_ZOOM = 0.8;
 const OPENING_FILL = 0.94;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const LOCATION_OFF = "Location is off. Choose a starting point.";
-/** At this width the planner docks in a side panel beside the map, and a vehicle's card is a popover. */
-const WIDE = matchMedia("(min-width: 960px)");
-const docked = () => WIDE.matches;
-
 interface State {
   origin: Place | null;
   dest: Place | null;
@@ -124,50 +123,50 @@ async function start(): Promise<void> {
   top.className = "top";
   const where = document.createElement("button");
   where.type = "button";
-  where.className = "where";
-  const whereFrom = document.createElement("span");
-  whereFrom.className = "where-from";
-  where.innerHTML = `<span class="where-pin" aria-hidden="true"></span><span class="where-text" aria-hidden="true"><strong>Where to?</strong></span>`;
-  where.querySelector(".where-text")!.append(whereFrom);
+  where.className = "where sf-where";
+  where.append(icon("search"), el("span", "", "Where to?"));
+  // The account's own script shows this for those who have one.
+  const accountButton = roundButton("person", () => {}, "Account", "map-account");
   const recentRow = document.createElement("div");
-  recentRow.className = "top-recents";
+  recentRow.className = "home-recents";
   recentRow.setAttribute("role", "group");
   recentRow.setAttribute("aria-label", "Recent places");
-  const back = document.createElement("button");
-  back.type = "button";
-  back.className = "top-icon top-back";
-  back.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>`;
+  const back = roundButton("back", () => {
+    hereLock = state.origin;
+    state.dest = null;
+    clearSelection();
+    updateUrl();
+    refresh();
+    where.focus({ preventScroll: true });
+  }, "Back", "top-back");
   const route = document.createElement("button");
   route.type = "button";
   route.className = "route";
-  const fromSeg = document.createElement("span");
-  fromSeg.className = "seg";
-  const arrow = document.createElement("span");
-  arrow.className = "arrow";
-  arrow.textContent = "→";
-  const toSeg = document.createElement("span");
-  toSeg.className = "seg";
-  route.append(fromSeg, arrow, toSeg);
+  const fromSeg = el("span", "seg");
+  const toSeg = el("span", "seg");
+  route.append(fromSeg, el("span", "arrow", "to"), toSeg);
   for (const c of route.children) c.setAttribute("aria-hidden", "true");
-  const swap = document.createElement("button");
-  swap.type = "button";
-  swap.className = "top-icon top-swap";
-  swap.setAttribute("aria-label", "Swap from and to");
-  swap.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v15M4 15l4 4 4-4M16 20V5M12 9l4-4 4 4" /></svg>`;
-  const tripBar = document.createElement("div");
-  tripBar.className = "top-trip";
+  const swap = roundButton("swap", () => {
+    if (!state.origin || !state.dest) return;
+    [state.origin, state.dest] = [state.dest, state.origin];
+    clearSelection();
+    centreOnPlace(state.origin);
+    hereLock = state.origin;
+    updateUrl();
+    refresh();
+  }, "Swap from and to", "top-swap");
+  const tripBar = el("div", "top-trip");
   tripBar.append(back, route, swap);
-  const askBar = document.createElement("div");
-  askBar.className = "top-ask";
-  askBar.append(where, recentRow);
-  const allOptions = document.createElement("button");
-  allOptions.type = "button";
-  allOptions.className = "top-pill";
-  allOptions.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>All options`;
-  const followBar = document.createElement("div");
-  followBar.className = "top-follow";
-  followBar.append(allOptions);
-  top.append(askBar, tripBar, followBar);
+  const homeBar = el("div", "home-bar");
+  homeBar.append(where, accountButton);
+  const askBar = el("div", "top-ask");
+  askBar.append(homeBar, recentRow);
+  const allOptions = button("All options", () => {
+    leaveFollow();
+    refresh();
+  }, "top-pill d-chip");
+  allOptions.prepend(icon("back"));
+  top.append(askBar, tripBar);
   const store = (() => {
     try {
       return localStorage;
@@ -176,15 +175,13 @@ async function start(): Promise<void> {
     }
   })();
   const hiddenAgencies = readHiddenAgencies(store);
-  const key = mapKey(app, hiddenAgencies);
   const note = document.createElement("div");
-  note.className = "note";
+  note.className = "note map-note";
+  keepClear(note);
   note.setAttribute("role", "status");
   note.hidden = true;
-  // At wide widths a white side panel holds the top bar and the sheet, with the credits at its foot.
-  const side = document.createElement("div");
-  side.className = "side";
-  app.append(side, top, key, note, credits(app));
+  app.append(note, credits());
+  const controls = new MapControls(app);
 
   const canvas = document.getElementById("map") as HTMLCanvasElement;
   const view = new MapView(canvas, manifest, tiles, extent, mapFiles.water);
@@ -193,7 +190,7 @@ async function start(): Promise<void> {
   view.settling = true; // until the first data is in and the map is fitted round the sheet, below
   view.zoomAt(PLACE_ZOOM / view.scale, 0, 0);
 
-  const sheet = new Sheet(app, {
+  const sheet = new Sheet(app, top, {
     onPick: (tripId) => {
       pickTrip(tripId);
       enterFollow(tripId);
@@ -211,7 +208,7 @@ async function start(): Promise<void> {
       refresh();
     },
     onEmptyAction: () => (state.dest ? choose(state.origin ? "to" : "from") : askWhere()),
-    topLimit: () => top.offsetTop + top.offsetHeight + 8,
+    onHeight: () => queueFit(),
   });
   const card = new VehicleCard(app, {
     onClose: closeCard,
@@ -232,7 +229,8 @@ async function start(): Promise<void> {
       refresh();
     },
   });
-  const followPanel = new FollowPanel(app, {
+  const followPanel = new FollowPanel(app, allOptions, {
+    onHeight: () => queueFit(),
     onRecentre: () => {
       if (!state.selectedVehicleId) return;
       state.following = true;
@@ -240,25 +238,27 @@ async function start(): Promise<void> {
       refresh();
     },
   });
-  // The top bar and the sheet (or the vehicle card) cover the map: the map may slide under them, and "the middle of the
-  // screen" means the middle of what they leave open.
+  const cardSheet = new BottomSheet(card.root, {
+    scroller: () => card.root.querySelector(".vc-body"),
+    changed: () => queueFit(),
+  });
+  // The open panel covers the bottom of the map or its left: the map may slide under it, and "the middle of the
+  // screen" means the middle of what it leaves open.
   const fitInsets = () => {
-    sheet.docked = docked();
-    const panel = card.open ? card.root : followPanel.open ? followPanel.root : sheet.root;
-    // Docked, the panels sit beside the map rather than over it.
-    const h = docked() ? 0 : panel.offsetHeight + (card.open && innerWidth >= 720 ? 16 : 0);
-    document.body.style.setProperty("--sheet-h", `${h}px`);
+    const under = followPanel.open ? followPanel.sheet : sheet.sheet;
+    const { left, bottom } = (card.open && !BESIDE.matches ? cardSheet : under).room();
     // Until the map is moved by hand, whatever is in the middle of the open area stays there as
     // the panels settle, so the opening place isn't left under the sheet.
     // The opening view is aimed at a point that the map's edge may keep out of the middle: aim again
     // each time, so the bay end of the map isn't left behind the sheet.
     const keep = handMoved ? null : view.camera.toImage(view.camera.openMiddle());
-    const topB = top.offsetTop + top.offsetHeight;
-    document.body.style.setProperty("--top-b", `${topB}px`);
-    view.camera.insets = { top: docked() ? 0 : topB, bottom: h };
+    view.camera.insets = { top: 0, bottom, left };
+    // The map may not be further out than the open part allows.
+    const mid = view.camera.openMiddle();
+    view.zoomAt(1, mid.x, mid.y);
     // A chosen place is aimed at again, since what the sheet covers changes how far the map goes.
     if (placeAim) view.camera.centreNear(placeAim);
-    else if (openingActive) view.centreOn(frameOpening(topB));
+    else if (openingActive) view.centreOn(frameOpening());
     else if (keep) view.centreOn(keep);
     else view.panBy(0, 0);
   };
@@ -269,24 +269,20 @@ async function start(): Promise<void> {
   let placeAim: Pt | null = null;
   /** True while the sheet is on the opening's station and the map has not left the opening's hold. */
   let openingHold = false;
-  // Next frame, not inside the observer: docked, fitting moves the sheet, which would loop.
+  // Next frame, once however many panels changed.
   let fitQueued = false;
-  const ro = new ResizeObserver(() => {
+  function queueFit(): void {
     if (fitQueued) return;
     fitQueued = true;
     requestAnimationFrame(() => {
       fitQueued = false;
       fitInsets();
     });
-  });
-  ro.observe(sheet.root);
-  ro.observe(card.root);
-  WIDE.addEventListener("change", () => {
+  }
+  BESIDE.addEventListener("change", () => {
     fitInsets();
     refresh();
   });
-  ro.observe(followPanel.root);
-  ro.observe(top);
 
   // With no origin yet, open on the bay end of Market. An explicit place keeps its usual zoom.
   // The departures that go with that view are the nearest station's (Embarcadero).
@@ -321,26 +317,25 @@ async function start(): Promise<void> {
     view.camera.centreNear(placeAim);
   };
   /**
-   * Zoom so the opening frame fits the open map. On a phone that is the space between the top bar
-   * and the sheet at its usual half height, whatever height the sheet has while it is still
-   * loading, so the zoom does not change as the departures arrive. It does follow the top bar:
-   * when that changes height (the recent places row appears) the frame is fitted again.
+   * Zoom so the opening frame fits the open map. On a phone that is the space over the panel at its
+   * usual middle height, whatever height it has while it is still loading, so the zoom does not
+   * change as the departures arrive.
    */
-  function frameOpening(topB: number): Pt {
+  function frameOpening(): Pt {
     if (!opening.span) return opening.centre;
     const H = view.camera.height;
-    const open = docked() ? H : Math.max(H * 0.25, H / 2 - topB);
+    const open = BESIDE.matches ? H : H * 0.46;
     framed = true;
     view.zoomAt(Math.min(PLACE_ZOOM, (open * OPENING_FILL) / opening.span) / view.scale, 0, 0);
     // The credit occupies the last 36 px above the sheet. Centre the
     // corridor in the remaining space so the facade stays in view.
-    const credit = !docked() && view.camera.bands.length === 1 ? 36 : 0;
+    const credit = !BESIDE.matches && view.camera.bands.length === 1 ? 36 : 0;
     return { x: opening.centre.x, y: opening.centre.y + credit / (2 * view.scale) };
   }
   if (state.origin) centreOnPlace(state.origin);
   else {
     openingActive = true;
-    view.centreOn(frameOpening(top.offsetTop + top.offsetHeight));
+    view.centreOn(frameOpening());
   }
 
   const placeList = buildPlaceList(staticData, manifest);
@@ -395,23 +390,6 @@ async function start(): Promise<void> {
   const askWhere = () => choose(here ? "to" : "from");
   where.addEventListener("click", askWhere);
   route.addEventListener("click", () => choose(state.origin ? "to" : "from"));
-  back.addEventListener("click", () => {
-    hereLock = state.origin;
-    state.dest = null;
-    clearSelection();
-    updateUrl();
-    refresh();
-  });
-  swap.addEventListener("click", () => {
-    if (!state.origin || !state.dest) return;
-    [state.origin, state.dest] = [state.dest, state.origin];
-    clearSelection();
-    centreOnPlace(state.origin);
-    hereLock = state.origin;
-    updateUrl();
-    refresh();
-  });
-
   // ---------- departures from the place in view, before there is a trip ----------
   // The place stays the one you chose (or were located at) until you move the map by hand; then
   // it follows the middle of the open map. The opening's station is held a little longer: until
@@ -463,15 +441,7 @@ async function start(): Promise<void> {
     if (key === recentKey) return;
     recentKey = key;
     recentRow.replaceChildren(
-      ...shown.map((e) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "top-recent";
-        b.textContent = e.name;
-        b.setAttribute("aria-label", `Go to ${e.name}`);
-        b.addEventListener("click", () => goTo(e));
-        return b;
-      }),
+      ...shown.map((e) => button(e.name, () => goTo(e), "d-chip", `Go to ${e.name}`)),
     );
     recentRow.hidden = shown.length === 0;
   }
@@ -497,20 +467,53 @@ async function start(): Promise<void> {
     return me ? { place: { ...inCity(me), me: true } } : { note: "Outside San Francisco. Choose a starting point in the city." };
   }
 
-  async function useLocation(): Promise<void> {
+  let asks = 0;
+  const wordsFor = (why: string) => why === "denied" ? LOCATION_OFF : "You are not near any of these places, so choose where you are starting.";
+  /** Starts from where the rider is. Returns what is wrong with that place, if anything. */
+  async function useLocation(): Promise<string | undefined> {
+    let away = "";
+    const from = state.origin, to = state.dest, ask = ++asks;
     const geo = await locate();
+    // Asked again since, so that answer counts.
+    if (ask !== asks) return;
     if ("coords" in geo) state.me = { lat: geo.coords.latitude, lon: geo.coords.longitude };
     const r = resolveOrigin(geo, staticData);
-    if ("place" in r) {
+    // Other places were chosen while waiting, so the map is theirs.
+    if (state.origin !== from || state.dest !== to) return away;
+    if (from && to) {
+      // The trip on screen keeps its own start.
+      if ("place" in r) centreOnPlace(r.place);
+      else away = wordsFor(r.fallback);
+    } else if ("place" in r) {
       state.origin = r.place;
       state.originNote = null;
       if (!state.dest) hereLock = r.place;
       centreOnPlace(r.place);
       updateUrl();
     } else {
-      state.originNote =
-        r.fallback === "denied" ? LOCATION_OFF : "You are not near any of these places, so choose where you are starting.";
+      state.originNote = away = wordsFor(r.fallback);
     }
+    return away;
+  }
+
+  /** The location button: back to the ride under way, or to where the rider is. */
+  async function locateHere(): Promise<void> {
+    if (state.followed && state.selectedVehicleId) {
+      state.following = state.recentre = true;
+      return refresh();
+    }
+    clearSelection();
+    say("Finding your location…", true);
+    const away = await useLocation();
+    if (away === undefined) return;
+    say(away);
+    refresh();
+  }
+  /** The middle of the open map is on the rider. */
+  function atRider(): boolean {
+    if (!state.me) return false;
+    const s = view.toScreen(project(manifest, state.me)), mid = view.camera.openMiddle();
+    return Math.hypot(s.x - mid.x, s.y - mid.y) < 30;
   }
 
   function updateUrl(): void {
@@ -562,14 +565,10 @@ async function start(): Promise<void> {
     followRail = null;
     followPanel.hide();
     delete document.body.dataset.view;
-    sheet.root.hidden = !docked() && state.inspectedVehicleId !== null;
+    sheet.root.hidden = !BESIDE.matches && state.inspectedVehicleId !== null;
     if (state.selectedTripId) sheet.reveal(state.selectedTripId);
     fitInsets();
   }
-  allOptions.addEventListener("click", () => {
-    leaveFollow();
-    refresh();
-  });
   function renderFollow(now: number): void {
     const f = state.followed!;
     const trip = refreshFollowed(f, snap, staticData, now);
@@ -606,7 +605,11 @@ async function start(): Promise<void> {
   };
   view.onUserMove = (zoomed) => (zoomed ? zoomedHere() : movedByHand());
   marketScrubber(app, view, staticData, manifest, { reducedMotion, onUse: movedByHand });
-  zoomControl(app, view, { reducedMotion, onUse: zoomedHere });
+  const zoom = stepZoom(view, {
+    reducedMotion, onUse: zoomedHere,
+    limits: (atMax, atMin) => controls.set("market", { atMax, atMin, located: atRider() }),
+  });
+  controls.use("market", { locate: () => void locateHere(), zoom });
 
   // ---------- per-frame vehicle state ----------
   // Each vehicle runs along its line's track (built once here), following its fix and its trip's
@@ -645,8 +648,8 @@ async function start(): Promise<void> {
     visible = hiddenAgencies.size ? { ...snap, trips: snap.trips.filter(t => !isHidden(t)) } : snap;
     showNote();
   }
-  const coverage = coverageControl(app, sprites, !!fixture, lineOf, hiddenAgencies, search);
-  app.append(mapSettings(app, hiddenAgencies, () => {
+  const coverage = coverageControl({ app, sprites, fixture: !!fixture, lineOf, hidden: hiddenAgencies, controls, search, recents: () => recents });
+  mapSettings(app, { controls, hidden: hiddenAgencies, show: coverage.show, onChange: () => {
     try { store?.setItem(hiddenAgenciesKey, JSON.stringify([...hiddenAgencies])); } catch { /* Session only. */ }
     coverage.agenciesChanged();
     updateServices();
@@ -660,10 +663,10 @@ async function start(): Promise<void> {
       if (state.inspectedVehicleId) return closeCard();
     }
     refresh();
-  }, (night) => {
+  }, setNight: (night) => {
     view.setNight(night);
     coverage.redraw();
-  }));
+  } });
 
   function step(t: number): void {
     placed = [];
@@ -862,7 +865,7 @@ async function start(): Promise<void> {
 
   function renderCard(now: number): void {
     const id = state.inspectedVehicleId;
-    sheet.root.hidden = (!docked() && id !== null) || state.followed !== null;
+    sheet.root.hidden = (!BESIDE.matches && id !== null) || state.followed !== null;
     if (!id) return card.hide();
     const marker = placed.find(p => p.vehicle.id === id && !p.ghost);
     if (marker && "time" in marker.vehicle) {
@@ -904,12 +907,14 @@ async function start(): Promise<void> {
 
   /** Docked, the card is a popover beside its vehicle, clear of the slider. */
   function placeCard(): void {
-    if (!docked() || !card.open) return card.unplace();
+    if (!BESIDE.matches || !card.open) return card.unplace();
     const p = placed.find((x) => x.vehicle.id === state.inspectedVehicleId);
     const s = p ? view.toScreen(p.placement) : null;
     // While the map is not shown yet there is no vehicle to point at: the card is parked.
     const onMap = view.shown && s && s.x > 0 && s.x < canvas.clientWidth && s.y > 0 && s.y < view.camera.height;
-    card.placeBeside(onMap ? s : null, { left: canvas.offsetLeft, top: 0, width: canvas.clientWidth, height: innerHeight, clearRight: 64 });
+    const { width, height, insets: { left = 0 } } = view.camera;
+    const top = note.hidden ? 0 : NOTE_ROOM;
+    card.placeBeside(onMap && s.x > left ? { x: s.x - left, y: s.y - top } : null, { left, top, width: width - left, height: height - top, clearRight: 78 });
   }
   view.onFrame((ctx) => {
     const sel = state.selectedVehicleId;
@@ -967,18 +972,16 @@ async function start(): Promise<void> {
     const trip = state.origin !== null && state.dest !== null;
     if (trip) leaving = null;
     const mode = state.followed ? "follow" : trip ? "trip" : "ask";
-    top.dataset.mode = mode;
+    top.hidden = mode === "follow";
     askBar.hidden = mode !== "ask";
     tripBar.hidden = mode !== "trip";
-    followBar.hidden = mode !== "follow";
-    if (state.followed && (docked() || !state.inspectedVehicleId)) renderFollow(now);
+    if (state.followed && (BESIDE.matches || !state.inspectedVehicleId)) renderFollow(now);
     else {
       followPanel.hide();
       delete document.body.dataset.view;
     }
     if (!state.origin || !state.dest) {
       options = [];
-      whereFrom.textContent = here ? `from ${here.name}` : "";
       where.setAttribute("aria-label", here ? `Where to? Leaving from ${here.name}` : "Where to?");
       renderRecents();
       renderDepartures(now);
@@ -1104,8 +1107,18 @@ async function start(): Promise<void> {
     });
     return { key: s.key, stops: s.stops, span: s.span, tokens };
   }
+  /** What the location button came to, for a few seconds in place of the note on the data. */
+  let said = "";
+  let sayTimer = 0;
+  /** `stay` until the next word. */
+  function say(text: string, stay = false): void {
+    clearTimeout(sayTimer);
+    said = text;
+    showNote();
+    if (text && !stay) sayTimer = window.setTimeout(() => say(""), 4500);
+  }
   function showNote(): void {
-    const text = status === "reconnecting" ? "Reconnecting…" : behindNote(snap.stale, hiddenAgencies);
+    const text = said || (status === "reconnecting" ? "Reconnecting…" : behindNote(snap.stale, hiddenAgencies));
     note.textContent = text;
     note.hidden = !text;
   }
@@ -1163,7 +1176,10 @@ async function start(): Promise<void> {
   const account = () => import("./ui/account");
   whenClosed(() => {
     coverage.show(true);
-    void account().then((a) => a.demo(app, outcome));
+    void account().then((a) => {
+      a.demo(app, outcome);
+      keepClear(app.querySelector(".demo-label")!);
+    });
   });
   // A subscriber always has a way to their account, even where the browser keeps nothing for us.
   whenPassed(() => void account().then((a) => a.start(app, { signin: null, subscribe: null })));

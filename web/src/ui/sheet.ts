@@ -1,9 +1,10 @@
-// The bottom sheet of trip options. It drags between three heights (a peek at the best option, half
-// the screen, nearly all of it) and its list scrolls, so every option can be reached. Above the list
-// sit the corridor strip and the mode chips. Updated in place from a model, at most twice a second.
+// Market Street's own panel: "Where to?" or the trip, then the departures or the ways to go. Above a
+// trip's list sit the corridor strip and the mode chips. Updated in place from a model, at most twice
+// a second.
+import { BottomSheet } from "./bottom-sheet";
 import { badgeShape } from "./format";
 import type { Mode } from "@tms/shared";
-import { departureItem, replaceDepartures } from "./departure-row";
+import { asListed, departureItem, replaceDepartures } from "./departure-row";
 import type { DepartureRow, DirectionOption } from "./departures";
 import { type DirectionControl, directionControl } from "./directions";
 import type { ResultRow } from "./results";
@@ -57,8 +58,6 @@ export interface SheetModel {
   empty: { text: string; action?: string } | null;
 }
 
-export type Snap = "peek" | "half" | "full";
-
 export interface SheetHandlers {
   /** A row was tapped: you are taking this one. */
   onPick: (tripId: string) => void;
@@ -69,8 +68,8 @@ export interface SheetHandlers {
   /** The direction switch was tapped: 0 or 1, or -1 for both. */
   onDirection?: (chosen: number) => void;
   onEmptyAction: () => void;
-  /** Screen y the sheet may not rise above (the bottom of the top bar). */
-  topLimit: () => number;
+  /** It has another height, or shows or hides. */
+  onHeight: () => void;
 }
 
 /** Tokens closer than this (CSS px) on the strip are pushed apart. */
@@ -82,18 +81,6 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
   if (cls) e.className = cls;
   if (text !== undefined) e.textContent = text;
   return e;
-}
-
-/**
- * The height to settle at after a drag: the nearest snap, or the next one in the direction of a
- * quick flick (velocity in px per ms, positive is upward).
- */
-export function settle(h: number, velocity: number, snaps: Record<Snap, number>): Snap {
-  const order: Snap[] = ["peek", "half", "full"];
-  const nearest = order.reduce((a, b) => (Math.abs(snaps[b] - h) < Math.abs(snaps[a] - h) ? b : a));
-  if (Math.abs(velocity) < 0.45) return nearest;
-  if (velocity > 0) return order.find((s) => snaps[s] > h + 4) ?? "full";
-  return [...order].reverse().find((s) => snaps[s] < h - 4) ?? "peek";
 }
 
 interface RowEls {
@@ -108,7 +95,8 @@ interface RowEls {
 
 export class Sheet {
   readonly root: HTMLElement;
-  private grab: HTMLButtonElement;
+  readonly sheet: BottomSheet;
+  private tabs: HTMLElement;
   private head: HTMLElement;
   private stripBox: HTMLElement;
   private stripKey = "";
@@ -127,30 +115,16 @@ export class Sheet {
   private chipKey = "";
   private filter: Mode | "all" = "all";
   private filterFor = "";
-  /** The place whose rows, both directions together, came to `bothHeight`. */
-  private bothFor = "";
-  private bothHeight = 0;
-  private snap: Snap = "half";
-  private dragging = false;
-  /** Docked in a side panel at wide widths: full height, no snaps, no dragging. */
-  docked = false;
-  private justDragged = false;
   private model: SheetModel | null = null;
 
   constructor(
     parent: HTMLElement,
+    /** What stands at the top: "Where to?", or the trip. */
+    top: HTMLElement,
     private readonly handlers: SheetHandlers,
   ) {
     this.root = el("section", "sheet");
     this.root.setAttribute("aria-label", "Ways to go");
-    this.grab = el("button", "grab-btn");
-    this.grab.type = "button";
-    this.grab.append(el("span", "grab"));
-    this.grab.addEventListener("click", () => {
-      if (this.justDragged) return;
-      this.setSnap(this.snap === "full" ? "half" : "full");
-    });
-
     this.head = el("div", "sheet-head");
     this.stripBox = el("div", "strip");
     this.stripBox.setAttribute("role", "group");
@@ -166,26 +140,20 @@ export class Sheet {
     this.chips.setAttribute("role", "group");
     this.chips.setAttribute("aria-label", "Show only");
     this.directions = directionControl((chosen) => {
-      if (this.justDragged) return;
       this.handlers.onDirection?.(chosen);
       this.list.scrollTop = 0;
     });
-    this.head.append(this.stripBox, this.h1, this.note, this.directions.root, this.chips);
+    this.tabs = el("div", "list-tabs");
+    this.tabs.append(this.directions.root, el("span", undefined, "Arrives in"));
+    this.tabs.lastElementChild!.setAttribute("aria-hidden", "true");
+    this.head.append(this.h1, this.note, this.stripBox, this.chips);
 
-    this.list = el("div", "rows");
+    this.list = el("div", "rows panel-scroll");
     this.list.setAttribute("role", "list");
-    this.root.append(this.grab, this.head, this.list);
+    this.root.append(top, this.head, this.tabs, this.list);
     parent.append(this.root);
-    this.dragOn(this.grab);
-    this.dragOn(this.head);
-    addEventListener("resize", () => {
-      this.applySnap();
-      this.unclutterLabels();
-    });
-  }
-
-  get currentSnap(): Snap {
-    return this.snap;
+    this.sheet = new BottomSheet(this.root, { scroller: () => this.list, part: () => (this.model?.departures?.directions?.chosen ?? -1) >= 0, changed: () => handlers.onHeight() });
+    addEventListener("resize", () => this.unclutterLabels());
   }
 
   render(m: SheetModel): void {
@@ -200,12 +168,12 @@ export class Sheet {
     }
     this.renderStrip(m.strip, m.selectedTripId);
     this.renderChips(m.rows);
+    this.tabs.hidden = !!m.empty || !m.departures;
     const directions = m.empty ? undefined : m.departures?.directions;
     this.directions.update(directions?.options ?? [], directions?.chosen ?? -1);
     if (m.empty) this.renderEmpty(m.empty);
     else if (m.departures) this.renderDepartures(m.departures);
     else this.renderRows(m.rows, m.selectedTripId, m.following);
-    this.applySnap();
   }
 
   /** Make sure a row is in view, e.g. after choosing it from the map. */
@@ -347,7 +315,7 @@ export class Sheet {
       return;
     }
     replaceDepartures(this.list, rows.map((r) =>
-      departureItem(r, label(r), r.vehicleId ? () => this.handlers.onDeparture?.(r) : undefined)));
+      departureItem(asListed(r), label(r), r.vehicleId ? () => this.handlers.onDeparture?.(r) : undefined)));
   }
 
   private renderEmpty(e: { text: string; action?: string }): void {
@@ -359,7 +327,7 @@ export class Sheet {
     const box = el("div", "empty");
     box.append(el("p", undefined, e.text));
     if (e.action) {
-      const b = el("button", "primary", e.action);
+      const b = el("button", "primary d-btn", e.action);
       b.type = "button";
       b.addEventListener("click", () => this.handlers.onEmptyAction());
       box.append(b);
@@ -442,106 +410,5 @@ export class Sheet {
     e.root.classList.toggle("on", on);
     e.root.setAttribute("aria-pressed", String(on));
     if (e.root.getAttribute("aria-label") !== r.label) e.root.setAttribute("aria-label", r.label);
-  }
-
-  // ---------- height: snaps and dragging ----------
-
-  private snaps(): Record<Snap, number> & { natural: number } {
-    const parentH = this.root.parentElement?.clientHeight ?? innerHeight;
-    const cs = getComputedStyle(this.root);
-    const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
-    const fixed = pad + this.grab.offsetHeight + this.head.offsetHeight;
-    // Measured from the rows, not scrollHeight, which is never less than the height the list has
-    // now: a list that got shorter would then draw the sheet in a few px at every refresh.
-    const listStyle = getComputedStyle(this.list);
-    const listBox = this.list.getBoundingClientRect().top - this.list.scrollTop;
-    const end = Math.max(listBox, ...[...this.list.children].map((c) => c.getBoundingClientRect().bottom));
-    const own = fixed + parseFloat(listStyle.marginTop) + end - listBox + parseFloat(listStyle.paddingBottom);
-    // One direction's rows keep the height both had, so the switch stays under the finger.
-    const chosen = this.model?.departures?.directions?.chosen ?? -1;
-    if (chosen < 0 || this.bothFor !== this.model?.title) {
-      this.bothFor = this.model?.title ?? "";
-      this.bothHeight = chosen < 0 ? own : 0;
-    }
-    const natural = Math.max(own, chosen < 0 ? 0 : this.bothHeight);
-    // Keep the whole first row visible in the collapsed sheet, even if its text wraps.
-    const first = this.list.querySelector<HTMLElement>(".row:not([hidden]), .dep");
-    const listTop = listBox + parseFloat(listStyle.paddingTop);
-    const firstBottom = first ? first.getBoundingClientRect().bottom - listTop : 0;
-    const full = Math.max(fixed, parentH - this.handlers.topLimit() - 10);
-    const peek = Math.min(natural, full, fixed + (first ? firstBottom + 6 : 0));
-    const half = Math.min(natural, full, Math.max(peek, parentH * 0.5));
-    return { peek, half, full: Math.min(full, natural), natural };
-  }
-
-  private setSnap(s: Snap): void {
-    this.snap = s;
-    this.applySnap();
-  }
-
-  private applySnap(): void {
-    // Hidden behind a card it measures as empty, and would grow back when the card closes.
-    if (this.dragging || this.root.hidden) return;
-    if (this.root.dataset.mode === "empty" || this.docked) {
-      this.root.style.height = "";
-      this.grab.disabled = true;
-      this.grab.removeAttribute("aria-expanded");
-      this.grab.setAttribute("aria-label", "");
-      return;
-    }
-    const s = this.snaps();
-    const expandable = s.natural > s.half + 2;
-    this.grab.disabled = !expandable && this.snap !== "peek";
-    if (!expandable && this.snap === "full") this.snap = "half";
-    const h = Math.round(s[this.snap]);
-    if (this.root.style.height !== `${h}px`) this.root.style.height = `${h}px`;
-    this.root.dataset.snap = this.snap;
-    const open = this.snap === "full";
-    this.grab.setAttribute("aria-expanded", String(open));
-    const what = this.root.dataset.mode === "departures" ? "departures" : "options";
-    this.grab.setAttribute("aria-label", open ? `Show fewer ${what}` : this.snap === "peek" ? `Show more ${what}` : `Show all ${what}`);
-  }
-
-  /** Drag the sheet by `zone`: past a few px it follows the finger, then settles at a snap. */
-  private dragOn(zone: HTMLElement): void {
-    let start: { y: number; h: number; id: number } | null = null;
-    let last: { y: number; t: number; v: number } = { y: 0, t: 0, v: 0 };
-    zone.addEventListener("pointerdown", (e) => {
-      if (this.root.dataset.mode === "empty" || this.docked || (e.pointerType === "mouse" && e.button !== 0)) return;
-      start = { y: e.clientY, h: this.root.offsetHeight, id: e.pointerId };
-      last = { y: e.clientY, t: e.timeStamp, v: 0 };
-    });
-    zone.addEventListener("pointermove", (e) => {
-      if (!start || e.pointerId !== start.id) return;
-      const dy = e.clientY - start.y;
-      if (!this.dragging) {
-        if (Math.abs(dy) < 6) return;
-        this.dragging = true;
-        this.root.classList.add("dragging");
-        zone.setPointerCapture(e.pointerId);
-      }
-      const s = this.snaps();
-      const h = Math.max(s.peek - 24, Math.min(s.full + 12, start.h - dy));
-      this.root.style.height = `${h}px`;
-      const dt = Math.max(1, e.timeStamp - last.t);
-      last = { y: e.clientY, t: e.timeStamp, v: (last.y - e.clientY) / dt };
-    });
-    const end = (e: PointerEvent) => {
-      if (!start || e.pointerId !== start.id) return;
-      start = null;
-      if (!this.dragging) return;
-      const s = this.snaps();
-      this.snap = settle(this.root.offsetHeight, last.v, s);
-      // A peek is of the best option, wherever the list was. Only a drag gets there.
-      if (this.snap === "peek") this.list.scrollTop = 0;
-      this.root.classList.remove("dragging");
-      this.dragging = false;
-      this.applySnap();
-      // The click that ends a drag is not a tap on the handle.
-      this.justDragged = true;
-      setTimeout(() => (this.justDragged = false), 0);
-    };
-    zone.addEventListener("pointerup", end);
-    zone.addEventListener("pointercancel", end);
   }
 }

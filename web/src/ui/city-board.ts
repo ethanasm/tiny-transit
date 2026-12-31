@@ -1,12 +1,14 @@
 // All SF's station board as departure rows, in the same shape as Market Street's.
 import type { Arrival } from "@tms/shared/city-planner";
-import { clockTime } from "./format";
+import { clockTime, isLive } from "./format";
 import { type RowView, TIMES, shortSign } from "./departures";
 
 export interface CityRow extends RowView {
   line: string;
   mode: string;
   service?: string;
+  /** Its kind and direction, for screen readers: "Muni Metro · Inbound". */
+  about: string;
   /** Minutes to each of its next vehicles, soonest first. */
   minutes: number[];
   /** The soonest one, to show on the map. */
@@ -52,7 +54,6 @@ export function cityRows(arrivals: readonly Arrival[], source: CityRowSource): C
     const { text, bg, fg } = source.badge(a, service);
     const minutes = times.map((t) => t.minutes);
     const [m] = minutes;
-    const isLive = (t: Arrival) => t.predicted && t.mode !== "bart";
     const live = isLive(a);
     const about = live || a.scheduled ? "" : "~";
     // The row's tone covers later times of the same kind. An estimate after a live time says so itself.
@@ -67,9 +68,10 @@ export function cityRows(arrivals: readonly Arrival[], source: CityRowSource): C
       color: bg,
       textColor: fg,
       title,
-      sub: `${source.mode(a.mode)}${service ? ` ${service}` : ""}${source.directions[a.direction] ? ` · ${source.directions[a.direction]}` : ""}`,
-      first: m ? `${about}${m} min` : "now",
-      next: a.scheduled ? `leaves ${times.filter((t) => t.scheduled).map((t) => clockTime(t.at)).join(", ")}` : rest.length ? `then ${rest.join(", ")}` : live ? "" : "estimated",
+      sub: service ?? "",
+      about: `${source.mode(a.mode)}${service ? ` ${service}` : ""}${source.directions[a.direction] ? ` · ${source.directions[a.direction]}` : ""}`,
+      first: m ? `${about}${m} min` : "Now",
+      next: a.scheduled ? `leaves ${times.filter((t) => t.scheduled).map((t) => clockTime(t.at)).join(", ")}` : rest.length ? `then ${rest.join(", ")} min${live ? "" : ", estimated"}` : live ? "" : "estimated",
       live,
       tone: live ? "live" : a.scheduled ? "scheduled" : "estimated",
       minutes,
@@ -83,5 +85,5 @@ export function cityRowLabel(r: CityRow): string {
   const m = r.minutes[0]!;
   const when = m === 0 ? "leaving now" : `in ${m} ${m === 1 ? "minute" : "minutes"}`;
   const line = r.mode === "train" ? "" : r.mode === "bart" ? `${r.line} Line, ` : `Muni ${r.line}, `;
-  return `${line}${r.title}, ${r.sub}: ${when}, ${r.tone}${r.next.startsWith("then") ? `, ${r.next.replaceAll("~", "about ")} minutes` : r.next.startsWith("leaves") ? `, ${r.next}` : ""}.`;
+  return `${line}${r.title}, ${r.about}: ${when}, ${r.tone}${r.next.startsWith("then") ? `, ${r.next.replace(/ min.*/, "").replaceAll("~", "about ")} minutes` : r.next.startsWith("leaves") ? `, ${r.next}` : ""}.`;
 }

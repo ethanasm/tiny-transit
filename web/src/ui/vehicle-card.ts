@@ -208,7 +208,6 @@ function icon(paths: string[], size = 16): SVGSVGElement {
   }
   return s;
 }
-const CROSSHAIR = ["M12 9a3 3 0 1 1 0 6a3 3 0 1 1 0-6z", "M12 2v4M12 18v4M2 12h4M18 12h4"];
 const CLOSE = ["M6 6l12 12M18 6L6 18"];
 const CHEVRON = ["M9 6l6 6l-6 6"];
 const DOWN = ["M6 9l6 6l6-6"];
@@ -231,6 +230,11 @@ export interface CardArea {
   height: number;
   clearRight: number;
 }
+
+/** The note along the top of the map needs this much; a card beside its vehicle keeps below it. */
+export const NOTE_ROOM = 40;
+/** The credit along the bottom of the map needs this much, with a gap. */
+const CREDIT_ROOM = 56;
 
 let cards = 0;
 
@@ -261,7 +265,7 @@ export class VehicleCard {
     // Rebuilding under a finger can swallow its click: hold off while one is down.
     this.root.addEventListener("pointerdown", () => (this.pressed = true));
     for (const ev of ["pointerup", "pointercancel", "pointerleave"]) this.root.addEventListener(ev, () => (this.pressed = false));
-    this.root.append(el("div", "grab"), this.head, this.body, this.foot);
+    this.root.append(this.head, this.body, this.foot);
     parent.append(this.root);
   }
 
@@ -293,19 +297,14 @@ export class VehicleCard {
     this.renderBody(m);
     this.foot.replaceChildren();
     if (m.status !== "gone") {
-      const follow = this.button("vc-follow", "follow", () => this.handlers.onFollow());
-      follow.classList.toggle("on", m.following);
-      follow.setAttribute("aria-pressed", String(m.following));
-      follow.append(icon(CROSSHAIR, 16), document.createTextNode(m.following ? "Following" : "Follow"));
+      const follow = this.button(`vc-follow d-btn wide${m.following ? " quiet" : ""}`, "follow", () => this.handlers.onFollow());
+      follow.textContent = m.following ? "Stop following" : "Follow on the map";
       this.foot.append(follow);
     }
 
     if (fresh) {
       this.openId = m.vehicleId;
       this.body.scrollTop = this.root.scrollTop = 0;
-      this.root.classList.remove("enter");
-      void this.root.offsetWidth; // restart the slide-in for a new vehicle
-      this.root.classList.add("enter");
       title.focus({ preventScroll: true });
     } else if (focused) {
       // Keep keyboard focus on the same control across a rebuild.
@@ -315,7 +314,10 @@ export class VehicleCard {
 
   /** Put the card beside its vehicle with a notch pointing at it, or park it top right when that is off the map (null). */
   placeBeside(at: Pt | null, area: CardArea): void {
+    // With no room for it beside a vehicle in the middle of the open map, the card takes the panel's place.
+    if (area.width < 2 * (340 + 30 + 8)) return this.unplace();
     const el = this.root;
+    el.style.maxHeight = `${area.height - 16 - CREDIT_ROOM}px`;
     const W = el.offsetWidth;
     const H = el.offsetHeight;
     const right = area.left + area.width - area.clearRight;
@@ -327,7 +329,12 @@ export class VehicleCard {
       const gap = 30;
       side = x + gap + W <= right ? "right" : "left";
       left = side === "right" ? x + gap : x - gap - W;
-      top = Math.max(16, Math.min(at.y - 56, area.height - H - 16));
+      // Room on neither side: over its vehicle rather than over the panel.
+      if (left < area.left + 8) {
+        side = "none";
+        left = area.left + 8;
+      }
+      top = Math.max(16, Math.min(at.y - 56, area.height - H - CREDIT_ROOM));
       el.style.setProperty("--notch-y", `${Math.min(Math.max(22, at.y - top), H - 22)}px`);
     } else left = right - 8 - W;
     if (el.dataset.side !== side) el.dataset.side = side;
@@ -341,6 +348,7 @@ export class VehicleCard {
     delete this.root.dataset.side;
     this.root.style.removeProperty("left");
     this.root.style.removeProperty("top");
+    this.root.style.removeProperty("max-height");
   }
 
   /** `focus` names the control, so a rebuild can hand the keyboard focus on. */
@@ -373,9 +381,9 @@ export class VehicleCard {
     h.id = this.titleId;
     h.tabIndex = -1;
     titles.append(h, el("p", "vc-sub", m.subtitle));
-    const close = this.button("vc-close", "close", () => this.handlers.onClose());
+    const close = this.button("vc-close d-icon", "close", () => this.handlers.onClose());
     close.setAttribute("aria-label", "Close");
-    close.append(icon(CLOSE, 14));
+    close.append(icon(CLOSE));
     this.head.replaceChildren(badge, titles, close);
     return h;
   }

@@ -568,7 +568,6 @@ function forget(): void {
 }
 
 let dialog: AccountDialog | undefined;
-let button: HTMLButtonElement | undefined;
 let bar: HTMLElement | undefined;
 let page: HTMLElement;
 /** The server's last answer. It can come before the bar does. */
@@ -591,13 +590,14 @@ async function reopen(): ReturnType<typeof wouldOpen> {
   return open;
 }
 
-/** Beside Credits, on both maps. */
+/** Beside the search on both maps. */
 function addButton(): void {
-  if (button) return;
-  const dot = el("span", "attrib-dot", "·");
-  dot.setAttribute("aria-hidden", "true");
-  button = press("Account", "attrib-btn attrib-account", () => void ready().open());
-  page.querySelector(".attrib-line")!.append(dot, button);
+  if (page.hasAttribute("data-account")) return;
+  // All SF may not be built yet, so neither its button nor its listener is set here.
+  page.toggleAttribute("data-account", true);
+  page.addEventListener("click", (e) => {
+    if ((e.target as Element).closest(".map-account")) void ready().open();
+  });
 }
 
 function fillBar(at: HTMLElement, account: Account | null): void {
@@ -629,7 +629,7 @@ export function demo(app: HTMLElement, outcome: Outcome): void {
   app.append(label, bar);
   // As tall as its words need, and the map makes room for it.
   const offer = bar;
-  new ResizeObserver(() => app.style.setProperty("--demo-h", `${offer.offsetHeight}px`)).observe(offer);
+  new ResizeObserver(() => app.style.setProperty("--demo-h", `${Math.ceil(offer.getBoundingClientRect().height)}px`)).observe(offer);
   // Someone signed in without a subscription came here to get one.
   if (!last && !outcome.signin && !outcome.subscribe) void readAccount().catch(() => {});
   // Their payment came through while the page was loading, too late for the pass.

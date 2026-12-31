@@ -34,9 +34,7 @@ export interface ScrubberOptions {
   onUse: () => void;
 }
 
-/** Space between the top bar and the track, clear of the "data is behind" note at top right. */
-const GAP_TOP = 40;
-const GAP_BOTTOM = 12;
+const GAP_BOTTOM = 48;
 /** The rail starts this far inside each end of the element, so the thumb fits at the ends. */
 const PAD = 14;
 /** Label centres closer than this would touch. */
@@ -331,8 +329,7 @@ function mount(app: HTMLElement, view: MapView, corridor: Corridor, opts: Scrubb
     const ik = `${cam.insets.top}|${cam.insets.bottom}`;
     if (ik !== insetKey) {
       insetKey = ik;
-      root.style.top = `${cam.insets.top + GAP_TOP}px`;
-      root.style.bottom = `${cam.insets.bottom + GAP_BOTTOM}px`;
+      root.style.bottom = `calc(${cam.insets.bottom + GAP_BOTTOM}px + var(--zoom-room, 0px))`;
     }
     // A resize also changes camera offsets. Keep the slider's target and zoom
     // through layout changes, but release them on a manual pan or zoom.

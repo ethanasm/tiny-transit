@@ -27,7 +27,7 @@ export class Camera {
   ox = 0;
   oy = 0;
   /** Screen strips covered by UI. `centreOn` centres in the space between them. */
-  insets = { top: 0, bottom: 0 };
+  insets: { top: number; bottom: number; left?: number } = { top: 0, bottom: 0 };
 
   constructor(
     readonly imgW: number,
@@ -45,10 +45,15 @@ export class Camera {
     this.clamp();
   }
 
+  /** The width beside a panel at the left edge, which the map runs under. */
+  get openWidth(): number {
+    return this.width - (this.insets.left ?? 0);
+  }
+
   get minScale(): number {
     const m = 2 * this.margin;
     const drawnH = this.bands[this.bands.length - 1]!.y1 - this.bands[0]!.y0;
-    return Math.min(Camera.MAX_SCALE, Math.max((this.width - m) / narrowestWidth(this.bands), (this.height - m) / drawnH));
+    return Math.min(Camera.MAX_SCALE, Math.max((this.openWidth - m) / narrowestWidth(this.bands), (this.height - m) / drawnH));
   }
 
   resize(width: number, height: number): void {
@@ -156,7 +161,7 @@ export class Camera {
   }
 
   openMiddle(): Pt {
-    return { x: this.width / 2, y: (this.insets.top + this.height - this.insets.bottom) / 2 };
+    return { x: this.width - this.openWidth / 2, y: (this.insets.top + this.height - this.insets.bottom) / 2 };
   }
 
   private clamp(gesture = false, startX?: number): void {
@@ -213,10 +218,10 @@ export class Camera {
         x.x1 = Math.max(x.x1, band.x1);
         // At overview scale a whole station spacing can fit between the edge and
         // the middle. Leave room to select the outermost stop on a wide branch.
-        if (band.x1 - band.x0 > 1.5 * narrowestWidth(this.bands)) leftMargin = Math.max(m, this.width * 0.25 * (2 - s / this.minScale));
+        if (band.x1 - band.x0 > 1.5 * narrowestWidth(this.bands)) leftMargin = Math.max(m, this.openWidth * 0.25 * (2 - s / this.minScale));
       }
     }
-    this.ox = clampRange(this.ox, this.width - x.x1 * s - m, leftMargin - x.x0 * s);
+    this.ox = clampRange(this.ox, this.width - x.x1 * s - m, this.width - this.openWidth + leftMargin - x.x0 * s);
   }
 }
 

@@ -10,12 +10,12 @@ test("open the app: live departures for the place in view, then Where to? and ba
   await expect(page.locator(".sheet h1")).toHaveText("Leaving Powell");
   await expect(page.locator(".sheet .rows h2")).toHaveCount(0);
   const times = (await page.locator(".dep .first").allTextContents())
-    .map((t) => t === "now" ? 0 : Number.parseInt(t.replace("~", ""), 10));
+    .map((t) => t === "Now" ? 0 : Number.parseInt(t.replace("~", ""), 10));
   expect(times.length).toBeGreaterThan(1);
   expect(times).toEqual([...times].sort((a, b) => a - b));
   const first = page.locator(".dep").first();
   await expect(first).toHaveAttribute("aria-label", /: (leaving now|in \d+ minutes?)/);
-  await expect(first.locator(".first")).toHaveText(/^(now|~?\d+ min)$/);
+  await expect(first.locator(".when")).toHaveText(/^(Now|~?\d+ ?min)$/);
 
   // A departure with a vehicle opens that vehicle's card.
   await page.locator("button.dep").first().click();

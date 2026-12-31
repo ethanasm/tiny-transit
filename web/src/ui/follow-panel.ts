@@ -1,6 +1,7 @@
 // The following view: a panel at the bottom with where to be and by when, a countdown and your
 // stops, and a slim corridor rail down the right edge with your vehicle riding it. Drawn from a
 // FollowModel (following.ts), at most twice a second, in place.
+import { BottomSheet } from "./bottom-sheet";
 import { badgeShape } from "./format";
 import type { StripStop } from "./strip";
 import type { FollowModel } from "./following";
@@ -14,6 +15,8 @@ export interface RailModel {
 
 export interface FollowHandlers {
   onRecentre: () => void;
+  /** It has another height, or shows or hides. */
+  onHeight: () => void;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -45,7 +48,7 @@ export class FollowPanel {
   private fill = el("span", "fw-fill");
   private token = el("span", "fw-token");
   private tokenText = el("span");
-  private recentre = el("button", "fw-recentre");
+  private recentre = el("button", "fw-recentre d-btn wide");
   private live = el("p", "sr-only");
   private stopKey = "";
   private railKey = "";
@@ -54,7 +57,9 @@ export class FollowPanel {
   private liveText = "";
   private liveAt = 0;
 
-  constructor(parent: HTMLElement, handlers: FollowHandlers) {
+  readonly sheet: BottomSheet;
+
+  constructor(parent: HTMLElement, back: HTMLElement, handlers: FollowHandlers) {
     this.root = el("section", "follow");
     this.root.setAttribute("aria-label", "Your ride");
     this.root.hidden = true;
@@ -72,13 +77,16 @@ export class FollowPanel {
     this.recentre.textContent = "Show my ride on the map";
     this.recentre.addEventListener("click", () => handlers.onRecentre());
     this.live.setAttribute("aria-live", "polite");
-    this.root.append(el("div", "fw-grab"), head, this.status, this.stopsEl, this.recentre, this.live);
+    const body = el("div", "panel-scroll");
+    body.append(back, head, this.status, this.stopsEl, this.recentre, this.live);
+    this.root.append(body);
 
     this.rail = el("div", "vrail");
     this.rail.setAttribute("aria-hidden", "true");
     this.rail.hidden = true;
     this.rail.append(this.railTrack);
     parent.append(this.rail, this.root);
+    this.sheet = new BottomSheet(this.root, { scroller: () => body, middle: 1, changed: () => handlers.onHeight() });
   }
 
   get open(): boolean {

@@ -1,190 +1,269 @@
-import { agencies, iconURL, muniModes, muniTypes, type MapAgency, type MapFilter } from "../map/agencies";
+// The map menu: which map, day or night, which services, zoom buttons, how to read the map and where
+// its data comes from. The lines beside the services are drawn as on the map, so it is the legend too.
+import { type MapFilter, agencies, muniModes, regional } from "../map/agencies";
 import { type Lighting, isNight } from "../map/lighting";
+import { strokeTrack, trackStrokes } from "../map/sf-tracks";
+import type { Mode } from "../map/sf";
+import { BottomSheet } from "./bottom-sheet";
+import { creditList } from "./credits";
+import { mapKey } from "./key";
+import type { MapControls } from "./map-controls";
+import { button, el } from "./sf-elements";
+import cityURL from "./maps/city.webp";
+import marketURL from "./maps/market.webp";
+import "./lighting.css";
 
-const icons = {
-  auto: '<circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18z"/>',
-  day: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
-  night: '<path d="M20.5 15A9 9 0 0 1 9 3.5 9 9 0 1 0 20.5 15Z"/><path d="M17 3v5m-2.5-2.5h5"/>',
-};
-const icon = (mode: Lighting) => `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[mode]}</svg>`;
-const key = "mapLighting";
+const LIGHT_KEY = "mapLighting", ZOOM_KEY = "mapZoom";
 
-const description: Record<Exclude<MapAgency, "muni">, string> = {
-  bart: "Trains",
-  caltrain: "All SF only",
-  ggt: "Regional buses",
-  samtrans: "Regional buses",
-};
+const services: { id: MapFilter; name: string; icon: string; line?: Mode }[] = [
+  { id: "metro", name: "Muni Metro", icon: "muni", line: "metro" },
+  { id: "bus", name: "Muni buses", icon: "muni_bus" },
+  { id: "cablecar", name: "Cable cars", icon: "muni_cablecar", line: "cable" },
+  { id: "streetcar", name: "Streetcars", icon: "muni_streetcar", line: "f" },
+  { id: "bart", name: agencies.bart, icon: "bart", line: "bart" },
+  { id: "caltrain", name: agencies.caltrain, icon: "caltrain", line: "train" },
+  { id: "ggt", name: agencies.ggt, icon: regional.ggt.sprite },
+  { id: "samtrans", name: agencies.samtrans, icon: regional.samtrans.sprite },
+];
 
-function agencyIcon(id: MapAgency) {
-  if (id === "ggt" || id === "samtrans") return `<img width="30" height="30" alt="" src="${iconURL(id)}">`;
-  const inside = id === "muni"
-    ? '<rect x="5" y="3" width="14" height="16" rx="3"/><path d="M5 7h14M5 14h14M8 19v2m8-2v2M8 16.5h1m6 0h1"/>'
-    : '<rect x="5" y="3" width="14" height="15" rx="4"/><path d="M5 7h14M5 13h14M12 7v6M9 18l-3 3m9-3 3 3M8 15.5h1m6 0h1"/>';
-  const glyph = id === "caltrain" ? "CT" : `<svg viewBox="0 0 24 24">${inside}</svg>`;
-  return `<span class="agency-mark ${id}" aria-hidden="true">${glyph}</span>`;
+function read(key: string): string | null {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function save(key: string, value: string) {
+  try { localStorage.setItem(key, value); } catch { /* Storage may be blocked. Keep the choice for this session. */ }
 }
 
-export function mapSettings(app: HTMLElement, hidden: Set<MapFilter>, onChange: () => void, setNight: (night: boolean) => void): HTMLElement {
-  let mode: Lighting = "auto";
-  try {
-    const saved = localStorage.getItem(key);
-    if (saved === "day" || saved === "night") mode = saved;
-  } catch { /* Storage may be blocked. Keep the choice for this session. */ }
+/** Switch services back on from elsewhere on the page: an event on #app with a list of filters. */
+export const SHOW_SERVICES = "showservices";
 
-  const wrap = document.createElement("div");
-  wrap.className = "lighting";
-  const button = document.createElement("button");
-  button.className = "lighting-toggle";
-  button.setAttribute("aria-controls", "map-lighting");
-  button.setAttribute("aria-haspopup", "dialog");
-  button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3m5 0h10M3 12h10m5 0h3M3 18h3m5 0h10"/><circle cx="8.5" cy="6" r="2.5"/><circle cx="15.5" cy="12" r="2.5"/><circle cx="8.5" cy="18" r="2.5"/></svg>';
-  button.setAttribute("aria-expanded", "false");
-  const panel = document.createElement("div");
-  panel.id = "map-lighting";
+export interface MapMenuOptions {
+  controls: MapControls;
+  hidden: Set<MapFilter>;
+  /** The services shown have changed. */
+  onChange: () => void;
+  setNight: (night: boolean) => void;
+  /** Go to All SF, or to Market Street. */
+  show: (city: boolean) => void;
+}
+
+export function mapSettings(app: HTMLElement, { controls, hidden, onChange, setNight, show }: MapMenuOptions): void {
+  const saved = read(LIGHT_KEY);
+  let mode: Lighting = saved === "day" || saved === "night" ? saved : "auto";
+  const opener = controls.menu;
+  opener.setAttribute("aria-controls", "map-menu");
+  opener.setAttribute("aria-expanded", "false");
+
+  const panel = el("section", "map-menu");
+  panel.id = "map-menu";
   panel.hidden = true;
-  panel.setAttribute("role", "dialog");
   panel.setAttribute("aria-label", "Map settings");
-  panel.innerHTML = `
-    <section aria-label="Vehicles and services">
-      <header><strong>Vehicles and services</strong><button type="button">Show all</button></header>
-      <div class="muni-row">
-        <button type="button" aria-label="Muni vehicle types" aria-describedby="agency-muni" aria-controls="muni-types" aria-expanded="false">
-          ${agencyIcon("muni")}<span>Muni<small id="agency-muni"></small></span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
-        </button>
-        <button type="button" role="checkbox" aria-label="Muni" aria-describedby="agency-muni" aria-controls="muni-types">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/><path d="M5 12h14"/></svg>
-        </button>
-      </div>
-      <div id="muni-types" role="group" aria-label="Muni vehicle types" hidden></div>
-      <p>Filters apply to both maps, arrivals and trip options. On All SF, zoom in for streetcars, cable cars and buses, or show only regional buses.</p>
-    </section>
-    <strong>Map lighting</strong><p>Auto follows sunrise and sunset in San Francisco.</p>`;
-  const group = panel.querySelector("section")!;
-  const reset = group.querySelector("button")!;
-  const disclose = group.querySelector<HTMLButtonElement>("[aria-expanded]")!;
-  const master = group.querySelector<HTMLButtonElement>('[role="checkbox"]')!;
-  const summary = group.querySelector("small")!;
-  const types = group.querySelector<HTMLElement>("#muni-types")!;
-  disclose.onclick = () => {
-    types.hidden = !types.hidden;
-    disclose.setAttribute("aria-expanded", String(!types.hidden));
-  };
-  master.onclick = () => {
-    const show = muniTypes.some(mode => hidden.has(mode));
-    for (const mode of muniTypes) {
-      if (show) hidden.delete(mode);
-      else hidden.add(mode);
-    }
-    refreshAgencies();
-    onChange();
-  };
-  const switches = new Map<MapFilter, HTMLButtonElement>();
-  function addSwitch(id: MapFilter, label: string) {
-    const row = document.createElement("button");
-    row.type = "button";
+  const title = el("h2", "d-title", "Map");
+  title.tabIndex = -1;
+  const close = button("", () => open(false), "d-icon", "Close map settings");
+  close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  const words = el("div");
+  words.append(title);
+  const head = el("div", "panel-head");
+  head.append(words, close);
+  const body = el("div", "panel-scroll");
+  panel.append(head, body);
+
+  // ---------- which map ----------
+  const maps = el("div", "menu-maps");
+  maps.setAttribute("role", "group");
+  maps.setAttribute("aria-label", "Map");
+  const choices = [["All of San Francisco", cityURL, true], ["Market Street", marketURL, false]] as const;
+  const tiles = choices.map(([name, url, city]) => {
+    const b = button("", () => {
+      show(city);
+      open(false);
+    }, "menu-map");
+    const img = new Image();
+    img.alt = "";
+    img.src = url;
+    b.append(img, name);
+    maps.append(b);
+    return { b, city };
+  });
+
+  // ---------- day or night ----------
+  const lights = el("div", "d-segment");
+  lights.setAttribute("role", "group");
+  lights.setAttribute("aria-label", "Map lighting");
+  for (const option of ["auto", "day", "night"] as const) {
+    const b = button(option[0]!.toUpperCase() + option.slice(1), () => {
+      mode = option;
+      save(LIGHT_KEY, mode);
+      refresh();
+    });
+    b.id = `light-${option}`;
+    lights.append(b);
+  }
+
+  // ---------- what to show ----------
+  const list = el("div", "menu-services");
+  list.setAttribute("role", "group");
+  list.setAttribute("aria-label", "Services on the map");
+  function toggle(name: string, press: () => void) {
+    const row = button("", press, "d-row");
     row.setAttribute("role", "switch");
-    row.setAttribute("aria-label", label);
-    switches.set(id, row);
-    row.onclick = () => {
-      if (hidden.has(id)) hidden.delete(id);
-      else hidden.add(id);
-      refreshAgencies();
-      onChange();
-    };
+    row.append(el("span", "menu-name", name), el("span", "d-switch"));
     return row;
   }
-  for (const mode of muniTypes) {
-    const row = addSwitch(mode, muniModes[mode]);
-    row.textContent = muniModes[mode];
-    types.append(row);
-  }
-  for (const id of Object.keys(agencies) as MapAgency[]) {
-    if (id === "muni") continue;
-    const row = addSwitch(id, agencies[id]);
-    row.setAttribute("aria-describedby", `agency-${id}`);
-    row.innerHTML = `${agencyIcon(id)}<span>${agencies[id]}<small id="agency-${id}">${description[id]}</small></span>`;
-    group.lastElementChild!.before(row);
-  }
-  reset.onclick = () => {
-    if (!hidden.size) return;
+  const samples: { canvas: HTMLCanvasElement; line: Mode }[] = [];
+  const rows = services.map(({ id, name, icon, line }) => {
+    const row = toggle(name, () => {
+      if (!hidden.delete(id)) hidden.add(id);
+      servicesChanged();
+    });
+    const img = new Image(32, 32);
+    img.alt = "";
+    img.src = `${import.meta.env.BASE_URL}sprites/${icon}_icon.svg`;
+    row.prepend(img);
+    if (line) {
+      const canvas = el("canvas", "menu-line");
+      canvas.width = 108;
+      canvas.height = 48;
+      canvas.setAttribute("aria-hidden", "true");
+      samples.push({ canvas, line });
+      row.lastElementChild!.before(canvas);
+    } else if (id === "bus") row.lastElementChild!.before(el("span", "menu-line buses"));
+    list.append(row);
+    return { row, id };
+  });
+  const all = button("Show all", () => {
     hidden.clear();
-    refreshAgencies();
+    servicesChanged();
+    // The button goes away under the keyboard.
+    rows[0]!.row.focus({ preventScroll: true });
+  }, "menu-show-all d-btn quiet wide");
+  function servicesChanged() {
+    refreshServices();
     onChange();
-  };
-  const choices = document.createElement("div");
-  choices.setAttribute("role", "group");
-  choices.setAttribute("aria-label", "Map lighting");
-  panel.append(choices);
-  function refreshLabel() {
-    const active = mode === "auto" ? `Auto (${document.body.hasAttribute("data-night") ? "night" : "day"})` : mode;
-    const muted: string[] = [];
-    const modes = muniTypes.filter(mode => hidden.has(mode));
-    if (modes.length) muted.push(modes.length === muniTypes.length ? "Muni" : `Muni (${modes.map(mode => muniModes[mode]).join(", ")})`);
-    for (const id of Object.keys(agencies) as MapAgency[]) {
-      if (id !== "muni" && hidden.has(id)) muted.push(agencies[id]);
-    }
-    const filter = hidden.size ? `, hidden vehicles from ${muted.join(", ")}` : "";
-    button.setAttribute("aria-label", `Map settings, lighting ${active}${filter}`);
-    button.title = "Map settings" + filter;
   }
-  function refreshAgencies() {
-    const count = muniTypes.filter(mode => !hidden.has(mode)).length;
-    const all = count === muniTypes.length;
-    summary.textContent = all ? "All vehicle types" : count ? `${count} of ${muniTypes.length} vehicle types` : "No vehicle types";
-    master.setAttribute("aria-checked", all ? "true" : count ? "mixed" : "false");
-    for (const [id, row] of switches) row.setAttribute("aria-checked", String(!hidden.has(id)));
-    reset.setAttribute("aria-disabled", String(!hidden.size));
-    button.toggleAttribute("data-filtered", hidden.size > 0);
+  app.addEventListener(SHOW_SERVICES, (e) => {
+    for (const id of (e as CustomEvent<MapFilter[]>).detail) hidden.delete(id);
+    servicesChanged();
+  });
+
+  // ---------- zoom buttons, where two fingers do the same ----------
+  let zoom = read(ZOOM_KEY) === "on";
+  const zoomRow = toggle("Zoom buttons", () => {
+    zoom = !zoom;
+    save(ZOOM_KEY, zoom ? "on" : "off");
+    refreshZoom();
+  });
+  zoomRow.classList.add("menu-zoom");
+  function refreshZoom() {
+    app.toggleAttribute("data-zoom", zoom);
+    zoomRow.setAttribute("aria-checked", String(zoom));
+  }
+
+  // ---------- more to read ----------
+  function more(name: string, id: string, fill: () => HTMLElement[]) {
+    const box = el("div", "menu-more");
+    box.id = id;
+    box.hidden = true;
+    const row = button("", () => {
+      box.hidden = !box.hidden;
+      row.setAttribute("aria-expanded", String(!box.hidden));
+      if (!box.hidden) box.replaceChildren(...fill());
+    }, "d-row");
+    row.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>';
+    row.prepend(el("span", "menu-name", name));
+    row.setAttribute("aria-expanded", "false");
+    row.setAttribute("aria-controls", id);
+    return { row, box, fold() {
+      box.hidden = true;
+      row.setAttribute("aria-expanded", "false");
+    } };
+  }
+  const key = more("How to read the map", "map-key", () => mapKey(hidden));
+  const credits = more("Map and data credits", "credits", () => creditList(app.hasAttribute("data-sf")));
+  const pages = [["Privacy policy", "/privacy"], ["Terms", "/terms"]].map(([name, href]) => {
+    const a = el("a", "d-row", name);
+    a.href = href!;
+    a.target = "_blank";
+    a.rel = "noopener";
+    return a;
+  });
+  body.append(maps, lights, list, all, zoomRow, key.row, key.box, credits.row, credits.box, ...pages);
+  app.append(panel);
+  const sheet = new BottomSheet(panel, { scroller: () => body, middle: 0.74 });
+
+  function refreshServices() {
+    for (const { row, id } of rows) row.setAttribute("aria-checked", String(!hidden.has(id)));
+    opener.toggleAttribute("data-filtered", hidden.size > 0);
+    all.hidden = !hidden.size;
     refreshLabel();
   }
-  const refresh = () => {
+  function refreshLabel() {
+    const active = mode === "auto" ? `Auto (${document.body.hasAttribute("data-night") ? "night" : "day"})` : mode;
+    const names: Record<MapFilter, string> = { metro: "Muni Metro", bus: `Muni ${muniModes.bus.toLowerCase()}`, cablecar: "cable cars", streetcar: "streetcars", bart: agencies.bart, caltrain: agencies.caltrain, ggt: agencies.ggt, samtrans: agencies.samtrans };
+    const off = hidden.size ? `, hidden: ${[...hidden].map((id) => names[id]).join(", ")}` : "";
+    opener.setAttribute("aria-label", `Map settings, lighting ${active}${off}`);
+  }
+  function paintLines() {
+    const night = document.body.hasAttribute("data-night");
+    const path = new Path2D();
+    path.moveTo(5, 8);
+    path.lineTo(31, 8);
+    for (const { canvas, line } of samples) {
+      const c = canvas.getContext("2d")!;
+      c.setTransform(3, 0, 0, 3, 0, 0);
+      c.clearRect(0, 0, 36, 16);
+      c.lineCap = "round";
+      strokeTrack(c, path, trackStrokes(line, night), 1);
+    }
+  }
+  function refresh() {
     const night = isNight(mode, Date.now());
     document.body.toggleAttribute("data-night", night);
     setNight(night);
+    paintLines();
     refreshLabel();
-    for (const child of choices.children) child.setAttribute("aria-pressed", String(child.id === `light-${mode}`));
-  };
-  const open = (show: boolean) => {
-    panel.hidden = !show;
-    button.setAttribute("aria-expanded", String(show));
-    if (show) {
-      panel.scrollTop = 0;
-      disclose.focus({ preventScroll: true });
-    }
-  };
-  for (const option of ["auto", "day", "night"] as const) {
-    const b = document.createElement("button");
-    b.id = `light-${option}`;
-    b.innerHTML = icon(option) + option[0]!.toUpperCase() + option.slice(1);
-    b.onclick = () => {
-      mode = option;
-      try { localStorage.setItem(key, mode); } catch { /* Session only. */ }
-      refresh();
-      open(false);
-      button.focus();
-    };
-    choices.append(b);
+    for (const b of lights.children) b.setAttribute("aria-pressed", String(b.id === `light-${mode}`));
   }
-  button.onclick = () => open(panel.hidden === true);
-  app.addEventListener("pointerdown", (e) => {
-    if (!panel.hidden && !wrap.contains(e.target as Node)) open(false);
-  });
-  wrap.addEventListener("focusout", (e) => {
-    if (e.relatedTarget && !wrap.contains(e.relatedTarget as Node)) open(false);
-  });
-  wrap.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !panel.hidden) {
-      e.stopPropagation();
-      open(false);
-      button.focus();
+  function refreshMaps() {
+    for (const { b, city } of tiles) b.setAttribute("aria-pressed", String(city === app.hasAttribute("data-sf")));
+  }
+
+  function open(on: boolean) {
+    if (on === !panel.hidden) return;
+    const inside = panel.contains(document.activeElement);
+    panel.hidden = !on;
+    // Other panels wait underneath, out of reach (panel.css).
+    app.toggleAttribute("data-menu", on);
+    opener.setAttribute("aria-expanded", String(on));
+    if (on) {
+      refreshMaps();
+      key.fold();
+      credits.fold();
+      body.scrollTop = 0;
+      sheet.set("middle");
+      title.focus({ preventScroll: true });
+    } else {
+      sheet.fit();
+      if (inside) opener.focus({ preventScroll: true });
     }
+  }
+  opener.addEventListener("click", () => open(panel.hidden === true));
+  app.addEventListener("pointerdown", (e) => {
+    if (!panel.hidden && e.target instanceof HTMLCanvasElement) open(false);
   });
-  wrap.append(button, panel);
+  app.addEventListener("coveragechange", refreshMaps);
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || panel.hidden) return;
+    // The maps have their own use for it.
+    e.stopPropagation();
+    e.preventDefault();
+    open(false);
+  }, true);
+
   refresh();
-  refreshAgencies();
+  refreshMaps();
+  refreshServices();
+  refreshZoom();
   setInterval(() => { if (mode === "auto" && !document.hidden) refresh(); }, 60_000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
-  return wrap;
 }

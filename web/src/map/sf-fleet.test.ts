@@ -261,9 +261,8 @@ describe("All SF service detail", () => {
       expect(roundRect.mock.calls[0]).toEqual([-12.5, -12.5, 25, 25, 12.5]);
       expect(layer.hit(cam, { x: cam.middle.x + 14, y: cam.middle.y })).toBe(j);
       expect(boxes.map(({ x, y, w, h }) => layer.hit(cam, { x: x + w / 2, y: y + h / 2 })?.id)).toEqual(["j", "b", "bus"]);
-      // Rail dots are round and bus dots square.
-      expect(roundRect.mock.calls[1]).toEqual([-4, -4, 8, 8, 2.5]);
-      expect(roundRect).toHaveBeenCalledTimes(2);
+      // The dots under it keep their outlines: a square for BART, a rectangle for the bus.
+      expect(roundRect.mock.calls.slice(1).map((c) => c.slice(2))).toEqual([[8, 8, .8], [11, 8, 2.4]]);
       roundRect.mockClear();
 
       layer.filter = "bart";

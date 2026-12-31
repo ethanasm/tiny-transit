@@ -125,7 +125,7 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): void {
 
   // ---------- head and fields ----------
   const head = el("div", "picker-head");
-  const h = el("h2", undefined, "Plan a trip");
+  const h = el("h2", "d-title", "Plan a trip");
   h.id = "picker-title";
   h.tabIndex = -1;
   const cancel = el("button", "close", "Cancel");
@@ -170,7 +170,7 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): void {
   const from = field("from");
   const to = field("to");
   box.append(from.row, to.row);
-  const swap = el("button", "pk-swap");
+  const swap = el("button", "pk-swap d-icon");
   swap.type = "button";
   swap.setAttribute("aria-label", "Swap from and to");
   swap.append(icon(SWAP));
@@ -361,7 +361,7 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): void {
       const found = o.corridor ? searchFromMarket(q, o.places, city, twin) : city.map(cityRow);
       if (found.length) list.append(section("Matches", null, found.map((e) => placeRow(e, rides)), "search"));
       if (!planner) list.append(cityStatus());
-      else if (!found.length) list.append(el("p", "pk-none", "No matching places in San Francisco. Try a station, landmark or street."));
+      else if (!found.length) list.append(el("p", "pk-none", "No match. Try a station, address or landmark."));
       return;
     }
 
@@ -373,7 +373,7 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): void {
       hd.append(el("h3", undefined, "Recent"));
       const row = el("div", "pk-recents");
       for (const e of shown) {
-        const b = el("button", "pk-chip", e.name);
+        const b = el("button", "pk-chip d-chip", e.name);
         b.type = "button";
         b.prepend(icon(CLOCK, 14));
         b.setAttribute("aria-label", `Recent: ${e.name}`);

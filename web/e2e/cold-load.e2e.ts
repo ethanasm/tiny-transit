@@ -2,6 +2,7 @@ import { type Page, expect, test } from "@playwright/test";
 import { chooseLevel } from "../src/map/tiles.ts";
 import { SHOW_BY_MS } from "../src/map/view.ts";
 import { wideManifest } from "../src/test/wide-map.ts";
+import { expectInView } from "./page.ts";
 import { png, useWideMap } from "./wide-map.ts";
 
 // A first visit, before the service worker has any tiles: the art can take seconds to arrive. Until
@@ -110,8 +111,9 @@ async function checkTunnelOpening(page: Page, fail = false, night = false) {
     }, point);
   // The tunnel must actually appear, subdued across the roof and dark on Market unless the mask failed.
   if (night) {
-    // The rails are lighter than the blue tile. Market must change but the roof should barely move.
-    await expect.poll(() => red(MARKET)).toBeGreaterThan(76);
+    // The band is darker than the blue tile and its rails are lighter, and which of them is on this
+    // pixel depends on the zoom. Market must change but the roof should barely move.
+    await expect.poll(async () => Math.abs((await red(MARKET)) - 68)).toBeGreaterThan(8);
     expect(Math.abs((await red(CROSSING)) - 68)).toBeLessThan(7);
     return;
   }
@@ -155,15 +157,12 @@ test("on a slow first visit the map stays hidden until its art arrives, then com
   release();
   await expect(map).toBeVisible();
   expect(await hook(page, (h) => h.mapShown())).toBe(true);
-  // What comes up is that same view: the Ferry Building between the top bar and the sheet.
-  const top = (await page.locator(".top").boundingBox())!;
-  const sheet = (await page.locator(".sheet").boundingBox())!;
+  // What comes up is that same view: the Ferry Building above the sheet, clear of the controls.
   const after = { at: await hook(page, (h) => h.screenOf({ lat: 37.7955, lon: -122.3937 })), scale: await hook(page, (h) => h.scale()) };
   expect(after.scale).toBeCloseTo(before.scale, 6);
   expect(Math.abs(after.at.x - before.at.x)).toBeLessThan(1);
   expect(Math.abs(after.at.y - before.at.y)).toBeLessThan(1);
-  expect(after.at.y).toBeGreaterThan(top.y + top.height);
-  expect(after.at.y).toBeLessThan(sheet.y);
+  await expectInView(page, after.at);
   // The very first frame shown already had the art in it, and was that view: nothing moved after.
   const first = (await firstShown())!;
   expect(first.rgb).not.toEqual(FOG);

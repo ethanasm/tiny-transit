@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, openBoard, pickPlace, searchBox, test } from "./page";
+import { expect, openBoard, pickPlace, searchBox, showMap, test } from "./page";
 
 const allSF = (page: Page) => page.locator("#app[data-sf]");
 
@@ -13,25 +13,24 @@ test("Market Street's search covers the city, and a trip that leaves the corrido
   await input.fill("mission");
   await expect(names).toHaveText(["16th St Mission", "24th Street / Mission", /Mission Rock/]);
   await input.fill("nowhere at all");
-  await expect(search).toContainText("No matching places in San Francisco. Try a station, landmark or street.");
+  await expect(search).toContainText("No match. Try a station, address or landmark.");
   await input.fill("Glen Park");
   await search.getByRole("button", { name: "Glen Park", exact: true }).tap();
   await expect(search).toBeHidden();
   await expect(allSF(page)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Starting point, Powell" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Destination, Glen Park" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Change trip, from Powell to Glen Park" })).toBeVisible();
   await expect(page.locator(".sf-option").first()).toBeVisible();
 
   // Both maps keep the same recent places.
   await page.getByRole("button", { name: "Close trip planner" }).tap();
-  await page.locator(".sf-where").tap();
+  await page.locator(".sf-where:visible").tap();
   await expect(search.getByRole("button", { name: "Recent: Glen Park" })).toBeVisible();
   await search.getByRole("button", { name: "Cancel" }).tap();
-  await expect(page.locator(".sf-where")).toBeFocused();
-  await page.getByRole("button", { name: "Market Street" }).tap();
+  await expect(page.locator(".sf-where:visible")).toBeFocused();
+  await showMap(page, "Market Street");
   await page.getByRole("button", { name: "Go to Glen Park" }).tap();
   await expect(allSF(page)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Destination, Glen Park" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Change trip, from .+ to Glen Park$/ })).toBeVisible();
 });
 
 test("a station's Departures button opens its board on the map that has it", async ({ page }) => {
@@ -53,9 +52,10 @@ test("a station's Departures button opens its board on the map that has it", asy
   await search.getByRole("textbox", { name: "To" }).fill("Glen Park");
   await search.getByRole("button", { name: "Departures from Glen Park" }).first().tap();
   await expect(allSF(page)).toBeVisible();
-  await expect(page.locator(".sf-stop")).toContainText("Leaving Glen Park");
+  await expect(page.locator(".sf-stop h2")).toHaveText("Glen Park");
+  await page.getByRole("button", { name: "Close stop details" }).tap();
   await openBoard(page, "Balboa Park");
-  await expect(page.locator(".sf-stop")).toContainText("Leaving Balboa Park");
+  await expect(page.locator(".sf-stop h2")).toHaveText("Balboa Park");
 });
 
 test("Market Street can still be searched when the rest of the city can't be loaded", async ({ page }) => {
@@ -89,7 +89,7 @@ test("the search starts from the rider, and choosing the start as the destinatio
   await expect(search.getByRole("textbox", { name: "To" })).toHaveValue("Powell");
   await search.getByRole("button", { name: /^My location/ }).tap();
   await expect(allSF(page)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Starting point, My location" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Change trip, from My location to Powell" })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("tiny-transit:recent-places"))).toBe('["powell"]');
 });
 
@@ -116,10 +116,28 @@ test("a board asked for before the rail map loads is dropped once the rider move
   await searchBox(page).getByRole("textbox", { name: "To" }).fill("Glen Park");
   await searchBox(page).getByRole("button", { name: "Departures from Glen Park" }).first().tap();
   await expect(allSF(page)).toBeVisible();
-  await page.getByRole("button", { name: "Market Street" }).tap();
-  await page.getByRole("button", { name: "All SF" }).tap();
+  await showMap(page, "Market Street");
+  await showMap(page, "All of San Francisco");
   load();
   await expect(page.locator(".sf-status")).toBeHidden();
-  await expect(page.locator(".sf-where")).toBeVisible();
+  await expect(page.locator(".sf-home .sf-where")).toBeVisible();
   await expect(page.locator(".sf-stop")).toBeHidden();
+});
+
+test("a slow answer from the location button leaves a trip planned meanwhile alone", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "geolocation", { value: {
+      getCurrentPosition: (ok: PositionCallback) => ((window as unknown as { answer: () => void }).answer = () => ok({ coords: { latitude: 37.7693, longitude: -122.4294 } } as GeolocationPosition)),
+      watchPosition: () => 0, clearWatch() {},
+    } });
+  });
+  await page.goto("/?fixture=sample&from=powell");
+  await page.locator(".float-locate:visible").click();
+  await expect(page.getByText("Finding your location…")).toBeVisible();
+  await page.locator(".sf-where:visible").click();
+  await pickPlace(page, "To", "Embarcadero");
+  await expect(page).toHaveURL(/from=powell&to=embarcadero/);
+  await page.evaluate(() => (window as unknown as { answer: () => void }).answer());
+  await expect(page.getByText("Finding your location…")).toBeHidden();
+  await expect(page).toHaveURL(/from=powell&to=embarcadero/);
 });

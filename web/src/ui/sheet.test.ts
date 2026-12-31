@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { settle, spread } from "./sheet";
+import { spread } from "./spread";
 
 describe("spread", () => {
   it("pushes tokens apart that would overlap, keeping their order", () => {
@@ -17,19 +17,5 @@ describe("spread", () => {
     expect(spread([290, 300], 4, 0, 300, [36, 22])).toEqual([300 - 11 - 33, 289]);
     // And at the left end.
     expect(spread([0], 4, 0, 300, [36])).toEqual([18]);
-  });
-});
-
-describe("settle", () => {
-  const snaps = { peek: 150, half: 420, full: 720 };
-  it("goes to the nearest snap after a slow drag", () => {
-    expect(settle(200, 0, snaps)).toBe("peek");
-    expect(settle(500, 0.1, snaps)).toBe("half");
-    expect(settle(640, -0.2, snaps)).toBe("full");
-  });
-  it("goes one snap further in the direction of a flick", () => {
-    expect(settle(440, 1.2, snaps)).toBe("full");
-    expect(settle(400, -1.2, snaps)).toBe("peek");
-    expect(settle(700, -0.9, snaps)).toBe("half");
   });
 });

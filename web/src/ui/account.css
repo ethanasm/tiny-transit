@@ -1,32 +1,33 @@
 /* The recorded demo's label and offer, and the account dialog. */
-#app[data-demo] { --demo-h: 82px; --under-h: var(--footer-h); }
-/* All that opens over the map measures from its footer, so making that taller keeps it all clear of the bar. */
-#app[data-demo] .sf { --footer-h: calc(var(--under-h) + var(--demo-h)); }
-#app[data-demo] .sf-footer { padding-top: var(--demo-h); }
+#app[data-demo] {
+  --demo-h: 82px;
+  /* All that opens over the map stands on its footer, so the bar takes that place. */
+  --footer-h: var(--demo-h);
+}
 /* A trip planned on old times would send someone to a train that has left. */
-#app[data-demo] :is(.coverage, .sf-ask, .sf-note, .sf-near) { display: none; }
-/* On a wide screen the search covers the name, and here there is no search. */
-#app[data-demo] .sf-head > * { visibility: visible; }
+#app[data-demo] :is(.sf-home, .menu-maps, .sf-note, .sf-behind, .float-locate) { display: none; }
+/* What went wrong with the recording stands under its label. */
+#app[data-demo] .sf-status { top: calc(56px + env(safe-area-inset-top)); }
 .demo-label {
-  position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); top: calc(var(--header-h) + 12px);
+  position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); top: calc(14px + env(safe-area-inset-top));
   padding: 8px 15px; border-radius: 999px; background: #b3261e; color: #fff; box-shadow: var(--lift); font: 700 14px/1.2 var(--body-font); white-space: nowrap; pointer-events: none;
 }
 .demo-bar {
-  position: absolute; z-index: 3; left: 0; right: 0; bottom: var(--under-h); box-sizing: border-box;
-  display: flex; align-items: center; gap: 8px; font-family: var(--body-font);
-  padding: 12px calc(16px + env(safe-area-inset-right)) 12px calc(20px + env(safe-area-inset-left)); background: var(--surface); color: var(--ink);
+  position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; box-sizing: border-box;
+  display: flex; align-items: center; gap: 8px; font-family: var(--body-font); box-shadow: var(--lift-sheet); border-radius: var(--round-sheet) var(--round-sheet) 0 0;
+  padding: 16px calc(16px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left)); background: var(--surface); color: var(--ink);
 }
 .demo-text { flex: 1; min-width: 0; }
 .demo-text strong { font: 700 17px/1.2 var(--title-font); }
-.demo-text p { margin: 3px 0 0; font-size: 14px; line-height: 1.3; color: var(--muted); }
+.demo-text p { margin: 3px 0 0; font-size: 15px; line-height: 1.3; color: var(--muted); }
 .demo-bar button { flex: none; min-height: 48px; border-radius: 24px; font: 650 16px/1.2 var(--body-font); }
 .demo-go { padding: 0 20px; background: var(--action); color: var(--on-action); }
 .demo-go[hidden] { display: none; }
 .demo-in { padding: 0 8px; color: var(--ink); }
 .demo-bar button:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
-@media (max-width: 379px) { .demo-text strong { font-size: 15px; } .demo-text p { font-size: 13px; } .demo-go { padding: 0 14px; } .demo-in { padding: 0 4px; } }
+@media (max-width: 379px) { .demo-text strong { font-size: 15px; } .demo-text p { font-size: 14px; } .demo-go { padding: 0 14px; } .demo-in { padding: 0 4px; } }
 @media (min-width: 801px) { .demo-bar { justify-content: center; } .demo-text { flex: none; margin-right: 14px; } }
-@media (max-height: 460px) { .demo-bar { padding-block: 4px; } }
+@media (max-height: 460px) { .demo-bar { padding-block: 6px; } }
 
 /* A sheet from the bottom edge on a phone, a box in the middle of anything wider. */
 .acct {
@@ -97,10 +98,4 @@ body[data-night] .acct-provider.apple { background: #fff; color: #000; }
 @media (forced-colors: active) {
   .acct-main, .acct-second, .acct-plan, .acct-close { border: 1px solid ButtonText; }
   .acct-plan:has(:checked) { outline: 3px solid Highlight; }
-}
-
-/* The credits line with Account on it, on the narrowest phones. */
-@media (max-width: 389px) {
-  #app[data-sf]:has(.attrib-account) .attrib { max-width: none; }
-  .attrib-line:has(.attrib-account) { gap: 3px; padding: 0 7px; }
 }

@@ -28,7 +28,17 @@ export function badgeLabel(o: { agency: string; line: string }): string {
   return o.agency === "bart" ? BART_BADGES.get(o.line) ?? "BART" : o.line;
 }
 
-export function badgeShape(text: string): "square" | "circle" | "wide" {
-  if (squares.has(text)) return "square";
-  return /^[JKLMNTF]$/.test(text) ? "circle" : "wide";
+/**
+ * Each service has its own outline: on the map until its vehicles show (`shield` in sf-vehicles.ts), in the
+ * icons (public/sprites/*_icon.svg) and on every badge. Metro is a circle, BART a square, Caltrain a pill, the
+ * F a soft square, and buses and cable cars a rectangle with round corners.
+ */
+export function badgeShape(text: string): "square" | "circle" | "soft" | "pill" | "wide" {
+  if (squares.has(text) || text === "BART") return "square";
+  if (text === "F") return "soft";
+  if (text.startsWith("CT")) return "pill";
+  return /^[JKLMNT]$/.test(text) ? "circle" : "wide";
 }
+
+/** Whether a time is the agency's own prediction. BART's are worked out from its schedule and train positions, so those are estimates. */
+export const isLive = (t: { predicted?: boolean; mode: string }): boolean => !!t.predicted && t.mode !== "bart";

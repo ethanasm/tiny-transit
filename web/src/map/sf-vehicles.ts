@@ -69,21 +69,23 @@ function pointer(ctx: CanvasRenderingContext2D, tip: number) {
   ctx.fill();
 }
 
-// Same colors and heading as the badge, small enough for a crowded tunnel.
-function drawDot(ctx: CanvasRenderingContext2D, bg: string, angle: number, square: boolean) {
-  const r = DOT / 2;
-  ctx.save();
-  ctx.rotate(angle);
+// The badge's color and outline, small enough for a crowded tunnel: how wide, how tall and how round.
+const dots: Record<Service, [number, number, number]> = {
+  metro: [DOT, DOT, DOT / 2], bart: [DOT, DOT, .8], train: [13, 7, 3.5], f: [DOT, DOT, 2.75], cable: [11, DOT, 2], bus: [11, DOT, 2.4],
+};
+/** Like the badge it stays upright, so that a square never looks like a diamond. Only the pointer goes round. */
+function drawDot(ctx: CanvasRenderingContext2D, bg: string, angle: number, mode: Service) {
+  const [width, tall, radius] = dots[mode];
+  // From the middle to the edge that way.
+  const r = Math.min(width / 2 / Math.max(1e-6, Math.abs(Math.sin(angle))), tall / 2 / Math.max(1e-6, Math.abs(Math.cos(angle))));
+  const sin = Math.sin(angle), cos = Math.cos(angle);
+  const at = (x: number, y: number) => [x * cos - y * sin, x * sin + y * cos] as const;
   ctx.beginPath();
-  ctx.moveTo(-2.75, -r + .5);
-  ctx.lineTo(0, -r - 4);
-  ctx.lineTo(2.75, -r + .5);
+  ctx.moveTo(...at(-2.75, .5 - r));
+  ctx.lineTo(...at(0, -r - 4));
+  ctx.lineTo(...at(2.75, .5 - r));
   ctx.closePath();
-  if (square) ctx.roundRect(-r, -r, DOT, DOT, 2.5);
-  else {
-    ctx.moveTo(r, 0);
-    ctx.arc(0, 0, r, 0, 2 * Math.PI);
-  }
+  ctx.roundRect(-width / 2, -tall / 2, width, tall, radius);
   ctx.lineJoin = "round";
   ctx.strokeStyle = ink;
   ctx.lineWidth = 4;
@@ -93,7 +95,6 @@ function drawDot(ctx: CanvasRenderingContext2D, bg: string, angle: number, squar
   ctx.stroke();
   ctx.fillStyle = bg;
   ctx.fill();
-  ctx.restore();
 }
 
 // Stable per-vehicle phase keeps repeat reports and camera changes from
@@ -230,7 +231,7 @@ export class CityVehicles {
       const priority = active ? -1 : (bus ? 2 : 0) + (alpha < 1 ? 1 : 0);
       const boxes: [Box, Box] = [box(scale), box(MINI)];
       const held = this.markers.held(fix.id, ms, cam.scale);
-      candidates.push({ p, world: { x: car.x, y: car.y }, scale, fix, angle, bus, mark, tip, opacity, fresh: alpha === 1, boxes, priority, held });
+      candidates.push({ p, world: { x: car.x, y: car.y }, scale, fix, angle, bus, mode, mark, tip, opacity, fresh: alpha === 1, boxes, priority, held });
     }
     // Keep the selected vehicle anchored. If followers are close together,
     // connect their badges back to the actual positions on the line.
@@ -361,13 +362,13 @@ export class CityVehicles {
       }
       // Dots go on top, so a badge can never hide one. A target smaller than
       // the ink lets the nearest of two touching dots win the tap.
-      for (const { p, scale, fix, angle, bus, mark, opacity } of visible) {
+      for (const { p, scale, fix, angle, mode, mark, opacity } of visible) {
         const dot = dotAlpha(scale);
         if (!dot) continue;
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.globalAlpha = opacity * dot;
-        drawDot(ctx, mark.bg, angle, bus);
+        drawDot(ctx, mark.bg, angle, mode);
         ctx.restore();
         if (!tapsAsDot(scale)) continue;
         this.hits.push({ ...p, fix, dx: 0, dy: 1, width: 5, length: 5 });

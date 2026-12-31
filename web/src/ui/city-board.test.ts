@@ -17,20 +17,20 @@ describe("cityRows", () => {
     const [row, ...rest] = rows(arrival("d", 21), arrival("b", 7), arrival("a", 3), arrival("c", 12, { destination: "Balboa Park Station" }));
     expect(rest).toEqual([]);
     expect(row).toMatchObject({
-      title: "Balboa Park", sub: "Muni Metro · Outbound", first: "~3 min", next: "then 7, 12", minutes: [3, 7, 12], vehicleId: "a",
+      title: "Balboa Park", sub: "", about: "Muni Metro · Outbound", first: "~3 min", next: "then 7, 12 min, estimated", minutes: [3, 7, 12], vehicleId: "a",
     });
   });
 
   it("never calls an estimate live", () => {
     const [now, later] = rows(arrival("a", 0), arrival("k", 4, { line: "K" }));
-    expect(now).toMatchObject({ first: "now", next: "estimated", live: false, tone: "estimated" });
+    expect(now).toMatchObject({ first: "Now", next: "estimated", live: false, tone: "estimated" });
     expect(later).toMatchObject({ first: "~4 min", next: "estimated", live: false, tone: "estimated" });
   });
 
   it("shows Muni's own predictions as live and BART's as estimates, as Market Street does", () => {
     const [m, y, alone] = rows(arrival("a", 3, { predicted: true }), arrival("b", 9, { predicted: true }),
       arrival("y", 5, { line: "Yellow", mode: "bart", destination: "Antioch", predicted: true }), arrival("k", 7, { line: "K", predicted: true }));
-    expect(m).toMatchObject({ first: "3 min", next: "then 9", live: true, tone: "live" });
+    expect(m).toMatchObject({ first: "3 min", next: "then 9 min", live: true, tone: "live" });
     expect(y).toMatchObject({ first: "~5 min", next: "estimated", live: false, tone: "estimated" });
     expect(alone).toMatchObject({ first: "7 min", next: "" });
     expect(cityRowLabel(alone!)).toBe("Muni K, Balboa Park, Muni Metro · Outbound: in 7 minutes, live.");
@@ -47,7 +47,7 @@ describe("cityRows", () => {
 
   it("marks an estimate that follows a live time", () => {
     const [m] = rows(arrival("a", 3, { predicted: true }), arrival("b", 9), arrival("c", 14, { predicted: true }));
-    expect(m).toMatchObject({ first: "3 min", next: "then ~9, 14", live: true });
+    expect(m).toMatchObject({ first: "3 min", next: "then ~9, 14 min", live: true });
     expect(cityRowLabel(m!)).toBe("Muni M, Balboa Park, Muni Metro · Outbound: in 3 minutes, live, then about 9, 14 minutes.");
   });
 
@@ -58,7 +58,7 @@ describe("cityRows", () => {
       arrival("local", 5, train), arrival("express", 6, train),
     );
     expect(list.map((r) => r.vehicleId)).toEqual(["a", "b", "c", "d", "local", "express"]);
-    expect(list.slice(4).map((r) => r.sub)).toEqual(["Caltrain Local · Outbound", "Caltrain Express · Outbound"]);
+    expect(list.slice(4).map((r) => [r.sub, r.about])).toEqual([["Local", "Caltrain Local · Outbound"], ["Express", "Caltrain Express · Outbound"]]);
     expect(new Set(list.map((r) => r.key)).size).toBe(6);
   });
 
