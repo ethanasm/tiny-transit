@@ -42,16 +42,17 @@
 - [x] Add stop lists for Muni buses. They come from 511's Muni feed, which
   includes the KLM and LBUS substitute buses.
 - [ ] Enter the [App Privacy](https://developer.apple.com/app-store/app-privacy-details/)
-  answers in App Store Connect. Version 1.0.0 collects five things, all linked
+  answers in App Store Connect. Version 1.0.0 collects six things, all linked
   to the user and none used for tracking:
 
   | Data | Why | Purpose |
   | --- | --- | --- |
   | Device ID | IP addresses in Cloudflare's sampled requests (up to 31 days) and in the zone's rate limit. Ethan chose this answer on December 29, 2026 | App Functionality |
   | Email Address | From Google or Apple sign-in | App Functionality |
-  | User ID | The account's ID, and RevenueCat's random one | App Functionality |
+  | User ID | The account's ID, and RevenueCat's random one. The server also counts accounts every hour | App Functionality, Analytics |
   | Purchase History | The subscription. RevenueCat also shows totals of it | App Functionality, Analytics |
   | Coarse Location | RevenueCat works out the phone's country. The app never sends a position | App Functionality |
+  | Product Interaction | One log line for each finished sign-in: Google or Apple, website or app, and whether the account never has to pay. It names nobody, but its time can be matched to a session, so it counts as linked | Analytics |
 
   RevenueCat also gets the phone's model, the iOS version and when the app was
   last opened, as the policy says. The table leaves them out because
@@ -63,8 +64,8 @@
   the same as the [policy](../web/public/privacy.html) and
   [privacy manifest](../ios/TinyTransit/PrivacyInfo.xcprivacy), and review them
   before adding analytics, ads or anything that sends a location.
-- [ ] Answer the age rating questions in App Store Connect: No or None to all,
-  which should give 4+. Apple requires the Shared Location and Dating and
+- [x] Answer the age rating questions in App Store Connect: No or None to all,
+  which gave 4+ (saved December 31, 2026). Apple requires the Shared Location and Dating and
   Relationships answers by January 12, 2027.
 - [ ] After January 5, 2027, remove the policy's sentence about logs of requests
   made up to December 29, 2026. Those logs held IP addresses, approximate
@@ -111,7 +112,8 @@
 - [ ] Run the signed TestFlight build on an iPhone with iOS 26, the oldest
   version the app supports, as well as one with iOS 27. Start a Live Activity
   on both: no automated check looks at the Lock Screen.
-- [ ] Review the [screenshots](#screenshots) against the release candidate.
+- [ ] Review the [screenshots](#screenshots) against the release candidate, and
+  upload them.
 - [x] Set the app and both subscriptions to the United States only. Ethan chose
   a US launch, and App Store Connect showed it on December 30, 2026.
 - [x] Keep "Tiny Transit: Live Metro Map" as the store name. Apple refused
@@ -120,13 +122,15 @@
 - [x] In App Store Connect, enter the subtitle and categories, rename the
   version to 1.0.0 to match the build, and stop offering the iPhone app on Macs
   and Apple Vision Pro, where nobody has tested it. Saved December 30, 2026.
-- [ ] After the two rights items above, answer content rights in App Store
-  Connect: yes, the app shows third-party content. [The notices](../NOTICE.md)
+- [x] Answer content rights in App Store
+  Connect (saved December 31, 2026): yes, the app shows third-party content. [The notices](../NOTICE.md)
   say by what right: 511's agreement for Muni, Caltrain and Golden Gate Transit,
   and BART's and SamTrans' own licenses.
-- [ ] In the 1.0.0 version, choose "Manually release this version".
+- [x] In the 1.0.0 version, choose "Manually release this version". Saved
+  December 30, 2026.
 - [ ] Enter the description, keywords, addresses, copyright, screenshots and
-  review notes from the [listing](#store-listing-draft). All were empty on
+  review notes from the [listing](#store-listing-draft). All but the screenshots
+  and the review notes' sentence about test purchases were saved on
   December 30, 2026.
 - [x] Set the app's download price to free. The subscription is bought inside it.
   Saved as $0.00 in App Store Connect on December 30, 2026.
@@ -143,6 +147,11 @@
   Review. After that, restore the purchase, sign in with Apple, check that the
   live map stays open, and delete the account. Opening the website with the same
   account needs a real purchase.
+- [ ] On the 1.0.0 build, start a subscription with an Apple account that has
+  never bought Tiny Transit. Before paying, both the plans screen and Apple's
+  sheet have to say 14 days free. A test purchase on December 31, 2026 (0.59.1)
+  was charged at once, although both plans have the offer in App Store Connect,
+  for the United States, with no end date.
 - [ ] When ready for 1.0.0, change all six `MARKETING_VERSION` values in the
   [Xcode project](../ios/TinyTransit.xcodeproj/project.pbxproj) in a dedicated PR.
   Use `chore(ios): prepare 1.0.0 for the App Store` as the PR and squash title.
@@ -204,21 +213,20 @@ Privacy policy: https://tiny-transit.ethanasm.me/privacy
 
 ### Screenshots
 
-Upload the [ten simulator screenshots](https://github.com/ethanasm/tiny-transit/tree/pr-screenshots/209/app-store)
+Upload the [ten simulator screenshots](https://github.com/ethanasm/tiny-transit/tree/pr-screenshots/235/app-store)
 in order, for both sizes: 1320x2868 for the large Dynamic Island display and
 1206x2622 for the medium one, which
 [Apple requires](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/).
-Retake 02-compare-trips and 03-trip-preview first, once
-[#207](https://github.com/ethanasm/tiny-transit/pull/207) changes the trip
-screens. The ten pictures were taken on December 30, 2026 on iOS 26 from the code released
-as 0.56.0. All SF plays
+They were taken on December 31, 2026 on iOS 26 from `main` at
+[858b876](https://github.com/ethanasm/tiny-transit/commit/858b876b), with the
+new design and map markers. All SF plays
 back the recorded weekday morning in `web/public/demo/sf.json`, with three
 example Caltrain trains added, and Market Street its recorded snapshot. The
-clock is set to about 9:41 and the recorded-data label is hidden. Compare them
+clock is set to 9:41 and the recorded-data label is hidden. Compare them
 with the signed app first. The same folder has the plans screen, for the review
-screenshot that each subscription needs. To take them all again after a visible
-change, use the temporary workflow in the first commit of
-[#209](https://github.com/ethanasm/tiny-transit/pull/209/commits).
+screenshot that each subscription needs, and in `script` what took them all. To
+take them again after a visible change, copy `script/.github` onto the branch
+that its `store-shots.yml` names and push it. Don't merge it.
 
 ### Notes for App Review
 
