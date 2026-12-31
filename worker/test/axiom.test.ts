@@ -77,6 +77,16 @@ describe("Axiom logs", () => {
     expect(out).toEqual([line("feed_ok", { feed: "muniTrips" })]);
   });
 
+  it("sends a sign-in but never prints it, with or without a token", async () => {
+    const signIn = line("auth.signin", { provider: "google", platform: "web", free: false });
+    log()(signIn);
+    log({ AXIOM_DATASET: "logs" })(signIn);
+    await Promise.all(waiting);
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].event).toBe("auth.signin");
+    expect(out).toEqual([]);
+  });
+
   it("only prints when there is no token", () => {
     log({ AXIOM_DATASET: "logs" })(line("feed_ok"));
     expect(sent).toEqual([]);

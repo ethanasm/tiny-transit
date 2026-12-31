@@ -54,14 +54,19 @@ export function axiomRow(line: string, now: Date): Record<string, unknown> {
   };
 }
 
+/**
+ * What only Axiom gets. One line per request would bury the rest in Cloudflare, which counts requests itself,
+ * and Cloudflare keeps the request next to a line, which could say whose sign-in it was.
+ */
+const QUIET = new Set<unknown>(["http.request", "auth.signin"]);
+
 /** Takes one line of JSON with an `event`. It never throws, so logging can't break an answer. */
 export function createLog(env: AxiomEnv, deps: LogDeps): Log {
   const { AXIOM_TOKEN: token, AXIOM_DATASET: dataset } = env;
   return (line) => {
     try {
       const row = axiomRow(line, new Date());
-      // One line per request would bury the rest in Cloudflare, which counts requests itself.
-      if (row.event !== "http.request") (row.level === "error" ? console.error : console.log)(line);
+      if (!QUIET.has(row.event)) (row.level === "error" ? console.error : console.log)(line);
       if (!token || !dataset) return;
       deps.waitUntil(send(deps.fetch, token, dataset, row));
     } catch (err) {
