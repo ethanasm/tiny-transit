@@ -19,7 +19,7 @@ a { color: inherit; }
 /* Behind the words, so they stay easy to read over a passing light. */
 .map::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#0b0d11b3, #0b0d1100 110px), linear-gradient(#0b0d1100 44%, #0b0d11e6 79%, #0b0d11); }
 
-.top { position: absolute; z-index: 2; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: max(20px, env(safe-area-inset-top)) var(--side) 0; }
+.top { position: absolute; z-index: 2; inset: 0 0 auto; padding: max(20px, env(safe-area-inset-top)) var(--side) 0; }
 .top a { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: 20px; font-weight: 500; letter-spacing: -.045em; text-decoration: none; }
 
 .say { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 24px 48px; align-items: end; }
@@ -32,7 +32,6 @@ h1 { font-weight: 300; font-size: clamp(44px, min(8vw, 17svh), 150px); line-heig
 .go.google { border-color: var(--paper); background: var(--paper); color: var(--page); }
 .go svg { flex: none; width: 18px; height: 18px; }
 .demo { justify-self: center; display: inline-flex; align-items: center; min-height: 44px; color: var(--paper); text-underline-offset: .25em; }
-.narrow { display: none; }
 
 /* The server marks the page for a country where the website doesn't sell. */
 html[data-unsold] .sold, html:not([data-unsold]) .unsold { display: none; }
@@ -53,10 +52,6 @@ footer [hidden] { display: none; }
   :root { --side: 20px; }
   .say { grid-template-columns: minmax(0, 1fr); }
   h1 { font-size: clamp(44px, 14.6vw, 90px); }
-}
-@media (max-width: 599px) {
-  .wide { display: none; }
-  .narrow { display: inline; }
 }
 @media (min-width: 600px) and (max-width: 899px) { .act { max-width: 380px; } .demo { justify-self: start; } }
 @media (prefers-reduced-motion: reduce) { .map canvas { transition: none; } }

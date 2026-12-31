@@ -21,7 +21,6 @@ for (const width of [320, 390, 600, 860, 1440]) test(`every public page fits ${w
 
 test("before it opens, only an invited sign-in is offered, and no price", async ({ page }) => {
   await page.goto("/closed.html");
-  await expect(page.getByText("Opening soon on iPhone and web").filter({ visible: true })).toHaveCount(1);
   await expect(page.getByText("Invited? Sign in.")).toBeVisible();
   for (const name of ["Google", "Apple"]) await expect(page.getByRole("link", { name: `Continue with ${name}` })).toBeInViewport({ ratio: 1 });
   await expect(page.locator("body")).not.toContainText("$");
