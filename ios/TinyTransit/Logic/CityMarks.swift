@@ -10,7 +10,7 @@ enum CityMarks {
   static let smallEdge = 1.5
   /// The shadow is the outline this much larger than the edge, and this much lower.
   static let shadow = 0.75
-  /// From the outline to the base of a large marker's arrowhead.
+  /// The least from the outline to the base of a large marker's arrowhead.
   static let gap = 4.0
 
   static func small(_ mode: String) -> CGSize {
@@ -22,6 +22,12 @@ enum CityMarks {
     case "bus": CGSize(width: 15, height: 11)
     default: CGSize(width: 12, height: 12)
     }
+  }
+
+  /// The room a small marker takes, with its white edge.
+  static func smallBox(_ mode: String) -> CGSize {
+    let size = small(mode)
+    return CGSize(width: size.width + 2 * smallEdge, height: size.height + 2 * smallEdge)
   }
 
   /// `width` is what the text of a bus or Caltrain needs. The others have one size.
@@ -46,12 +52,12 @@ enum CityMarks {
     }
   }
 
-  /// The outline, `grown` larger all round. A diamond's tips move out that far, and its sides a little less.
+  /// The outline, `grown` larger all round.
   static func outline(_ mode: String, _ size: CGSize, grown: Double = 0) -> CGPath {
     let corner = corners(mode, size.height)
     let rect = CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height).insetBy(dx: -grown, dy: -grown)
     if mode == "f" {
-      return BadgeShape.diamond(.zero, reach: size.width / 2 + grown, radius: corner.top + grown)
+      return BadgeShape.diamond(.zero, reach: size.width / 2 + grown * 2.squareRoot(), radius: corner.top + grown)
     }
     if mode == "cable" { return BadgeShape.dome(rect, top: corner.top + grown, bottom: corner.bottom + grown) }
     // Rounding may not make a corner larger than half the shape.
@@ -59,18 +65,27 @@ enum CityMarks {
     return CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
   }
 
-  /// How far the outline is from the middle in the direction `forward`, a unit vector on screen.
-  static func reach(_ mode: String, _ size: CGSize, toward forward: CGPoint) -> Double {
-    let x = abs(Double(forward.x)), y = abs(Double(forward.y))
+  /// From the middle to the outline, `angle` radians clockwise from up.
+  static func reach(_ mode: String, _ size: CGSize, _ angle: Double) -> Double {
+    // A diamond is a square, turned.
+    let turn = mode == "f" ? Double.pi / 4 : 0, half = mode == "f" ? 0.5.squareRoot() / 2 : 0.5
+    let x = abs(sin(angle + turn)), y = abs(cos(angle + turn))
     let corner = corners(mode, size.height)
-    if mode == "f" { return size.width / 2 / (x + y) }
-    let radius = forward.y < 0 ? corner.top : corner.bottom
-    let w = size.width / 2, h = size.height / 2
+    let radius = cos(angle) > 0 ? corner.top : corner.bottom
+    let w = size.width * half, h = size.height * half
     if x * h <= y * (w - radius) { return h / y }
     if y * w <= x * (h - radius) { return w / x }
     // Where it leaves the circle of that corner.
     let cx = w - radius, cy = h - radius, along = x * cx + y * cy
     return along + max(0, radius * radius - cx * cx - cy * cy + along * along).squareRoot()
+  }
+
+  /// How far ahead of the middle the arrowhead's base is, so that neither end of it is under a wide marker.
+  static func base(_ mode: String, _ size: CGSize, _ angle: Double) -> Double {
+    var base = reach(mode, size, angle) + gap
+    func clear(_ side: Double) -> Bool { hypot(side, base) >= reach(mode, size, angle + atan2(side, base)) + margin }
+    while !clear(-4) || !clear(4) { base += 0.25 }
+    return base
   }
 
   /// The arrow inside a small marker, pointing up.

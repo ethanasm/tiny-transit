@@ -16,7 +16,7 @@ struct CityMarkerMotionTests {
   private func item(_ x: Double, _ y: Double, held: Hold? = nil, east: Double = 0) -> CityMarkers.Item {
     let p = CGPoint(x: x, y: y)
     return CityMarkers.Item(centre: p, forward: CGPoint(x: east, y: east == 0 ? -1 : 0), isBus: false,
-                            full: around(p, 36), held: held)
+                            full: around(p, 36), small: CGSize(width: 11, height: 11), held: held)
   }
 
   private func place(_ items: [CityMarkers.Item], blocked: [CGRect] = []) -> [CityMarkers.Placement] {
@@ -55,7 +55,7 @@ struct CityMarkerMotionTests {
     #expect(moved.y > 199.99)
     // A badge that stood far off leaves no dot out there.
     let home = dots([first, item(200, 200, held: Hold(tier: .full, offset: CGPoint(x: 120, y: 0)))])[1]
-    #expect(hypot(Double(home.x) - 200, Double(home.y) - 200) < 23.01)
+    #expect(hypot(Double(home.x) - 200, Double(home.y) - 200) < 28.01)
     // One on its way back never pushes out a dot that is there, whichever comes first.
     #expect(dots([item(205, 200, held: beside), first]) == [CGPoint(x: 205, y: 212), CGPoint(x: 200, y: 200)])
   }

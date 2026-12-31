@@ -7,21 +7,19 @@ import Testing
 struct CityMarksTests {
   private let modes = ["metro", "bart", "train", "f", "cable", "bus"]
 
-  private func reach(_ mode: String, _ size: CGSize, _ angle: Double) -> Double {
-    CityMarks.reach(mode, size, toward: CGPoint(x: sin(angle), y: -cos(angle)))
-  }
-
   @Test func reachesTheEdgeOfEachShapeInEveryDirection() {
     for mode in modes {
       let size = CityMarks.small(mode), w = Double(size.width / 2), h = Double(size.height / 2)
       let outline = CityMarks.outline(mode, size)
-      #expect(abs(reach(mode, size, 0) - h) < 0.001)
-      #expect(abs(reach(mode, size, .pi) - h) < 0.001)
-      #expect(abs(reach(mode, size, .pi / 2) - w) < 0.001)
+      // Rounding takes the points off a diamond.
+      if mode != "f" {
+        #expect(abs(CityMarks.reach(mode, size, 0) - h) < 0.001)
+        #expect(abs(CityMarks.reach(mode, size, .pi) - h) < 0.001)
+        #expect(abs(CityMarks.reach(mode, size, .pi / 2) - w) < 0.001)
+      }
       for angle in stride(from: 0, to: 2 * Double.pi, by: 0.1) {
-        let r = reach(mode, size, angle)
-        // The tips of a diamond are rounded off, which this leaves out.
-        if mode != "f" { #expect(outline.contains(CGPoint(x: sin(angle) * (r - 0.1), y: -cos(angle) * (r - 0.1)))) }
+        let r = CityMarks.reach(mode, size, angle)
+        #expect(outline.contains(CGPoint(x: sin(angle) * (r - 0.1), y: -cos(angle) * (r - 0.1))))
         #expect(!outline.contains(CGPoint(x: sin(angle) * (r + 0.1), y: -cos(angle) * (r + 0.1))))
       }
     }
@@ -32,11 +30,25 @@ struct CityMarksTests {
       for size in [CityMarks.small(mode), CityMarks.large(mode, width: 40)] {
         for grown in [0, 2.0] {
           let box = CityMarks.outline(mode, size, grown: grown).boundingBoxOfPath
-          // Rounded tips fall short of a diamond's full size.
-          let short = mode == "f" ? 6.0 : 0.01
-          #expect(box.width <= size.width + 2 * grown + 0.01 && box.width >= size.width + 2 * grown - short)
-          #expect(box.height <= size.height + 2 * grown + 0.01 && box.height >= size.height + 2 * grown - short)
+          // Rounding takes the same off a diamond's points at any size.
+          let cut = mode == "f" ? 2 * 0.14 * size.height * (2.squareRoot() - 1) : 0
+          #expect(abs(box.width - (size.width + 2 * grown - cut)) < 0.05)
+          #expect(abs(box.height - (size.height + 2 * grown - cut)) < 0.05)
           #expect(abs(box.midX) < 0.01 && abs(box.midY) < 0.01)
+        }
+      }
+    }
+  }
+
+  @Test func theArrowheadIsClearOfTheMarkerWhicheverWayItPoints() {
+    for (mode, width) in [("metro", 0.0), ("bart", 0), ("f", 0), ("cable", 0), ("train", 40), ("bus", 57)] {
+      let size = CityMarks.large(mode, width: width)
+      for degrees in stride(from: 0.0, to: 360, by: 5) {
+        let angle = degrees * .pi / 180, base = CityMarks.base(mode, size, angle)
+        let ahead = base - CityMarks.reach(mode, size, angle)
+        #expect(ahead > 3.999 && ahead < 15)
+        for side in [-4.0, 4] {
+          #expect(hypot(side, base) > CityMarks.reach(mode, size, angle + atan2(side, base)) + 2.999)
         }
       }
     }

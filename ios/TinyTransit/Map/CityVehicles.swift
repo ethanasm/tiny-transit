@@ -474,6 +474,17 @@ final class CityVehicles: UIView {
     camera.containsOnMap(box.origin) && camera.containsOnMap(CGPoint(x: box.maxX, y: box.maxY))
   }
 
+  private struct HeadKey: Hashable { let mode: String, width: Double, degrees: Int }
+  private var headBases: [HeadKey: Double] = [:]
+  /// `CityMarks.base` to the nearest degree, worked out once for each.
+  private func headBase(_ mode: String, _ size: CGSize, _ angle: Double) -> Double {
+    let degrees = Int((angle * 180 / .pi).rounded()), key = HeadKey(mode: mode, width: size.width, degrees: degrees)
+    if let known = headBases[key] { return known }
+    let base = CityMarks.base(mode, size, Double(degrees) * .pi / 180)
+    headBases[key] = base
+    return base
+  }
+
   /// The marker at its reported position, pointing along the track.
   private func badge(_ fix: Vehicle, _ layout: Layout, scale: Double, tier: CityMarkers.Tier = .full) -> Shield {
     let transform = layout.transform(layout.head, camera: camera)
@@ -481,8 +492,8 @@ final class CityVehicles: UIView {
     let width = (mark.width + 2 * CityMarks.largeEdge) * scale, height = (mark.height + 2 * CityMarks.largeEdge) * scale
     let body = CGRect(x: transform.tx - width / 2, y: transform.ty - height / 2, width: width, height: height)
     let spare = (CityMarks.margin - CityMarks.largeEdge) * scale, room = body.insetBy(dx: -spare, dy: -spare)
-    let reach = CityMarks.reach(layout.mode, mark, toward: layout.head.forward)
-    let pointer = transform.scaledBy(x: scale, y: scale).translatedBy(x: 0, y: -reach - CityMarks.gap)
+    let base = headBase(layout.mode, mark, atan2(transform.b, transform.a))
+    let pointer = transform.scaledBy(x: scale, y: scale).translatedBy(x: 0, y: -base)
     return Shield(fix: fix, mode: layout.mode, body: body, frame: room.union(CityMarks.headBox.applying(pointer)), pointer: pointer,
                   opacity: layout.opacity * camera.vehicleAlpha(layout.head), tier: tier)
   }
@@ -518,7 +529,7 @@ final class CityVehicles: UIView {
     let items = candidates.indices.map { i in
       let (fix, layout) = candidates[i]
       return CityMarkers.Item(centre: CGPoint(x: full[i].body.midX, y: full[i].body.midY),
-                              forward: layout.head.forward, isBus: fix.isBus, full: full[i].frame,
+                              forward: layout.head.forward, isBus: fix.isBus, full: full[i].frame, small: CityMarks.smallBox(layout.mode),
                               priority: (fix.isBus ? 2 : 0) + (layout.opacity < 1 ? 1 : 0),
                               held: markers.held(fix.key, at: clock, scale: camera.scale))
     }
@@ -559,7 +570,7 @@ final class CityVehicles: UIView {
     let rest = items.indices.filter { placed[$0] == nil }
     let dots = CityMarkers.dots(rest.map { items[$0] }, bounds: bounds, avoiding: taken) { onMap($0) }
     for (i, centre) in zip(rest, dots) {
-      placed[i] = CityMarkers.Placement(tier: .dot, centre: centre, frame: CityMarkers.dotFrame(centre), wants: waiting.contains(i))
+      placed[i] = CityMarkers.Placement(tier: .dot, centre: centre, frame: CityMarkers.dotFrame(centre, items[i].small), wants: waiting.contains(i))
     }
     return placed.compactMap { $0 }
   }
@@ -648,7 +659,7 @@ final class CityVehicles: UIView {
     // A target smaller than the ink lets the nearer of two touching dots win.
     hits += dots.filter { $0.size <= CityMarkerMotion.tapsAsDot }.map {
       let centre = CGPoint(x: $0.shield.body.midX, y: $0.shield.body.midY)
-      return Hit(CityMarkers.dotFrame(centre).insetBy(dx: 2.5, dy: 2.5), $0.shield.fix.key)
+      return Hit(CityMarkers.dotFrame(centre, CGSize(width: 6, height: 6)), $0.shield.fix.key)
     }
     pulses.update(marks, clock: clock, now: time + clock, reduced: UIAccessibility.isReduceMotionEnabled)
   }

@@ -27,6 +27,8 @@ enum CityMarkers {
     let isBus: Bool
     /// The large marker and its arrowhead.
     let full: CGRect
+    /// The small one.
+    let small: CGSize
     /// Lower numbers claim space first.
     var priority = 0
     /// Nil for a vehicle that has just come on screen.
@@ -44,16 +46,15 @@ enum CityMarkers {
     var wants = false
   }
 
-  static let dotSize = 11.0
-  private static let rings = [10.0, 14.0, 18.0, 23.0]
+  private static let rings = [10.0, 14.0, 18.0, 23.0, 28.0]
   private static let separation = 12.0
   /// Leave this much of a neighbour's dot clear beside a badge.
   private static let clearance = 4.0
   /// Extra room that a vehicle needs before it changes to a better marker or place.
   private static let spare = 3.0
 
-  static func dotFrame(_ p: CGPoint) -> CGRect {
-    CGRect(x: p.x - dotSize / 2, y: p.y - dotSize / 2, width: dotSize, height: dotSize)
+  static func dotFrame(_ p: CGPoint, _ size: CGSize) -> CGRect {
+    CGRect(x: p.x - size.width / 2, y: p.y - size.height / 2, width: size.width, height: size.height)
   }
 
   // Frames that only share an edge don't overlap.
@@ -101,7 +102,7 @@ enum CityMarkers {
     let rest = items.indices.filter { badges[$0] == nil }
     let centres = dots(rest.map { items[$0] }, bounds: bounds, avoiding: blocked + taken, isOpen: isOpen)
     for (index, centre) in zip(rest, centres) {
-      badges[index] = Placement(tier: .dot, centre: centre, frame: dotFrame(centre), wants: wants.contains(index))
+      badges[index] = Placement(tier: .dot, centre: centre, frame: dotFrame(centre, items[index].small), wants: wants.contains(index))
     }
     return badges.compactMap { $0 }
   }
@@ -112,13 +113,13 @@ enum CityMarkers {
   /// direction of travel. Opposing trains then move to opposite sides.
   static func dots(_ items: [Item], bounds: CGRect, avoiding taken: [CGRect], isOpen: (CGRect) -> Bool) -> [CGPoint] {
     var dots: [CGPoint] = []
-    /// `extra` is the room needed on top of a bare fit.
-    func fits(_ c: CGPoint, extra: Double = 0) -> Bool {
-      let body = dotFrame(c), room = body.insetBy(dx: -extra, dy: -extra)
-      return bounds.contains(body)
-        && !dots.contains(where: { hypot($0.x - c.x, $0.y - c.y) < separation + extra })
-        && !taken.contains(where: { overlap($0, room) })
-        && isOpen(body)
+    /// Whether only other dots could be in the way. `extra` is the room needed on top of a bare fit.
+    func clear(_ c: CGPoint, _ size: CGSize, extra: Double = 0) -> Bool {
+      let body = dotFrame(c, size), room = body.insetBy(dx: -extra, dy: -extra)
+      return bounds.contains(body) && !taken.contains(where: { overlap($0, room) }) && isOpen(body)
+    }
+    func fits(_ c: CGPoint, _ size: CGSize, extra: Double = 0) -> Bool {
+      !dots.contains(where: { hypot($0.x - c.x, $0.y - c.y) < separation + extra }) && clear(c, size, extra: extra)
     }
     // Settle the ones that can stay first, so no other dot takes their spot.
     var centres = [CGPoint?](repeating: nil, count: items.count)
@@ -127,7 +128,7 @@ enum CityMarkers {
       // A follower's badge can stand much further off than a dot may.
       guard let held = item.held, held.tier == .dot || held.offset == .zero else { continue }
       let at = CGPoint(x: item.centre.x + held.offset.x, y: item.centre.y + held.offset.y)
-      guard fits(at, extra: -spare / 2) else { continue }
+      guard fits(at, item.small, extra: -spare / 2) else { continue }
       centres[index] = at
       dots.append(at)
       staying.append(index)
@@ -136,17 +137,15 @@ enum CityMarkers {
     // the others is near it.
     for (own, index) in staying.enumerated() where items[index].held?.offset != .zero {
       let at = dots.remove(at: own)
-      let home = fits(items[index].centre, extra: spare) ? items[index].centre : at
+      let home = fits(items[index].centre, items[index].small, extra: spare) ? items[index].centre : at
       dots.insert(home, at: own)
       centres[index] = home
     }
     return items.indices.map { index in
       if let stay = centres[index] { return stay }
       let item = items[index]
-      let centre = fits(item.centre) ? item.centre : spot(beside: item) { fits($0) } ?? crowded(item, dots) { c in
-        let body = dotFrame(c)
-        return bounds.contains(body) && !taken.contains { overlap($0, body) } && isOpen(body)
-      }
+      let centre = fits(item.centre, item.small) ? item.centre
+        : spot(beside: item) { fits($0, item.small) } ?? crowded(item, dots) { clear($0, item.small) }
       dots.append(centre)
       return centre
     }
@@ -154,8 +153,9 @@ enum CityMarkers {
 
   /// No spot is clear. Stay where it is, or start where the others leave the most of it to see.
   private static func crowded(_ item: Item, _ dots: [CGPoint], fits: (CGPoint) -> Bool) -> CGPoint {
-    if let held = item.held, held.tier == .dot {
-      return CGPoint(x: item.centre.x + held.offset.x, y: item.centre.y + held.offset.y)
+    if let held = item.held, held.tier == .dot, held.offset != .zero {
+      let stay = CGPoint(x: item.centre.x + held.offset.x, y: item.centre.y + held.offset.y)
+      if fits(stay) { return stay }
     }
     func room(_ c: CGPoint) -> Double { dots.map { hypot($0.x - c.x, $0.y - c.y) }.min() ?? .infinity }
     let right = atan2(Double(item.forward.x), Double(-item.forward.y))

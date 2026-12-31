@@ -15,7 +15,7 @@ struct CityMarkersTests {
 
   private func item(_ x: Double, _ y: Double, bus: Bool = false, forward: CGPoint? = nil) -> CityMarkers.Item {
     CityMarkers.Item(centre: CGPoint(x: x, y: y), forward: forward ?? north, isBus: bus,
-                     full: around(x, y, 36))
+                     full: around(x, y, 36), small: CGSize(width: 11, height: 11))
   }
 
   private func place(_ items: [CityMarkers.Item], blocked: [CGRect] = []) -> [CityMarkers.Placement] {
@@ -52,16 +52,22 @@ struct CityMarkersTests {
                        blocked: [CGRect(x: 215, y: 290, width: 60, height: 20), name])
     #expect(placed.map(\.tier) == [.dot, .dot, .dot, .dot])
     // Clear of the name, but still next to its real position.
-    #expect(distance(placed[3].centre, 300, 300) <= 23.01)
+    #expect(distance(placed[3].centre, 300, 300) <= 28.01)
     #expect(!name.contains(placed[3].centre))
   }
 
   @Test func aVehicleStaysCloseByWhenNoSpotIsClear() {
     let crowd = place([CityMarkers.Item](repeating: item(200, 200), count: 60))
     #expect(crowd.count == 60)
-    #expect(crowd.allSatisfy { $0.tier == .dot && distance($0.centre, 200, 200) <= 23.01 })
+    #expect(crowd.allSatisfy { $0.tier == .dot && distance($0.centre, 200, 200) <= 28.01 })
     let buried = CityMarkers.place([item(200, 200)], bounds: bounds, blocked: [around(200, 200, 80)]) { _ in false }
     #expect(buried.map(\.centre) == [CGPoint(x: 200, y: 200)])
+  }
+
+  @Test func aMarkerComesBackFromPastTheEdgeWhenNoSpotIsClear() {
+    var past = item(384, 200)
+    past.held = CityMarkers.Hold(tier: .dot, offset: CGPoint(x: 14, y: 0))
+    #expect(place([CityMarkers.Item](repeating: past, count: 60)).allSatisfy { $0.centre.x <= 384 })
   }
 
   /// A weekday rush: trains in both directions on every line, all at once in
