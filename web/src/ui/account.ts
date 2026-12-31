@@ -1,6 +1,7 @@
 // Signing in, subscribing and the account, and the bar under the recorded demo. Loaded only for
 // people the server turned away or who have signed in here before (main.ts).
 import "./account.css";
+import { keepClear } from "./bottom-sheet";
 import { isClosed, wouldOpen } from "../data/access";
 import { ACCOUNT_KEY } from "./account-key";
 import { type Currency, type Plan, LAST_REMINDER_DAYS, moneyText, PRICES, priceText, RENEWAL_REMINDER_DAYS, TRIAL_DAYS, TRIAL_REMINDER_DAYS, WITHDRAWAL_DAYS } from "../../../shared/src/prices";
@@ -592,10 +593,12 @@ async function reopen(): ReturnType<typeof wouldOpen> {
 
 /** Beside the search on both maps. */
 function addButton(): void {
-  for (const b of page.querySelectorAll<HTMLElement>(".map-account[hidden]")) {
-    b.hidden = false;
-    b.addEventListener("click", () => void ready().open());
-  }
+  if (page.hasAttribute("data-account")) return;
+  // All SF may not be built yet, so neither its button nor its listener is set here.
+  page.toggleAttribute("data-account", true);
+  page.addEventListener("click", (e) => {
+    if ((e.target as Element).closest(".map-account")) void ready().open();
+  });
 }
 
 function fillBar(at: HTMLElement, account: Account | null): void {
@@ -625,6 +628,7 @@ export function demo(app: HTMLElement, outcome: Outcome): void {
   bar.append(text, press("", "demo-go", () => void ready().open()), press("", "demo-in", () => void ready().open()));
   fillBar(bar, last);
   app.append(label, bar);
+  keepClear(label);
   // As tall as its words need, and the map makes room for it.
   const offer = bar;
   new ResizeObserver(() => app.style.setProperty("--demo-h", `${Math.ceil(offer.getBoundingClientRect().height)}px`)).observe(offer);

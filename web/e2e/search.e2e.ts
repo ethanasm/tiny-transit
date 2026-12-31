@@ -123,3 +123,21 @@ test("a board asked for before the rail map loads is dropped once the rider move
   await expect(page.locator(".sf-home .sf-where")).toBeVisible();
   await expect(page.locator(".sf-stop")).toBeHidden();
 });
+
+test("a slow answer from the location button leaves a trip planned meanwhile alone", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "geolocation", { value: {
+      getCurrentPosition: (ok: PositionCallback) => ((window as unknown as { answer: () => void }).answer = () => ok({ coords: { latitude: 37.7693, longitude: -122.4294 } } as GeolocationPosition)),
+      watchPosition: () => 0, clearWatch() {},
+    } });
+  });
+  await page.goto("/?fixture=sample&from=powell");
+  await page.locator(".float-locate:visible").click();
+  await expect(page.getByText("Finding your location…")).toBeVisible();
+  await page.locator(".sf-where:visible").click();
+  await pickPlace(page, "To", "Embarcadero");
+  await expect(page).toHaveURL(/from=powell&to=embarcadero/);
+  await page.evaluate(() => (window as unknown as { answer: () => void }).answer());
+  await expect(page.getByText("Finding your location…")).toBeHidden();
+  await expect(page).toHaveURL(/from=powell&to=embarcadero/);
+});

@@ -34,7 +34,7 @@ export interface ScrubberOptions {
   onUse: () => void;
 }
 
-const GAP_BOTTOM = 12;
+const GAP_BOTTOM = 48;
 /** The rail starts this far inside each end of the element, so the thumb fits at the ends. */
 const PAD = 14;
 /** Label centres closer than this would touch. */

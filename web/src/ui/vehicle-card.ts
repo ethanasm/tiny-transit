@@ -329,6 +329,11 @@ export class VehicleCard {
       const gap = 30;
       side = x + gap + W <= right ? "right" : "left";
       left = side === "right" ? x + gap : x - gap - W;
+      // Room on neither side: over its vehicle rather than over the panel.
+      if (left < area.left + 8) {
+        side = "none";
+        left = area.left + 8;
+      }
       top = Math.max(16, Math.min(at.y - 56, area.height - H - CREDIT_ROOM));
       el.style.setProperty("--notch-y", `${Math.min(Math.max(22, at.y - top), H - 22)}px`);
     } else left = right - 8 - W;

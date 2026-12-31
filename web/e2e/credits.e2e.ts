@@ -143,3 +143,22 @@ test.describe("wide screens", () => {
     await expectAllReachable(page);
   });
 });
+
+test("under a phone's clock and a word on late data, a tall panel leaves both and the credits readable", async ({ page }) => {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 503, json: {} }));
+  await page.context().grantPermissions(["geolocation"]);
+  await page.context().setGeolocation({ latitude: 37.769, longitude: -122.431 });
+  await page.goto("/");
+  const phone = await page.context().newCDPSession(page);
+  await phone.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 59 } });
+  const note = page.locator(".map-note").filter({ hasText: "Live positions unavailable" });
+  await expect(note).toBeVisible();
+  await openCredits(page);
+  const menu = page.locator("#map-menu");
+  await menu.locator(".panel-grab").click();
+  await expect(menu).toHaveAttribute("data-level", "tall");
+  const corner = page.locator(".attrib");
+  await expect.poll(async () => (await box(corner)).y).toBeGreaterThanOrEqual((await box(note)).y + (await box(note)).height);
+  expect((await box(note)).y).toBeGreaterThanOrEqual(59);
+  await expectCornerSeen(page);
+});

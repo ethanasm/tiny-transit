@@ -48,6 +48,19 @@ function show(): void {
   app.toggleAttribute("data-tall", !!h && open.some((s) => s.box.y < 140));
 }
 
+/** What stands at the top of the map and has to stay readable, as word that the data is late. */
+const notes: HTMLElement[] = [];
+/** A tall panel stops below `note` while it shows, with room for the credit between them. */
+export function keepClear(note: HTMLElement): void {
+  notes.push(note);
+  new ResizeObserver(() => sheets.forEach((s) => s.fit())).observe(note);
+}
+/** The room above a tall panel: the phone's own bar, the credit and any note. */
+function above(root: HTMLElement): number {
+  const safe = parseFloat(getComputedStyle(root).getPropertyValue("--safe-top")) || 0;
+  return Math.max(safe + 60, ...notes.map((n) => (n.offsetHeight ? n.offsetTop + n.offsetHeight + 48 : 0)));
+}
+
 export class BottomSheet {
   level: Level;
   middle: number;
@@ -139,7 +152,7 @@ export class BottomSheet {
     if (!this.o.part?.()) this.whole = now;
     const natural = steady ? Infinity : Math.max(now, this.whole);
     const under = parseFloat(css.bottom) || 0;
-    return { under, at: heights(natural, parent.clientHeight - under, { low: 150 + pad, middle: this.middle, top: 60 }) };
+    return { under, at: heights(natural, parent.clientHeight - under, { low: 150 + pad, middle: this.middle, top: above(root) }) };
   }
 
   /** Bring its height in line with its level and its contents. */

@@ -212,7 +212,6 @@ button.dep:active { background: var(--selected); }
 .vc-where { font-size: 15px; margin-top: 3px; }
 .vc-note { font-size: 14px; color: var(--muted); margin-top: 3px; line-height: 1.4; }
 @keyframes vc-ping { from { transform: scale(0.6); opacity: 0.9; } to { transform: scale(1.9); opacity: 0; } }
-@keyframes vc-in { from { transform: translateY(36px); opacity: 0; } }
 
 .vc-stops-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 16px 0 2px; }
 .vc-stops-head h3 { font: 700 17px/1.25 var(--body-font); color: var(--ink); }

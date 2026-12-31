@@ -4,7 +4,7 @@ import { type CityPlanner, cityPlanner } from "../data/city";
 import { serverNow } from "../data/clock";
 import type { BusRoute, Fix, SfCamera, Stop } from "../map/sf";
 import { fitTrip, type MapLeg } from "../map/sf-trip-draw";
-import { BottomSheet } from "./bottom-sheet";
+import { BottomSheet, keepClear } from "./bottom-sheet";
 import { cityRowLabel, cityRows, endsAt } from "./city-board";
 import { departureItem, replaceDepartures } from "./departure-row";
 import { directionControl } from "./directions";
@@ -33,7 +33,6 @@ type Hooks = {
   feedDown(): boolean;
   /** Which feeds the server says are behind, if it does. */
   stale(): { muni: boolean; bart: boolean } | undefined;
-  badge: (line: string, mode: string, service?: Fix["service"]) => HTMLElement;
   tile: (line: string, mode: string, service?: Fix["service"]) => { text: string; bg: string; fg: string };
   modeName: (mode: string) => string;
   select: (vehicleId: string, board: StationBoard) => void;
@@ -126,6 +125,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   aim.setAttribute("aria-hidden", "true");
   const listed = () => near.root.dataset.view === "list" && !near.root.hidden && !stage && !stop;
   const note = el("div", "sf-note map-note");
+  keepClear(note);
   note.setAttribute("role", "status");
   const panel = el("section", "sf-trip");
   panel.setAttribute("aria-label", "San Francisco trip planner");
@@ -397,8 +397,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   /** Plan a trip to a recent place from where the rider is, or ask for a start. */
   async function goRecent(place: Endpoint) {
     if (!planner) await load();
-    const start = from ?? me;
+    const start = me ?? from;
     if (start && start.name !== place.name) return plan({ ...inCity(start), me: start.name === "My location" }, place);
+    from = undefined;
     openSearch("from", place);
   }
 
@@ -775,7 +776,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     const at = first!.kind === "walk" ? first!.startAt ?? ride.startAt : ride.startAt;
     const n = Math.max(0, Math.floor((at - serverNow()) / 60));
     const verb = first!.kind === "walk" ? "Leave" : "Board";
-    return { text: n ? `${verb} in ${n} min` : `${verb} now`, tone: old(trip) ? "" : n ? "live" : "now" };
+    // As on the boards: only the agency's own prediction is live, and BART's times are estimates.
+    const live = ride.predicted && ride.mode !== "bart" && !old(trip);
+    return { text: `${n ? `${verb} in ${live ? "" : "~"}${n} min` : `${verb} now`}${live ? "" : ", estimated"}`, tone: !live ? "" : n ? "live" : "now" };
   }
 
   /** When to be where, for a trip in the list. */
@@ -784,7 +787,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     if (!ride) return `${(trip.legs.reduce((n, l) => n + l.metres, 0) / 1609).toFixed(1)} miles on foot`;
     const then = change ? `. Change at ${ride.to}` : "";
     if (!ride.vehicleId || ride.startAt === undefined) return `From ${ride.from}${then}. No ${named(ride)} in sight yet, so this is a guess`;
-    const line = `${named(ride)} leaves ${clockTime(ride.startAt)}`;
+    const line = `${named(ride)} toward ${ride.destination} leaves ${clockTime(ride.startAt)}`;
     return `${trip.legs[0]!.kind === "walk" ? `Be at ${ride.from} by ${clockTime(ride.startAt - (ride.platform ?? 0) * 60)}, ${line}` : `${line} from ${ride.from}`}${then}`;
   }
 
@@ -823,7 +826,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     when.dataset.tone = tone;
     if (tone) when.classList.add("sf-live");
     const parts = trip.legs.filter(l => l.kind === "ride" || l.minutes).map(l => `${l.kind === "walk" ? "walk" : named(l)} ${l.minutes} minutes`).join(", ");
-    pick.setAttribute("aria-label", `${text}, ${arrive.toLowerCase()}. ${parts}. ${about}.`);
+    pick.setAttribute("aria-label", `${text.replace("~", "about ")}, ${arrive.toLowerCase()}. ${parts}. ${about}.`);
     pick.append(when, el("span", "sf-arrive", arrive), legBar(trip), el("span", "sf-plan", about));
     box.append(pick);
     if (open) {

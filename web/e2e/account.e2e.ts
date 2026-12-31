@@ -1,7 +1,7 @@
 // The paid app's pages, against a stand-in for the Worker's account and payment routes. The routes
 // themselves are tested in worker/test/billing.test.ts.
 import type { Page } from "@playwright/test";
-import { expect, test } from "./page.ts";
+import { expect, showMap, test } from "./page.ts";
 
 const DAY = 86_400;
 const now = Math.floor(Date.now() / 1000);
@@ -421,4 +421,28 @@ test("server trouble isn't blamed on cookies", async ({ page }) => {
   await page.route("**/api/snapshot", (r) => r.fulfill({ status: 402, json: {} }));
   await bar(page).getByRole("button", { name: "Account" }).click();
   await expect(dialog(page)).toContainText("Allow cookies");
+});
+
+test("the demo says what didn't load, clear of its label, and offers to try again", async ({ page }) => {
+  await server(page, signedOut);
+  let broken = true;
+  await page.route("**/sf/rail.json", (route) => (broken ? route.abort() : route.continue()));
+  await page.goto("/");
+  const status = page.locator(".sf-status");
+  await expect(status).toContainText("Couldn’t load rail routes");
+  const [said, label] = [(await status.boundingBox())!, (await page.locator(".demo-label").boundingBox())!];
+  expect(said.y).toBeGreaterThanOrEqual(label.y + label.height);
+  // Nothing here goes by where the visitor is.
+  await expect(page.getByRole("button", { name: "Show my location" })).toHaveCount(0);
+  broken = false;
+  await status.getByRole("button").click();
+  await expect(status).toBeHidden();
+});
+
+test("a subscriber has Account on both maps, whichever opened first", async ({ page }) => {
+  await server(page, member);
+  await page.goto("/?from=powell&to=embarcadero");
+  await showMap(page, "All of San Francisco");
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await expect(dialog(page)).toBeVisible();
 });

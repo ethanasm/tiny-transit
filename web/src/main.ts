@@ -19,7 +19,7 @@ import { type DepartureRow, departureLabel, departureDirections, departures, inb
 import { beyondCorridor, describeVehicle, minutesUntil } from "./ui/describe";
 import { FollowPanel, type RailModel } from "./ui/follow-panel";
 import { type Followed, followModel, refreshFollowed, routeFor } from "./ui/following";
-import { BESIDE, BottomSheet } from "./ui/bottom-sheet";
+import { BESIDE, BottomSheet, keepClear } from "./ui/bottom-sheet";
 import { coverageControl } from "./ui/coverage";
 import { ACCOUNT_KEY } from "./ui/account-key";
 import { credits } from "./ui/credits";
@@ -127,7 +127,6 @@ async function start(): Promise<void> {
   where.append(icon("search"), el("span", "", "Where to?"));
   // The account's own script shows this for those who have one.
   const accountButton = roundButton("person", () => {}, "Account", "map-account");
-  accountButton.hidden = true;
   const recentRow = document.createElement("div");
   recentRow.className = "home-recents";
   recentRow.setAttribute("role", "group");
@@ -178,6 +177,7 @@ async function start(): Promise<void> {
   const hiddenAgencies = readHiddenAgencies(store);
   const note = document.createElement("div");
   note.className = "note map-note";
+  keepClear(note);
   note.setAttribute("role", "status");
   note.hidden = true;
   app.append(note, credits());
@@ -467,20 +467,31 @@ async function start(): Promise<void> {
     return me ? { place: { ...inCity(me), me: true } } : { note: "Outside San Francisco. Choose a starting point in the city." };
   }
 
-  async function useLocation(): Promise<void> {
+  let asks = 0;
+  const wordsFor = (why: string) => why === "denied" ? LOCATION_OFF : "You are not near any of these places, so choose where you are starting.";
+  /** Starts from where the rider is. Returns what is wrong with that place, if anything. */
+  async function useLocation(): Promise<string | undefined> {
+    let away = "";
+    const from = state.origin, ask = ++asks;
     const geo = await locate();
+    // Asked again since, so that answer counts.
+    if (ask !== asks) return;
     if ("coords" in geo) state.me = { lat: geo.coords.latitude, lon: geo.coords.longitude };
     const r = resolveOrigin(geo, staticData);
-    if ("place" in r) {
+    if (state.origin !== from || (state.origin && state.dest)) {
+      // A trip on screen, or a place chosen while waiting, keeps its own start.
+      if ("place" in r) centreOnPlace(r.place);
+      else away = wordsFor(r.fallback);
+    } else if ("place" in r) {
       state.origin = r.place;
       state.originNote = null;
       if (!state.dest) hereLock = r.place;
       centreOnPlace(r.place);
       updateUrl();
     } else {
-      state.originNote =
-        r.fallback === "denied" ? LOCATION_OFF : "You are not near any of these places, so choose where you are starting.";
+      state.originNote = away = wordsFor(r.fallback);
     }
+    return away;
   }
 
   /** The location button: back to the ride under way, or to where the rider is. */
@@ -489,13 +500,11 @@ async function start(): Promise<void> {
       state.following = state.recentre = true;
       return refresh();
     }
-    const { origin } = state;
     clearSelection();
-    await useLocation();
-    // The trip on screen keeps its own start.
-    if (state.dest) state.origin = origin;
-    updateUrl();
-    say(state.originNote ?? "");
+    say("Finding your location…");
+    const away = await useLocation();
+    if (away === undefined) return;
+    say(away);
     refresh();
   }
   /** The middle of the open map is on the rider. */

@@ -5,7 +5,10 @@
   --footer-h: var(--demo-h);
 }
 /* A trip planned on old times would send someone to a train that has left. */
-#app[data-demo] :is(.sf-home, .menu-maps, .map-note) { display: none; }
+#app[data-demo] :is(.sf-home, .menu-maps, .sf-note, .sf-behind, .float-locate) { display: none; }
+/* What went wrong with the recording stands under its label. */
+#app[data-demo] .sf-status { top: calc(56px + env(safe-area-inset-top)); }
+#app:not([data-account]) .map-account { display: none; }
 .demo-label {
   position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); top: calc(14px + env(safe-area-inset-top));
   padding: 8px 15px; border-radius: 999px; background: #b3261e; color: #fff; box-shadow: var(--lift); font: 700 14px/1.2 var(--body-font); white-space: nowrap; pointer-events: none;

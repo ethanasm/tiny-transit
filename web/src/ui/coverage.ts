@@ -1,5 +1,5 @@
 import "./coverage.css";
-import { BESIDE, BottomSheet } from "./bottom-sheet";
+import { BESIDE, BottomSheet, keepClear } from "./bottom-sheet";
 import { SHOW_SERVICES } from "./lighting";
 import type { MapControls } from "./map-controls";
 import { agencies, behindNote, cityFilter, iconURL, type MapFilter } from "../map/agencies";
@@ -69,7 +69,6 @@ export function coverageControl(options: CoverageOptions) {
     redraw: () => city?.redraw(),
     clockReady: () => city?.clockReady(),
     agenciesChanged: () => city?.agenciesChanged(),
-    /** The list of recent places has changed. */
   };
 }
 
@@ -100,6 +99,8 @@ function cityMap({ app, sprites, fixture, lineOf, hidden, controls, search, rece
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   const status = root.querySelector<HTMLElement>(".sf-status")!;
   const behind = root.querySelector<HTMLElement>(".sf-behind")!;
+  keepClear(status);
+  keepClear(behind);
   const details = root.querySelector<HTMLElement>(".sf-stop")!;
   const stopTitle = details.querySelector("h2")!;
   const closeStop = details.querySelector("button")!;
@@ -151,11 +152,6 @@ function cityMap({ app, sprites, fixture, lineOf, hidden, controls, search, rece
     live: !fixture,
     busy: () => !!(selected || selectedVehicle),
     clearSelection: () => choose(),
-    badge(line, mode, service) {
-      const badge = document.createElement("span");
-      styleBadge(badge, line, mode as Service, service);
-      return badge;
-    },
     tile: (line, mode, service) => lineBadge(line, mode as Service, lineOf, service),
     modeName: mode => mode === "bus" ? "Muni bus" : modes[mode as Mode],
     select(id, board) {
@@ -316,24 +312,6 @@ function cityMap({ app, sprites, fixture, lineOf, hidden, controls, search, rece
     redraw();
   }
   new ResizeObserver(resize).observe(canvas);
-
-  function styleBadge(badge: HTMLElement, line: string, mode: Service, service?: Fix["service"]) {
-    const { text, bg, fg, operator } = lineBadge(line, mode, lineOf, service);
-    badge.className = "sf-badge " + badgeShape(text);
-    badge.style.background = bg;
-    badge.style.color = fg;
-    badge.textContent = text;
-    if (operator) {
-      const img = new Image(20, 20);
-      img.alt = "";
-      img.src = iconURL(operator);
-      badge.prepend(img);
-      badge.classList.add("regional");
-    }
-    badge.setAttribute("aria-label", operator ? `${agencies[operator]} ${text}` :
-      mode === "bart" ? `BART ${line}` : service ? `${line} ${service}` : line);
-    return bg;
-  }
 
   function locateStop(stop: Pt) {
     follow(false);
