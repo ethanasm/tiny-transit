@@ -14,6 +14,7 @@ struct ContentView: View {
   @State private var showCredits = false
   /// The height Market Street's sheet has settled at; 0 beside the map.
   @State private var sheetHeight = 0.0
+  @State private var noteHeight = 0.0
   /// Here rather than in the sheet, so a rotation keeps it. The first sheet keeps the height the
   /// rider gave it; every other one starts at its own.
   @State private var homeSnap = Snap.half
