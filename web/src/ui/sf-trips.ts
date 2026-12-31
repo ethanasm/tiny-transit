@@ -5,6 +5,7 @@ import { serverNow } from "../data/clock";
 import type { BusRoute, Fix, SfCamera, Stop } from "../map/sf";
 import { fitTrip, type MapLeg } from "../map/sf-trip-draw";
 import { BottomSheet, keepClear } from "./bottom-sheet";
+import { chipStrip } from "./chip-strip";
 import { cityRowLabel, cityRows, endsAt } from "./city-board";
 import { departureItem, replaceDepartures } from "./departure-row";
 import { directionControl } from "./directions";
@@ -158,10 +159,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   const account = round("person", () => {}, "Account", "map-account");
   const bar = el("div", "home-bar");
   bar.append(ask, account);
-  const recents = el("div", "home-recents");
-  recents.setAttribute("role", "group");
-  recents.setAttribute("aria-label", "Recent places");
-  home.append(bar, recents, near.root);
+  const recents = chipStrip({ className: "home-recents", label: "Recent places" });
+  home.append(bar, recents.root, near.root);
   const status = el("div", "sr-only");
   status.setAttribute("role", "status");
   root.append(aim, home, panel, note, status);
@@ -389,10 +388,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     const key = list.map(e => e.name).join("|");
     if (key === recentKey) return;
     recentKey = key;
-    recents.replaceChildren(...list.map(e => button(e.name, () => void goRecent(e), "d-chip", `Go to ${e.name}`)));
-    recents.hidden = !list.length;
+    recents.update(list.map(e => button(e.name, () => void goRecent(e), "d-chip", `Go to ${e.name}`)));
   }
-  recents.hidden = true;
   updateRecents();
 
   /** Plan a trip to a recent place from where the rider is, or ask for a start. */
