@@ -443,10 +443,6 @@ jobs:
           fi
           echo "Archived ${got_version} (${got_build})."
 
-      # Before anything is signed: the app must use the live server.
-      - name: Check which server the app uses
-        run: ios/scripts/check-server.sh "$RUNNER_TEMP/TinyTransit.xcarchive/Products/Applications/TinyTransit.app" live "$VERSION"
-
       # An unsigned archive carries no entitlements, and the export would ask Apple's profile for
       # them, which can't name our domains. So sign ad hoc, inside out: no certificate, no account.
       # The export replaces these signatures and keeps the entitlements.

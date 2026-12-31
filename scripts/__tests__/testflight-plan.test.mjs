@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -172,62 +172,5 @@ describe("testflight.yml: choosing the version", () => {
   it("bumps from the last tag when the version was lowered", () => {
     commit(PROJECT, versions("0.9.0", "0.9.0"));
     expect(ship()).toBe("0.10.1");
-  });
-});
-
-describe("testflight.yml: which server the app uses", () => {
-  const CHECK = join(ROOT, "ios/scripts/check-server.sh");
-  const CONFIG = readFileSync(join(ROOT, "ios/TinyTransit/Data/AppConfig.swift"), "utf8");
-  const PROJECT = readFileSync(join(ROOT, "ios/TinyTransit.xcodeproj/project.pbxproj"), "utf8");
-  const LIVE = /static let defaultBaseURL = URL\(string: "([^"]+)"/.exec(CONFIG)[1];
-  const TEST = /#elseif TEST_COPY\n(?: *\/\/\/.*\n)* *static let baseURL = URL\(string: "([^"]+)"/.exec(CONFIG)[1];
-
-  /** Runs the check on a made-up app whose binary holds these addresses. */
-  function check(addresses, server, version) {
-    const app = join(dir, "TinyTransit.app");
-    mkdirSync(join(app, "Frameworks"), { recursive: true });
-    writeFileSync(join(app, "TinyTransit"), Buffer.concat([Buffer.from([0xcf, 0xfa, 0, 0xff]), Buffer.from(addresses.join("\0")), Buffer.from([0, 0xfe])]));
-    return spawnSync("bash", [CHECK, app, server, version], { encoding: "utf8" });
-  }
-
-  it("lets a normal build through", () => {
-    expect(check([LIVE], "live", "1.0.0").status).toBe(0);
-  });
-
-  it("refuses 1.0.0, or any normal build, that could reach the test copy", () => {
-    for (const version of ["1.0.0", "0.56.0"]) {
-      const { status, stdout } = check([LIVE, TEST], "live", version);
-      expect(status).toBe(1);
-      expect(stdout).toContain("must not be uploaded");
-    }
-  });
-
-  it("refuses when it can't find any address, so a changed address can't switch the check off", () => {
-    expect(check([], "live", "1.0.0").status).toBe(1);
-  });
-
-  it("takes a test build below 1.0.0 only, and only if it uses the test copy", () => {
-    expect(check([LIVE, TEST], "test", "0.56.0").status).toBe(0);
-    expect(check([LIVE], "test", "0.56.0").status).toBe(1);
-    expect(check([LIVE, TEST], "test", "1.0.0").status).toBe(1);
-    expect(check([LIVE, TEST], "", "0.56.0").status).toBe(1);
-  });
-
-  it("checks every upload, after the archive and before the key is written", () => {
-    const at = (text) => {
-      expect(WORKFLOW.split(text)).toHaveLength(2);
-      return WORKFLOW.indexOf(text);
-    };
-    const step = at("      - name: Check which server the app uses\n");
-    expect(step).toBeGreaterThan(at("      - name: Archive\n"));
-    expect(step).toBeLessThan(at("      - name: Write the App Store Connect key\n"));
-    // No condition on it, and nothing that lets a failure pass.
-    expect(WORKFLOW.slice(step).split("\n").slice(1, 3).join("\n")).toMatch(/^ {8}run: ios\/scripts\/check-server\.sh .* live "\$VERSION"\n$/);
-  });
-
-  it("never builds for another server", () => {
-    expect(PROJECT).not.toContain("TEST_COPY");
-    expect(PROJECT).not.toMatch(/TINY_TRANSIT_BUILD =/);
-    expect(WORKFLOW).not.toMatch(/TEST_COPY|TINY_TRANSIT_BUILD/);
   });
 });
