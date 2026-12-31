@@ -240,4 +240,21 @@ struct StripChromeTests {
     for kind in [SheetKind.home, .vehicle, .follow, .results] { #expect(StripChrome(kind: kind, open: 60).credit) }
     #expect(!StripChrome(kind: .home, open: 40).credit)
   }
+
+  @Test func theButtonsOverTheMapStayClearOfTheSheetAndTheCredit() {
+    func fit(_ room: Double, zoom: Bool = true) -> ControlsFit { ControlsFit(room: room, locate: true, zoom: zoom) }
+    for zoom in [false, true] {
+      for room in stride(from: SheetMetrics.topGap, through: 500, by: 5) {
+        let fit = fit(room, zoom: zoom)
+        #expect(fit.height <= room)
+        #expect(fit.shortCredit(room: room) || fit.height + StripChrome.credit <= room)
+      }
+    }
+    // Beside the tallest sheet there is only the map menu; at a list's opening height there is all of it.
+    let tall = fit(SheetMetrics.topGap)
+    #expect(!tall.locate && !tall.zoom && tall.height == ControlsFit.button && tall.shortCredit(room: SheetMetrics.topGap))
+    #expect(fit(340).whole && !fit(340).shortCredit(room: 340))
+    #expect(fit(235).zoom && !fit(235).whole)
+    #expect(!fit(340, zoom: false).zoom && fit(340, zoom: false).height == 105)
+  }
 }

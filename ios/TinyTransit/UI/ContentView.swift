@@ -220,7 +220,11 @@ struct ContentView: View {
         .frame(width: 220, height: max(1, bottom - top - controls))
         .offset(x: layout.mapRight - 220 - MapControls.margin - 4, y: top + controls)
     }
-    if strip.credit { CreditPlace(frame: frame, sheet: sheetHeight) { showCredits = true } }
+    if strip.credit {
+      let room = frame.top(of: sheetHeight) - top
+      let fit = ControlsFit(room: room, locate: false, zoom: false)
+      CreditPlace(frame: frame, sheet: sheetHeight, short: kind.showsControls && !layout.docked && fit.shortCredit(room: room)) { showCredits = true }
+    }
   }
 
   @ViewBuilder private var edgeControl: some View {

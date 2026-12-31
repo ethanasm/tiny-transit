@@ -191,14 +191,10 @@ struct MapControls: View {
   /// The map is on the rider.
   var located = false
   var zoom: Zoom?
+  var fit = ControlsFit(room: .infinity, locate: true, zoom: true)
 
-  static let size = 52.0
+  static let size = ControlsFit.button
   static let margin = 14.0
-  /// With the location button, as All SF has it.
-  static func height(zoom: Bool) -> Double { size * 2 + 1 + (zoom ? 10 + size * 3 + 2 : 0) }
-  @AppStorage("zoomButtons") private var zoomButtons = false
-  @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
-  @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
 
   var body: some View {
     VStack(spacing: 10) {
@@ -211,20 +207,22 @@ struct MapControls: View {
           }
           .accessibilityValue(hidden.isEmpty ? "" : "Some services are hidden")
           .accessibilityIdentifier("map-menu")
-        if let locate {
+        if let locate, fit.locate {
           line
           button(located ? "location.fill" : "location", located ? "Center on my location" : "Back to my location", tint: Theme.link, action: locate)
             .accessibilityIdentifier("locate")
         }
       }
       .floating(RoundedRectangle(cornerRadius: 26))
-      if let zoom, zoomButtons || voiceOver || switchControl {
+      if let zoom, fit.zoom {
         VStack(spacing: 0) {
           button("plus", "Zoom in", action: zoom.zoomIn).disabled(!zoom.canZoomIn)
           line
           button("minus", "Zoom out", action: zoom.zoomOut).disabled(!zoom.canZoomOut)
-          line
-          button("arrow.up.left.and.arrow.down.right", "Fit San Francisco", action: zoom.fit)
+          if fit.whole {
+            line
+            button("arrow.up.left.and.arrow.down.right", "Fit San Francisco", action: zoom.fit)
+          }
         }
         .floating(RoundedRectangle(cornerRadius: 26))
       }

@@ -58,6 +58,8 @@ enum Credits {
 /// is also at the end of a sheet's list, for when the sheet covers the map.
 struct CreditsLine: View {
   var floats = true
+  /// Only the names that the sources want on the map. The full list is also under the map menu and the account.
+  var short = false
   let showAll: () -> Void
 
   var body: some View {
@@ -77,11 +79,13 @@ struct CreditsLine: View {
       Link(destination: Credits.mapURL) { tall(Text(Credits.mapText)) }
         .foregroundStyle(Theme.muted)
         .padding(.vertical, -11)
-      dot
-      Button(action: showAll) { tall(Text("Credits").fontWeight(.bold)) }
-        .foregroundStyle(Theme.text)
-        .accessibilityLabel("Data and map credits")
-        .padding(.vertical, -11)
+      if !short {
+        dot
+        Button(action: showAll) { tall(Text("Credits").fontWeight(.bold)) }
+          .foregroundStyle(Theme.text)
+          .accessibilityLabel("Data and map credits")
+          .padding(.vertical, -11)
+      }
     }
     .buttonStyle(.plain)
     .lineLimit(1)

@@ -116,6 +116,29 @@ struct SheetMetrics: Equatable {
   }
 }
 
+/// Which buttons over the map fit in the map that the sheet leaves open. The map menu always does.
+struct ControlsFit: Equatable {
+  static let button = 52.0
+  /// The location button, plus and minus, and the button for the whole city.
+  let locate, zoom, whole: Bool
+  let height: Double
+
+  /// `room` is the height of map between the top safe area and the sheet.
+  init(room: Double, locate wantsLocate: Bool, zoom wantsZoom: Bool) {
+    let button = Self.button, gap = 4.0
+    let first = button * 2 + 1
+    locate = wantsLocate && room >= first + gap
+    let above = locate ? first : button
+    let two = above + 10 + button * 2 + 1
+    zoom = wantsZoom && room >= two + gap
+    whole = zoom && room >= two + button + 1 + gap
+    height = whole ? two + button + 1 : zoom ? two : above
+  }
+
+  /// The credit beside the buttons keeps only the names that have to show, as the whole line would run into them.
+  func shortCredit(room: Double) -> Bool { room - StripChrome.credit - 4 < height }
+}
+
 /// What floats in the map that the sheet leaves open.
 struct StripChrome: Equatable {
   /// The open map must be this tall for the slider, or the rail while following, so that there is

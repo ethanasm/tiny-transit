@@ -161,8 +161,12 @@ struct AllSFView: View {
   /// The buttons over the map, in its coordinates.
   private var controls: CGRect? {
     guard kind.showsControls else { return nil }
-    let height = MapControls.height(zoom: showsZoom || voiceOver || switchControl)
-    return CGRect(x: layout.mapRight - mapStart - MapControls.margin - MapControls.size, y: top, width: MapControls.size, height: height)
+    return CGRect(x: layout.mapRight - mapStart - MapControls.margin - MapControls.size, y: top,
+                  width: MapControls.size, height: controlsFit.height)
+  }
+  private var room: Double { sheetFrame.top(of: sheetHeight) - top }
+  private var controlsFit: ControlsFit {
+    ControlsFit(room: room, locate: true, zoom: showsZoom || voiceOver || switchControl)
   }
   /// What the map is framed in. At its tallest the sheet covers the map, which stays where it was.
   private var openMap: CGRect {
@@ -415,7 +419,7 @@ struct AllSFView: View {
     let right = screen.width - safe.trailing - MapControls.margin
     if kind.showsControls {
       MapControls(hidden: hiddenAgencies, menu: menu, locate: backToRider,
-                  located: journey.location.place != nil && journey.look.place == nil && kind == .home, zoom: zoomButtons)
+                  located: journey.location.place != nil && journey.look.place == nil && kind == .home, zoom: zoomButtons, fit: controlsFit)
         .frame(width: MapControls.size)
         .offset(x: right - MapControls.size, y: top)
     }
@@ -433,7 +437,7 @@ struct AllSFView: View {
     .padding(.horizontal, MapControls.size + MapControls.margin + 6)
     .frame(width: max(1, layout.mapRight - layout.mapLeft))
     .offset(x: layout.mapLeft, y: top)
-    CreditPlace(frame: sheetFrame, sheet: sheetHeight, all: credits)
+    CreditPlace(frame: sheetFrame, sheet: sheetHeight, short: kind.showsControls && !layout.docked && controlsFit.shortCredit(room: room), all: credits)
   }
 
   private var zoomButtons: MapControls.Zoom {
@@ -721,6 +725,7 @@ private struct AimMark: View {
 struct CreditPlace: View {
   let frame: SheetFrame
   let sheet: Double
+  var short = false
   let all: () -> Void
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -728,7 +733,7 @@ struct CreditPlace: View {
     let docked = frame.layout.docked
     let foot = docked ? max(frame.safe.bottom, 12) : sheet + 10
     if frame.screen.height - foot - frame.safe.top > 40 {
-      CreditsLine(showAll: all)
+      CreditsLine(short: short, showAll: all)
         .fixedSize()
         .padding(.leading, frame.safe.leading + 12)
         .padding(.trailing, frame.safe.trailing + 14)
