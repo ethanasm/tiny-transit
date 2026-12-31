@@ -2,41 +2,44 @@
 
 **See San Francisco's trains and buses moving on an illustrated map.** Find out what's coming, when to leave for it and which one to board.
 
-**[Open the live map](https://tiny-transit.ethanasm.me)** · [Support](https://tiny-transit.ethanasm.me/support) · [Privacy](https://tiny-transit.ethanasm.me/privacy)
+**Opening soon** at [tiny-transit.ethanasm.me](https://tiny-transit.ethanasm.me) · [About](https://tiny-transit.ethanasm.me/about) · [Support](https://tiny-transit.ethanasm.me/support) · [Privacy](https://tiny-transit.ethanasm.me/privacy)
 
-It covers Muni, BART, Caltrain, Golden Gate Transit and SamTrans. It runs in your browser, on a phone or a computer. An iPhone app is in testing.
+It covers Muni, BART, Caltrain, Golden Gate Transit and SamTrans, in your browser and in an iPhone app. Both are still being tested, so for now only invited people can sign in to the website, and the app isn't on the App Store. You can [run it yourself](#run-it-yourself) with recorded trains.
 
 ![The whole city on one map, with Muni, BART and Caltrain trains on their lines](web/screenshots/all-sf.webp)
 
 ## What you can do
 
-| See what's leaving near you | Follow a train or bus | Plan a trip |
+| See what's leaving near you | Follow a train or bus | Choose what's on the map |
 | --- | --- | --- |
-| <img src="web/screenshots/nearby.webp" alt="A list of departures near 9th Avenue and Irving Street, each with when to leave for it" width="260"> | <img src="web/screenshots/vehicle.webp" alt="A streetcar to Castro on the map, with its next stops and times" width="260"> | <img src="web/screenshots/trip.webp" alt="A trip to Oracle Park on the N, with the walk at each end" width="260"> |
-| Share your location and the list tells you when to set off. Move the map to see what's leaving somewhere else. | Tap any vehicle for where it's going, its next stops and how old its position is. | Tap **Where to?** and pick a place. Press **Start** and it counts down to when you need to be at the station. |
+| <img src="web/screenshots/nearby.webp" alt="Trains and streetcars leaving Church station, each with how soon to leave for it" width="260"> | <img src="web/screenshots/vehicle.webp" alt="A streetcar to Castro on the map, with its next stops and times" width="260"> | <img src="web/screenshots/map-menu.webp" alt="The map menu, with two maps, day or night, and a switch for each kind of train and bus" width="260"> |
+| Share your location and the list tells you when to set off. Move the map to see what's leaving somewhere else. | Tap any vehicle for where it's going, its next stops and how old its position is. | The top right button switches maps, picks day or night, and hides what you don't ride. |
 
 - **Tap a station** to see everything leaving it, in one direction or both.
 - **Zoom in** for cable cars and streetcars, then buses, then station entrances.
-- **Hide what you don't ride** in the map settings, or tap a line in the legend to see only that service.
-- **Day and night** follow the sun in San Francisco, or you can pick one.
+- **Learn the shapes:** Muni Metro is a circle, BART a square, Caltrain a pill, a bus a rounded rectangle, a streetcar a diamond and a cable car a dome. On iPhone, streetcars and cable cars don't have theirs yet.
+
+### Plan a trip
+
+Tap **Where to?** and pick a place. Each option says when to leave and when you'll arrive. Start one and it counts down to when you need to be at the station, and shows where your train is.
+
+| Pick a trip | Watch your train come | Count down on the Lock Screen |
+| --- | --- | --- |
+| <img src="docs/screenshots/iphone-choices.webp" alt="Three trips to the Ferry Building, each with when to leave, the walks and the train" width="260"> | <img src="docs/screenshots/iphone-trip.webp" alt="A trip at night, with three minutes until the N leaves and the train two stops away" width="260"> | <img src="docs/screenshots/iphone-lock-screen.webp" alt="The Lock Screen counting down four minutes until the N leaves, with where to get off and when" width="260"> |
+
+These are from the iPhone app. Trips work the same way on the website, apart from the Lock Screen.
 
 ### Market Street, up close
 
 Switch to **Market Street** for a detailed view from Castro to the Ferry Building. Slide along it to see what's leaving each station, including the trains running underground.
 
-![The Market Street map at Embarcadero, with departures beside it and the Ferry Building below](web/screenshots/market-street.webp)
+![Market Street at night around Embarcadero, with departures beside it and the Ferry Building below](web/screenshots/market-street.webp)
 
-### On iPhone
-
-| Zoom in downtown | See each step | Count down on the Lock Screen |
-| --- | --- | --- |
-| <img src="docs/screenshots/iphone-downtown.webp" alt="Trains, cable cars and buses around Powell station on iPhone, with the station's entrances" width="260"> | <img src="docs/screenshots/iphone-preview.webp" alt="The night map with a countdown to being at the station and the steps after it" width="260"> | <img src="docs/screenshots/iphone-lock-screen.webp" alt="The Lock Screen counting down four minutes until the N leaves, with where to get off and when" width="260"> |
-
-The iPhone app has the same maps and trips, and can keep your trip's countdown on the Lock Screen. It isn't on the App Store yet. You can [build it yourself](ios/README.md). These pictures play back a recorded morning.
+All the pictures here play back recorded trains.
 
 ## Good to know
 
-- **“~” or “estimated” means a time is approximate.** That's every BART time, and any time we had to work out from a vehicle's position. Muni's are its own live predictions when it sends them. A Caltrain that hasn't left yet shows its timetable time.
+- **“~” or “estimated” means a time is approximate.** That's every BART time, and any time we had to work out from a vehicle's position. Muni's are its own live predictions when it sends them. A Caltrain that hasn't left yet shows its timetable time, and so does anything marked “scheduled”.
 - **BART trains are placed by their arrival times,** because BART doesn't share where they are. The other agencies report GPS positions.
 - **Caltrain badges show the service:** CT• is Local, CT› is Limited and CT» is Express.
 - **A faded vehicle hasn't reported for a few minutes.** On Market Street, a see-through one is underground or behind a building.
