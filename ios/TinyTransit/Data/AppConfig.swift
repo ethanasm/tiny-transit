@@ -38,10 +38,6 @@ enum AppConfig {
     if onDevice, ["localhost", "127.0.0.1"].contains(url.host()) { return defaultBaseURL }
     return url
   }
-  #elseif TEST_COPY
-  /// Only the TestFlight workflow's `test_copy` choice sets this, to try buying before payment is on
-  /// at the live server. ios/scripts/check-server.sh keeps it out of every other build.
-  static let baseURL = URL(string: "https://tiny-transit-test.ethanasm.me")!
   #else
   static let baseURL = defaultBaseURL
   #endif

@@ -336,9 +336,12 @@ export class Stripe {
     return session.app === APP && session.server === this.config.server;
   }
 
-  /** Where someone changes their card, reads invoices or cancels. */
+  /**
+   * Where someone changes their card or cancels. Past invoices are off there: paying one leaves the failed card on the plan.
+   * In English like our page, which names the buttons to press there.
+   */
   async portal(customer: string): Promise<string> {
-    const { url } = await this.call<{ url: string }>("POST", "/billing_portal/sessions", { customer, configuration: this.config.portal, return_url: `${this.config.server}/` });
+    const { url } = await this.call<{ url: string }>("POST", "/billing_portal/sessions", { customer, configuration: this.config.portal, locale: "en", return_url: `${this.config.server}/` });
     return url;
   }
 

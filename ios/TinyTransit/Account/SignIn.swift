@@ -30,14 +30,14 @@ struct SignInAttempt: Sendable {
 }
 
 enum SignInError: LocalizedError {
-  /// `uninvited` is the private test copy turning away an account that isn’t on its list.
+  /// `uninvited` is the server turning away an account that isn’t on its list, before the website opens.
   case cancelled, expired, failed, uninvited
   var errorDescription: String? {
     switch self {
     case .cancelled: "Sign-in was cancelled. You can try again whenever you like."
     case .expired: "That sign-in took too long. Please sign in again."
     case .failed: "We couldn’t sign you in. Please try again. If it keeps happening, contact support."
-    case .uninvited: "This account can’t use the test site. Only invited accounts can sign in here. Use a different Google or Apple account."
+    case .uninvited: "That account can’t sign in here. Please use a different one."
     }
   }
 }

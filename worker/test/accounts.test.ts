@@ -235,7 +235,7 @@ describe("signing in", () => {
   });
 });
 
-describe("the test copy's list of people", () => {
+describe("test mode's list of people", () => {
   it("lets in only the addresses on it, and nobody without one", async () => {
     env.TEST_PEOPLE = "someone@example.com, A@gmail.com";
     expect(await browser(env).signIn("google")).toBe("/?signin=new");

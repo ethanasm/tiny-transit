@@ -9,7 +9,7 @@ import { APP, type BillingConfig, isOurProduct } from "./config";
 import { cancelledEmail, daysEmail, deletedEmail, type Email, reminderEmail, sendEmail, withdrawnEmail } from "./emails";
 import { counts, deleteCustomer, fromApple, postStripePurchase, purchasesOf, seconds } from "./revenuecat";
 import { reminderDue } from "./reminders";
-import { BillingStore, endWithdrawn, isWithdrawn, mayStillRenew, type Saved, type Subscription } from "./store";
+import { BillingStore, endWithdrawn, isWithdrawn, mayStillRenew, paymentFailing, type Saved, type Subscription } from "./store";
 import { isFailing, isGood, isOver, type News, Stripe, type StripeSubscription } from "./stripe";
 import { current, fromStripe } from "./web";
 import { inEurope, withdrawUntil } from "./withdrawal";
@@ -80,8 +80,22 @@ export class Billing {
       // Also after a failure: one of the two may have answered.
       subscriptions = await this.store.subscriptions(userId);
     }
-    const until = Math.max(0, ...subscriptions.map((s) => openUntil(s)));
+    const until = Math.max(0, ...subscriptions.filter((s) => !this.unproven(s)).map((s) => openUntil(s)));
     return { until: until > now ? until : null, free: false, subscriptions };
+  }
+
+  /**
+   * Test purchases on iPhone, which open nothing for the account in live. RevenueCat also lists ones made
+   * in Xcode, which anyone can make up, until the app has had its first real sale. App Review and TestFlight
+   * still get in: the app sends Apple's own record of the purchase (apple.ts), signed in or not.
+   */
+  private unproven(s: Subscription): boolean {
+    return this.accounts.mode === "live" && s.store === "app_store" && s.sandbox;
+  }
+
+  /** Whether there is a payment to fix. A test purchase never has one: paying it would open nothing. */
+  failing(s: Subscription, now: number): boolean {
+    return paymentFailing(s, now) && !this.unproven(s);
   }
 
   /**
