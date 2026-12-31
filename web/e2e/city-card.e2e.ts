@@ -152,7 +152,7 @@ test("a ride stays on its train as it moves, and says when that train is gone", 
   await expect(page.locator(".sf-note")).toBeHidden();
   // Its last estimate is not called live for long: here it stays away for the first minute of guidance.
   await page.getByRole("button", { name: "Start this trip" }).tap();
-  await expect(page.locator(".sf-guide")).toContainText("Live");
+  await expect(page.locator(".sf-guide")).toContainText("Estimated");
   await page.clock.fastForward(61_000);
   await expect(page.locator(".sf-guide")).toContainText("Updating…");
   await poll();

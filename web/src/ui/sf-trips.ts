@@ -178,7 +178,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   } });
   const tripSheet = new BottomSheet(panel, { scroller: () => panel.querySelector(".panel-scroll"), changed: () => {
     if (!stage) return;
-    fit();
+    fit(true);
     hooks.redraw();
   } });
 
@@ -382,6 +382,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   }
 
   let recentKey = "";
+  /** The map as the trip was last fitted to it. */
+  let tripView: { width: number; height: number; ox: number; oy: number; scale: number } | undefined;
   function updateRecents() {
     const list = hooks.recents().filter(e => e.name !== "My location").slice(0, 3);
     const key = list.map(e => e.name).join("|");
@@ -976,8 +978,11 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   const coming = () => stage === "guidance" ? currentLegs().find(l => l.approach)?.vehicleId ?? "" : "";
   const trainsShown = () => currentLegs().map(l => l.vehicleId).filter(Boolean);
 
-  function fit() {
+  /** `keep` leaves the map where the rider has moved it, if they have, for a panel that only changed its height. */
+  function fit(keep = false) {
     if (root.hidden) return;
+    const at = tripView, own = keep && !!at && cam.width === at.width && cam.height === at.height &&
+      (cam.ox !== at.ox || cam.oy !== at.oy || cam.scale !== at.scale);
     const legs = currentLegs(), sheet = stop ? boardSheet : stage ? tripSheet : homeSheet;
     // The list grows and shrinks with its departures, which is no reason to move the map.
     const { left, bottom } = sheet.room(!stop && !stage && listed());
@@ -985,7 +990,10 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     cam.makeRoom(left, bottom || parseFloat(getComputedStyle(root).getPropertyValue("--footer-h")) || 0);
     framed = coming();
     if (stop) cam.move(stop, cam.middle, cam.scale);
-    else if (legs.length) fitTrip(cam, legs, drawn);
+    else if (legs.length && !own) {
+      fitTrip(cam, legs, drawn);
+      tripView = { width: cam.width, height: cam.height, ox: cam.ox, oy: cam.oy, scale: cam.scale };
+    }
     showAim();
   }
 
@@ -1081,7 +1089,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
         actions.append(back, onto);
       }
     }
-    panel.replaceChildren(head, ...(body.childElementCount ? [body] : []), ...(actions ? [actions] : []));
+    tripSheet.fill(head, ...(body.childElementCount ? [body] : []), ...(actions ? [actions] : []));
     if (preserve) {
       if (inside) (panel.querySelector<HTMLElement>(focus ? `[data-focus="${CSS.escape(focus)}"]` : "h2") ?? panel.querySelector("h2")!).focus({ preventScroll: true });
       body.scrollTop = scroll;

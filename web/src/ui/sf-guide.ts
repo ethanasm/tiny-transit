@@ -1,5 +1,5 @@
 // What the rider has to do next on an All SF trip they have started, and how long they have. The
-// iPhone's TripStage says the same (ios/TinyTransit/Logic/CityTrip.swift). Pure, no DOM.
+// iPhone's TripStage has the same steps (ios/TinyTransit/Logic/CityTrip.swift). Pure, no DOM.
 import type { Boarding, Leg, Trip } from "@tms/shared/city-planner";
 import { minutesUntil } from "./describe";
 import { clockTime, isLive } from "./format";
@@ -129,7 +129,7 @@ export function guide(trip: Trip, progress: Progress, now: number, fresh: boolea
   const board = ride.startAt, leaves = departs(ride)!;
   if (leg.kind === "walk" && now > leaves + GRACE) {
     const next = nextRide(trip, progress, now);
-    return { kicker: `That ${name} has left`, tone: "hurry", number: next ? left(next.startAt, now) : "",
+    return { kicker: `That ${name} has left`, tone: "hurry", number: next ? `${isLive({ ...ride, ...next }) || next.startAt - now < 60 ? "" : "~"}${left(next.startAt, now)}` : "",
       title: next ? `The next is the ${named({ ...ride, ...next })} at ${clockTime(next.startAt)}` : "No other is in sight yet",
       detail: progress.walkFrom !== undefined && leg.minutes ? `${leg.minutes} min walk left to ${ride.from}` : `From ${ride.from}` };
   }

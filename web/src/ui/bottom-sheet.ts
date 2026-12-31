@@ -82,6 +82,7 @@ export class BottomSheet {
     root.classList.add("panel");
     this.grab.type = "button";
     this.grab.className = "panel-grab";
+    this.grab.dataset.focus = "grab";
     this.grab.append(document.createElement("span"));
     this.grab.addEventListener("click", () => {
       if (!this.dragged) this.set(this.next);
@@ -117,6 +118,13 @@ export class BottomSheet {
     if (BESIDE.matches) return { x, y: root.offsetTop, w, h: root.offsetHeight };
     const { at, under } = this.measure(), h = at[this.level];
     return { x, y: root.offsetParent!.clientHeight - under - h, w, h };
+  }
+
+  /** Other contents, below a handle that stays where it is and keeps its focus. */
+  fill(...parts: HTMLElement[]): void {
+    for (const old of [...this.root.children]) if (old !== this.grab) old.remove();
+    this.root.append(...parts);
+    this.keepGrab();
   }
 
   /** Stand at `level` from now on. */

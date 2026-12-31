@@ -420,4 +420,21 @@ test("a trip's panel holds still on small phones, and the rider's own view of th
   await expect(page.locator(".sf-trip")).toHaveAttribute("data-level", "tall");
   await expect.poll(height).toBe(1);
   expect((await picture()) === own).toBe(true);
+
+  // Nor does a report with nothing new move it, or take the keyboard's place on the handle.
+  await page.getByRole("button", { name: "Start this trip" }).tap();
+  await expect.poll(height).toBe(1);
+  await page.mouse.move(150, 150);
+  await page.mouse.down();
+  await page.mouse.move(90, 100, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await picture()) === (await picture())).toBe(true);
+  const dragged = await picture(), handle = page.locator(".sf-trip .panel-grab");
+  await handle.focus();
+  const answered = page.waitForResponse("**/api/sf-vehicles?buses=1");
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await answered;
+  await expect.poll(height).toBe(1);
+  await expect(handle).toBeFocused();
+  expect((await picture()) === dragged).toBe(true);
 });
