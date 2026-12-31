@@ -1,24 +1,25 @@
 import SwiftUI
 
-/// The map with its chrome. On a phone-width window the planner is a glass sheet that snaps to a
-/// peek, half and nearly full height, with the top bar, slider and pills floating over the map in
-/// Liquid Glass. On a wide window (an unfolded iPhone Duo, or landscape) the planner docks in a
-/// glass side panel beside the map and a vehicle's card floats over the map, as the page does at
-/// 960 px and wider.
+/// The map fills the screen. One sheet over it holds the search, what leaves nearby, trips and
+/// vehicles, and one button over it holds the map menu. On a wide window the sheet is a panel
+/// beside the map.
 struct ContentView: View {
   @Bindable var model: AppModel
   @AppStorage("mapLighting") private var lighting = Lighting.auto
   @State private var allSF: Bool
   @State private var city = CityMapState()
   @State private var journey = CityJourney()
-  @State private var showSettings = false
+  @State private var showMenu = false
+  @State private var showAccount = false
   @State private var showCredits = false
-  @State private var topBarBottom = 0.0
-  @State private var sheetTop = 0.0
-  /// Here rather than in the sheet, so a rotation to the docked layout and back keeps it.
-  @State private var sheetSnap = Snap.half
+  /// The height Market Street's sheet has settled at; 0 beside the map.
+  @State private var sheetHeight = 0.0
+  @State private var noteHeight = 0.0
+  /// Here rather than in the sheet, so a rotation keeps it. The first sheet keeps the height the
+  /// rider gave it; every other one starts at its own.
+  @State private var homeSnap = Snap.half
+  @State private var openSnap = Snap.half
   @Environment(\.scenePhase) private var phase
-  @Environment(\.horizontalSizeClass) private var sizeClass
 
   init(model: AppModel) {
     self.model = model
@@ -26,8 +27,7 @@ struct ContentView: View {
   }
 
   var body: some View {
-    // Use one sunrise/sunset decision for the art, controls and planner,
-    // even when a full sheet hides the lighting menu.
+    // Use one sunrise/sunset decision for the art, controls and planner.
     TimelineView(.everyMinute) { tick in
       let night = lighting.isNight(at: tick.date)
       content(night: night)
@@ -40,31 +40,22 @@ struct ContentView: View {
       let safe = geo.safeAreaInsets
       let screen = CGSize(width: geo.size.width + safe.leading + safe.trailing, height: geo.size.height + safe.top + safe.bottom)
       let book = BookLayout.read(geo)
-      let layout = ChromeLayout(
-        screen: screen, safe: .init(leading: safe.leading, trailing: safe.trailing),
-        regularWidth: sizeClass == .regular, book: book)
-      let cover = mapCover(docked: layout.docked, screen: screen, safeTop: safe.top, left: layout.mapLeft, right: safe.trailing)
+      let layout = ChromeLayout(screen: screen, safe: .init(leading: safe.leading, trailing: safe.trailing), book: book)
       ZStack(alignment: .topLeading) {
         if model.showsPaywall {
           PaywallView(access: model.access, screen: screen, safe: safe, night: night)
         } else if allSF {
           AllSFView(state: city, journey: journey, screen: screen, safe: safe, store: model.store, fixture: model.fixture, night: night,
-                    hiddenAgencies: model.hiddenAgencies, activities: model.activities, book: book,
-                    allSF: $allSF, lighting: $lighting, settings: $showSettings, credits: $showCredits)
+                    hiddenAgencies: model.hiddenAgencies, activities: model.activities, book: book, layout: layout,
+                    recents: model.recents, billing: model.access.billing, go: goCity, menu: { showMenu = true },
+                    account: { showAccount = true }, credits: { showCredits = true }, showServices: showServices)
         } else {
-          map(night: night, cover: cover)
-          if model.scene != nil {
-            if layout.docked {
-              dockedChrome(screen: screen, safe: safe, layout: layout)
-            } else {
-              narrowChrome(screen: screen, safe: safe)
-            }
-          }
+          marketStreet(SheetFrame(screen: screen, safe: safe, layout: layout, notes: noteHeight), night: night)
         }
       }
       .ignoresSafeArea()
-      .modifier(Modals(model: model, journey: journey, showSettings: $showSettings, showCredits: $showCredits,
-                       searchView: searchView, searchClosed: searchClosed))
+      .modifier(Modals(model: model, journey: journey, allSF: $allSF, lighting: $lighting, showMenu: $showMenu,
+                       showAccount: $showAccount, showCredits: $showCredits, searchView: searchView, searchClosed: searchClosed))
     }
     .ignoresSafeArea(.keyboard)
     .alert("Live Activity unavailable", isPresented: Binding(
@@ -81,8 +72,7 @@ struct ContentView: View {
     .onChange(of: journey.id) { old, _ in
       if model.activities.trackedTripId == old { model.activities.end() }
     }
-    // Each kind of content opens at half.
-    .onChange(of: SheetKind(model)) { _, _ in sheetSnap = .half }
+    .onChange(of: SheetKind(model)) { _, _ in openSnap = .half }
   }
 
   // MARK: - Where to?
@@ -94,6 +84,7 @@ struct ContentView: View {
   }
 
   private func searchClosed() {
+    journey.wanted = nil
     if !allSF { journey.location.setActive(false) }
   }
 
@@ -124,7 +115,33 @@ struct ContentView: View {
     }
   }
 
-  // MARK: - Map
+  /// To a recent place on All SF from where the rider is, once that is known.
+  private func goCity(to recent: SearchPlace) {
+    guard let here = journey.location.place else {
+      journey.wanted = recent
+      journey.location.request(center: false)
+      journey.picker = .from
+      return
+    }
+    Task {
+      guard let to = await journey.cityPlace(recent, among: model.places), to.point != here.point else {
+        journey.picker = .to
+        return
+      }
+      model.remember([recent])
+      planCity(.init(from: here, to: to))
+    }
+  }
+
+  /// Turns on every service at a stop, for a rider who finds none of them there.
+  private func showServices(at stop: CityRail.Stop, on rail: CityRail) {
+    for service in rail.services(at: stop, hidden: []) {
+      if let flag = HiddenAgencies.flag(mode: service.mode) { model.hiddenAgencies.remove(flag) }
+    }
+    if rail.isBusStop(stop) { model.hiddenAgencies.remove(.buses) }
+  }
+
+  // MARK: - Market Street
 
   @ViewBuilder private func map(night: Bool, cover: MapCover) -> some View {
     if let scene = model.scene {
@@ -135,7 +152,7 @@ struct ContentView: View {
           if phase == .active { await model.pollMarketBuses(on: scene) }
         }
     } else {
-      Color(red: 0x3b / 255, green: 0x3f / 255, blue: 0x47 / 255)
+      Theme.navy
       Group {
         if let error = model.setupError {
           Text(error).foregroundStyle(.white)
@@ -147,58 +164,69 @@ struct ContentView: View {
     }
   }
 
-  // MARK: - Phone width
-
-  @ViewBuilder private func narrowChrome(screen: CGSize, safe: EdgeInsets) -> some View {
-    let side = 12.0
-    TopBar(model: model, choose: search, go: go, settings: { showSettings = true })
-      .onGeometryChange(for: Double.self) { $0.frame(in: .global).maxY } action: { topBarBottom = $0 }
-      .padding(.top, safe.top + 2)
-      .padding(.leading, safe.leading + side)
-      .padding(.trailing, safe.trailing + side)
-
-    // The slider, or the rail while following, between the top bar and the sheet.
-    let strip = StripChrome(kind: SheetKind(model), open: (sheetTop > 0 ? sheetTop : screen.height) - topBarBottom)
-    let top = topBarBottom + 44
-    let bottom = (sheetTop > 0 ? sheetTop : screen.height) - 14
-    if bottom - top > 52 {
-      HStack(alignment: .top, spacing: 8) {
-        LightingMenu(mode: $lighting)
-        MapSwitch(allSF: $allSF)
-        Spacer(minLength: 0)
-        if let note = StatusPill.text(model) { StatusPill(text: note).multilineTextAlignment(.center) }
+  private func marketStreet(_ frame: SheetFrame, night: Bool) -> some View {
+    ZStack(alignment: .topLeading) {
+      map(night: night, cover: cover(frame))
+      if frame.layout.corner == 0 { Theme.surface.frame(width: frame.layout.mapLeft, height: frame.screen.height) }
+      if model.scene != nil {
+        overMap(frame)
+        marketSheet(frame)
       }
-      .padding(.leading, safe.leading + side)
-      .padding(.trailing, safe.trailing + side)
-      .offset(y: topBarBottom + 8)
     }
+  }
+
+  private func marketSheet(_ frame: SheetFrame) -> some View {
+    let kind = SheetKind(model)
+    return MapSheet(kind: kind, frame: frame, contentID: "\(kind)\(model.card?.vehicleId ?? model.here?.id ?? "")",
+                    snap: kind == .home ? $homeSnap : $openSnap, settled: { sheetHeight = $0 }, credits: { showCredits = true }) {
+      planner(.header)
+    } content: {
+      planner(.body)
+    } footer: {
+      planner(.footer)
+    }
+    .accessibilityAction(.escape) {
+      switch kind {
+      case .vehicle: model.closeCard()
+      case .follow: model.endRide()
+      case .results: model.backToDepartures()
+      default: break
+      }
+    }
+  }
+
+  private func planner(_ part: SheetPart) -> some View {
+    PlannerContent(model: model, planner: journey.planner, choose: search, go: go, account: { showAccount = true }, part: part)
+  }
+
+  @ViewBuilder private func overMap(_ frame: SheetFrame) -> some View {
+    let layout = frame.layout
+    let top = max(frame.safe.top, 14)
+    let kind = SheetKind(model)
+    let controls = kind.showsControls ? MapControls.size + 14 : 0
+    let bottom = frame.top(of: sheetHeight) - (layout.docked ? max(frame.safe.bottom, 14) + StripChrome.credit : 14)
+    let strip = StripChrome(kind: kind, open: bottom - top)
+    if kind.showsControls {
+      MapControls(hidden: model.hiddenAgencies, menu: { showMenu = true })
+        .offset(x: layout.mapRight - MapControls.margin - MapControls.size, y: top)
+    }
+    VStack(spacing: 0) {
+      if let note = StatusPill.text(model) { StatusPill(text: note) }
+    }
+    .onGeometryChange(for: Double.self) { $0.size.height } action: { noteHeight = $0 }
+    .padding(.horizontal, MapControls.size + MapControls.margin + 6)
+    .frame(width: max(1, layout.mapRight - layout.mapLeft))
+    .offset(x: layout.mapLeft, y: top)
     if strip.edgeControl {
       edgeControl
-        .frame(width: 220, height: bottom - top)
-        .position(x: screen.width - safe.trailing - 110 - 4, y: (top + bottom) / 2)
+        .frame(width: 220, height: max(1, bottom - top - controls))
+        .offset(x: layout.mapRight - 220 - MapControls.margin - 4, y: top + controls)
     }
-
-    // Not over the vehicle in the strip a card or the following view leaves open; the credits
-    // are also in Settings.
-    if strip.credits {
-      CreditsLine { showCredits = true }
-        .fixedSize()
-        .padding(.leading, safe.leading + side)
-        .offset(y: sheetTop - Opening.creditsHeight)
+    if strip.credit {
+      let room = frame.top(of: sheetHeight) - top
+      let fit = ControlsFit(room: room, locate: false, zoom: false)
+      CreditPlace(frame: frame, sheet: sheetHeight, short: kind.showsControls && !layout.docked && fit.shortCredit(room: room)) { showCredits = true }
     }
-
-    GlassSheet(kind: SheetKind(model), screen: screen, topLimit: topBarBottom, snap: $sheetSnap) {
-      PlannerContent(model: model, planner: journey.planner, choose: search, part: .header)
-    } content: {
-      PlannerContent(model: model, planner: journey.planner, choose: search, part: .body)
-    } footer: {
-      PlannerContent(model: model, planner: journey.planner, choose: search, part: .footer)
-    }
-    .onGeometryChange(for: Double.self) { $0.frame(in: .global).minY } action: { sheetTop = $0 }
-    .padding(.leading, safe.leading + 8)
-    .padding(.trailing, safe.trailing + 8)
-    .padding(.bottom, 8)
-    .frame(width: screen.width, height: screen.height, alignment: .bottom)
   }
 
   @ViewBuilder private var edgeControl: some View {
@@ -209,92 +237,40 @@ struct ContentView: View {
     }
   }
 
-  // MARK: - Wide
-
-  @ViewBuilder private func dockedChrome(screen: CGSize, safe: EdgeInsets, layout: ChromeLayout) -> some View {
-    let margin = ChromeLayout.margin
-    let top = max(safe.top, margin)
-    let bottom = max(safe.bottom, margin)
-    let panel = layout.panelWidth
-    let mapLeft = layout.mapLeft
-    let right = layout.mapRight
-    // The card floats over the map where there is room for it beside the slider, else it takes the panel.
-    let floatCard = layout.floatCard
-    VStack(alignment: .leading, spacing: 12) {
-      TopBar(model: model, choose: search, go: go, settings: { showSettings = true })
-      ScrollView {
-        PlannerContent(model: model, planner: journey.planner, choose: search, showCard: !floatCard)
-          .padding(.horizontal, 4)
-          .padding(.bottom, 12)
-      }
-      .scrollIndicators(.hidden)
-      CreditsLine { showCredits = true }
-    }
-    .padding(12)
-    .frame(width: panel, height: screen.height - top - bottom, alignment: .top)
-    .background(Theme.sheetWash, in: RoundedRectangle(cornerRadius: 34, style: .continuous))
-    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 34, style: .continuous))
-    .offset(x: safe.leading + margin, y: top)
-
-    if let note = StatusPill.text(model) {
-      let besideSwitch = right - mapLeft >= 475
-      StatusPill(text: note)
-        .frame(width: right - mapLeft - margin - (besideSwitch ? 0 : 50), alignment: .trailing)
-        .offset(x: mapLeft + margin, y: top + (besideSwitch ? 5 : 53))
-    }
-    HStack(spacing: 8) {
-      LightingMenu(mode: $lighting)
-      MapSwitch(allSF: $allSF)
-    }
-    .offset(x: mapLeft + margin, y: top)
-    edgeControl
-      .frame(width: 220, height: max(0, screen.height - top - bottom - 60))
-      .offset(x: right - 220, y: top + 44)
-
-    if floatCard, let card = model.card {
-      let w = ChromeLayout.cardWidth
-      let start = top + 44
-      // The sheet the card has on All SF, which scrolls once its lists are open.
-      GlassSheet(kind: .side, screen: CGSize(width: screen.width, height: screen.height - bottom + SheetMetrics.inset), topLimit: start,
-                 snap: .constant(.full)) {
-        MarketCard(model: model, planner: journey.planner, card: card, part: .header)
-      } content: {
-        MarketCard(model: model, planner: journey.planner, card: card, part: .body)
-      } footer: {
-        MarketCard(model: model, planner: journey.planner, card: card, part: .footer)
-      }
-      .frame(width: w)
-      .offset(x: right - 56 - w, y: start)
-      .id(card.vehicleId)
-      .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topTrailing)))
-    }
-  }
-
-  // MARK: - Insets
-
-  /// The top bar and the sheet (or the docked panel) cover the map: it may slide under them, and
-  /// "the middle" means the middle of what they leave open.
-  private func mapCover(docked: Bool, screen: CGSize, safeTop: Double, left: Double, right: Double) -> MapCover {
-    if docked { return MapCover(insets: .init(top: safeTop, bottom: 0, left: left, right: right), docked: true) }
-    let bottom = sheetTop > 0 ? max(0, screen.height - sheetTop) : 0
-    return MapCover(insets: .init(top: topBarBottom, bottom: bottom, right: right), docked: false)
+  /// The sheet or the panel covers the map: it may slide under them, and "the middle" means the
+  /// middle of what they leave open. At its tallest the sheet leaves the map where it was.
+  private func cover(_ frame: SheetFrame) -> MapCover {
+    let (safe, layout) = (frame.safe, frame.layout)
+    let bottom = layout.docked ? 0 : min(sheetHeight, frame.screen.height * 0.6)
+    return MapCover(insets: .init(top: max(safe.top, 14), bottom: bottom, left: layout.docked ? layout.mapLeft : 0, right: safe.trailing),
+                    docked: layout.docked)
   }
 }
 
-/// The search, settings and credits.
+/// The search, the map menu, the account and the credits.
 private struct Modals: ViewModifier {
   let model: AppModel
   @Bindable var journey: CityJourney
-  @Binding var showSettings: Bool
+  @Binding var allSF: Bool
+  @Binding var lighting: Lighting
+  @Binding var showMenu: Bool
+  @Binding var showAccount: Bool
   @Binding var showCredits: Bool
   let searchView: (PickerStep) -> SearchView
   let searchClosed: () -> Void
   @State private var thanks: Thanks?
+  /// Opens once the map menu is gone, as two sheets can't show at once.
+  @State private var creditsNext = false
 
   func body(content: Content) -> some View {
     content
       .sheet(item: $journey.picker, onDismiss: searchClosed) { searchView($0) }
-      .sheet(isPresented: $showSettings) { SettingsView(model: model) }
+      .sheet(isPresented: $showMenu, onDismiss: {
+        if creditsNext { (creditsNext, showCredits) = (false, true) }
+      }) {
+        MapMenu(model: model, allSF: $allSF, lighting: $lighting, credits: { creditsNext = true })
+      }
+      .sheet(isPresented: $showAccount) { NavigationStack { AccountView(access: model.access, model: model, closes: true) } }
       .sheet(isPresented: $showCredits) { CreditsSheet() }
       .sheet(item: $thanks, onDismiss: { model.access.thanks = nil }) { ThanksView(access: model.access, offersSignIn: !model.access.signedIn, thanks: $0) }
       .task(id: model.access.thanks) {

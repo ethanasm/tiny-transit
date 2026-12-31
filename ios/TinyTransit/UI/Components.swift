@@ -7,35 +7,28 @@ extension Color {
   }
 }
 
-/// A line's badge as a rounded tile, the line colour with a darker lip, as on the page's rows.
+/// A line's badge in the outline that the map gives it.
 struct BadgeTile: View {
   let text: String
   let color: String
   let textColor: String
   var size: CGFloat = 44
-  var tilt: Double = 0
 
   var body: some View {
     let fill = Color(hex: color)
-    let radius = BadgeShape(text).radius(size, wide: size * 0.3)
+    let kind = BadgeShape(text)
+    let height = kind.long ? size * 0.76 : size
     Text(text)
       .font(.system(size: text.count > 2 ? size * 0.3 : size * 0.42, weight: .heavy, design: .rounded))
       .foregroundStyle(Color(hex: textColor, fallback: .white))
       .lineLimit(1)
       .minimumScaleFactor(0.6)
       .padding(.horizontal, 5)
-      .frame(minWidth: size, minHeight: size)
-      .frame(height: size)
-      .background {
-        RoundedRectangle(cornerRadius: radius)
-          .fill(fill)
-          .overlay(alignment: .bottom) {
-            Rectangle().fill(.black.opacity(0.18)).frame(height: max(2, size * 0.07))
-          }
-          .clipShape(RoundedRectangle(cornerRadius: radius))
-          .shadow(color: fill.opacity(0.35), radius: 4, y: 2)
-      }
-      .rotationEffect(.degrees(tilt))
+      .frame(minWidth: kind.long ? size * 1.2 : size)
+      .frame(height: height)
+      .background(fill, in: RoundedRectangle(cornerRadius: kind.radius(height, wide: height * 0.3)))
+      // One width for all of them, so the words beside them line up.
+      .frame(minWidth: size * 1.2, minHeight: size)
       .accessibilityHidden(true)
   }
 }
@@ -55,8 +48,8 @@ struct BadgeChip: View {
       .foregroundStyle(Color(hex: textColor, fallback: .white))
       .lineLimit(1)
       .fixedSize()
-      .padding(.horizontal, kind == .wide ? size * 0.45 : 0)
-      .frame(minWidth: kind == .wide ? size * 1.75 : height, minHeight: height)
+      .padding(.horizontal, kind.long ? size * 0.45 : 0)
+      .frame(minWidth: kind.long ? size * 1.75 : height, minHeight: height)
       .background(Color(hex: color), in: RoundedRectangle(cornerRadius: kind.radius(height, wide: size * 0.4)))
   }
 }
@@ -143,35 +136,4 @@ func textWidth(_ s: String, size: CGFloat, weight: UIFont.Weight, rounded: Bool 
   var font = UIFont.systemFont(ofSize: size, weight: weight)
   if rounded, let d = font.fontDescriptor.withDesign(.rounded) { font = UIFont(descriptor: d, size: size) }
   return ceil((s as NSString).size(withAttributes: [.font: font]).width)
-}
-
-/// A round glass button with an icon, 48 points, for the top bar.
-struct GlassIconButton: View {
-  let systemImage: String
-  var tint: Color = Theme.ink
-  var size: CGFloat = 48
-  let label: String
-  let action: () -> Void
-
-  var body: some View {
-    Button(action: action) {
-      Image(systemName: systemImage)
-        .font(.system(size: size * 0.36, weight: .bold))
-        .foregroundStyle(tint)
-        .frame(width: size, height: size)
-        .contentShape(.circle)
-    }
-    .buttonStyle(PressScale())
-    .chromeGlass(.circle, interactive: true)
-    .accessibilityLabel(label)
-  }
-}
-
-extension View {
-  /// Liquid Glass for chrome floating over the map, with a wash of the surface under the content
-  /// so it reads over any part of the map in either appearance.
-  func chromeGlass(_ shape: some SwiftUI.Shape, interactive: Bool = false) -> some View {
-    background(Theme.chromeWash, in: shape)
-      .glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
-  }
 }

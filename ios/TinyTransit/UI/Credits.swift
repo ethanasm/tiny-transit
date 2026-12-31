@@ -39,6 +39,9 @@ enum Credits {
   /// The always-visible credit beside the map.
   static let cornerText = "Powered by 511.org"
   static let cornerURL = URL(string: "https://511.org")!
+  /// OpenStreetMap wants its credit readable without a tap on any map drawn from its data.
+  static let mapText = "© OpenStreetMap"
+  static let mapURL = URL(string: "https://www.openstreetmap.org/copyright")!
 
   /// The notice that SFMTA's Transit Data License Agreement (section 12) wants, and the disclaimer
   /// that comes with it (section 4). Our copy comes through 511, but the data is SFMTA's. Also in NOTICE.md.
@@ -51,38 +54,54 @@ enum Credits {
   static let notAffiliated = "Tiny Transit is an independent project, not affiliated with BART, SFMTA, Caltrain, Golden Gate Transit, SamTrans or 511.org."
 }
 
-/// The small line in the map's bottom-left corner: the 511 credit, and Credits for the full list.
+/// The small line over the map: the 511 and OpenStreetMap credits, and Credits for the full list. It
+/// is also at the end of a sheet's list, for when the sheet covers the map.
 struct CreditsLine: View {
+  var floats = true
+  /// Only the names that the sources want on the map. The full list is also under the map menu and the account.
+  var short = false
   let showAll: () -> Void
 
   var body: some View {
-    HStack(spacing: 5) {
-      Link(destination: Credits.cornerURL) { tall(Text(Credits.cornerText)) }
-        .foregroundStyle(Theme.subtle)
-        .padding(.vertical, -11)
-      Text("·").foregroundStyle(Theme.muted)
-        .accessibilityHidden(true)
-      Button(action: showAll) { tall(Text("Credits").fontWeight(.bold)) }
-        .foregroundStyle(Theme.text)
-        .accessibilityLabel("Data and map credits")
-        .padding(.vertical, -11)
+    if floats {
+      line.font(.system(size: 13, weight: .semibold)).padding(.horizontal, 11).frame(height: 28).floating(Capsule())
+    } else {
+      line.font(.system(size: 13, weight: .medium)).frame(maxWidth: .infinity, minHeight: 44)
     }
-    .buttonStyle(.plain)
-    .font(.system(size: 11.5, weight: .semibold))
-    .lineLimit(1)
-    .padding(.horizontal, 11)
-    .frame(height: 26)
-    .chromeGlass(.capsule)
   }
 
-  /// The drawn line is 26 points tall: each label takes a 44-point tap target, and the negative
+  private var line: some View {
+    HStack(spacing: 5) {
+      Link(destination: Credits.cornerURL) { tall(Text(Credits.cornerText)) }
+        .foregroundStyle(Theme.muted)
+        .padding(.vertical, -11)
+      dot
+      Link(destination: Credits.mapURL) { tall(Text(Credits.mapText)) }
+        .foregroundStyle(Theme.muted)
+        .padding(.vertical, -11)
+      if !short {
+        dot
+        Button(action: showAll) { tall(Text("Credits").fontWeight(.bold)) }
+          .foregroundStyle(Theme.text)
+          .accessibilityLabel("Data and map credits")
+          .padding(.vertical, -11)
+      }
+    }
+    .buttonStyle(.plain)
+    .lineLimit(1)
+    .minimumScaleFactor(0.8)
+  }
+
+  private var dot: some View { Text("·").foregroundStyle(Theme.muted).accessibilityHidden(true) }
+
+  /// The drawn line is 28 points tall: each label takes a 44-point tap target, and the negative
   /// padding at the call site keeps the line from growing.
   private func tall(_ label: Text) -> some View {
     label.padding(.vertical, 11).contentShape(Rectangle())
   }
 }
 
-/// The full list, for the Settings screen and the sheet behind the corner line.
+/// The full list, for the account page and the sheet behind the line on the map.
 struct CreditsView: View {
   var body: some View {
     Form {
@@ -99,7 +118,7 @@ struct CreditsView: View {
                   Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .semibold))
                 }
               }
-              .foregroundStyle(Theme.blue)
+              .foregroundStyle(Theme.link)
               .accessibilityHint("Opens \(url.host() ?? "the website") in Safari")
             } else {
               Text(item.text).foregroundStyle(Theme.text)

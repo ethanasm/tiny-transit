@@ -8,13 +8,12 @@ import UIKit
 struct LeavingATripTests {
   private struct Screen: View {
     let journey: CityJourney
-    let rail: CityRail
 
     var body: some View {
       if journey.pair != nil {
         TimelineView(.periodic(from: .now, by: 15)) { _ in
-          CityTripSheet(journey: journey, stop: nil, rail: rail, styles: [:], vehicles: [], tracking: false, toggleTracking: {},
-                        compact: false, now: 1000, show: { _ in }, close: { journey.plan(nil) })
+          CityOptionsSheet(journey: journey, lines: CityLines(styles: [:], vehicles: []), now: 1000, part: .body,
+                           close: { journey.plan(nil) })
             .frame(height: 404)
         }
       }
@@ -31,10 +30,9 @@ struct LeavingATripTests {
   /// The list of options must not read a trip that has gone: that stopped the app.
   @Test func theOptionsOnScreenSurviveTheirTripsGoing() async throws {
     let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-    let rail = try BundleData.decode(CityRail.self, "sf/rail.json")
     let journey = CityJourney()
     let window = UIWindow(windowScene: scene)
-    window.rootViewController = UIHostingController(rootView: Screen(journey: journey, rail: rail))
+    window.rootViewController = UIHostingController(rootView: Screen(journey: journey))
     window.isHidden = false
     defer { window.isHidden = true }
     let church = try #require(try await journey.planner.search("Church").first)

@@ -820,7 +820,6 @@ struct CityPlannerTests {
     for point in points { #expect(area.contains(camera.screen(point.x, point.y))) }
     camera.focus([.init(x: 1000, y: 994)], in: area, maxScale: 2)
     #expect(area.contains(camera.screen(1000, 994)))
-    camera.clearFocus()
     camera.fit()
     #expect(camera.centre == CGPoint(x: 750, y: 516))
   }

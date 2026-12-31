@@ -63,6 +63,11 @@ struct HiddenAgencies: OptionSet, Sendable {
   /// These keys match the rail artwork and the JavaScriptCore planner.
   static let railModes = ["metro", "bart", "train", "cable", "f"]
 
+  /// What hides a mode of the rail artwork.
+  static func flag(mode: String) -> Self? {
+    ["metro": .metro, "bart": .bart, "train": .caltrain, "cable": .cableCars, "f": .streetcars][mode]
+  }
+
   func hidesRailMode(_ mode: String) -> Bool {
     switch mode {
     case "metro": contains(.metro)

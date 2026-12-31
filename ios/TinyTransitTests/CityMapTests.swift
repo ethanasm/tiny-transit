@@ -194,13 +194,13 @@ struct CityMapTests {
     #expect(!stations().contains { $0.accessibilityLabel == "Church station" })
   }
 
-  @MainActor @Test func landscapeVoiceOverReachesStationsBelowTheCompactToolbar() throws {
+  @MainActor @Test func landscapeVoiceOverReachesStationsInTheOpenMap() throws {
     let rail = try BundleData.decode(CityRail.self, "sf/rail.json")
     let state = CityMapState()
     let view = CityCanvas(rail: rail, bus: CityBus(routes: []), styles: [:], state: state, tileHost: nil)
     defer { view.cancelTiles() }
     view.frame = CGRect(x: 0, y: 0, width: 844, height: 390)
-    view.openMap = CGRect(x: 47, y: 132, width: 750, height: 141)
+    view.openMap = CGRect(x: 47, y: 14, width: 750, height: 259)
     view.layoutIfNeeded()
     state.camera.resize(view.bounds.size)
     view.update(camera: state.camera, selected: nil, night: false,
@@ -209,9 +209,33 @@ struct CityMapTests {
     let buttons = try #require(view.accessibilityElements as? [UIAccessibilityElement])
     let station = try #require(buttons.first { $0.accessibilityLabel == "Embarcadero station" })
     let frame = station.accessibilityFrameInContainerSpace
-    #expect(frame.minY >= 60 && frame.midY < 132)
+    #expect(frame.midY >= 14 && frame.midY < 273)
     #expect(station.accessibilityActivate())
     #expect(state.selected?.name == "Embarcadero")
+  }
+
+  @MainActor @Test func voiceOverReachesWhatShowsButNotWhatIsUnderTheButtons() throws {
+    let far = CityRail.Stop(name: "Corner", x: 700, y: 300, lines: ["J"], major: true)
+    let low = CityRail.Stop(name: "Low", x: 750, y: 600, lines: ["J"], major: true)
+    let rail = CityRail(routes: [.init(line: "J", mode: "metro", color: "#007568", paths: [[[700, 300], [750, 600]]])], stops: [far, low], labels: [])
+    let view = CityCanvas(rail: rail, bus: CityBus(routes: []), styles: [:], state: CityMapState(), tileHost: nil)
+    defer { view.cancelTiles() }
+    view.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
+    view.layoutIfNeeded()
+    var camera = CityCamera()
+    camera.resize(view.bounds.size)
+    camera.focus([.init(x: 700, y: 300), .init(x: 750, y: 600)], in: view.bounds, maxScale: 3)
+    func names() -> Set<String> {
+      view.update(camera: camera, selected: nil, night: false, safe: .init(), vehicles: [], selectedID: nil, now: 100)
+      return Set((view.accessibilityElements as? [UIAccessibilityElement] ?? []).compactMap(\.accessibilityLabel))
+    }
+    // The list aims at the upper half, whatever the height of the sheet.
+    view.openMap = CGRect(x: 0, y: 0, width: 400, height: 400)
+    #expect(names() == ["Corner station"])
+    view.uncovered = view.bounds
+    #expect(names() == ["Corner station", "Low station"])
+    view.controls = CGRect(origin: camera.screen(700, 300), size: .zero).insetBy(dx: -30, dy: -30)
+    #expect(names() == ["Low station"])
   }
 
   @MainActor @Test func stationNamesClearVisibleRoutesAndFollowSelection() throws {
@@ -342,16 +366,24 @@ struct CityMapTests {
     #expect(LiveSource(baseURL: AppConfig.defaultBaseURL).url("sf-vehicles").path == "/api/sf-vehicles")
   }
 
-  @MainActor @Test func modeFilterTogglesAndReplacesTheSelectedService() {
-    let state = CityMapState()
-    state.vehicleID = "muni:5"
-    state.toggleMode("bart")
-    #expect(state.modeFilter == "bart" && state.vehicleID == nil)
-    state.toggleMode("train")
-    state.clearSelection()
-    #expect(state.modeFilter == "train")
-    state.toggleMode("train")
-    #expect(state.modeFilter == nil)
+  @Test func showingHiddenServicesFindsTheirSwitches() {
+    for mode in HiddenAgencies.railModes {
+      let flag = HiddenAgencies.flag(mode: mode)
+      #expect(flag?.hidesRailMode(mode) == true)
+    }
+    #expect(HiddenAgencies.flag(mode: "bus") == nil)
+  }
+
+  @Test func theOpeningViewIsDowntownInTheOpenPartAndOnlyOnce() {
+    var camera = CityCamera()
+    camera.resize(CGSize(width: 402, height: 874))
+    let area = CGRect(x: 0, y: 62, width: 402, height: 304)
+    camera.open(in: area)
+    #expect(area.contains(camera.screen(880, 520)))
+    camera.focus([.init(x: 500, y: 700)], in: area, maxScale: 6)
+    let moved = camera
+    camera.open(in: area)
+    #expect(camera == moved)
   }
 
   @Test func platformDotsSnapOnlyToNearbyServingTracks() {

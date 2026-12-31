@@ -18,6 +18,8 @@ final class CityJourney {
   let location = CityLocation()
   /// The end the search is open for, on either map.
   var picker: PickerStep?
+  /// Where a trip should go that still needs a start, for the search to open with.
+  var wanted: SearchPlace?
   /// Names the trip in hand, for its Live Activity.
   private(set) var id = UUID().uuidString
   /// Market Street's places on this map, once `locateCorridor` has run.
@@ -463,6 +465,8 @@ final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
   /// Whether the system would ask the rider before giving a position. Nil until it has said.
   private(set) var undecided: Bool?
   var message: String?
+  /// The rider said no, or location is off for the whole phone.
+  private(set) var denied = false
   /// The system couldn't find the phone before it ever had, and keeps trying.
   private(set) var unfound = false
   var recenter = false
@@ -492,6 +496,7 @@ final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
 
   func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
     undecided = manager.authorizationStatus == .notDetermined
+    denied = [.denied, .restricted].contains(manager.authorizationStatus)
     guard active else { return }
     switch manager.authorizationStatus {
     case .authorizedAlways, .authorizedWhenInUse:
@@ -530,6 +535,7 @@ final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
     let denied = (error as? CLError)?.code == .denied
     guard active, denied || fix == nil else { return }
     unfound = !denied
+    if denied { self.denied = true }
     fix = nil
     place = nil
     message = "Couldn’t find your location. Choose a starting point in San Francisco."

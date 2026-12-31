@@ -189,8 +189,9 @@ struct TransitStoreTests {
   }
 
   // The poll loop's sleep is stepped by hand, so the test does not depend on wall-clock timing
-  // or on how busy the main actor is with other tests. The time limit turns a hang into a failure.
-  @Test(.timeLimit(.minutes(1)))
+  // or on how busy the main actor is with other tests. The time limit turns a hang into a failure,
+  // and is long because the wait for the main actor behind every other test counts too.
+  @Test(.timeLimit(.minutes(5)))
   func pollsWhileStartedAndStopsWhenStopped() async throws {
     let snap = try Repo.sampleSnapshot
     let source = ScriptedSource(Array(repeating: .success(snap), count: 10), staticResult: .success(try Repo.sampleStatic))

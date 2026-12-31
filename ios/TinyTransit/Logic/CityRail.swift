@@ -335,15 +335,19 @@ struct CityCamera: Equatable {
     constrain()
   }
 
+  /// Until the rider or a place moves the map, show downtown and the Mission in the part that the sheet leaves open.
+  mutating func open(in area: CGRect) {
+    guard initial, size != .zero, area.width > 0, area.height > 0 else { return }
+    focusArea = area
+    scale = max(fitScale, min(openingScale, area.height / 560, area.width / 420))
+    centre = CGPoint(x: 880 + (size.width / 2 - area.midX) / scale, y: 520 + (size.height / 2 - area.midY) / scale)
+    constrain()
+  }
+
   /// Let every part of the city come to the middle of `area`, the map left open by a list, without moving to it.
   mutating func keepOpen(_ area: CGRect) {
     guard area.width > 0, area.height > 0 else { return }
     focusArea = area
-    constrain()
-  }
-
-  mutating func clearFocus() {
-    focusArea = nil
     constrain()
   }
 

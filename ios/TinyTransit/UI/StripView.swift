@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The corridor strip above the result rows: the leading option's line as a straight rail of the
-/// stations it serves, the ridden stretch in blue, and each option's vehicle riding it as a token.
+/// stations it serves, the ridden stretch in ink, and each option's vehicle riding it as a token.
 /// A tap on a token picks its row, as a preview. Port of the strip in web/src/ui/sheet.ts.
 struct StripView: View {
   let strip: StripModel
@@ -17,11 +17,11 @@ struct StripView: View {
       let w = geo.size.width - inset * 2
       let x = { (f: Double) in inset + CGFloat(f) * w }
       ZStack(alignment: .topLeading) {
-        Capsule().fill(Theme.ink.opacity(0.12)).frame(width: w, height: 4).position(x: inset + w / 2, y: railY)
+        Capsule().fill(Theme.divider).frame(width: w, height: 4).position(x: inset + w / 2, y: railY)
         if strip.span.count == 2 {
           let a = x(strip.span[0])
           let b = x(strip.span[1])
-          Capsule().fill(Theme.blue).frame(width: max(4, b - a), height: 5).position(x: (a + b) / 2, y: railY)
+          Capsule().fill(Theme.ink).frame(width: max(4, b - a), height: 5).position(x: (a + b) / 2, y: railY)
         }
         ForEach(strip.stops) { s in
           pip(s).position(x: x(s.x), y: railY)
@@ -41,7 +41,7 @@ struct StripView: View {
                 .overlay {
                   if t.token.tripId == selected {
                     RoundedRectangle(cornerRadius: BadgeShape(t.token.badge).radius(25, wide: 6))
-                      .strokeBorder(Theme.blue, lineWidth: 2).padding(-3)
+                      .strokeBorder(Theme.ink, lineWidth: 2).padding(-3)
                   }
                 }
                 .opacity(t.token.tone == .faded ? 0.6 : 1)
@@ -66,9 +66,9 @@ struct StripView: View {
   @ViewBuilder private func pip(_ s: StripStop) -> some View {
     switch s.role {
     case .origin, .dest:
-      Circle().fill(Theme.surface).overlay(Circle().strokeBorder(Theme.blue, lineWidth: 4)).frame(width: 18, height: 18)
+      Circle().fill(Theme.surface).overlay(Circle().strokeBorder(Theme.ink, lineWidth: 4)).frame(width: 18, height: 18)
     case .inside:
-      Circle().fill(Theme.surface).overlay(Circle().strokeBorder(Theme.blue, lineWidth: 3)).frame(width: 13, height: 13)
+      Circle().fill(Theme.surface).overlay(Circle().strokeBorder(Theme.ink, lineWidth: 3)).frame(width: 13, height: 13)
     case .outside:
       Circle().fill(Theme.surface).overlay(Circle().strokeBorder(Theme.muted.opacity(0.6), lineWidth: 2.5)).frame(width: 12, height: 12)
     }

@@ -1,13 +1,16 @@
 import StoreKit
 import SwiftUI
 
-/// What someone without a subscription sees: the recorded demo of All SF, moving, and the offer.
+/// What someone without a subscription sees: what the app is for over the night map, moving. The
+/// demo behind it is a tap away, with the offer under it.
 struct PaywallView: View {
   let access: Access
   let screen: CGSize
   let safe: EdgeInsets
   let night: Bool
+  @State private var demo = false
   @State private var barHeight = 150.0
+  @State private var plans: [Plan] = []
   @State private var sheet: Page?
   @State private var managing = false
 
@@ -26,25 +29,18 @@ struct PaywallView: View {
     var id: String { rawValue }
   }
 
+  /// A window lower than it is wide has the words beside the map.
+  private var beside: Bool { screen.width > screen.height }
+
   var body: some View {
     ZStack {
-      DemoMap(night: night, screen: screen, safe: .init(top: safe.top + 44, leading: safe.leading, bottom: barHeight + safe.bottom + 16, trailing: safe.trailing))
-      VStack(spacing: 0) {
-        Text("Recorded demo, not live")
-          .font(.footnote.bold())
-          .foregroundStyle(Theme.text)
-          .padding(.horizontal, 14).padding(.vertical, 8)
-          .chromeGlass(.capsule)
-        Spacer(minLength: 0)
-        offer
-          .onGeometryChange(for: Double.self) { $0.size.height } action: { barHeight = $0 }
-      }
-      .padding(.top, safe.top + 6)
-      .padding(.bottom, max(safe.bottom, 12))
-      .padding(.leading, safe.leading + 12)
-      .padding(.trailing, safe.trailing + 12)
+      DemoMap(night: demo ? night : true, screen: screen, safe: mapSafe)
+        .allowsHitTesting(demo)
+        .accessibilityHidden(!demo)
+      if demo { demoChrome } else { welcome }
     }
     .frame(width: screen.width, height: screen.height)
+    .animation(.easeOut(duration: 0.25), value: demo)
     .sheet(item: $sheet) { page in
       switch page {
       case .plans: PlansView(access: access)
@@ -55,55 +51,120 @@ struct PaywallView: View {
     .manageSubscriptionsSheet(isPresented: $managing)
     .onChange(of: managing) { _, open in if !open { Task { await access.recheck() } } }
     .task {
-      guard let sample = AppConfig.samplePaywall else { return await access.loadAccount() }
-      _ = try? await access.plans()
+      guard let sample = AppConfig.samplePaywall else {
+        await access.loadAccount()
+        if failing == nil { plans = await StoreOffers.load() }
+        return
+      }
+      plans = (try? await access.plans()) ?? []
+      demo = sample == "map"
       sheet = Page(rawValue: sample)
+    }
+  }
+
+  private var mapSafe: EdgeInsets {
+    demo ? EdgeInsets(top: safe.top + 44, leading: safe.leading, bottom: barHeight + safe.bottom + 16, trailing: safe.trailing)
+      : EdgeInsets(top: 0, leading: beside ? screen.width * 0.5 : 0, bottom: beside ? 0 : screen.height * 0.5, trailing: 0)
+  }
+
+  // MARK: - The first screen
+
+  private var welcome: some View {
+    ZStack(alignment: beside ? .leading : .bottom) {
+      LinearGradient(stops: [.init(color: Theme.navy.opacity(0), location: 0.12), .init(color: Theme.navy, location: 0.5)],
+                     startPoint: beside ? .trailing : .top, endPoint: beside ? .leading : .bottom)
+      ScrollView {
+        VStack(alignment: .leading, spacing: 14) {
+          Text(failing == nil ? "Know when to leave for your train" : "Payment didn’t go through")
+            .font(.system(.largeTitle, weight: .bold).width(.expanded)).foregroundStyle(.white)
+            .accessibilityAddTraits(.isHeader)
+          Text(failing == nil ? "Every Muni, BART and Caltrain vehicle, live on one map of San Francisco." : message)
+            .font(.system(.body)).foregroundStyle(Theme.onNavy)
+          mainButton.padding(.top, 6)
+          if failing == nil, !plans.isEmpty {
+            Text(Self.prices(plans)).font(.subheadline).foregroundStyle(Theme.onNavy).frame(maxWidth: .infinity)
+              .multilineTextAlignment(.center)
+          }
+          HStack(spacing: 0) {
+            link("See the demo") { demo = true }
+            link(access.signedIn ? "Account" : "Sign in") { sheet = .account }
+          }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 24)
+        .padding(.top, safe.top + 12)
+        .padding(.bottom, max(safe.bottom, 20))
+        .frame(maxWidth: 480)
+        .padding(.leading, safe.leading)
+      }
+      .defaultScrollAnchor(.bottom)
+      .scrollBounceBehavior(.basedOnSize)
+      .frame(maxWidth: beside ? max(380, screen.width * 0.5) : .infinity)
+    }
+    .environment(\.colorScheme, .dark)
+    .transition(.opacity)
+  }
+
+  private func link(_ title: String, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Text(title).font(.action).foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 48).contentShape(.rect)
+    }
+    .buttonStyle(PressScale())
+  }
+
+  /// "Then $1.99 a month or $19.99 a year", with "Then" only for someone who has a free trial coming.
+  nonisolated static func prices(_ plans: [Plan]) -> String {
+    let costs = plans.sorted { $0.period == .month && $1.period != .month }.map(\.cost).joined(separator: " or ")
+    return plans.contains { $0.trialDays != nil } ? "Then \(costs)" : costs
+  }
+
+  nonisolated static func offer(_ plans: [Plan]) -> String {
+    plans.compactMap(\.trialDays).max().map { "Try it free for \($0) days" } ?? "See plans"
+  }
+
+  @ViewBuilder private var mainButton: some View {
+    switch failing {
+    case nil: Button(Self.offer(plans)) { sheet = .plans }.buttonStyle(.action)
+    case .apple: Button("Fix payment") { managing = true }.buttonStyle(.action)
+    case .website: Button("Check again") { Task { await access.recheck() } }.buttonStyle(.action)
     }
   }
 
   /// No link to the website: outside the US, Apple allows none to a page that takes payments.
   private var message: String {
     switch failing {
-    case nil: "Tiny Transit needs a subscription. One works on iPhone and the website."
-    case .apple: "The live map opens again as soon as it does."
+    case nil: "Free to look around. Subscribe to see it live."
+    case .apple: "The live map opens again once your payment goes through."
     case .website: "You pay on the website. Fix the payment there, under Account, and the live map opens again."
     }
   }
 
-  private var offer: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      Text(failing == nil ? "See every train and bus, live" : "Payment didn’t go through").font(.title3.bold()).foregroundStyle(Theme.ink)
-        .accessibilityAddTraits(.isHeader)
-      Text(message)
-        .font(.subheadline).foregroundStyle(Theme.subtle)
-        .fixedSize(horizontal: false, vertical: true)
-      ViewThatFits(in: .horizontal) {
-        HStack(spacing: 10) { buttons }
-        VStack(spacing: 10) { buttons }
-      }
-    }
-    .padding(16)
-    .frame(maxWidth: 520, alignment: .leading)
-    .background(Theme.sheetWash, in: .rect(cornerRadius: 28))
-    .glassEffect(.regular, in: .rect(cornerRadius: 28))
-  }
+  // MARK: - The demo
 
-  @ViewBuilder private var buttons: some View {
-    switch failing {
-    case nil:
-      Button { sheet = .plans } label: { Text("See plans").frame(maxWidth: .infinity, minHeight: 32) }
-        .buttonStyle(.borderedProminent)
-    case .apple:
-      Button { managing = true } label: { Text("Fix payment").frame(maxWidth: .infinity, minHeight: 32) }
-        .buttonStyle(.borderedProminent)
-    case .website:
-      Button { Task { await access.recheck() } } label: { Text("Check again").frame(maxWidth: .infinity, minHeight: 32) }
-        .buttonStyle(.borderedProminent)
+  private var demoChrome: some View {
+    VStack(spacing: 0) {
+      Text("Recorded demo, not live")
+        .font(.system(.footnote, weight: .bold))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(Color(red: 0xb3 / 255, green: 0x26 / 255, blue: 0x1e / 255), in: Capsule())
+      Spacer(minLength: 0)
+      VStack(alignment: .leading, spacing: 12) {
+        SheetHeader(title: "This is a recording", closeLabel: "Close the demo", close: { demo = false }) {
+          Text(message).font(.rowDetail).foregroundStyle(Theme.muted)
+        }
+        mainButton
+      }
+      .padding(18)
+      .frame(maxWidth: 480)
+      .background(Theme.surface, in: RoundedRectangle(cornerRadius: 30))
+      .shadow(color: .black.opacity(0.26), radius: 14, y: -2)
+      .onGeometryChange(for: Double.self) { $0.size.height } action: { barHeight = $0 }
     }
-    Button { sheet = .account } label: {
-      Text(access.signedIn ? "Account" : "Sign in").frame(maxWidth: .infinity, minHeight: 32)
-    }
-    .buttonStyle(.bordered)
+    .padding(.top, max(safe.top, 14))
+    .padding(.bottom, max(safe.bottom, 12))
+    .padding(.leading, safe.leading + 12)
+    .padding(.trailing, safe.trailing + 12)
   }
 }
 
@@ -124,38 +185,36 @@ struct PlansView: View {
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
           Text(plan.map(Self.title) ?? "Subscribe to see it live")
-            .font(.title.bold())
+            .font(.sheetTitle).foregroundStyle(Theme.ink)
             .accessibilityAddTraits(.isHeader)
           if loading {
             ProgressView().frame(maxWidth: .infinity, minHeight: 120)
           } else if plans.isEmpty {
-            Button("Try again") { Task { await load() } }.buttonStyle(.bordered)
+            Button("Try again") { Task { await load() } }.buttonStyle(.quiet)
           } else {
-            ForEach(plans) { row($0) }
+            VStack(spacing: 0) { ForEach(plans) { row($0) } }
             if let plan {
-              Text(Self.terms(plan)).font(.footnote).foregroundStyle(.secondary)
-              Button { Task { await buy(plan) } } label: {
-                Text(Self.button(plan)).bold().frame(maxWidth: .infinity, minHeight: 36)
-              }
-              .buttonStyle(.borderedProminent)
-              .disabled(busy)
+              Text(Self.terms(plan)).font(.footnote).foregroundStyle(Theme.muted)
+              Button(Self.button(plan)) { Task { await buy(plan) } }
+                .buttonStyle(.action)
+                .disabled(busy)
             }
           }
           if let problem { ProblemNote(problem) }
-          Button("Restore purchases") { Task { await restore() } }
-            .disabled(busy)
-          HStack(spacing: 16) {
-            Link("Terms", destination: AppConfig.defaultBaseURL.appending(path: "terms"))
-            Link("Privacy policy", destination: AppConfig.defaultBaseURL.appending(path: "privacy"))
+          FlowRow(spacing: 20) {
+            Button("Restore purchases") { Task { await restore() } }.disabled(busy).frame(minHeight: 44)
+            Link("Terms", destination: AppConfig.defaultBaseURL.appending(path: "terms")).frame(minHeight: 44)
+            Link("Privacy policy", destination: AppConfig.defaultBaseURL.appending(path: "privacy")).frame(minHeight: 44)
           }
-          .font(.footnote)
+          .font(.system(.subheadline, weight: .semibold)).tint(Theme.muted)
         }
         .padding(20)
         .frame(maxWidth: 520)
         .frame(maxWidth: .infinity)
       }
+      .background(Theme.surface)
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+        ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() }.tint(Theme.ink) }
       }
     }
     .task { await load() }
@@ -164,16 +223,21 @@ struct PlansView: View {
   private func row(_ plan: Plan) -> some View {
     let on = plan.id == chosen
     return Button { chosen = plan.id } label: {
-      HStack {
-        Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? Theme.blue : Theme.muted)
-        Text(plan.name).bold()
-        Spacer()
-        Text(plan.cost)
+      VStack(spacing: 0) {
+        HStack(spacing: 14) {
+          Image(systemName: on ? "largecircle.fill.circle" : "circle").font(.system(size: 22)).foregroundStyle(on ? Theme.ink : Theme.handle)
+          VStack(alignment: .leading, spacing: 1) {
+            Text(plan.name).font(.rowTitle)
+            Text(plan.period == .year ? "Billed every year" : "Billed every month").font(.rowDetail).foregroundStyle(Theme.muted)
+          }
+          Spacer(minLength: 4)
+          Text(plan.cost).font(.rowTitle)
+        }
+        .foregroundStyle(Theme.ink)
+        .frame(minHeight: 66)
+        Hairline()
       }
-      .foregroundStyle(Theme.text)
-      .padding(14)
       .contentShape(.rect)
-      .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(on ? Theme.blue : Theme.grabber, lineWidth: on ? 2 : 1) }
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(on ? .isSelected : [])

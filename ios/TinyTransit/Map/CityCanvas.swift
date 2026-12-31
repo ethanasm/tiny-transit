@@ -23,15 +23,6 @@ final class CityMapState {
     let direction: String?
   }
 
-  func showsSearchRow(in size: CGSize) -> Bool {
-    size.height >= 540 && (vehicleID == nil || size.width < 420)
-  }
-
-  func toggleMode(_ mode: String) {
-    clearSelection()
-    modeFilter = mode == modeFilter ? nil : mode
-  }
-
   func clearSelection() {
     selected = nil
     vehicleID = nil
@@ -88,6 +79,9 @@ struct CityMapView: UIViewRepresentable {
   let location: CityPlanner.Point?
   let trip: CityPlanner.Trip?
   let openMap: CGRect
+  /// What shows of the map now, and the buttons over it. Nil is `openMap`, and no buttons.
+  var uncovered: CGRect? = nil
+  var controls: CGRect? = nil
   let stationBrowsing: Bool
 
   func makeUIView(context: Context) -> CityCanvas { CityCanvas(rail: rail, bus: bus, styles: styles, state: state, tileHost: tileHost) }
@@ -100,6 +94,8 @@ struct CityMapView: UIViewRepresentable {
     view.location = location
     view.trip = trip
     view.openMap = openMap
+    view.uncovered = uncovered
+    view.controls = controls
     view.update(camera: state.camera, selected: state.selected, night: night, safe: safe,
                 vehicles: vehicles, selectedID: state.vehicleID, now: now, modeFilter: state.modeFilter,
                 onlyRegionalBuses: hiddenAgencies.onlyRegionalBuses, stationBrowsing: stationBrowsing, hidden: hiddenAgencies,
@@ -112,7 +108,11 @@ final class CityCanvas: UIView {
   fileprivate var trip: CityPlanner.Trip? {
     didSet { if trip != oldValue { routeMask = nil } }
   }
+  /// What the map is framed in, and where a vehicle it follows is held.
   var openMap: CGRect?
+  /// What shows of the map at the sheet's present height, for names and VoiceOver.
+  var uncovered: CGRect?
+  var controls: CGRect?
   private let state: CityMapState
   private let rail: CityRail
   private let overview: UIImage?
@@ -332,13 +332,10 @@ final class CityCanvas: UIView {
 
   private var browsing: Bool { stationBrowsing && trip == nil && selected == nil }
 
-  // The camera reserves extra space for labels. In landscape the search row
-  // collapses into an icon, leaving stations above that reserved area reachable.
+  // Stations the sheet or the panel covers can't be reached.
   private var stationArea: CGRect {
-    let visible = bounds.intersection(openMap ?? bounds)
-    let top = max(safe.top + 2, 8) + (state.showsSearchRow(in: bounds.size) ? 120 : 52)
-    guard !visible.isEmpty, visible.maxY > top else { return .zero }
-    return CGRect(x: visible.minX, y: top, width: visible.width, height: visible.maxY - top)
+    let visible = bounds.intersection(uncovered ?? openMap ?? bounds)
+    return visible.isEmpty ? .zero : visible
   }
 
   private func updateStationButtons() {
@@ -348,12 +345,11 @@ final class CityCanvas: UIView {
       accessibilityElements = []
       return
     }
-    let zoom = CGRect(x: safe.leading + 12, y: area.minY, width: 44, height: 132)
     var visible: [String: StationButton] = [:]
     let corners = shownCorners
     for stop in displayedStops.map(\.stop) + corners {
       guard visible[stop.name] == nil, let point = stopPoint(stop), area.contains(point),
-            !zoom.contains(point) else { continue }
+            controls?.contains(point) != true else { continue }
       let button: StationButton
       if let existing = stationButtons[stop.name] {
         button = existing
@@ -362,7 +358,7 @@ final class CityCanvas: UIView {
         button.accessibilityTraits = .button
         button.accessibilityIdentifier = "city-station-" + stop.name
       }
-      // Reused VoiceOver buttons must reflect changes made in Settings.
+      // Reused VoiceOver buttons must reflect changes made in the map menu.
       let isBus = highlight?.mode == "bus"
       let isCorner = !corners.isEmpty && self.rail.isBusStop(stop)
       button.accessibilityLabel = stop.name + (isBus || isCorner ? " bus stop" : " station")
@@ -758,33 +754,15 @@ final class CityCanvas: UIView {
       return false
     }
     hitLabels.removeAll(keepingCapacity: true)
-    let top = max(safe.top + 2, 8)
-    let bottom = bounds.height - max(safe.bottom, 14)
-    var occupied = [
-      CGRect(x: safe.leading + 8, y: top + 52, width: 52, height: 140),
-      CGRect(x: 0, y: 0, width: bounds.width, height: top),
-      CGRect(x: 0, y: top, width: safe.leading + 60, height: 48),
-      CGRect(x: bounds.width - safe.trailing - 60, y: top, width: safe.trailing + 60, height: 48),
-      CGRect(x: bounds.midX - 105, y: top - 3, width: 210, height: 50),
-    ]
-    if vehicleSelected, let openMap {
-      occupied.append(CGRect(x: 0, y: openMap.maxY, width: bounds.width, height: max(0, bounds.height - openMap.maxY)))
-      occupied.append(CGRect(x: openMap.maxX, y: 0, width: max(0, bounds.width - openMap.maxX), height: bounds.height))
-    } else {
-      let depth = selected == nil && !vehicleSelected ? 96.0 : 124.0
-      occupied.append(CGRect(x: bounds.midX - 220, y: bottom - depth, width: 440, height: 130))
-    }
-    if let openMap {
-      if selected != nil || trip != nil {
-        occupied = [
-          CGRect(x: 0, y: 0, width: bounds.width, height: openMap.minY),
-          CGRect(x: 0, y: openMap.maxY, width: bounds.width, height: max(0, bounds.height - openMap.maxY)),
-          CGRect(x: 0, y: 0, width: openMap.minX, height: bounds.height),
-        ]
-      } else {
-        occupied.append(CGRect(x: 0, y: 0, width: bounds.width, height: openMap.minY))
-        occupied.append(CGRect(x: safe.leading + 8, y: openMap.minY, width: 52, height: 140))
-      }
+    let top = max(safe.top, 14)
+    var occupied = [CGRect(x: 0, y: 0, width: bounds.width, height: top)]
+    if let controls { occupied.append(controls.insetBy(dx: -6, dy: -4)) }
+    if let openMap = uncovered ?? openMap {
+      occupied += [
+        CGRect(x: 0, y: openMap.maxY, width: bounds.width, height: max(0, bounds.height - openMap.maxY)),
+        CGRect(x: 0, y: 0, width: openMap.minX, height: bounds.height),
+        CGRect(x: openMap.maxX, y: 0, width: max(0, bounds.width - openMap.maxX), height: bounds.height),
+      ]
     }
     if let location {
       occupied.append(CGRect(origin: camera.screen(location.x, location.y), size: .zero).insetBy(dx: -12, dy: -12))

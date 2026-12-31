@@ -13,7 +13,7 @@
   saved and read them back on the draft iOS version on December 17, 2026.
   Look again when submitting 1.0.0.
 - [ ] Verify the public [support](https://tiny-transit.ethanasm.me/support)
-  and [privacy](https://tiny-transit.ethanasm.me/privacy) URLs from Settings
+  and [privacy](https://tiny-transit.ethanasm.me/privacy) URLs from the account page
   on the signed TestFlight build. Check links, text sizes, trip planning,
   stale or unavailable feeds and Live Activities on a real iPhone. VoiceOver
   passed on Ethan's iPhone on December 30, 2026, except that nobody has tried
@@ -23,9 +23,9 @@
 - [x] Use VoiceOver to select a visible All SF station and change direction.
   Turn off Streetcar in Settings. Confirm that the F disappears from station
   announcements. Ethan passed this on a real iPhone on December 30, 2026.
-- [ ] With Streetcar off in Settings, confirm that the F also disappears from
+- [ ] With Streetcars off in the map menu, confirm that the F also disappears from
   arrivals and new trip options. Restore all services.
-- [ ] In an All SF trip preview, choose **Track on Lock Screen**. Check the
+- [ ] Start an All SF trip and choose **Track on Lock Screen**. Check the
   countdown to being at the station, to the train leaving and to getting off.
   Lock the phone before the train leaves and check that the Lock Screen
   switches to "Get off at" by itself, up to two or three minutes late.
@@ -175,7 +175,7 @@
 Explore San Francisco on an illustrated map. Follow Muni Metro, buses,
 streetcars and cable cars, see BART trains cross the city and find Caltrain
 near the waterfront. Zoom in for Golden Gate Transit and SamTrans buses.
-Choose agencies in Settings or narrow Muni to the vehicles you want to see.
+Choose which services to show.
 
 Tap a station to see approaching trains, then choose a direction to narrow the
 list.
@@ -221,24 +221,26 @@ change, use the temporary workflow in the first commit of
 
 ### Notes for App Review
 
-The app opens on All SF with a recorded demo, labeled "Recorded demo, not
-live". Choose See plans, pick the monthly or yearly plan and start the free
-trial with the Apple account on the phone. The live map then opens. No Tiny
+The app opens on a welcome screen. "See the demo" plays a recorded demo, labeled
+"Recorded demo, not live". Choose Try it free for 14 days, pick the monthly or
+yearly plan and start the free trial with the Apple account on the phone. The
+live map then opens. No Tiny
 Transit account is needed to subscribe or to use any part of the app, and
 location permission is optional. "Sign in" on the first screen is for people who
-already subscribed on our website.
+already have a subscription on their account.
 
 After the purchase the app offers sign-in with Apple or Google. Its only use is
 to open the same subscription on our website or a new phone. Not now skips it.
-Someone who signs in can delete their account in Settings, under Account and
-subscription.
+Someone who signs in can delete their account on the account page: the person
+button beside Where to?.
 
 On the live map, choose Where to? and select Church as the starting point and
-Ferry Building as the destination. Choose a trip to preview the walk and ride.
-Close the planner, select Church station and choose a direction. Live trains
+Ferry Building as the destination. Choose a trip to see the walk and ride, and
+Start this trip to begin. The x ends it. Select Church station and choose a
+direction. Live trains
 depend on the time of day and current service in San Francisco.
 
-In Settings, expand Muni under Vehicles and services and turn off Streetcar.
-The F disappears from arrivals and new trip options on both maps. Switch to
-Market Street for corridor departures. Use Show all to reset. Settings also
-includes privacy, support and data credits.
+The button at the top right opens the map menu. Turn off Streetcars there. The F
+disappears from arrivals and new trip options on both maps. Use Show all to
+reset. Choose Market Street in the same menu for corridor departures. The
+account page has help, privacy, terms and data credits.

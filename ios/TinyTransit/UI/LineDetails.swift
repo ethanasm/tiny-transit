@@ -9,17 +9,17 @@ struct BackToOpened: View {
     Button { select(back.id) } label: {
       HStack(spacing: 8) {
         Image(systemName: "arrow.uturn.backward").font(.system(size: 13, weight: .bold))
-        Text(back.text).font(.system(size: 14, weight: .bold)).multilineTextAlignment(.leading)
+        Text(back.text).font(.rowTitle).multilineTextAlignment(.leading)
         Spacer(minLength: 4)
         if !back.place.isEmpty {
-          Text(back.place).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted)
+          Text(back.place).font(.rowDetail).foregroundStyle(Theme.muted)
         }
       }
-      .foregroundStyle(Theme.blue)
+      .foregroundStyle(Theme.ink)
       .padding(.horizontal, 12)
       .padding(.vertical, 6)
       .frame(minHeight: 44)
-      .background(Theme.ink.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
+      .background(Theme.sunken, in: RoundedRectangle(cornerRadius: 22))
       .contentShape(.rect)
     }
     .buttonStyle(PressScale())
@@ -45,17 +45,17 @@ struct LineDetails: View {
           .accessibilityIdentifier("line-stops")
         if showsStops { stops }
       } else if !line.onMap {
-        Text("Stop list unavailable").font(.system(size: 13)).foregroundStyle(Theme.muted)
-          .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4).padding(.vertical, 8)
+        Text("Stop list unavailable").font(.rowDetail).foregroundStyle(Theme.muted)
+          .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
       }
       if !line.ahead.isEmpty {
-        Divider()
+        Hairline()
         disclosure("\(line.ahead.count) ahead of it", open: $showsAhead)
           .accessibilityIdentifier("line-ahead")
         if showsAhead { list(line.ahead) }
       }
       if !line.behind.isEmpty {
-        Divider()
+        Hairline()
         disclosure("\(line.behind.count) behind it", open: $showsBehind)
           .accessibilityIdentifier("line-behind")
         if showsBehind { list(line.behind) }
@@ -67,12 +67,11 @@ struct LineDetails: View {
   private func disclosure(_ title: String, open: Binding<Bool>) -> some View {
     Button { open.wrappedValue.toggle() } label: {
       HStack {
-        Text(title).font(.system(size: 14, weight: .bold))
+        Text(title).font(.rowTitle)
         Spacer(minLength: 4)
         Image(systemName: open.wrappedValue ? "chevron.up" : "chevron.down").font(.system(size: 13, weight: .bold))
       }
-      .foregroundStyle(Theme.blue)
-      .padding(.horizontal, 4)
+      .foregroundStyle(Theme.ink)
       .frame(minHeight: 44)
       .contentShape(.rect)
     }
@@ -87,14 +86,13 @@ struct LineDetails: View {
         Button { locate(i) } label: {
           HStack(spacing: 10) {
             if line.ordered {
-              Text("\(i + 1)").monospacedDigit().font(.system(size: 13, weight: .bold))
+              Text("\(i + 1)").monospacedDigit().font(.rowDetail)
                 .foregroundStyle(Theme.muted).frame(minWidth: 24)
             }
-            Text(name).font(.system(size: 14.5)).multilineTextAlignment(.leading)
+            Text(name).font(.body).multilineTextAlignment(.leading)
             Spacer(minLength: 4)
-            Image(systemName: "scope").foregroundStyle(Theme.blue)
+            Image(systemName: "scope").foregroundStyle(Theme.ink)
           }
-          .padding(.horizontal, 4)
           .frame(minHeight: 44)
           .contentShape(.rect)
         }
@@ -110,15 +108,14 @@ struct LineDetails: View {
       Button { select(vehicle.id) } label: {
         HStack {
           VStack(alignment: .leading, spacing: 2) {
-            Text(vehicle.title).font(.system(size: 14.5, weight: .semibold))
+            Text(vehicle.title).font(.rowTitle)
             if let stop = vehicle.stop {
-              Text("Near \(stop)").font(.system(size: 13)).foregroundStyle(Theme.subtle)
+              Text("Near \(stop)").font(.rowDetail).foregroundStyle(Theme.muted)
             }
           }
           Spacer(minLength: 4)
-          Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.blue)
+          Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.ink)
         }
-        .padding(.horizontal, 4)
         .frame(minHeight: 52)
         .contentShape(.rect)
       }
