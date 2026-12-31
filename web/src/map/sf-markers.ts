@@ -1,6 +1,6 @@
 // At city scale a train may not have room for its badge, but leaving it out
 // makes the service look worse than it is. Every vehicle gets a marker: the
-// full badge, a smaller one, or a dot in the line's color.
+// badge with its line's name, or a small one with an arrow.
 //
 // The layout is worked out on every frame, and trains creep along by a pixel
 // or two a second, so two of them can sit right at the limit of what fits for
@@ -10,8 +10,7 @@
 import { type Box, overlap } from "./sf-draw";
 import type { Pt } from "./view";
 
-/** 0 is the full badge, 1 the mini badge and 2 a dot. */
-export type Tier = 0 | 1 | 2;
+export type Tier = "badge" | "small";
 /** The marker a vehicle has now: its size, and how far it stands off its position. */
 export type Hold = {
   tier: Tier;
@@ -24,7 +23,8 @@ export type Marker = {
   p: Pt; // the vehicle's true position on screen
   angle: number; // radians clockwise from up
   bus: boolean;
-  boxes: [full: Box, mini: Box]; // the badge and its nose, on screen
+  box: Box; // the badge and its nose, on screen
+  small: readonly [w: number, h: number]; // the small marker
   /** Lower numbers claim space first. */
   priority?: number;
   /** Unset for a vehicle that has just come on screen. */
@@ -38,54 +38,52 @@ export type Placement = {
   wants?: boolean;
 };
 
-export const MINI = .62;
-export const DOT = 8;
-const RINGS = [7, 11, 14, 18];
-const APART = 7;
+const RINGS = [10, 14, 18, 23, 28];
+const APART = 12;
 const CLEAR = 4;
 /** Extra room, in px, that a vehicle needs before it changes to a better marker or place. */
 const SPARE = 3;
 
-const dotBox = ({ x, y }: Pt): Box => ({ x: x - DOT / 2, y: y - DOT / 2, w: DOT, h: DOT });
+const dotBox = ({ x, y }: Pt, [w, h]: Marker["small"]): Box => ({ x: x - w / 2, y: y - h / 2, w, h });
 export const touches = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 /** A box with `by` px more on every side. */
 export const grow = ({ x, y, w, h }: Box, by: number): Box => ({ x: x - by, y: y - by, w: w + 2 * by, h: h + 2 * by });
 
-/** Dots for the items that have no badge. Each stays where it is while that
+/** Small markers (dots, for short) for the items that have no badge. Each stays where it is while that
  * spot is clear. One that has to move goes beside its position, starting on
  * the right of the heading so opposing trains part to their own sides. */
-export function placeDots(items: Pick<Marker, "p" | "angle" | "held">[], view: { w: number; h: number },
+export function placeDots(items: Pick<Marker, "p" | "angle" | "held" | "small">[], view: { w: number; h: number },
                           taken: Box[], open: (box: Box) => boolean): Placement[] {
   const dots: Pt[] = [];
   /** `spare` is the room needed on top of a bare fit. */
-  const free = (at: Pt, spare: number) => {
-    const box = dotBox(at), room = grow(box, spare);
-    return box.x >= 0 && box.y >= 0 && box.x + box.w <= view.w && box.y + box.h <= view.h &&
-      dots.every(d => Math.hypot(d.x - at.x, d.y - at.y) >= APART + spare) && !taken.some(b => touches(b, room)) && open(box);
-  };
+  const free = (at: Pt, small: Marker["small"], spare: number) =>
+    dots.every(d => Math.hypot(d.x - at.x, d.y - at.y) >= APART + spare) && clear(dotBox(at, small), spare);
+  /** Whether only other dots could be in the way. */
+  const clear = (box: Box, spare = 0) => box.x >= 0 && box.y >= 0 && box.x + box.w <= view.w && box.y + box.h <= view.h &&
+    !taken.some(b => touches(b, grow(box, spare))) && open(box);
   // Settle the ones that can stay first, so no other dot takes their spot.
-  const staying = items.map(({ p, held }) => {
+  const staying = items.map(({ p, held, small }) => {
     // A follower's badge can stand much further off than a dot may.
-    const at = held && (held.tier === 2 || !(held.dx || held.dy)) ? { x: p.x + held.dx, y: p.y + held.dy } : undefined;
-    if (!at || !free(at, -SPARE / 2)) return;
+    const at = held && (held.tier === "small" || !(held.dx || held.dy)) ? { x: p.x + held.dx, y: p.y + held.dy } : undefined;
+    if (!at || !free(at, small, -SPARE / 2)) return;
     dots.push(at);
     return at;
   });
   // Then let those that stand aside go back to their position, if none of the
   // others is near it.
-  items.forEach(({ p, held }, i) => {
+  items.forEach(({ p, held, small }, i) => {
     const at = staying[i];
     if (!at || !(held!.dx || held!.dy)) return;
     const own = dots.indexOf(at);
     dots.splice(own, 1);
-    if (free(p, SPARE)) staying[i] = p;
+    if (free(p, small, SPARE)) staying[i] = p;
     dots.splice(own, 0, staying[i]!);
   });
-  return items.map(({ p, angle, held }, i) => {
+  return items.map(({ p, angle, held, small }, i) => {
     let at = staying[i];
     if (!at) {
       at = p;
-      if (!free(p, 0)) {
+      if (!free(p, small, 0)) {
         let least = Infinity;
         search: for (const r of RINGS) {
           for (let i = 0; i < 8; i++) {
@@ -95,58 +93,64 @@ export function placeDots(items: Pick<Marker, "p" | "angle" | "held">[], view: {
             // spot along, not across to the other side.
             const cost = held ? r + Math.hypot(dx - held.dx, dy - held.dy) : r;
             const q = { x: p.x + dx, y: p.y + dy };
-            if (cost >= least || !free(q, 0)) continue;
+            if (cost >= least || !free(q, small, 0)) continue;
             at = q;
             least = cost;
             if (!held) break search;
           }
         }
+        // No spot is clear. Stay where it is, or start where the others leave the most of it to see.
+        if (least === Infinity) {
+          const stay = held?.tier === "small" ? { x: p.x + held.dx, y: p.y + held.dy } : p;
+          if (stay !== p && clear(dotBox(stay, small))) at = stay;
+          else {
+            const room = (q: Pt) => Math.min(...dots.map(d => Math.hypot(d.x - q.x, d.y - q.y)));
+            let most = room(p);
+            for (const r of RINGS) for (let i = 0; i < 8; i++) {
+              const a = angle + i * Math.PI / 4, q = { x: p.x + r * Math.cos(a), y: p.y + r * Math.sin(a) };
+              if (room(q) <= most || !clear(dotBox(q, small))) continue;
+              most = room(q);
+              at = q;
+            }
+          }
+        }
       }
       dots.push(at);
     }
-    return { tier: 2, p: at, box: dotBox(at) };
+    return { tier: "small", p: at, box: dotBox(at, small) };
   });
 }
 
 /** One placement per item, in the same order, and never fewer. Items come
- * in priority order. A full badge never covers another vehicle's position,
- * and a mini badge moves at most one dot. */
+ * in priority order. A badge never covers another vehicle's position. */
 export function placeMarkers(items: Marker[], view: { w: number; h: number }, blocked: Box[],
                              open: (box: Box) => boolean): Placement[] {
   const taken: Box[] = [];
-  const beside = new Set<Marker>();
   const wants = new Set<Marker>();
   // Among equals, the one with the bigger marker keeps it. This is only about
   // who claims space: the items keep their order, so they are always painted
   // in the same one.
   const turns = [...items.keys()].sort((a, b) => (items[a]!.priority ?? 0) - (items[b]!.priority ?? 0) ||
-    (items[a]!.held?.tier ?? 3) - (items[b]!.held?.tier ?? 3) || a - b);
+    Number(items[a]!.held?.tier !== "badge") - Number(items[b]!.held?.tier !== "badge") || a - b);
   const badge = (item: Marker): Placement | undefined => {
-    const { held } = item;
-    for (const tier of [0, 1] as const) {
-      const box = item.boxes[tier];
-      if (box.x < 0 || box.y < 0 || box.x + box.w > view.w || box.y + box.h > view.h) continue;
-      const keeps = !!held && held.tier <= tier, gains = !!held && !keeps;
-      const covers = keeps ? touches : gains ? (a: Box, b: Box) => overlap(a, grow(b, SPARE)) : overlap;
-      const clear = CLEAR + (keeps ? -SPARE / 2 : gains ? SPARE : 0);
-      if (taken.some(b => covers(b, box))) continue;
-      // Rail comes first: a bus never costs a train its badge.
-      const under = items.filter(o => o !== item && (item.bus || !o.bus) &&
-        o.p.x > box.x - clear && o.p.x < box.x + box.w + clear &&
-        o.p.y > box.y - clear && o.p.y < box.y + box.h + clear);
-      // Of two trains side by side, name one. The other's dot has room beside
-      // the mini badge, but a queue would be pushed too far off its track.
-      if (under.length > tier || under.some(o => beside.has(o))) continue;
-      if (gains) {
-        // Station names don't count here: they make way once it is ready.
-        wants.add(item);
-        if (!held.ready) continue;
-      }
-      if (blocked.some(b => covers(b, box))) continue;
-      for (const o of under) beside.add(o);
-      taken.push(box);
-      return { tier, p: item.p, box, wants: wants.has(item) };
+    const { held, box } = item;
+    if (box.x < 0 || box.y < 0 || box.x + box.w > view.w || box.y + box.h > view.h) return;
+    const keeps = held?.tier === "badge", gains = !!held && !keeps;
+    const covers = keeps ? touches : gains ? (a: Box, b: Box) => overlap(a, grow(b, SPARE)) : overlap;
+    const clear = CLEAR + (keeps ? -SPARE / 2 : gains ? SPARE : 0);
+    if (taken.some(b => covers(b, box))) return;
+    // Rail comes first: a bus never costs a train its badge.
+    if (items.some(o => o !== item && (item.bus || !o.bus) &&
+      o.p.x > box.x - clear && o.p.x < box.x + box.w + clear &&
+      o.p.y > box.y - clear && o.p.y < box.y + box.h + clear)) return;
+    if (gains) {
+      // Station names don't count here: they make way once it is ready.
+      wants.add(item);
+      if (!held.ready) return;
     }
+    if (blocked.some(b => covers(b, box))) return;
+    taken.push(box);
+    return { tier: "badge", p: item.p, box, wants: wants.has(item) };
   };
   const badges: (Placement | undefined)[] = items.map(() => undefined);
   for (const i of turns) badges[i] = badge(items[i]!);
@@ -181,11 +185,10 @@ export const settled = ({ at, v }: Eased, goal: number, within: number) => Math.
 /** Whether the zoom went from `a` to `b` in one go, unlike in a pinch. */
 export const jumped = (a: number, b: number) => a > 0 && Math.abs(Math.log(b / a)) > .2;
 
-/** The scale of a dot next to the badges'. */
-export const DOT_SCALE = .3;
-/** `grown` runs from 0, a dot, through 1, the mini badge, to 2, the full one. */
-const sizeOf = (grown: number, full: number) => grown < 1 ?
-  DOT_SCALE + (MINI - DOT_SCALE) * grown : MINI + (full - MINI) * (grown - 1);
+/** A badge shrinks to this scale as it turns into a small marker. */
+export const DOT_SCALE = .5;
+/** `grown` runs from 0, the small marker, to 1, the badge. */
+const sizeOf = (grown: number, full: number) => DOT_SCALE + (full - DOT_SCALE) * grown;
 
 type State = {
   tier: Tier;
@@ -237,7 +240,7 @@ export class MarkerMotion {
     let moving = false;
     const drawn = items.map(({ id, p, world, full, placed }): Drawn => {
       const dx = placed.p.x - p.x, dy = placed.p.y - p.y;
-      const grown = 2 - placed.tier;
+      const grown = Number(placed.tier === "badge");
       const was = this.states.get(id);
       const s: State = { tier: placed.tier, dx, dy, x: still(dx), y: still(dy), grown: still(grown), world };
       if (placed.wants) s.since = was?.since ?? ms;

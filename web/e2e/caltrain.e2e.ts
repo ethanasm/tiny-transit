@@ -8,7 +8,7 @@ test("Caltrain badges, vehicle details and station arrivals distinguish service 
     { x: 1074.71, y: 665.01, angle: 7, service: "Local" },
     { x: 1063.01, y: 748.39, angle: 8, service: "Limited" },
     { x: 1047.57, y: 852.53, angle: 7, service: "Express" },
-    { x: 1015.99, y: 952.35, angle: 15 },
+    { x: 1033, y: 905, angle: 10 },
   ].map((fix, i) => ({ ...fix, id: "caltrain:" + i, line: "Caltrain", destination: "San Francisco", time: snapshot.generatedAt }));
   await page.route("**/api/snapshot", r => r.fulfill({ json: snapshot }));
   await page.route("**/api/sf-vehicles?buses=1", r => r.fulfill({ json: { vehicles } }));

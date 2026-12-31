@@ -29,13 +29,14 @@ export function badgeLabel(o: { agency: string; line: string }): string {
 }
 
 /**
- * Each service has its own outline: on the map until its vehicles show (`shield` in sf-vehicles.ts), in the
+ * Each service has its own outline: on the map until its vehicles show (`outline` in sf-marks.ts), in the
  * icons (public/sprites/*_icon.svg) and on every badge. Metro is a circle, BART a square, Caltrain a pill, the
- * F a soft square, and buses and cable cars a rectangle with round corners.
+ * F a diamond, cable cars a dome, and buses a rectangle with round corners.
  */
-export function badgeShape(text: string): "square" | "circle" | "soft" | "pill" | "wide" {
+export function badgeShape(text: string): "square" | "circle" | "diamond" | "dome" | "pill" | "wide" {
   if (squares.has(text) || text === "BART") return "square";
-  if (text === "F") return "soft";
+  if (text === "F") return "diamond";
+  if (/^(PH|PM|CA)$/.test(text)) return "dome";
   if (text.startsWith("CT")) return "pill";
   return /^[JKLMNT]$/.test(text) ? "circle" : "wide";
 }

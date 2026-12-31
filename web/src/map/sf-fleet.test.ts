@@ -254,22 +254,21 @@ describe("All SF service detail", () => {
         moveTo: noop, lineTo: noop, closePath: noop, fillText, fill: noop, stroke: noop } as unknown as CanvasRenderingContext2D;
       const boxes = layer.reserved(cam, f, false, 100);
       expect(boxes).toHaveLength(3);
-      // The J keeps its letter on a small badge, without a locator ring.
-      expect(boxes[0]!.x + boxes[0]!.w).toBeGreaterThanOrEqual(cam.middle.x + 15);
+      // One stop has room for no badge, so all three are small markers, without a letter or a locator ring.
       expect(layer.draw(ctx, cam, f, [], 100, 0, false).pulsing).toBe(false);
-      expect(fillText.mock.calls.map(([text]) => text)).toEqual(["J"]);
-      expect(roundRect.mock.calls[0]).toEqual([-12.5, -12.5, 25, 25, 12.5]);
-      expect(layer.hit(cam, { x: cam.middle.x + 14, y: cam.middle.y })).toBe(j);
+      expect(fillText).not.toHaveBeenCalled();
+      expect(layer.hit(cam, cam.middle)).toBe(j);
       expect(boxes.map(({ x, y, w, h }) => layer.hit(cam, { x: x + w / 2, y: y + h / 2 })?.id)).toEqual(["j", "b", "bus"]);
-      // The dots under it keep their outlines: a square for BART, a rectangle for the bus.
-      expect(roundRect.mock.calls.slice(1).map((c) => c.slice(2))).toEqual([[8, 8, .8], [11, 8, 2.4]]);
+      // Each keeps its outline: a circle for Metro, a square for BART, a rectangle for the bus.
+      expect(roundRect.mock.calls.map(([, , w, h, [r]]) => [w, h, r]).filter((_, i) => i % 3 === 2))
+        .toEqual([[12, 12, 6], [11.5, 11.5, expect.closeTo(1.15)], [15, 11, expect.closeTo(3.08)]]);
       roundRect.mockClear();
 
       layer.filter = "bart";
       arc.mockClear();
       expect(layer.draw(ctx, cam, f, [], 100, 0, false).pulsing).toBe(false);
       expect(arc).not.toHaveBeenCalled();
-      expect(roundRect.mock.calls[0]).toEqual([-12, -12.5, 24, 25, 4]);
+      expect(roundRect.mock.calls.map(c => c.slice(2, 4))).toContainEqual([23.5, 23.5]);
       expect(layer.hit(cam, cam.middle)).toBe(b);
       layer.filter = "train";
       expect(layer.reserved(cam, f, false, 100)).toHaveLength(0);
@@ -279,7 +278,7 @@ describe("All SF service detail", () => {
       layer.filter = undefined;
       layer.draw(ctx, cam, f, [], 100, 0, false, rapid.id);
       expect(layer.hit(cam, cam.middle)).toBe(rapid);
-      expect(fillText.mock.calls.map(([text]) => text)).toEqual(["J", "B", "38R"]);
+      expect(fillText.mock.calls.map(([text]) => text)).toEqual(["B", "38R"]);
     } finally {
       vi.unstubAllGlobals();
     }
