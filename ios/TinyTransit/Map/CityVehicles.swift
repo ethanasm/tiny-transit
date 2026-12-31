@@ -394,16 +394,17 @@ final class CityVehicles: UIView {
       ctx.strokeLineSegments(between: points)
       ctx.restoreGState()
     }
-    let image = badgeImage(target.fix, compact: true)
-    let box = CGRect(x: centre.x - image.size.width / 2, y: centre.y - image.size.height / 2,
-                     width: image.size.width, height: image.size.height)
-    image.draw(in: box, blendMode: .normal, alpha: opacity)
+    ctx.saveGState()
+    ctx.translateBy(x: centre.x, y: centre.y)
+    ctx.scaleBy(x: Self.signScale, y: Self.signScale)
+    Self.draw(largeImage(target.fix), alpha: opacity)
+    ctx.restoreGState()
   }
 
   /// Ahead of the nose, then on either side. A carriage has only its sides.
   private func badgeFrames(_ target: BadgeTarget) -> [CGRect] {
-    let size = badgeImage(target.fix, compact: true).size
-    let width = size.width, height = size.height
+    let mark = largeSize(target.fix)
+    let width = (mark.width + 2 * CityMarks.largeEdge) * Self.signScale, height = (mark.height + 2 * CityMarks.largeEdge) * Self.signScale
     let lead = target.lead, direction = target.forward
     let reach = hypot(direction.x * width, direction.y * height) / 2
     let distance = target.length / 2 + 8 + reach
@@ -418,11 +419,12 @@ final class CityVehicles: UIView {
     }
   }
 
-  /// The pointer rotates with the train. An offset follower keeps its
+  /// The arrowhead goes round the outline as the train turns. An offset follower keeps its
   /// original map position as the anchor of a short connecting line.
   private struct Shield {
     let fix: Vehicle
-    let image: UIImage
+    let mode: String
+    /// The shape with its white edge, and the room it needs with its arrowhead.
     var body, frame: CGRect
     var pointer: CGAffineTransform
     let opacity: Double
@@ -472,19 +474,16 @@ final class CityVehicles: UIView {
     camera.containsOnMap(box.origin) && camera.containsOnMap(CGPoint(x: box.maxX, y: box.maxY))
   }
 
-  /// The badge at its reported position, pointing along the track.
+  /// The marker at its reported position, pointing along the track.
   private func badge(_ fix: Vehicle, _ layout: Layout, scale: Double, tier: CityMarkers.Tier = .full) -> Shield {
     let transform = layout.transform(layout.head, camera: camera)
-    let image = badgeImage(fix, compact: false)
-    let size = image.size
-    let body = CGRect(x: transform.tx - size.width * scale / 2, y: transform.ty - size.height * scale / 2,
-                      width: size.width * scale, height: size.height * scale)
-    let forward = layout.head.forward
-    let radius = cornerRadius(layout.mode)
-    let edge = radius + (size.width / 2 - radius) * abs(forward.x) + (size.height / 2 - radius) * abs(forward.y)
-    let pointer = transform.scaledBy(x: scale, y: scale).translatedBy(x: 0, y: -edge)
-    let frame = body.union(CGRect(x: -7, y: -11, width: 14, height: 14).applying(pointer))
-    return Shield(fix: fix, image: image, body: body, frame: frame, pointer: pointer,
+    let mark = largeSize(fix)
+    let width = (mark.width + 2 * CityMarks.largeEdge) * scale, height = (mark.height + 2 * CityMarks.largeEdge) * scale
+    let body = CGRect(x: transform.tx - width / 2, y: transform.ty - height / 2, width: width, height: height)
+    let spare = (CityMarks.margin - CityMarks.largeEdge) * scale, room = body.insetBy(dx: -spare, dy: -spare)
+    let reach = CityMarks.reach(layout.mode, mark, toward: layout.head.forward)
+    let pointer = transform.scaledBy(x: scale, y: scale).translatedBy(x: 0, y: -reach - CityMarks.gap)
+    return Shield(fix: fix, mode: layout.mode, body: body, frame: room.union(CityMarks.headBox.applying(pointer)), pointer: pointer,
                   opacity: layout.opacity * camera.vehicleAlpha(layout.head), tier: tier)
   }
 
@@ -516,11 +515,10 @@ final class CityVehicles: UIView {
       return (fix, layout)
     }
     let full = candidates.map { badge($0.fix, $0.layout, scale: selected == $0.fix.key ? 1.16 : normalScale) }
-    let mini = candidates.map { badge($0.fix, $0.layout, scale: CityMarkers.miniScale, tier: .mini) }
     let items = candidates.indices.map { i in
       let (fix, layout) = candidates[i]
       return CityMarkers.Item(centre: CGPoint(x: full[i].body.midX, y: full[i].body.midY),
-                              forward: layout.head.forward, isBus: fix.isBus, full: full[i].frame, mini: mini[i].frame,
+                              forward: layout.head.forward, isBus: fix.isBus, full: full[i].frame,
                               priority: (fix.isBus ? 2 : 0) + (layout.opacity < 1 ? 1 : 0),
                               held: markers.held(fix.key, at: clock, scale: camera.scale))
     }
@@ -577,14 +575,7 @@ final class CityVehicles: UIView {
     return shield
   }
 
-  private static let nose: CGPath = {
-    let path = CGMutablePath()
-    path.move(to: CGPoint(x: -5, y: 1))
-    path.addLine(to: CGPoint(x: 0, y: -9))
-    path.addLine(to: CGPoint(x: 5, y: 1))
-    path.closeSubpath()
-    return path
-  }()
+  private static let signScale = 0.8
 
   private func drawShields(_ ctx: CGContext, at clock: Double, active: Bool) {
     var marks: [CityPulses.Mark] = []
@@ -595,10 +586,10 @@ final class CityVehicles: UIView {
     }
     let drawn = markers.step(items, at: clock, scale: camera.scale, reduced: UIAccessibility.isReduceMotionEnabled)
     let shields = zip(arranged, drawn).map { (shield: shield($0, $1), size: $1.scale, full: $0.scale) }
-    // Between the mini badge and the dot, the dot shows through the badge as
-    // it shrinks away, so one of the two is always solid.
+    // The small marker fades in over the large one as it shrinks away, so one
+    // of the two is always solid.
     let visible = shields.filter { $0.size > CityMarkerMotion.dotScale }
-    let dots = shields.filter { $0.size < 0.54 }
+    let dots = shields.filter { $0.size < CityMarkerMotion.fullOnly }
     // Paint all connectors underneath the badges, including the primary.
     for (shield, _, _) in visible where shield.tier != .dot {
       guard let anchor = shield.anchor else { continue }
@@ -617,7 +608,7 @@ final class CityVehicles: UIView {
       let fix = shield.fix
       let alpha = shield.opacity * min(1, (size - CityMarkerMotion.dotScale) / 0.12)
       // Rings mark the full badges, and grow faint as one shrinks.
-      let ring = min(1, max(0, (size - CityMarkers.miniScale) / (full - CityMarkers.miniScale)))
+      let ring = min(1, max(0, (size - CityMarkerMotion.dotScale) / (full - CityMarkerMotion.dotScale)))
       let centre = CGPoint(x: shield.body.midX, y: shield.body.midY)
       let chosen = selected == fix.key
       if active && (chosen || (ring > 0 && camera.pulseOpacity > 0)) {
@@ -625,134 +616,142 @@ final class CityVehicles: UIView {
                            reported: fix.time, live: liveSeconds(fix.line), selectedRadius: chosen ? 21 : nil))
       }
       ctx.saveGState()
-      ctx.concatenate(shield.pointer)
-      ctx.setAlpha(alpha)
-      ctx.setStrokeColor(CityPulses.ink.cgColor)
-      ctx.setFillColor(UIColor.white.cgColor)
-      ctx.setLineWidth(4)
-      ctx.setLineJoin(.round)
-      ctx.addPath(Self.nose)
-      ctx.strokePath()
-      ctx.addPath(Self.nose)
-      ctx.fillPath()
-      ctx.restoreGState()
+      ctx.translateBy(x: centre.x, y: centre.y)
+      ctx.scaleBy(x: size, y: size)
       if chosen && !followers.isEmpty {
         // The selected vehicle stays distinct between pulses, and when
         // Reduce Motion is enabled or its last report is fading.
-        let rim = UIBezierPath(roundedRect: shield.body.insetBy(dx: 0.5, dy: 0.5), cornerRadius: shield.body.height / 2)
-        CityPulses.gold.setStroke()
-        rim.lineWidth = 4
-        rim.stroke()
+        ctx.addPath(CityMarks.outline(shield.mode, largeSize(fix), grown: CityMarks.largeEdge + 2.5))
+        ctx.setFillColor(CityPulses.gold.cgColor)
+        ctx.fillPath()
       }
-      shield.image.draw(in: shield.body, blendMode: .normal, alpha: alpha)
+      ctx.restoreGState()
+      ctx.saveGState()
+      ctx.concatenate(shield.pointer)
+      Self.draw(headImage(fix), alpha: alpha)
+      ctx.restoreGState()
+      ctx.saveGState()
+      ctx.translateBy(x: centre.x, y: centre.y)
+      ctx.scaleBy(x: size, y: size)
+      Self.draw(largeImage(fix), alpha: alpha)
+      ctx.restoreGState()
       if size > CityMarkerMotion.tapsAsDot { hits.append(Hit(shield.frame, fix.key, centre: centre)) }
     }
     // Dots go over the badges. Paint the first one last, so a fresh train
     // stays on top wherever several have to share one spot.
     for (shield, size, _) in dots.reversed() {
-      let image = dotImage(shield.fix, turned: atan2(shield.pointer.b, shield.pointer.a))
+      let image = smallImage(shield.fix, shield.mode, turned: atan2(shield.pointer.b, shield.pointer.a))
       let side = image.size
       image.draw(in: CGRect(x: shield.body.midX - side.width / 2, y: shield.body.midY - side.height / 2, width: side.width, height: side.height),
-                 blendMode: .normal, alpha: shield.opacity * min(1, (0.54 - size) / 0.12))
+                 blendMode: .normal, alpha: shield.opacity * min(1, (CityMarkerMotion.fullOnly - size) / 0.12))
     }
     // A target smaller than the ink lets the nearer of two touching dots win.
     hits += dots.filter { $0.size <= CityMarkerMotion.tapsAsDot }.map {
       let centre = CGPoint(x: $0.shield.body.midX, y: $0.shield.body.midY)
-      return Hit(CityMarkers.dotFrame(centre).insetBy(dx: 1.5, dy: 1.5), $0.shield.fix.key)
+      return Hit(CityMarkers.dotFrame(centre).insetBy(dx: 2.5, dy: 2.5), $0.shield.fix.key)
     }
     pulses.update(marks, clock: clock, now: time + clock, reduced: UIAccessibility.isReduceMotionEnabled)
   }
 
-  private func cornerRadius(_ mode: String) -> CGFloat {
-    switch mode {
-    case "bart": 4
-    case "cable": 5
-    case "bus": 6
-    case "f": 9
-    default: 12.5
+  /// Draws a marker's image with its middle on the origin.
+  private static func draw(_ image: UIImage, alpha: Double) {
+    image.draw(at: CGPoint(x: -image.size.width / 2, y: -image.size.height / 2), blendMode: .normal, alpha: alpha)
+  }
+
+  private func cached(_ key: String, _ size: CGSize, _ paint: (CGContext) -> Void) -> UIImage {
+    if let image = badges[key] { return image }
+    let image = UIGraphicsImageRenderer(size: size).image { context in
+      context.cgContext.translateBy(x: size.width / 2, y: size.height / 2)
+      paint(context.cgContext)
+    }
+    badges[key] = image
+    return image
+  }
+
+  /// The outline in its line's color, with a white edge and a hard shadow.
+  private static func paint(_ ctx: CGContext, _ mode: String, _ size: CGSize, edge: Double, color: UIColor) {
+    ctx.saveGState()
+    ctx.translateBy(x: 0, y: CityMarks.shadow)
+    ctx.addPath(CityMarks.outline(mode, size, grown: edge + CityMarks.shadow))
+    ctx.setFillColor(shade.cgColor)
+    ctx.fillPath()
+    ctx.restoreGState()
+    for (grown, fill) in [(edge, UIColor.white), (0, color)] {
+      ctx.addPath(CityMarks.outline(mode, size, grown: grown))
+      ctx.setFillColor(fill.cgColor)
+      ctx.fillPath()
     }
   }
 
-  /// The smallest mark, in its badge's outline. The body stays upright, as a turned square would
-  /// look like a diamond, and only the point goes round it, in steps of ten degrees.
-  private func dotImage(_ fix: Vehicle, turned: Double) -> UIImage {
+  private static let shade = UIColor(red: 6 / 255, green: 14 / 255, blue: 32 / 255, alpha: 0.4)
+
+  private func style(_ fix: Vehicle) -> CityBadge { CityBadge(line: fix.line, styles: styles, service: fix.caltrainService) }
+
+  private func mode(_ fix: Vehicle) -> String { fix.isBus ? "bus" : modes[fix.line] ?? "metro" }
+
+  private func key(_ fix: Vehicle) -> String { fix.line + (fix.isBus ? ":bus" : "") + (fix.caltrainService?.symbol ?? "") }
+
+  /// The small marker. The shape stays upright and only the arrow in it turns, in steps of ten degrees.
+  private func smallImage(_ fix: Vehicle, _ mode: String, turned: Double) -> UIImage {
     let step = Int((turned / (.pi / 18)).rounded(.down) + 36) % 36
-    let key = "dot:\(step):" + fix.line + (fix.isBus ? ":bus" : "") + (fix.caltrainService?.symbol ?? "")
-    if let cached = badges[key] { return cached }
-    let color = CityBadge(line: fix.line, styles: styles, service: fix.caltrainService).color
-    let angle = (Double(step) + 0.5) * .pi / 18
-    let outline = CityMarkers.outline(fix.isBus ? "bus" : modes[fix.line] ?? "bus")
-    let side = 28.0
-    let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { context in
-      context.cgContext.translateBy(x: side / 2, y: side / 2)
-      let rect = CGRect(x: -outline.size.width / 2, y: -outline.size.height / 2, width: outline.size.width, height: outline.size.height)
-      let body = UIBezierPath(roundedRect: rect, cornerRadius: outline.corner)
-      // North is 0 and it turns clockwise. The point starts at the body's edge.
-      var edge = 0.0
-      while body.contains(CGPoint(x: sin(angle) * (edge + 0.25), y: -cos(angle) * (edge + 0.25))) { edge += 0.25 }
-      let nose = UIBezierPath()
-      nose.move(to: CGPoint(x: -2.75, y: 0.75 - edge))
-      nose.addLine(to: CGPoint(x: 0, y: -edge - 4))
-      nose.addLine(to: CGPoint(x: 2.75, y: 0.75 - edge))
-      nose.close()
-      nose.apply(CGAffineTransform(rotationAngle: angle))
-      // Finish each rim on both shapes before the next one, so the two
-      // join into a single mark.
-      let shapes = [nose, body]
-      for (rim, width) in [(CityPulses.ink, 4.0), (UIColor.white, 2.25)] {
-        rim.setStroke()
-        for shape in shapes {
-          shape.lineJoinStyle = .round
-          shape.lineWidth = width
-          shape.stroke()
-        }
-      }
-      UIColor(Color(hex: color)).setFill()
-      for shape in shapes { shape.fill() }
+    return cached("dot:\(step):" + key(fix), CGSize(width: 26, height: 26)) { ctx in
+      let style = style(fix)
+      Self.paint(ctx, mode, CityMarks.small(mode), edge: CityMarks.smallEdge, color: UIColor(Color(hex: style.color)))
+      ctx.rotate(by: (Double(step) + 0.5) * .pi / 18)
+      ctx.addPath(CityMarks.arrow)
+      ctx.setFillColor(UIColor(Color(hex: style.textColor)).cgColor)
+      ctx.fillPath()
     }
-    badges[key] = image
-    return image
   }
 
-  private func badgeImage(_ fix: Vehicle, compact: Bool) -> UIImage {
-    let line = fix.line
-    let service = fix.caltrainService
-    let key = (compact ? "small:" : "") + line + (service?.symbol ?? "")
-    if let cached = badges[key] { return cached }
-    let style = CityBadge(line: line, styles: styles, service: service)
-    let icon = style.regional.flatMap { UIImage(named: $0.icon) }
-    let inset: CGFloat = icon == nil ? 0 : 20
-    let text = style.text as NSString
-    let mode = modes[line] ?? "bus"
-    let attrs: [NSAttributedString.Key: Any] = [
-      .font: UIFont.systemFont(ofSize: text.length == 1 ? 16 : 12, weight: .heavy),
-      .foregroundColor: UIColor(Color(hex: style.textColor)),
-    ]
-    let size = text.size(withAttributes: attrs)
-    let width: CGFloat = switch mode {
-    case "train": service == nil ? 34 : 40
-    case "bart": 24
-    case "cable": 30
-    case "bus": max(22, ceil(size.width) + 10) + inset
-    default: 25
+  /// The arrowhead of a large marker, pointing up from the middle.
+  private func headImage(_ fix: Vehicle) -> UIImage {
+    cached("head:" + key(fix), CGSize(width: 20, height: 20)) { ctx in
+      let color = UIColor(Color(hex: style(fix).color))
+      ctx.setLineJoin(.round)
+      for (width, stroke) in [(6.5, Self.shade), (5, .white), (1.6, color)] {
+        ctx.addPath(CityMarks.head)
+        ctx.setLineWidth(width)
+        ctx.setStrokeColor(stroke.cgColor)
+        ctx.strokePath()
+      }
+      ctx.addPath(CityMarks.head)
+      ctx.setFillColor(color.cgColor)
+      ctx.fillPath()
     }
-    let rect = CGRect(x: 3, y: 3, width: width, height: 25)
-    let scale = compact ? 0.8 : 1.0
-    let image = UIGraphicsImageRenderer(size: CGSize(width: (width + 6) * scale, height: 31 * scale)).image { context in
-      context.cgContext.scaleBy(x: scale, y: scale)
-      let path = UIBezierPath(roundedRect: rect, cornerRadius: cornerRadius(mode))
-      CityPulses.ink.setStroke()
-      path.lineWidth = 6
-      path.stroke()
-      UIColor(Color(hex: style.color)).setFill()
-      path.fill()
-      UIColor.white.setStroke()
-      path.lineWidth = 3
-      path.stroke()
-      icon?.draw(in: CGRect(x: rect.minX + 4, y: rect.midY - 9, width: 18, height: 18))
-      text.draw(at: CGPoint(x: rect.midX + (inset - size.width) / 2, y: rect.midY - size.height / 2), withAttributes: attrs)
+  }
+
+  private var sizes: [String: CGSize] = [:]
+
+  private func largeSize(_ fix: Vehicle) -> CGSize {
+    let key = key(fix)
+    if let size = sizes[key] { return size }
+    let style = style(fix), mode = mode(fix)
+    let width = switch mode {
+    case "train": fix.caltrainService == nil ? 34.0 : 40
+    default: max(22, ceil((style.text as NSString).size(withAttributes: letters(style)).width) + 10) + (style.regional == nil ? 0 : 20)
     }
-    badges[key] = image
-    return image
+    let size = CityMarks.large(mode, width: width)
+    sizes[key] = size
+    return size
+  }
+
+  private func letters(_ style: CityBadge) -> [NSAttributedString.Key: Any] {
+    [.font: UIFont.systemFont(ofSize: style.text.count == 1 ? 16 : 12, weight: .heavy),
+     .foregroundColor: UIColor(Color(hex: style.textColor))]
+  }
+
+  /// The large marker without its arrowhead, also the route sign beside a vehicle at street zoom.
+  private func largeImage(_ fix: Vehicle) -> UIImage {
+    let mark = largeSize(fix)
+    return cached("large:" + key(fix), CGSize(width: mark.width + 8, height: mark.height + 8)) { ctx in
+      let style = style(fix), mode = mode(fix)
+      Self.paint(ctx, mode, mark, edge: CityMarks.largeEdge, color: UIColor(Color(hex: style.color)))
+      let icon = style.regional.flatMap { UIImage(named: $0.icon) }
+      icon?.draw(in: CGRect(x: -mark.width / 2 + 4, y: -9, width: 18, height: 18))
+      let text = style.text as NSString, attributes = letters(style), size = text.size(withAttributes: attributes)
+      text.draw(at: CGPoint(x: ((icon == nil ? 0 : 20) - size.width) / 2, y: (mode == "cable" ? 1 : 0) - size.height / 2),
+                withAttributes: attributes)
+    }
   }
 }

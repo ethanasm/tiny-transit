@@ -15,7 +15,7 @@ struct CityMarkersTests {
 
   private func item(_ x: Double, _ y: Double, bus: Bool = false, forward: CGPoint? = nil) -> CityMarkers.Item {
     CityMarkers.Item(centre: CGPoint(x: x, y: y), forward: forward ?? north, isBus: bus,
-                     full: around(x, y, 36), mini: around(x, y, 22))
+                     full: around(x, y, 36))
   }
 
   private func place(_ items: [CityMarkers.Item], blocked: [CGRect] = []) -> [CityMarkers.Placement] {
@@ -26,20 +26,9 @@ struct CityMarkersTests {
     hypot(Double(p.x) - x, Double(p.y) - y)
   }
 
-  @Test(arguments: [(60.0, [CityMarkers.Tier.full, .full]), (36.0, [.full, .mini]), (18.0, [.mini, .dot])])
-  func badgesShrinkAndThenBecomeDots(gap: Double, tiers: [CityMarkers.Tier]) {
+  @Test(arguments: [(60.0, [CityMarkers.Tier.full, .full]), (30.0, [.full, .dot]), (18.0, [.dot, .dot])])
+  func aVehicleWithoutRoomForItsBadgeGetsASmallMarker(gap: Double, tiers: [CityMarkers.Tier]) {
     #expect(place([item(100, 100), item(100 + gap, 100)]).map(\.tier) == tiers)
-  }
-
-  @Test func oneOfTwoCloseTrainsIsNamedWithTheOthersDotBesideIt() {
-    let pair = place([item(100, 100), item(104, 100)])
-    #expect(pair.map(\.tier) == [.mini, .dot])
-    #expect(distance(pair[1].centre, 104, 100) <= 18.01)
-    // Trim the edges, which are allowed to touch.
-    #expect(!pair[1].frame.insetBy(dx: 0.01, dy: 0.01).intersects(pair[0].frame))
-    // A third train there would be pushed too far, so all three are dots.
-    let queue = place([item(100, 100), item(104, 100), item(108, 100)])
-    #expect(queue.map(\.tier) == [.dot, .dot, .dot])
   }
 
   @Test func trainsAtOnePointGetADotEachOnTheirOwnSideOfTheTrack() {
@@ -47,8 +36,8 @@ struct CityMarkersTests {
     let placed = place([item(200, 200, forward: east), item(200, 200, forward: west), item(200, 200, forward: east)])
     #expect(placed.map(\.tier) == [.dot, .dot, .dot])
     #expect(placed[0].centre == CGPoint(x: 200, y: 200))
-    #expect(distance(placed[1].centre, 200, 193) < 0.01)
-    #expect(distance(placed[2].centre, 200, 207) < 0.01)
+    #expect(distance(placed[1].centre, 200, 186) < 0.01)
+    #expect(distance(placed[2].centre, 200, 214) < 0.01)
   }
 
   @Test func aBusNeverCostsATrainItsBadge() {
@@ -61,17 +50,16 @@ struct CityMarkersTests {
     let name = CGRect(x: 290, y: 290, width: 40, height: 20)
     let placed = place([item(15, 300), item(2, 2), item(200, 300), item(300, 300)],
                        blocked: [CGRect(x: 215, y: 290, width: 60, height: 20), name])
-    #expect(placed.map(\.tier) == [.mini, .dot, .mini, .dot])
+    #expect(placed.map(\.tier) == [.dot, .dot, .dot, .dot])
     // Clear of the name, but still next to its real position.
-    #expect(distance(placed[3].centre, 300, 300) <= 18.01)
+    #expect(distance(placed[3].centre, 300, 300) <= 23.01)
     #expect(!name.contains(placed[3].centre))
   }
 
-  @Test func aCrowdFallsBackToTheTruePosition() throws {
+  @Test func aVehicleStaysCloseByWhenNoSpotIsClear() {
     let crowd = place([CityMarkers.Item](repeating: item(200, 200), count: 60))
     #expect(crowd.count == 60)
-    let last = try #require(crowd.last)
-    #expect(last.tier == .dot && last.centre == CGPoint(x: 200, y: 200))
+    #expect(crowd.allSatisfy { $0.tier == .dot && distance($0.centre, 200, 200) <= 23.01 })
     let buried = CityMarkers.place([item(200, 200)], bounds: bounds, blocked: [around(200, 200, 80)]) { _ in false }
     #expect(buried.map(\.centre) == [CGPoint(x: 200, y: 200)])
   }
@@ -141,10 +129,10 @@ struct CityMarkersTests {
     func train(_ id: String, _ x: Double) -> CitySnapshot.Vehicle {
       CitySnapshot.Vehicle(id: id, destination: nil, mode: nil, line: "J", x: x, y: 516, angle: 0, time: 100)
     }
-    let west = camera.screen(744, 516), east = camera.screen(756, 516)
+    let west = camera.screen(742, 516), east = camera.screen(756, 516)
     // A station name just above leaves no room for either badge.
     fleet.reserved = [CGRect(x: west.x - 30, y: west.y - 18, width: 72, height: 12)]
-    fleet.update(camera: camera, selected: nil, vehicles: [train("west", 744), train("east", 756)], now: 100)
+    fleet.update(camera: camera, selected: nil, vehicles: [train("west", 742), train("east", 756)], now: 100)
     _ = UIGraphicsImageRenderer(size: camera.size).image { _ in fleet.draw(fleet.bounds) }
     #expect(fleet.hit(at: west) == "west" && fleet.hit(at: east) == "east")
     #expect(fleet.hit(at: CGPoint(x: west.x + 5, y: west.y)) == "west")

@@ -40,7 +40,7 @@ struct StripView: View {
               BadgeChip(text: t.token.badge, color: t.token.color, textColor: t.token.textColor, size: 12)
                 .overlay {
                   if t.token.tripId == selected {
-                    RoundedRectangle(cornerRadius: BadgeShape(t.token.badge).radius(25, wide: 6))
+                    BadgeOutline(t.token.badge, wide: 6)
                       .strokeBorder(Theme.ink, lineWidth: 2).padding(-3)
                   }
                 }

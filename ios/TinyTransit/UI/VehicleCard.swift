@@ -64,7 +64,7 @@ struct VehicleCard: View {
     .minimumScaleFactor(0.6)
     .padding(.horizontal, 8)
     .frame(minWidth: kind.long ? 54 : 46, minHeight: height)
-    .background(line, in: RoundedRectangle(cornerRadius: kind.radius(height, wide: height * 0.3)))
+    .background(line, in: BadgeOutline(card.badge, wide: height * 0.3))
     .fixedSize()
     .accessibilityHidden(true)
   }

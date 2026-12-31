@@ -16,7 +16,7 @@ struct CityMarkerMotionTests {
   private func item(_ x: Double, _ y: Double, held: Hold? = nil, east: Double = 0) -> CityMarkers.Item {
     let p = CGPoint(x: x, y: y)
     return CityMarkers.Item(centre: p, forward: CGPoint(x: east, y: east == 0 ? -1 : 0), isBus: false,
-                            full: around(p, 36), mini: around(p, 22), held: held)
+                            full: around(p, 36), held: held)
   }
 
   private func place(_ items: [CityMarkers.Item], blocked: [CGRect] = []) -> [CityMarkers.Placement] {
@@ -27,19 +27,19 @@ struct CityMarkerMotionTests {
     func second(_ gap: Double, _ held: Hold?) -> CityMarkers.Placement {
       place([item(100, 100, held: Hold(tier: .full)), item(100 + gap, 100, held: held)])[1]
     }
-    #expect(second(38, nil).tier == .mini)
+    #expect(second(38, Hold(tier: .dot, ready: true)).tier == .dot)
     #expect(second(38, Hold(tier: .full)).tier == .full)
-    #expect(second(35, Hold(tier: .full)).tier == .mini)
-    let tight = second(41, Hold(tier: .mini, ready: true))
-    #expect(tight.tier == .mini && !tight.wants)
-    let waiting = second(44, Hold(tier: .mini))
-    #expect(waiting.tier == .mini && waiting.wants)
-    #expect(second(44, Hold(tier: .mini, ready: true)).tier == .full)
+    #expect(second(35, Hold(tier: .full)).tier == .dot)
+    let tight = second(41, Hold(tier: .dot, ready: true))
+    #expect(tight.tier == .dot && !tight.wants)
+    let waiting = second(44, Hold(tier: .dot))
+    #expect(waiting.tier == .dot && waiting.wants)
+    #expect(second(44, Hold(tier: .dot, ready: true)).tier == .full)
   }
 
   @Test func theVehicleWithTheBadgeKeepsItWhateverTheOrder() {
-    let pair = place([item(100, 100, held: Hold(tier: .dot)), item(104, 100, held: Hold(tier: .mini))])
-    #expect(pair.map(\.tier) == [.dot, .mini])
+    let pair = place([item(100, 100, held: Hold(tier: .dot, ready: true)), item(130, 100, held: Hold(tier: .full))])
+    #expect(pair.map(\.tier) == [.dot, .full])
   }
 
   @Test func aDotStaysOnItsSideUntilItsPositionIsWellClear() {
@@ -47,17 +47,17 @@ struct CityMarkerMotionTests {
       CityMarkers.dots(items, bounds: bounds, avoiding: []) { _ in true }
     }
     let first = item(200, 200, held: Hold(tier: .dot))
-    let beside = Hold(tier: .dot, offset: CGPoint(x: 0, y: 7))
-    #expect(dots([first, item(205, 200, held: beside)])[1] == CGPoint(x: 205, y: 207))
-    #expect(dots([first, item(208, 200, held: beside)])[1] == CGPoint(x: 208, y: 207))
-    #expect(dots([first, item(211, 200, held: beside)])[1] == CGPoint(x: 211, y: 200))
-    let moved = dots([first, item(200, 207, held: Hold(tier: .dot)), item(200, 200, held: beside)])[2]
+    let beside = Hold(tier: .dot, offset: CGPoint(x: 0, y: 12))
+    #expect(dots([first, item(205, 200, held: beside)])[1] == CGPoint(x: 205, y: 212))
+    #expect(dots([first, item(213, 200, held: beside)])[1] == CGPoint(x: 213, y: 212))
+    #expect(dots([first, item(216, 200, held: beside)])[1] == CGPoint(x: 216, y: 200))
+    let moved = dots([first, item(200, 212, held: Hold(tier: .dot)), item(200, 200, held: beside)])[2]
     #expect(moved.y > 199.99)
     // A badge that stood far off leaves no dot out there.
     let home = dots([first, item(200, 200, held: Hold(tier: .full, offset: CGPoint(x: 120, y: 0)))])[1]
-    #expect(hypot(Double(home.x) - 200, Double(home.y) - 200) < 18.01)
+    #expect(hypot(Double(home.x) - 200, Double(home.y) - 200) < 23.01)
     // One on its way back never pushes out a dot that is there, whichever comes first.
-    #expect(dots([item(205, 200, held: beside), first]) == [CGPoint(x: 205, y: 207), CGPoint(x: 200, y: 200)])
+    #expect(dots([item(205, 200, held: beside), first]) == [CGPoint(x: 205, y: 212), CGPoint(x: 200, y: 200)])
   }
 
   @Test func twoTrainsCreepPastEachOtherWithoutAJump() {
