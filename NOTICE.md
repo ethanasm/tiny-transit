@@ -46,6 +46,10 @@ agency logo or endorsement.
   Authors, under the [SIL Open Font License 1.1](web/public/fonts/archivo-LICENSE.txt).
   `web/public/fonts/archivo.woff2` is cut down to Latin letters, one width (112) and
   weights 600 to 800, from the `@fontsource-variable/archivo` 6.0.2 package.
+- [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk), Copyright 2021 The Hanken
+  Grotesk Project Authors, under the [SIL Open Font License 1.1](web/public/fonts/hanken-grotesk-LICENSE.txt).
+  `web/public/fonts/hanken-grotesk.woff2` is cut down to Latin letters and weights 300 to 600,
+  from the `@fontsource-variable/hanken-grotesk` 6.0.2 package.
 
 ## Map sources and third-party material
 
@@ -124,8 +128,8 @@ and walking routes in `shared/data/city-network.json`.
   and has no affiliation with or endorsement from either district.
 
 
-The pictures in `web/public/front/` on the website's front page show this map, from
-the same sources.
+The website's front page draws this map's land and lines, and vehicles from the recorded
+demo, from the same sources: `web/public/front/`, made by `tools/front/lights.py`.
 
 ### LiDAR map
 
