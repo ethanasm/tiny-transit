@@ -503,6 +503,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       looking = undefined;
     }
     live = active;
+    // The other map's search adds to them too.
+    updateRecents();
     if (!active) {
       stopWatch();
       asked = false;
@@ -512,7 +514,6 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
         locationError = "";
       }
       me = undefined;
-      updateRecents();
       updateNear();
       return;
     }
@@ -1147,7 +1148,6 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     filtersChanged() {
       replan(true);
     },
-    recentsChanged: updateRecents,
     fit,
     moved,
     /** The location button: back to the rider, or to all of the trip on screen. */

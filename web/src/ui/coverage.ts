@@ -70,7 +70,6 @@ export function coverageControl(options: CoverageOptions) {
     clockReady: () => city?.clockReady(),
     agenciesChanged: () => city?.agenciesChanged(),
     /** The list of recent places has changed. */
-    recentsChanged: () => city?.recentsChanged(),
   };
 }
 
@@ -700,7 +699,6 @@ function cityMap({ app, sprites, fixture, lineOf, hidden, controls, search, rece
       sync();
     },
     redraw,
-    recentsChanged: trips.recentsChanged,
   };
 }
 
