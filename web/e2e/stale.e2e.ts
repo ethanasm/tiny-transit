@@ -27,7 +27,7 @@ for (const [width, height] of [[390, 844], [667, 375], [844, 390], [960, 600], [
       await expect(note).toBeVisible();
       await expect(async () => {
         const n = (await note.boundingBox())!;
-        for (const other of await page.locator(".sf-home, .sf-stop, .sf-trip, .vcard, .float, .float-zoom, .attrib-511").filter({ visible: true }).all()) {
+        for (const other of await page.locator(".sf-home, .sf-stop, .sf-trip, .vcard, .float, .float-zoom, .attrib").filter({ visible: true }).all()) {
           const o = await other.boundingBox();
           if (o) expect(n.x + n.width <= o.x || o.x + o.width <= n.x || n.y + n.height <= o.y || o.y + o.height <= n.y, await other.getAttribute("class") ?? "").toBe(true);
         }

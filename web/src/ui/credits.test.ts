@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CORNER_CREDIT, CREDITS, SF_CREDITS, SFMTA_NOTICE } from "./credits";
+import { CORNER_CREDIT, CORNER_OSM, CREDITS, SF_CREDITS, SFMTA_NOTICE } from "./credits";
 
 // The wording here is required by the data and art licences; these keep an edit from dropping it.
 describe("credits", () => {
@@ -13,6 +13,8 @@ describe("credits", () => {
 
   it("credits OpenStreetMap under the ODbL, linking to its copyright page", () => {
     expect(byId("osm")).toMatchObject({ text: "© OpenStreetMap contributors", href: "https://www.openstreetmap.org/copyright" });
+    // On the map itself, without a tap.
+    expect(CORNER_OSM).toEqual({ text: "© OpenStreetMap", href: "https://www.openstreetmap.org/copyright" });
   });
 
   it("links back to BART", () => {

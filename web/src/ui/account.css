@@ -97,9 +97,3 @@ body[data-night] .acct-provider.apple { background: #fff; color: #000; }
   .acct-main, .acct-second, .acct-plan, .acct-close { border: 1px solid ButtonText; }
   .acct-plan:has(:checked) { outline: 3px solid Highlight; }
 }
-
-/* The credits line with Account on it, on the narrowest phones. */
-@media (max-width: 389px) {
-  #app[data-sf]:has(.attrib-account) .attrib { max-width: none; }
-  .attrib-line:has(.attrib-account) { gap: 3px; padding: 0 7px; }
-}

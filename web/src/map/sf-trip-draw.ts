@@ -79,7 +79,7 @@ export function drawTrip(ctx: CanvasRenderingContext2D, cam: SfCamera, legs: Map
         // Beside the buttons at the top right.
         const x = Math.max(left + width / 2 + 6, Math.min(cam.width - width / 2 - (y < 140 ? 72 : 6), p.x));
         // The credit is there.
-        if (y > bottom - 62 && x - width / 2 < left + 165) continue;
+        if (y > bottom - 62 && x - width / 2 < left + 275) continue;
         if (y < 14 || y > cam.height - 14 || labels.some(l => Math.abs(l.y - y) < 29 && Math.abs(l.x - x) < (l.width + width) / 2 + 4)) continue;
         labels.push({x, y, width});
         named.add(name);

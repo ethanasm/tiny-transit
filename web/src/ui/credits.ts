@@ -1,5 +1,5 @@
 // The corner line stays on screen because 511's terms (Data Disseminator Agreement, 5.b) want
-// "Powered by 511.org", with a link, next to the data. The rest are in the map menu.
+// "Powered by 511.org", with a link, next to the data, and OpenStreetMap wants its name on the map. The rest are in the map menu.
 
 export interface Credit {
   id: string;
@@ -41,6 +41,8 @@ export const SF_CREDITS: readonly Credit[] = [
 
 /** The always-visible credit beside the map. */
 export const CORNER_CREDIT = { text: "Powered by 511.org", href: "https://511.org" } as const;
+/** OpenStreetMap wants its credit seen without a tap on a map drawn from its data, and both of ours are. */
+export const CORNER_OSM = { text: "© OpenStreetMap", href: "https://www.openstreetmap.org/copyright" } as const;
 
 export const NOT_AFFILIATED = "Tiny Transit is an independent project, not affiliated with BART, SFMTA, Caltrain, Golden Gate Transit, SamTrans or 511.org.";
 
@@ -60,13 +62,16 @@ function link(text: string, href: string): HTMLAnchorElement {
   return a;
 }
 
-/** "Powered by 511.org", just above the open panel on both maps. */
+/** The credits that stay on screen, just above the open panel on both maps. */
 export function credits(): HTMLElement {
   const wrap = document.createElement("div");
   wrap.className = "attrib";
   const corner = link(CORNER_CREDIT.text, CORNER_CREDIT.href);
   corner.className = "attrib-511";
-  wrap.append(corner);
+  const dot = document.createElement("span");
+  dot.textContent = "·";
+  dot.setAttribute("aria-hidden", "true");
+  wrap.append(corner, dot, link(CORNER_OSM.text, CORNER_OSM.href));
   return wrap;
 }
 

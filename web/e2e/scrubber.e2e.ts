@@ -46,7 +46,7 @@ test.describe("on a long map of Market", () => {
     const scrub = (await page.locator(".scrub").boundingBox())!;
     const float = (await page.locator(".float").boundingBox())!;
     const sheet = (await page.locator(".sheet").boundingBox())!;
-    const credit = (await page.locator(".attrib-511").boundingBox())!;
+    const credit = (await page.locator(".attrib").boundingBox())!;
     expect(scrub.y).toBeGreaterThan(float.y + float.height);
     expect(scrub.y + scrub.height).toBeLessThan(sheet.y);
     expect(scrub.x).toBeGreaterThan(credit.x + credit.width);

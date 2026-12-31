@@ -44,7 +44,7 @@ test("while payment is switched off, the page is as it was", async ({ page }) =>
   const calls = await server(page, null);
   await page.goto("/");
   await expect.poll(() => calls).toContain("GET /api/sf-vehicles");
-  await expect(page.locator(".coverage")).toBeVisible();
+  await expect(page.locator(".sf-home")).toBeVisible();
   await expect(bar(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Account" })).toHaveCount(0);
   expect(calls.filter((c) => /account|pass|billing/.test(c))).toEqual([]);
@@ -64,7 +64,7 @@ test("someone signed out sees a labelled recording and can sign in", async ({ pa
   await expect(page.getByText("Recorded demo, not live", { exact: true })).toBeVisible();
   await expect(bar(page)).toContainText("14 days free, then $1.99 a month or $19.99 a year.");
   // Nothing here should pass for live times or a trip to take.
-  for (const hidden of [".coverage", ".sf-ask", ".sf-near"]) await expect(page.locator(hidden)).toBeHidden();
+  for (const hidden of [".sf-home", ".sf-near", ".map-note"]) await expect(page.locator(hidden).filter({ visible: true })).toHaveCount(0);
   await bar(page).getByRole("button", { name: "Try it free" }).click();
   await expect(dialog(page).getByRole("link", { name: "Continue with Google" })).toHaveAttribute("href", /^\/api\/auth\/google\?return=/);
   await expect(dialog(page).getByRole("link", { name: "Continue with Apple" })).toHaveAttribute("href", /^\/api\/auth\/apple\?return=/);
@@ -72,18 +72,25 @@ test("someone signed out sees a labelled recording and can sign in", async ({ pa
   await expect(dialog(page)).toBeHidden();
 });
 
-for (const width of [320, 360, 390, 1280]) test(`the offer sits between the map and its footer, over neither, ${width} wide`, async ({ page }) => {
+for (const width of [320, 360, 390, 1280]) test(`the offer sits under the map's credit and buttons, and panels stop above it, ${width} wide`, async ({ page }) => {
   await page.setViewportSize({ width, height: 700 });
   await server(page, signedOut);
   await page.goto("/");
   await expect(bar(page)).toBeVisible();
   // Its words fit inside it.
   await expect.poll(() => bar(page).evaluate((b) => b.scrollHeight - b.clientHeight)).toBeLessThanOrEqual(0);
-  const map = (await page.locator(".sf-map").boundingBox())!;
+  const bottom = async (what: string) => {
+    const b = (await page.locator(what).boundingBox())!;
+    return b.y + b.height;
+  };
   const offer = (await bar(page).boundingBox())!;
-  const footer = (await page.locator(".sf-legend").boundingBox())!;
-  expect(map.y + map.height).toBeLessThanOrEqual(offer.y + 1);
-  expect(offer.y + offer.height).toBeLessThanOrEqual(footer.y + 1);
+  expect(offer.y + offer.height).toBeCloseTo(700, 0);
+  expect(await bottom(".attrib")).toBeLessThanOrEqual(offer.y);
+  await page.locator(".float-menu").click();
+  await expect(page.locator("#map-menu")).toBeVisible();
+  await expect.poll(() => bottom("#map-menu")).toBeLessThanOrEqual(offer.y + 1);
+  // There is no live data for Market Street here.
+  await expect(page.locator(".menu-maps")).toBeHidden();
 });
 
 test("after signing in, a plan leads to the payment page", async ({ page }) => {

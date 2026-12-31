@@ -560,7 +560,9 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       const hidden = !names.length && hooks.allHidden(stop);
       const message = hidden ? "The services here are hidden." :
         hooks.feedDown() ? "Live departures are unavailable right now." :
-        hooks.busStop(stop) ? "No buses are on their way here right now." : "Nothing leaves here in the next hour.";
+        hooks.busStop(stop) ? "No buses are on their way here right now." :
+        // Without a direction there is no telling whether anything leaves.
+        names.length ? "Nothing leaves here in the next hour." : "Arrival estimates unavailable right now.";
       rows.replaceChildren(el("p", "sf-empty", message));
       if (hidden) rows.append(button("Show them", () => hooks.showServices(stop!), "d-btn quiet wide"));
       tabs.hidden = !names.length;

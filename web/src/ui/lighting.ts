@@ -180,11 +180,14 @@ export function mapSettings(app: HTMLElement, { controls, hidden, onChange, setN
   }
   const key = more("How to read the map", "map-key", () => mapKey(hidden));
   const credits = more("Map and data credits", "credits", () => creditList(app.hasAttribute("data-sf")));
-  const privacy = el("a", "d-row", "Privacy policy");
-  privacy.href = "/privacy";
-  privacy.target = "_blank";
-  privacy.rel = "noopener";
-  body.append(maps, lights, list, all, zoomRow, key.row, key.box, credits.row, credits.box, privacy);
+  const pages = [["Privacy policy", "/privacy"], ["Terms", "/terms"]].map(([name, href]) => {
+    const a = el("a", "d-row", name);
+    a.href = href!;
+    a.target = "_blank";
+    a.rel = "noopener";
+    return a;
+  });
+  body.append(maps, lights, list, all, zoomRow, key.row, key.box, credits.row, credits.box, ...pages);
   app.append(panel);
   const sheet = new BottomSheet(panel, { scroller: () => body, middle: 0.74 });
 

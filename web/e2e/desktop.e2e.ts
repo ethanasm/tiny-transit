@@ -29,7 +29,7 @@ test("wide screens: the planner in a panel at the left, the map under it, a vehi
   await expect(page.locator(".sheet .row").last()).toBeInViewport({ ratio: 1 });
   // The credit is over the map, beside the panel.
   await expect(page.getByRole("link", { name: "Powered by 511.org" })).toBeVisible();
-  const attrib = (await page.locator(".attrib-511").boundingBox())!;
+  const attrib = (await page.locator(".attrib").boundingBox())!;
   expect(attrib.x).toBeGreaterThan(panel);
   expect(attrib.y + attrib.height).toBeLessThanOrEqual(900);
 

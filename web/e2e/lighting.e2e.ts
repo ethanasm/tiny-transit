@@ -35,7 +35,7 @@ test("Auto uses San Francisco time and overrides survive a reload without moving
   });
   const before = await camera();
   await toggle.click();
-  await expect(page.getByRole("button", { name: "Muni vehicle types" })).toBeFocused();
+  await expect(page.locator("#map-menu").getByRole("heading", { name: "Map" })).toBeFocused();
   await expect(page.locator("#light-auto")).toHaveAttribute("aria-pressed", "true");
   await page.locator("#light-night").click();
   await expect(toggle).toHaveAccessibleName("Map settings, lighting night");
@@ -59,10 +59,9 @@ test("switching and dismissing lighting leave the followed trip alone", async ({
   const ride = page.getByRole("region", { name: "Your ride" });
   await expect(ride).toBeVisible();
   const id = await page.locator("body").getAttribute("data-highlight");
-  const toggle = page.locator(".lighting-toggle");
+  const toggle = page.locator(".float-menu");
   await toggle.click();
   await page.locator("#light-night").click();
-  await toggle.click();
   await page.keyboard.press("Escape");
   await expect(toggle).toBeFocused();
   await expect(ride).toBeVisible();
@@ -79,10 +78,9 @@ test("the open map lights the Ferry Building clock when returning after sunset",
   await page.clock.setFixedTime(new Date("2026-12-15T01:00:00Z"));
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await failed;
-  const toggle = page.locator(".lighting-toggle");
+  const toggle = page.locator(".float-menu");
   await toggle.click();
   await page.locator("#light-day").click();
-  await toggle.click();
   await page.locator("#light-night").click();
   await expect.poll(lit).toBe(true);
 });
@@ -98,7 +96,7 @@ test("real LiDAR lights the Ferry Building at Pacific sunset, reload and overrid
   await page.reload();
   await mapOnScreen(page);
   await expect.poll(lit).toBe(true);
-  await page.locator(".lighting-toggle").click();
+  await page.locator(".float-menu").click();
   await page.locator("#light-day").click();
   await expect.poll(lit).toBe(false);
 });

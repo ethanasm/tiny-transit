@@ -85,7 +85,7 @@ test("Market opens with Embarcadero and the Ferry Building clear of the controls
   await page.goto("/?fixture=1");
   await expect(page.locator(".sheet h1")).toHaveText("Leaving Embarcadero");
   const controls = (await page.locator(".float").boundingBox())!;
-  const credit = (await page.locator(".attrib-511").boundingBox())!;
+  const credit = (await page.locator(".attrib").boundingBox())!;
   const station = await placeOf(page, "embarcadero");
   const ferry = await screenOf(page, FERRY_BUILDING);
   // The control has the top right corner to itself: the station and its name are left of it.
