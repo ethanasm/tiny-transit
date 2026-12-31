@@ -271,7 +271,8 @@ async function finishSignIn(
 /**
  * Counts a finished sign-in. It says nothing about who it was, except whether they never pay, so that the
  * maintainer's own can be left out. Never add an account, email or session here, and never match these lines to
- * accounts, not even by time: the privacy policy and Apple's privacy answers say they aren't tied to anyone.
+ * accounts, not even by time: the privacy policy says they name nobody. Apple's privacy answers still call them
+ * linked, because their time could be matched to a session.
  * Sign-ins by the maintainer's test accounts aren't logged at all. It never throws: nobody is kept out because a sign-in couldn't be counted.
  */
 async function noteSignIn(userId: string, provider: Provider, platform: "web" | "app", deps: AccountDeps): Promise<void> {
