@@ -241,6 +241,7 @@ struct PlansView: View {
           }
         }
         .foregroundStyle(Theme.ink)
+        .padding(.vertical, 10)
         .frame(minHeight: 66)
         Hairline()
       }

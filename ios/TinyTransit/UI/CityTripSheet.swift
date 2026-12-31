@@ -320,6 +320,8 @@ struct CityActiveTrip: View {
       .buttonStyle(.action)
       .accessibilityIdentifier("city-next")
     }
+    // The buttons stay on screen, so past this size they would push the trip itself off it.
+    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
   }
 
   // MARK: - The rest
