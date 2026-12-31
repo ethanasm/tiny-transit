@@ -280,7 +280,7 @@ final class Access: PassSource {
     return try await shop.plans()
   }
 
-  /// False when they changed their mind on Apple's sheet.
+  /// False when they changed their mind on Apple’s sheet, or Apple stopped the purchase itself.
   func buy(_ plan: Plan) async throws -> Bool {
     try await startShop()
     guard failing == nil else { throw ShopError.failing }
