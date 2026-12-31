@@ -77,21 +77,25 @@ export function accountHooks(env: BillingEnv, overrides: Partial<BillingDeps> = 
     async describe(userId) {
       const b = billing();
       const now = deps.now();
-      const { selling } = accountsConfig(env)!;
+      const { selling, signInPeople } = accountsConfig(env)!;
       const { until, free, subscriptions } = await b.access(userId, now);
-      return { access: until !== null, free, subscriptions: subscriptions.map((s) => describeOne(s, now)), trialUsed: await b.store.trialUsed(userId), canSubscribe: selling && b.stripe !== null };
+      return { access: until !== null, free, subscriptions: subscriptions.map((s) => describeOne(s, now)), trialUsed: await b.store.trialUsed(userId), canSubscribe: selling && b.stripe !== null,
+        // Let in early, so the page doesn't send them back to the front page, and nothing is for sale to them there.
+        ...(await b.store.isListed(userId, signInPeople ?? new Set()) ? { open: undefined, selling: false, currency: null } : {}) };
     },
   };
 }
 
-/** Whether the person with this browser's session has access. */
-export async function hasAccess(request: Request, env: BillingEnv, accounts: AccountsConfig, overrides: Partial<BillingDeps> = {}): Promise<boolean> {
+/** Whether the person with this browser's session has access, or may sign in before the website opens. */
+export async function mayEnter(request: Request, env: BillingEnv, accounts: AccountsConfig, overrides: Partial<BillingDeps> = {}): Promise<boolean> {
   const deps = { ...defaults, ...overrides };
   const token = cookie(request, SESSION);
   const now = deps.now();
   // Not `session`, which extends it: the page's next request does that, and sends the longer cookie.
   const row = token ? await new AccountStore(accounts.db).sessionRow(await sha256(token), now) : null;
-  return row !== null && (await new Billing(accounts, billingConfig(env, accounts), deps).access(row.user_id, now)).until !== null;
+  if (!row) return false;
+  const billing = new Billing(accounts, billingConfig(env, accounts), deps);
+  return await billing.store.isListed(row.user_id, accounts.signInPeople ?? new Set()) || (await billing.access(row.user_id, now)).until !== null;
 }
 
 export async function handleBilling(request: Request, env: BillingEnv, overrides: Partial<BillingDeps> = {}): Promise<Response | null> {
