@@ -55,6 +55,7 @@ struct TripStageTests {
     (bart.legs[1].line, bart.legs[1].mode) = ("Y", "bart")
     let walk = try #require(stage(bart, TripProgress(), 0))
     #expect(walk.number == "~7 min" && walk.kicker == "Leave in ~3 min" && walk.tone == .plain)
+    #expect(TripStage.spoken(walk.kicker) == "Leave in about 3 min")
     #expect(walk.detail == "4 min walk · Y leaves at 9:46 · Estimated")
     var progress = TripProgress()
     progress.step = 1

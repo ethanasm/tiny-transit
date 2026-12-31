@@ -170,7 +170,7 @@ struct CityOptionsSheet: View {
     let legs = trip.legs.map { leg in
       leg.walking ? "walk \(plural(leg.minutes, "minute"))" : "\(CityRail.serviceName(leg.mode)) \(lines.name(leg)) toward \(leg.destination)"
     }
-    return ([headline(trip).0, arrival(trip, journey)] + legs + [note(trip), summary(trip)].compactMap { $0 }).joined(separator: ", ")
+    return ([TripStage.spoken(headline(trip).0), arrival(trip, journey)] + legs + [note(trip), summary(trip)].compactMap { $0 }).joined(separator: ", ")
   }
 
   /// "9:40, 10:00", with its line on one that differs: "9:40, K 9:41".
@@ -289,10 +289,11 @@ struct CityActiveTrip: View {
   private func heading(_ stage: TripStage, _ trip: CityPlanner.Trip) -> some View {
     let time = BigTime(stage.number)
     return VStack(alignment: .leading, spacing: 3) {
-      if !stage.kicker.isEmpty { Text(stage.kicker).font(.rowTitle).foregroundStyle(color(stage.tone)) }
+      if !stage.kicker.isEmpty { Text(stage.kicker).font(.rowTitle).foregroundStyle(color(stage.tone)).accessibilityLabel(TripStage.spoken(stage.kicker)) }
       HStack(alignment: .firstTextBaseline, spacing: 6) {
         Text(time.number).font(.system(size: min(84, (time.unit.isEmpty ? 38 : 60) * scale), weight: .bold).width(.expanded)).monospacedDigit()
           .contentTransition(.numericText(countsDown: true))
+          .accessibilityLabel(TripStage.spoken(time.number))
         if !time.unit.isEmpty { Text(time.unit).font(.sheetTitle) }
       }
       .lineLimit(1).minimumScaleFactor(0.5)

@@ -49,7 +49,7 @@ extension CityPlanner {
   struct Leg: Codable, Sendable, Equatable {
     let kind, from: String
     var to, line: String
-    let mode: String
+    var mode: String
     var destination: String
     var vehicleId: String
     var path: [Point]
@@ -404,6 +404,9 @@ struct TripStage: Equatable {
   static func certainty(_ ride: CityPlanner.Leg, fresh: Bool) -> String {
     !fresh ? "Updating…" : ride.live ? "Live" : "Estimated"
   }
+
+  /// "~7 min" as VoiceOver should say it.
+  static func spoken(_ text: String) -> String { text.replacingOccurrences(of: "~", with: "about ") }
 
   /// For a whole trip in the list, which is only as sure as its least sure ride.
   static func certainty(_ trip: CityPlanner.Trip, fresh: Bool) -> String {
