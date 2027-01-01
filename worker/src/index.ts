@@ -55,8 +55,8 @@ export class TransitHub extends DurableObject<Env> {
     });
   }
 
-  async sfVehicles(buses: boolean | "regional") {
-    return this.poller.sfVehicles(Math.floor(Date.now() / 1000), buses);
+  async sfVehicles(buses: boolean | "regional", patient = false) {
+    return this.poller.sfVehicles(Math.floor(Date.now() / 1000), buses, patient);
   }
 
   async health() {
@@ -88,7 +88,7 @@ export default {
   async fetch(request, env): Promise<Response> {
     const hub = env.TRANSIT.getByName("corridor");
     return serve(request, env as Env & BillingEnv, {
-      sfVehicles: (buses) => hub.sfVehicles(buses),
+      sfVehicles: (buses, patient) => hub.sfVehicles(buses, patient),
       snapshot: () => hub.snapshot(),
       health: () => hub.health(),
       bartTrains: () => hub.bartTrains(),

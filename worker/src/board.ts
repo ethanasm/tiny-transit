@@ -17,7 +17,7 @@ import type { CityFeed } from "./poller";
 import { isDailyRun } from "./upkeep";
 
 export interface BoardData {
-  sfVehicles: (buses: boolean) => Promise<CityFeed>;
+  sfVehicles: (buses: boolean, patient?: boolean) => Promise<CityFeed>;
 }
 
 const PATH = "/api/board";
@@ -36,7 +36,7 @@ export const MOST_CODES = 50;
 /** Codes an account can look up in TRY_SECONDS. With every code in use, one look-up in 20,000 finds one. */
 export const MOST_TRIES = 10;
 export const TRY_SECONDS = 900;
-/** Screens an account can have, and everyone together. One that is always on takes 1,920 of the Free plan's 100,000 requests a day, so 20 take 38% of them. */
+/** Screens an account can have, and everyone together. One that is always on takes 960 of the Free plan's 100,000 requests a day, so 20 take 19% of them. */
 export const MOST_PER_PERSON = 5;
 export const MOST_DISPLAYS = 20;
 const WARN_AT = 0.8;
@@ -44,8 +44,12 @@ const WARN_AT = 0.8;
 export const DISPLAY_SECONDS = 30 * 86_400;
 /** How long a screen goes on before the subscription is looked up again. The same as a pass. */
 export const CHECK_SECONDS = 3_600;
-/** Seconds between a screen's reads. It is told, so that this can change without a new version. */
-const REFRESH_SECONDS = 45;
+/**
+ * Seconds between a screen's reads. It is told, so that this can change without a new version. Muni's positions are
+ * fetched every 150 s and its predictions every 240 s (budget.ts), so asking twice as often shows nothing newer of
+ * Muni's as long as the read waits for both. Only BART's, fetched every 20 s, are older for it: 45 s on average, not 22.
+ */
+const REFRESH_SECONDS = 90;
 const MAX_BODY = 1_024;
 
 /** What a screen can say it is. Nothing else it says is shown to the person who confirms it. */
@@ -161,16 +165,19 @@ async function pair(request: Request, accounts: AccountsConfig, boards: Boards, 
   const key = randomToken(), keyHash = await sha256(key), expiresAt = now + CODE_SECONDS;
   // Another screen may have the same code, at worst one time in 20,000, or others took the last places meanwhile.
   for (let tries = 0; tries < 5; tries++) {
-    const { all, own, over } = await boards.countCodes(source, now);
+    const { all, own, over, most } = await boards.countCodes(source, now);
     if (own >= MOST_CODES_PER_SOURCE) return json({ error: "too many codes" }, 429);
-    if (all >= MOST_CODES) {
+    // With none left, a place that has several gives one up to a place that has fewer. So it takes 50 places to keep others out.
+    const swap = all >= MOST_CODES && most >= own + 2;
+    if (all >= MOST_CODES && !swap) {
       log(JSON.stringify({ event: "board_codes_full", ...usage("board_codes", all, MOST_CODES), alert: "action" }));
       return json({ error: "Metro Board unavailable" }, 503);
     }
     if (over) await boards.clearCodes(now);
     const code = newCode();
-    if (!(await boards.addCode(await codeHash(accounts, code), keyHash, kind, source, now, expiresAt))) continue;
-    if (all + 1 >= warnAt(MOST_CODES)) log(JSON.stringify({ event: "limit.warning", ...usage("board_codes", all + 1, MOST_CODES), threshold: WARN_AT * 100 }));
+    if (!(await boards.addCode(await codeHash(accounts, code), keyHash, kind, source, now, expiresAt, swap))) continue;
+    const open = Math.min(all + 1, MOST_CODES);
+    if (open >= warnAt(MOST_CODES)) log(JSON.stringify({ event: "limit.warning", ...usage("board_codes", open, MOST_CODES), threshold: WARN_AT * 100 }));
     return json({ code, key, expiresAt, ask: askAfter(0) }, 201);
   }
   throw new Error("no free code");
@@ -218,7 +225,7 @@ async function read(request: Request, boards: Boards, access: (userId: string) =
     }
     await boards.seen(hash, now, Math.min(until, now + CHECK_SECONDS));
   }
-  const city = await data.sfVehicles(true);
+  const city = await data.sfVehicles(true, true);
   // It may have been removed while the agencies were asked.
   if (!(await boards.display(hash, now))) return json({ error: "not paired" }, 401);
   return json({ generatedAt: now, refresh: REFRESH_SECONDS, city });
@@ -261,18 +268,42 @@ class Boards {
     ]);
   }
 
-  async countCodes(source: string, now: number): Promise<{ all: number; own: number; over: number }> {
-    return (await this.db.prepare("SELECT COUNT(CASE WHEN expires_at > ?2 THEN 1 END) AS 'all', COUNT(CASE WHEN expires_at > ?2 AND source_hash = ?1 THEN 1 END) AS own, COUNT(CASE WHEN expires_at <= ?2 THEN 1 END) AS over FROM board_pairings")
-      .bind(source, now).first<{ all: number; own: number; over: number }>())!;
+  /** `own` are this place's, `most` those that nobody has confirmed of the place with the most, and `over` have run out. */
+  async countCodes(source: string, now: number): Promise<{ all: number; own: number; most: number; over: number }> {
+    const { results } = await this.db.prepare(
+      `SELECT source_hash = ?1 AS mine, COUNT(CASE WHEN expires_at > ?2 THEN 1 END) AS open, COUNT(CASE WHEN expires_at > ?2 AND user_id IS NULL THEN 1 END) AS free,
+       COUNT(CASE WHEN expires_at <= ?2 THEN 1 END) AS over FROM board_pairings GROUP BY source_hash`,
+    ).bind(source, now).all<{ mine: number; open: number; free: number; over: number }>();
+    const total = (of: "open" | "over") => results.reduce((n, r) => n + r[of], 0);
+    return { all: total("open"), own: results.find((r) => r.mine)?.open ?? 0, most: Math.max(0, ...results.map((r) => r.free)), over: total("over") };
   }
 
-  /** False when another screen has the code, or when a limit is reached. It counts for itself, as many can be asked for at once. */
-  async addCode(codeHash: string, keyHash: string, kind: string, source: string, now: number, expiresAt: number): Promise<boolean> {
-    return (await this.db.prepare(
+  /**
+   * False when another screen has the code, or when a limit is reached. It counts for itself, as many can be asked for at once.
+   * `swap` first takes the oldest code of the place with the most, if it still has two more than this one and none are left.
+   */
+  async addCode(codeHash: string, keyHash: string, kind: string, source: string, now: number, expiresAt: number, swap: boolean): Promise<boolean> {
+    const id = crypto.randomUUID();
+    const add = this.db.prepare(
       `INSERT INTO board_pairings (id, code_hash, key_hash, kind, source_hash, created_at, expires_at)
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 FROM (SELECT COUNT(*) AS n, COUNT(CASE WHEN source_hash = ?5 THEN 1 END) AS own FROM board_pairings WHERE expires_at > ?6)
        WHERE n < ?8 AND own < ?9 ON CONFLICT (code_hash) DO NOTHING RETURNING id`,
-    ).bind(crypto.randomUUID(), codeHash, keyHash, kind, source, now, expiresAt, MOST_CODES, MOST_CODES_PER_SOURCE).first()) !== null;
+    ).bind(id, codeHash, keyHash, kind, source, now, expiresAt, MOST_CODES, MOST_CODES_PER_SOURCE);
+    if (!swap) return (await add.first()) !== null;
+    // One transaction, so nobody else gets the place that was made.
+    await this.db.batch([
+      this.db.prepare(
+        `DELETE FROM board_pairings WHERE id = (
+           SELECT id FROM board_pairings JOIN (
+             SELECT source_hash AS source, COUNT(*) AS free FROM board_pairings WHERE expires_at > ?2 AND user_id IS NULL GROUP BY source_hash ORDER BY free DESC LIMIT 1
+           ) ON source_hash = source
+           WHERE expires_at > ?2 AND user_id IS NULL AND free >= 2 + (SELECT COUNT(*) FROM board_pairings WHERE source_hash = ?1 AND expires_at > ?2)
+           ORDER BY created_at LIMIT 1
+         ) AND (SELECT COUNT(*) FROM board_pairings WHERE expires_at > ?2) >= ?3`,
+      ).bind(source, now, MOST_CODES),
+      add,
+    ]);
+    return (await this.db.prepare("SELECT 1 AS yes FROM board_pairings WHERE id = ?").bind(id).first()) !== null;
   }
 
   async countTry(userId: string, now: number): Promise<number> {

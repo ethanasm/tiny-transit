@@ -235,6 +235,22 @@ describe("Poller", () => {
       expect(logs.filter((l) => l.includes("feed_slow"))).toHaveLength(1);
     });
 
+    it("waits a second for Muni's predictions only for a screen that won't ask again soon", async () => {
+      const p = make();
+      await p.sfVehicles(T);
+      stall("tripupdates");
+      const fetched = () => net.calls.filter((u) => u.includes("tripupdates")).length;
+      const before = fetched();
+      const map = p.sfVehicles(T + 300, true);
+      expect(await pending(map, 500)).toBe(false);
+      const board = p.sfVehicles(T + 300, true, true);
+      expect(await pending(board, 400)).toBe(true);
+      expect(await pending(board, 600)).toBe(false);
+      resume.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetched()).toBe(before + 1);
+    });
+
     it("waits for a slow regional feed only on the first visit in a while", async () => {
       const p = make();
       stall("agency=RG");
