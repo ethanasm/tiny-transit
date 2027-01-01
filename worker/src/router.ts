@@ -1,6 +1,7 @@
 // HTTP routes. Anything outside /api/ goes to static assets (null here).
 import type { Snapshot } from "../../shared/src/contract";
 import type { Log } from "./axiom";
+import type { BartTrains } from "./bart-details";
 import type { CityFeed, Health } from "./poller";
 import type { PublicView } from "./public-data";
 import { scheduleDays } from "./upkeep";
@@ -9,6 +10,8 @@ export interface ApiDeps {
   sfVehicles: (buses: boolean | "regional") => Promise<CityFeed>;
   snapshot: () => Promise<Snapshot>;
   health: () => Promise<Health>;
+  /** Each BART train's length and lateness. */
+  bartTrains?: () => Promise<BartTrains>;
   /** The free map's data, without times (public-data.ts). */
   publicJson?: (view: PublicView) => Promise<string>;
   /** Shared by everyone at one Cloudflare location. Only the free map's answers go in it. */
@@ -24,7 +27,7 @@ export interface ApiDeps {
 }
 
 /** The only addresses that are logged as they are, so nothing a visitor typed ends up in a log. */
-const ROUTES = new Set(["/api/snapshot", "/api/sf-vehicles", "/api/static", "/api/public/snapshot", "/api/public/sf-vehicles", "/api/public/service"]);
+const ROUTES = new Set(["/api/bart-trains", "/api/snapshot", "/api/sf-vehicles", "/api/static", "/api/public/snapshot", "/api/public/sf-vehicles", "/api/public/service"]);
 /** Seconds that one answer of the free map serves everyone. */
 const SHARED = 5;
 
@@ -101,6 +104,14 @@ async function answer(request: Request, url: URL, deps: ApiDeps): Promise<Respon
     } catch (err) {
       (deps.log ?? console.error)(JSON.stringify({ event: city ? "sf_vehicles_failed" : "snapshot_failed", error: err instanceof Error ? err.name : "unknown" }));
       return json(JSON.stringify({ error: "snapshot unavailable" }), 503, "no-store");
+    }
+  }
+  if (pathname === "/api/bart-trains" && deps.bartTrains) {
+    try {
+      return json(JSON.stringify(await deps.bartTrains()), 200, "no-store");
+    } catch (err) {
+      (deps.log ?? console.error)(JSON.stringify({ event: "bart_trains_failed", error: err instanceof Error ? err.name : "unknown" }));
+      return json(JSON.stringify({ error: "BART trains unavailable" }), 503, "no-store");
     }
   }
   const view = publicView(url);

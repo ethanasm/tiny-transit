@@ -67,6 +67,7 @@ describe("Axiom logs", () => {
     expect(level({ feed: "muniTrips", status: 429 })).toBe("warn");
     expect(level({ feed: "bart", status: 403 })).toBe("warn");
     expect(level({ feed: "bartAlerts", status: 403 })).toBe("warn");
+    expect(level({ feed: "bartElevators", status: 403 })).toBe("warn");
     expect(level({ feed: "muniAlerts", status: 403 })).toBe("error");
   });
 

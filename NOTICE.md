@@ -208,6 +208,8 @@ This data stays under its providers' terms:
 - Muni and Caltrain data, Golden Gate Transit routes and stops, and regional
   bus positions are provided by [511.org](https://511.org) under the [511 Data
   Disseminator Agreement](https://511.org/media/6658/show).
+- BART train lengths and elevator outages come from its
+  [API](https://www.bart.gov/schedules/developers/api), under the same license.
 - BART data is provided by [BART](https://www.bart.gov/schedules/developers)
   under the [BART Developer License Agreement](https://www.bart.gov/schedules/developers/developer-license-agreement).
 

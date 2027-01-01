@@ -14,13 +14,14 @@ The Worker and one Durable Object share upstream requests across visitors. The a
 | `/api/sf-vehicles?buses=1` | Citywide rail and bus reports with headings and destinations. Omit the query for rail only. `upcoming` has BART trains with times to list but no place on the map yet. `stale` says when Muni or BART data is behind. |
 | `/api/sf-vehicles?buses=regional` | Golden Gate Transit and SamTrans positions with GPS coordinates and compass bearings for Market Street |
 | `/api/public/snapshot`, `/api/public/sf-vehicles` | The same vehicles for the free map, with no arrival times at all. BART trains are marked `estimated`, since BART reports no positions |
-| `/api/public/service` | Muni's and BART's service notices, and the Muni trips that are cancelled or skip stops. `known: false` means the list couldn't be read, is too old or was too long to keep whole, which isn't the same as no notices |
+| `/api/public/service` | Muni's and BART's service notices, BART's elevators that are out, and the Muni trips that are cancelled or skip stops. `known: false` means the list couldn't be read, is too old or was too long to keep whole, which isn't the same as no notices |
+| `/api/bart-trains` | Needs a pass. How many cars each BART train has and how late it is, by trip id, and the departures BART has cancelled. A train that can't be told from another is left out |
 
 ### The free map's data
 
 The `/api/public/` addresses need a pass like the others until `PUBLIC_MAP` is `"on"` in [`wrangler.jsonc`](wrangler.jsonc), which needs the maintainer's yes. [`worker/src/public-data.ts`](src/public-data.ts) copies named fields only, so a new field stays out of the free answers until someone adds it there. Everyone at one Cloudflare location shares an answer for five seconds. `/api/snapshot` and `/api/sf-vehicles` always need a pass: installed iPhone apps ask for one only after a 402, so an answer without times there would leave their subscribers without times.
 
-Muni's notices come from 511 every 20 minutes and BART's from BART every 2, and only while someone has asked for `/api/public/service` in the past hour. To make room in 511's 60 requests an hour, the other 511 feeds then slow down a little ([`worker/src/budget.ts`](src/budget.ts)).
+Muni's notices come from 511 every 20 minutes and BART's from BART every 2, and only while someone has asked for `/api/public/service` in the past hour. Train lengths and elevators come from BART's older API every 30 and 60 seconds while someone asks, with the `BART_API_KEY` secret or else the key BART prints for everyone, and are kept in memory only. To make room in 511's 60 requests an hour, the other 511 feeds then slow down a little ([`worker/src/budget.ts`](src/budget.ts)).
 
 ## Accounts and subscriptions
 

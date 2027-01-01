@@ -7,6 +7,7 @@ import type { TripIndex } from "../../shared/src/lines";
 import { corridorVehicles, markOnTrip, muniTrips, muniVehicles, overdueStops } from "../../shared/src/muni";
 import { ALERT_INTERVALS, callsInHour, type Feed, type FetchState, INTERVALS, type PositionBudget, type RequestFeed, reserve, type Scope } from "./budget";
 import { publicCity, type PublicService, publicSnapshot, type PublicView } from "./public-data";
+import { BartDetails, type BartTrains, joinTrains } from "./bart-details";
 import { type Changes, inForce, muniChanges, type NoticeAgency, type Notices, noticesOf } from "./service-facts";
 import { type CityTrip, cityTrips, PREDICTIONS_LAST, withPredictions } from "./sf-predictions";
 import { cityBart, cityPositions, muniSign, regionalPositions, type CityVehicle, type UpcomingTrain } from "./sf-vehicles";
@@ -116,6 +117,8 @@ export interface PollerStore {
 export interface PollerDeps {
   fetch: (url: string, init?: RequestInit) => Promise<Response>;
   token: string;
+  /** For BART's older API. Without it nothing is known of train lengths and elevators. */
+  bartKey?: string;
   staticData: StaticData;
   index: TripIndex;
   store: PollerStore;
@@ -236,9 +239,11 @@ export class Poller {
 
   /** Keeps the stops that a late Muni vehicle is still short of. */
   private readonly putOff: ReturnType<typeof overdueStops>;
+  private readonly bartDetails: BartDetails;
 
   constructor(private readonly deps: PollerDeps) {
     this.putOff = overdueStops(deps.staticData);
+    this.bartDetails = new BartDetails({ fetch: deps.fetch, key: deps.bartKey ?? "", log: (event) => this.log(event), stations: new Set(Object.values(deps.index.bart.platforms)) });
   }
 
   async snapshot(now: number): Promise<Snapshot> {
@@ -309,7 +314,7 @@ export class Poller {
   async service(now: number): Promise<PublicService> {
     const before = await this.load();
     before.positionBudget.wanted = now;
-    const state = await this.update(now, "corridor");
+    const [state, elevators] = await Promise.all([this.update(now, "corridor"), this.bartDetails.elevators(now)]);
     // Notices hold for hours, so nobody is held up for a newer list, only for the first.
     const first = [...this.inflight.values()].filter((r) => (r.feed === "muniAlerts" && state.notices.muni.time === null) || (r.feed === "bartAlerts" && state.notices.bart.time === null));
     await this.wait(first.map((r) => ({ ...r, needed: false, slow: true })));
@@ -324,8 +329,26 @@ export class Poller {
     return {
       generatedAt: now,
       notices: { muni: notices("muni"), bart: notices("bart") },
+      elevators,
       trips: { time, known: recent && !cut, cancelled: recent ? cancelled : [], skipping: recent ? skipping : [] },
     };
+  }
+
+  /** Each BART train's length and lateness, where a departure can be told to be that train. */
+  async bartTrains(now: number): Promise<BartTrains> {
+    const [state, { time, known, items }] = await Promise.all([this.update(now, "corridor"), this.bartDetails.trains(now)]);
+    const made = state.bartTime;
+    let trains: BartTrains["trains"] = {};
+    // Of two lists made minutes apart, one train's time can pass for the next one's.
+    if (known && state.bartFeed && made !== null && time !== null && Math.abs(made - time) < 120) {
+      try {
+        trains = joinTrains(decodeFeed(fromBase64(state.bartFeed)), items, this.deps.index);
+      } catch (err) {
+        this.log({ event: "bart_trains_error", error: err instanceof Error ? err.name : "unknown" });
+      }
+    }
+    const cancelled = items.filter((d) => d.cancelled).map(({ station, destination, platform, time }) => ({ station, destination, platform, time }));
+    return { generatedAt: now, time, known, trains, cancelled };
   }
 
   private behind(state: PollerState, feed: Feed, now: number): boolean {
@@ -407,7 +430,7 @@ export class Poller {
 
   private log(event: Record<string, unknown>): void {
     let line = JSON.stringify(event);
-    if (this.deps.token) line = line.split(this.deps.token).join("[redacted]");
+    for (const secret of [this.deps.token, this.deps.bartKey]) if (secret) line = line.split(secret).join("[redacted]");
     (this.deps.log ?? console.log)(line);
   }
 

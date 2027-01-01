@@ -45,6 +45,8 @@
   // The others are for accounts and payment, and none of them is secret.
   "vars": {
     "AXIOM_DATASET": "apps-prod",
+    // BART prints this key for everyone: https://www.bart.gov/schedules/developers/api. A BART_API_KEY secret is used instead once set.
+    "BART_PUBLIC_KEY": "MW9S-E7SL-26DU-VV8V",
     "BILLING_MODE": "live",
     "BILLING_SERVER": "https://tiny-transit.ethanasm.me",
     "GOOGLE_CLIENT_ID": "682859412001-bv2c4lgm7nsesg6kmnc5prjjjiis8i6k.apps.googleusercontent.com",

@@ -1,0 +1,199 @@
+// What BART only says through its older API, which needs a key: how many cars a train has, how late it is,
+// which departures are cancelled and which elevators are out. Kept in memory alone: it is asked for again
+// within a minute, and BART sets no hourly limit.
+import type { RtFeed } from "../../shared/src/gtfsrt";
+import type { TripIndex } from "../../shared/src/lines";
+
+const API = "https://api.bart.gov/api";
+const SOURCES = {
+  bartDepartures: { url: `${API}/etd.aspx?cmd=etd&orig=ALL`, every: 30, lasts: 90 },
+  bartElevators: { url: `${API}/bsa.aspx?cmd=elev`, every: 60, lasts: 300 },
+} as const;
+type Source = keyof typeof SOURCES;
+const TIMEOUT_MS = 10_000;
+/** How long a rider waits for the first answer. */
+const WAIT_MS = 2_000;
+const MOST_BYTES = 1_000_000;
+/** Seconds between a departure here and in the live trip updates that can still be the same train. These are in whole minutes. */
+const APART = 90;
+/** Only the short diesel trains beyond Pittsburg/Bay Point have fewer, and they never reach San Francisco. */
+const FEWEST_CARS = 3;
+const MOST_CARS = 10;
+
+export interface Departure {
+  /** BART's codes, such as EMBR. */
+  station: string;
+  destination: string;
+  platform: string;
+  /** Unix seconds, to the minute. */
+  time: number;
+  cars: number | null;
+  /** Seconds late. */
+  delay: number;
+  cancelled: boolean;
+}
+
+/** For everyone: a safety notice is never behind the pass. */
+export interface Elevators {
+  time: number | null;
+  /** False when BART couldn't be read or the answer is old. That doesn't mean they all work. */
+  known: boolean;
+  /** In BART's words, which also say so when none is out. */
+  text: string;
+  /** Stations the text names, by BART's code. */
+  stations: string[];
+}
+
+export interface BartTrains {
+  generatedAt: number;
+  time: number | null;
+  known: boolean;
+  /** By the live feed's trip id. A train that can't be told from another is left out. */
+  trains: Record<string, { cars?: number; delay: number }>;
+  cancelled: Omit<Departure, "cars" | "delay" | "cancelled">[];
+}
+
+type Json = Record<string, unknown>;
+const list = (value: unknown): Json[] => (Array.isArray(value) ? value : value ? [value] : []).filter((v) => typeof v === "object");
+const text = (value: unknown): string => (typeof value === "string" ? value : typeof value === "object" && value ? text((value as Json)["#cdata-section"]) : "");
+
+/** BART's clock on the answer, such as "12/31/2026" and "10:30:03 PM PST". Some answers say "22:30:01 PM PST". */
+export function madeAt(date: string, time: string): number | null {
+  const d = /^(\d\d)\/(\d\d)\/(\d{4})$/.exec(date), t = /^(\d\d?):(\d\d):(\d\d) ([AP])M P([SD])T$/.exec(time);
+  if (!d || !t) return null;
+  const hour = Number(t[1]), h = hour > 12 ? hour : (hour % 12) + (t[4] === "P" ? 12 : 0);
+  return Date.UTC(Number(d[3]), Number(d[1]) - 1, Number(d[2]), h + (t[5] === "D" ? 7 : 8), Number(t[2]), Number(t[3])) / 1000;
+}
+
+function root(body: string): { json: Json; time: number } {
+  const json = (JSON.parse(body) as { root?: Json }).root;
+  const time = json && madeAt(text(json.date), text(json.time));
+  if (!json || time == null) throw new Error("unexpected answer");
+  return { json, time };
+}
+
+export function departuresOf(body: string): { time: number; items: Departure[] } {
+  const { json, time } = root(body);
+  if (!("station" in json)) throw new Error("no stations");
+  const items = list(json.station).flatMap((s) => list(s.etd).flatMap((e) => list(e.estimate).flatMap((t): Departure[] => {
+    const minutes = t.minutes === "Leaving" ? 0 : /^\d+$/.test(text(t.minutes)) ? Number(t.minutes) : null;
+    if (minutes === null) return [];
+    const cars = Number(t.length);
+    return [{
+      station: text(s.abbr), destination: text(e.abbreviation), platform: text(t.platform), time: time + minutes * 60,
+      cars: Number.isInteger(cars) && cars >= FEWEST_CARS && cars <= MOST_CARS ? cars : null,
+      delay: Number(t.delay) || 0, cancelled: t.cancelflag === "1",
+    }];
+  })));
+  return { time, items };
+}
+
+export function elevatorsOf(body: string, stations: ReadonlySet<string>): { time: number; text: string; stations: string[] } {
+  const { json, time } = root(body);
+  if (!("bsa" in json)) throw new Error("no notices");
+  const said = list(json.bsa).map((b) => text(b.description)).filter(Boolean).join("\n").slice(0, 4_000);
+  return { time, text: said, stations: [...new Set(said.match(/\b[A-Z0-9]{4}(?=:)/g) ?? [])].filter((s) => stations.has(s)) };
+}
+
+/** Evening trains to the airport go on to Millbrae, and the two sources name different ends for them. */
+const end = (station: string) => (station === "SFIA" ? "MLBR" : station);
+
+/**
+ * Which live trip each departure is. The departures have no trip id, so one counts only when a single trip
+ * leaves that platform around then for that destination, and it is the only departure for that trip there.
+ * A train whose stations disagree about its length gets none.
+ */
+export function joinTrains(feed: RtFeed, departures: Departure[], index: TripIndex): BartTrains["trains"] {
+  const { platforms, routes, trips } = index.bart;
+  const leaving = new Map<string, { tripId: string; time: number; ends: string | null }[]>();
+  for (const { tripUpdate } of feed.entities) {
+    if (!tripUpdate?.trip.tripId || tripUpdate.trip.scheduleRelationship === 3) continue;
+    const { tripId } = tripUpdate.trip, known = trips[tripId];
+    const ends = (known && routes[known[0]]?.stations.at(-1)) ?? null;
+    for (const u of tripUpdate.stopTimeUpdates) {
+      const time = u.departure ?? u.arrival, station = platforms[u.stopId], platform = /-(\d)$/.exec(u.stopId)?.[1];
+      if (time === null || !station || !platform || u.scheduleRelationship === 1) continue;
+      const key = `${station}-${platform}`;
+      leaving.set(key, [...(leaving.get(key) ?? []), { tripId, time, ends }]);
+    }
+  }
+  const found = new Map<string, Departure[]>();
+  for (const d of departures) {
+    if (d.cancelled) continue;
+    const key = `${d.station}-${d.platform}`;
+    const fits = (at: { time: number; ends: string | null }, to: Departure) => Math.abs(at.time - to.time) < APART && (!at.ends || end(at.ends) === end(to.destination));
+    const near = (leaving.get(key) ?? []).filter((at) => fits(at, d));
+    const [only] = near;
+    if (!only || near.length > 1) continue;
+    if (departures.some((o) => o !== d && o.station === d.station && o.platform === d.platform && fits(only, o))) continue;
+    found.set(only.tripId, [...(found.get(only.tripId) ?? []), d]);
+  }
+  return Object.fromEntries([...found].map(([tripId, at]) => {
+    const cars = new Set(at.map((d) => d.cars));
+    const next = at.reduce((a, b) => (b.time < a.time ? b : a));
+    return [tripId, { ...(cars.size === 1 && next.cars !== null && { cars: next.cars }), delay: next.delay }];
+  }));
+}
+
+export interface BartDetailsDeps {
+  fetch: (url: string, init: RequestInit) => Promise<Response>;
+  key: string;
+  log: (event: Record<string, unknown>) => void;
+  stations: ReadonlySet<string>;
+}
+
+export class BartDetails {
+  private readonly tried: Partial<Record<Source, number>> = {};
+  private readonly inflight = new Map<Source, Promise<void>>();
+  private departures: ReturnType<typeof departuresOf> | null = null;
+  private lifts: ReturnType<typeof elevatorsOf> | null = null;
+
+  constructor(private readonly deps: BartDetailsDeps) {}
+
+  async trains(now: number): Promise<{ time: number | null; known: boolean; items: Departure[] }> {
+    await this.refresh("bartDepartures", now, !this.departures);
+    const known = this.recent("bartDepartures", this.departures, now);
+    return { time: this.departures?.time ?? null, known, items: known ? this.departures!.items : [] };
+  }
+
+  /** The last list goes on being shown when it is old, marked as not known: an elevator that was out may still be. */
+  async elevators(now: number): Promise<Elevators> {
+    await this.refresh("bartElevators", now, !this.lifts);
+    const { time = null, text = "", stations = [] } = this.lifts ?? {};
+    return { time, known: this.recent("bartElevators", this.lifts, now), text, stations };
+  }
+
+  private recent = (source: Source, got: { time: number } | null, now: number) => got !== null && now - got.time < SOURCES[source].lasts;
+
+  private async refresh(source: Source, now: number, wait: boolean): Promise<void> {
+    let running = this.inflight.get(source);
+    if (!running && this.deps.key && now - (this.tried[source] ?? -Infinity) >= SOURCES[source].every) {
+      this.tried[source] = now;
+      running = this.get(source).finally(() => this.inflight.delete(source));
+      this.inflight.set(source, running);
+    }
+    if (!running || !wait) return;
+    let timer!: ReturnType<typeof setTimeout>;
+    await Promise.race([running, new Promise<void>((done) => (timer = setTimeout(done, WAIT_MS)))]);
+    clearTimeout(timer);
+  }
+
+  private async get(source: Source): Promise<void> {
+    try {
+      const res = await this.deps.fetch(`${SOURCES[source].url}&json=y&key=${encodeURIComponent(this.deps.key)}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      if (!res.ok) {
+        await res.body?.cancel();
+        // A refused key answers 400, and needs a person. A 403 comes and goes, as on BART's other feeds.
+        this.deps.log(res.status === 400 || res.status === 401 ? { event: "bart_key_failed", status: res.status } : { event: "feed_error", feed: source, status: res.status });
+        return;
+      }
+      const body = await res.text();
+      if (body.length > MOST_BYTES) throw new Error("too large");
+      if (source === "bartDepartures") this.departures = departuresOf(body);
+      else this.lifts = elevatorsOf(body, this.deps.stations);
+    } catch (err) {
+      // Never the message: a network error's can hold the address, and the key is in it.
+      this.deps.log({ event: "feed_error", feed: source, error: err instanceof Error ? err.name : "unknown" });
+    }
+  }
+}
