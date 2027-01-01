@@ -25,7 +25,7 @@ export interface Sighting {
   known: boolean;
   /** By the vehicle's own recent word, which goes before the predictions. Null when it gives none for this trip, and for BART. */
   along: Along | null;
-  /** The vehicle is heard from, but doesn't say which trip it is on. It may have ended this one, or say so again in some minutes. */
+  /** The vehicle was heard from last without saying which trip it is on, however long ago if Muni's positions are down. It may have ended this one, or say so again in some minutes. */
   unnamed: boolean;
   /** Null unless the vehicle was last seen on this very trip. It has no times of arrival in it. */
   vehicle: PublicCityVehicle | null;
