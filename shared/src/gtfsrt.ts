@@ -41,7 +41,10 @@ export interface RtVehiclePosition {
   vehicleLabel: string;
   position: { lat: number; lon: number; bearing: number | null; speed: number | null } | null;
   timestamp: number | null;
+  /** The stop that it is at or on its way to, by id and by its place in the trip, counted from 1. */
   stopId: string;
+  stopSequence?: number;
+  /** 0 is nearly there, 1 stopped there and 2 on the way. */
   currentStatus: number | null;
 }
 
@@ -254,6 +257,7 @@ function readVehiclePosition(r: Reader): RtVehiclePosition {
     const [f, w] = r.key();
     if (f === 1) (need(w, 2), (v.trip = readTrip(r.sub())));
     else if (f === 2) (need(w, 2), (v.position = readPosition(r.sub())));
+    else if (f === 3) (need(w, 0), (v.stopSequence = r.varint()));
     else if (f === 4) (need(w, 0), (v.currentStatus = r.varint()));
     else if (f === 5) (need(w, 0), (v.timestamp = r.varint()));
     else if (f === 7) (need(w, 2), (v.stopId = r.string()));

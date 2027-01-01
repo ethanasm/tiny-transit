@@ -2,22 +2,23 @@ import ActivityKit
 import Foundation
 import Observation
 
-/// Both maps share a single rider-selected activity. No route or location
-/// data leaves the device. The system runs the countdown while suspended.
+/// Both maps share a single rider-selected activity. No route or location data leaves the device,
+/// unless the rider asks for updates (ActivityPush.swift). The system runs the countdown while suspended.
 @MainActor @Observable
 final class TripActivityController {
   @ObservationIgnored private var activity: Activity<TripActivityAttributes>?
   @ObservationIgnored private var observer: Task<Void, Never>?
   @ObservationIgnored private var pendingUpdate: Task<Void, Never>?
-  private let push: ActivityPushRegistrar
+  @ObservationIgnored private var pushed: [Task<Void, Never>] = []
+  /// Keeps the Worker told of the trip, for riders who want it to send updates.
+  @ObservationIgnored var updates: TripUpdates? { didSet { listen() } }
   private(set) var lastState: TripActivityAttributes.ContentState?
   @ObservationIgnored private var lastStale: Date?
   private(set) var trackedAttributes: TripActivityAttributes?
   var trackedTripId: String? { trackedAttributes?.tripId }
   var problem: String?
 
-  init(push: ActivityPushRegistrar = NoPushRegistrar()) {
-    self.push = push
+  init() {
     if let existing = Activity<TripActivityAttributes>.activities.first(where: {
       $0.activityState == .active || $0.activityState == .stale
     }) {
@@ -44,6 +45,27 @@ final class TripActivityController {
         }
       }
     }
+    listen()
+  }
+
+  /// Passes on the activity's push token, and notes what the Worker sends to it.
+  private func listen() {
+    pushed.forEach { $0.cancel() }
+    pushed = []
+    updates?.track(activity?.id)
+    guard let current = activity, updates?.enabled == true, current.attributes.isCity else { return }
+    pushed = [
+      Task { [weak self] in
+        for await token in current.pushTokenUpdates { self?.updates?.received(token, for: current.id) }
+      },
+      Task { [weak self] in
+        for await content in current.contentUpdates {
+          guard let self, activity?.id == current.id else { return }
+          lastState = content.state
+          lastStale = content.staleDate
+        }
+      },
+    ]
   }
 
   @discardableResult
@@ -56,10 +78,9 @@ final class TripActivityController {
       // Request while foregrounded. Only retire the previous ride on success.
       let old = activity?.id
       let content = ActivityContent(state: state, staleDate: state.staleDate)
-      let current = try Activity.request(attributes: attributes, content: content, pushType: ActivityPush.pushType)
+      let current = try Activity.request(attributes: attributes, content: content, pushType: attributes.isCity ? updates?.pushType : nil)
       adopt(current, state: state)
       if let old { Self.dismiss(old) }
-      ActivityPush.observe(current, registrar: push)
       problem = nil
       return true
     } catch {
@@ -90,6 +111,9 @@ final class TripActivityController {
   private func clear() {
     observer?.cancel()
     pendingUpdate?.cancel()
+    pushed.forEach { $0.cancel() }
+    pushed = []
+    updates?.track(nil)
     activity = nil
     trackedAttributes = nil
     lastState = nil

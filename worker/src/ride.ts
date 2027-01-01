@@ -2,6 +2,7 @@
 // rider's stop. Made from what the map fetches anyway.
 import { stopsKey, unpackTimes } from "../../shared/src/city-bus-times";
 import bus from "../../web/public/sf/bus.json";
+import type { Along, Stop } from "./muni-place";
 import type { PublicCityVehicle } from "./public-data";
 import type { CityTrip } from "./sf-predictions";
 
@@ -22,6 +23,10 @@ export interface Sighting {
   calls: Call[] | null;
   /** The predictions are recent, so a trip that isn't in them has ended or been dropped. */
   known: boolean;
+  /** By the vehicle's own recent word, which goes before the predictions. Null when it gives none for this trip, and for BART. */
+  along: Along | null;
+  /** The vehicle is heard from, but doesn't say which trip it is on. It may have ended this one, or say so again in some minutes. */
+  unnamed: boolean;
   /** Null unless the vehicle was last seen on this very trip. It has no times of arrival in it. */
   vehicle: PublicCityVehicle | null;
   /** The agency's positions are behind. */
@@ -41,6 +46,8 @@ export interface Ride {
 
 /** Seconds after the expected time at which it counts as there with no word of the trip, as after its last stop, or is no longer shown. */
 const SURELY_THERE = 300;
+/** The same for a vehicle that doesn't say which trip it is on. In recorded feeds that lasted up to eight minutes in the middle of one. */
+const UNNAMED = 900;
 /** Seconds by which a stop's time can be off and still be told from the one before it. */
 const SLACK = 120;
 
@@ -61,17 +68,24 @@ export const callAt = (calls: readonly Call[], name: string, index?: number | nu
   calls.find((c) => c.name === name && (index == null || c.index === index));
 
 /**
- * Whether the ride is over, and if not, when the vehicle is expected now. A stop that is still listed hasn't
- * been made, even when its time has passed: in recorded feeds, one link in 40 ended too soon when that was
+ * Whether the ride is over, and if not, when the vehicle is expected now. A vehicle that says where it is on the
+ * trip is believed. Otherwise it goes by the predictions: a stop that is still listed hasn't been made, even when its time has passed: in recorded feeds, one link in 40 ended too soon when that was
  * enough. Muni's list is four minutes old at most while anyone is watching, and then the stop is gone from it.
  * `due`: it should be there by now, but the predictions are too old to say so.
  */
-export function progress(ride: Ride, { calls, known }: Pick<Sighting, "calls" | "known">, now: number): { over: boolean; due: boolean; arrives: number } {
+export function progress(ride: Ride, { calls, known, along, unnamed }: Pick<Sighting, "calls" | "known" | "along" | "unnamed">, now: number): { over: boolean; due: boolean; arrives: number } {
   const call = calls && callAt(calls, ride.stop, ride.stopIndex);
+  if (along) {
+    const here = (s: Stop) => s.name === ride.stop && (ride.stopIndex === null || s.index === ride.stopIndex);
+    // First those behind it: two platforms of one name in a row are one stop.
+    const made = along.made.some(here);
+    if (made || along.left.some(here)) return { over: made, due: false, arrives: call?.at ?? ride.arrives };
+  }
   if (call) return { over: false, due: now >= call.at + SURELY_THERE, arrives: call.at };
   const next = calls?.[0];
   // The stop is gone, and the next is past it. One that is skipped is gone while stops before it are still to come.
   const past = next ? (ride.stopIndex !== null && next.index !== undefined ? next.index > ride.stopIndex : next.at >= ride.arrives - SLACK) : calls !== null;
   const due = now >= ride.arrives + SURELY_THERE;
-  return { over: past || (due && known), due, arrives: ride.arrives };
+  // For a vehicle that has dropped its trip, Muni also takes stops off the list that it hasn't made.
+  return { over: unnamed ? known && now >= ride.arrives + UNNAMED : past || (due && known), due, arrives: ride.arrives };
 }

@@ -1,0 +1,1633 @@
+{
+ "badges": {
+  "M": {
+   "text": "M",
+   "background": {
+    "r": 0,
+    "g": 0.4,
+    "b": 0.2
+   },
+   "foreground": {
+    "r": 1,
+    "g": 1,
+    "b": 1
+   }
+  },
+  "K": {
+   "text": "K",
+   "background": {
+    "r": 0.2,
+    "g": 0.4,
+    "b": 0.6
+   },
+   "foreground": {
+    "r": 1,
+    "g": 1,
+    "b": 1
+   }
+  },
+  "Yellow": {
+   "text": "Y",
+   "background": {
+    "r": 1,
+    "g": 0.8,
+    "b": 0
+   },
+   "foreground": {
+    "r": 0,
+    "g": 0,
+    "b": 0
+   }
+  }
+ },
+ "cases": [
+  {
+   "name": "time to spare before the first walk",
+   "legs": [
+    {
+     "kind": "walk",
+     "from": "",
+     "to": "",
+     "path": [],
+     "minutes": 4,
+     "metres": 300,
+     "line": "",
+     "mode": "",
+     "destination": "",
+     "stops": 0,
+     "wait": 0,
+     "vehicleId": "",
+     "startAt": 1800000300,
+     "endAt": 1800000540
+    },
+    {
+     "kind": "ride",
+     "from": "Church",
+     "to": "Powell",
+     "path": [],
+     "minutes": 6,
+     "metres": 300,
+     "line": "M",
+     "mode": "metro",
+     "destination": "Embarcadero",
+     "stops": 3,
+     "wait": 0,
+     "vehicleId": "muni:1",
+     "predicted": true,
+     "platform": 1,
+     "startAt": 1800000600,
+     "endAt": 1800000960,
+     "calls": [
+      {
+       "name": "Van Ness",
+       "at": 1800000720
+      },
+      {
+       "name": "Civic Center",
+       "at": 1800000840
+      },
+      {
+       "name": "Powell",
+       "at": 1800000960
+      }
+     ],
+     "later": [
+      {
+       "vehicleId": "muni:2",
+       "line": "K",
+       "destination": "Embarcadero",
+       "path": [],
+       "stops": 3,
+       "minutes": 6,
+       "metres": 2000,
+       "predicted": true,
+       "startAt": 1800001200,
+       "endAt": 1800001560,
+       "calls": []
+      }
+     ]
+    },
+    {
+     "kind": "ride",
+     "from": "Powell",
+     "to": "Mission St & 24th St",
+     "path": [],
+     "minutes": 5,
+     "metres": 300,
+     "line": "Yellow",
+     "mode": "bart",
+     "destination": "Millbrae",
+     "stops": 2,
+     "wait": 0,
+     "vehicleId": "bart:1",
+     "predicted": true,
+     "startAt": 1800001260,
+     "endAt": 1800001560
+    },
+    {
+     "kind": "walk",
+     "from": "",
+     "to": "",
+     "path": [],
+     "minutes": 2,
+     "metres": 161,
+     "line": "",
+     "mode": "",
+     "destination": "",
+     "stops": 0,
+     "wait": 0,
+     "vehicleId": "",
+     "startAt": 1800001560,
+     "endAt": 1800001680
+    }
+   ],
+   "progress": {
+    "step": 0,
+    "aboard": false
+   },
+   "now": 1800000000,
+   "card": {
+    "now": {
+     "badge": "",
+     "background": {
+      "r": 0.3568627450980392,
+      "g": 0.3843137254901961,
+      "b": 0.4470588235294118
+     },
+     "foreground": {
+      "r": 1,
+      "g": 1,
+      "b": 1
+     },
+     "kicker": "Leave by 12:05",
+     "title": "Be at Church by 12:09",
+     "detail": "4 min walk · leaves at 12:10",
+     "until": 1800000540,
+     "unit": "to be there",
+     "leg": 0
+    },
+    "next": {
+     "badge": "M",
+     "background": {
+      "r": 0,
+      "g": 0.4,
+      "b": 0.2
+     },
+     "foreground": {
+      "r": 1,
+      "g": 1,
+      "b": 1
+     },
+     "kicker": "On the M",
+     "title": "Get off at Powell",
+     "detail": "At 12:16 · 3 stops",
+     "until": 1800000960,
+     "unit": "to get off",
+     "leg": 1
+    },
+    "turn": 1800000600,
+    "legs": [
+     4,
+     6,
+     5,
+     2
+    ],
+    "later": "Next K 12:20",
+    "arrive": 1800001680
+   }
+  },
+  {
+   "name": "time to leave",
+   "legs": [
+    {
+     "kind": "walk",
+     "from": "",
+     "to": "",
+     "path": [],
+     "minutes": 4,
+     "metres": 300,
+     "line": "",
+     "mode": "",
+     "destination": "",
+     "stops": 0,
+     "wait": 0,
+     "vehicleId": "",
+     "startAt": 1800000300,
+     "endAt": 1800000540
+    },
+    {
+     "kind": "ride",
+     "from": "Church",
+     "to": "Powell",
+     "path": [],
+     "minutes": 6,
+     "metres": 300,
+     "line": "M",
+     "mode": "metro",
+     "destination": "Embarcadero",
+     "stops": 3,
+     "wait": 0,
+     "vehicleId": "muni:1",
+     "predicted": true,
+     "platform": 1,
+     "startAt": 1800000600,
+     "endAt": 1800000960,
+     "calls": [
+      {
+       "name": "Van Ness",
+       "at": 1800000720
+      },
+      {
+       "name": "Civic Center",
+       "at": 1800000840
+      },
+      {
+       "name": "Powell",
+       "at": 1800000960
+      }
+     ],
+     "later": [
+      {
+       "vehicleId": "muni:2",
+       "line": "K",
+       "destination": "Embarcadero",
+       "path": [],
+       "stops": 3,
+       "minutes": 6,
+       "metres": 2000,
+       "predicted": true,
+       "startAt": 1800001200,
+       "endAt": 1800001560,
+       "calls": []
+      }
+     ]
+    },
+    {
+     "kind": "ride",
+     "from": "Powell",
+     "to": "Mission St & 24th St",
+     "path": [],
+     "minutes": 5,
+     "metres": 300,
+     "line": "Yellow",
+     "mode": "bart",
+     "destination": "Millbrae",
+     "stops": 2,
+     "wait": 0,
+     "vehicleId": "bart:1",
+     "predicted": true,
+     "startAt": 1800001260,
+     "endAt": 1800001560
+    },
+    {
+     "kind": "walk",
+     "from": "",
+     "to": "",
+     "path": [],
+     "minutes": 2,
+     "metres": 161,
+     "line": "",
+     "mode": "",
+     "destination": "",
+     "stops": 0,
+     "wait": 0,
+     "vehicleId": "",
+     "startAt": 1800001560,
+     "endAt": 1800001680
+    }
+   ],
+   "progress": {
+    "step": 0,
+    "aboard": false
+   },
+   "now": 1800000250,
+   "card": {
+    "now": {
+     "badge": "",
+     "background": {
+      "r": 0.3568627450980392,
+      "g": 0.3843137254901961,
+      "b": 0.4470588235294118
+     },
+     "foreground": {
+      "r": 1,
+      "g": 1,
+      "b": 1
+     },
+     "kicker": "Leave now",
+     "title": "Be at Church by 12:09",
+     "detail": "4 min walk · leaves at 12:10",
+     "until": 1800000540,
+     "unit": "to be there",
+     "leg": 0
+    },
+    "next": {
+     "badge": "M",
+     "background": {
+      "r": 0,
+      "g": 0.4,
+      "b": 0.2
+     },
+     "foreground": {
+      "r": 1,
+      "g": 1,
+      "b": 1
+     },
+     "kicker": "On the M",
+     "title": "Get off at Powell",
+     "detail": "At 12:16 · 3 stops",
+     "until": 1800000960,
+     "unit": "to get off",
+     "leg": 1
+    },
+    "turn": 1800000600,
+    "legs": [
+     4,
+     6,
+     5,
+     2
+    ],
+    "later": "Next K 12:20",
+    "arrive": 1800001680
+   }
+  },
+  {
+   "name": "waiting at the stop",
+   "legs": [
+    {
+     "kind": "walk",
+     "from": "",
+     "to": "",
+     "path": [],
+     "minutes": 4,
+     "metres": 300,
+     "line": "",
+     "mode": "",
+     "destination": "",
+     "stops": 0,
+     "wait": 0,
+     "vehicleId": "",
+     "startAt": 1800000300,
+     "endAt": 1800000540
+    },
+    {
+     "kind": "ride",
+     "from": "Church",
+     "to": "Powell",
+     "path": [],
+     "minutes": 6,
+     "metres": 300,
+     "line": "M",
+     "mode": "metro",
+     "destination": "Embarcadero",
+     "stops": 3,
+     "wait": 0,
+     "vehicleId": "muni:1",
+     "predicted": true,
+     "platform": 1,
+     "startAt": 1800000600,
+     "endAt": 1800000960,
+     "calls": [
+      {
+       "name": "Van Ness",
+       "at": 1800000720
+      },
+      {
+       "name": "Civic Center",
+       "at": 1800000840
+      },
+      {
+       "name": "Powell",
+       "at": 1800000960
+      }
+     ],
+     "later": [
+      {
+       "vehicleId": "muni:2",
+       "line": "K",
+       "destination": "Embarcadero",
+       "path": [],
+       "stops": 3,
+       "minutes": 6,
+       "metres": 2000,
+       "predicted": true,
+       "startAt": 1800001200,
+       "endAt": 1800001560,
+       "calls": []
+      }
+     ]
+    },
+    {
+     "kind": "ride",
+     "from": "Powell",
+     "to": "Mission St & 24th St",
+     "path": [],
+     "minutes": 5,
+     "metres": 300,
+     "line": "Yellow",
+     "mode": "bart",
+     "destination": "Millbrae",
+     "stops": 2,
+     "wait": 0,
+     "vehicleId": "bart:1",
+     "predicted": true,
+     "startAt": 1800001260,
+     "endAt": 1800001560
+    },
+    {
+     "kind": "walk",
+     "from": "",
+     "to": "",
+     "path": [],
+     "minutes": 2,
+     "metres": 161,
+     "line": "",
+     "mode": "",
+     "destination": "",
+     "stops": 0,
+     "wait": 0,
+     "vehicleId": "",
+     "startAt": 1800001560,
+     "endAt": 1800001680
+    }
+   ],
+   "progress": {
+    "step": 1,
+    "aboard": false
+   },
+   "now": 1800000560,
+   "card": {
+    "now": {
+     "badge": "M",
+     "background": {
+      "r": 0,
+      "g": 0.4,
+      "b": 0.2
+     },
+     "foreground": {
+      "r": 1,
+      "g": 1,
+      "b": 1
+     },
+     "kicker": "Leaves at 12:10",
+     "title": "M toward Embarcadero",
+     "detail": "At Church",
+     "until": 1800000600,
+     "unit": "until it leaves",
+     "leg": 1
+    },
+    "next": {
+     "badge": "M",
+     "background": {
+      "r": 0,
+      "g": 0.4,
+      "b": 0.2
+     },
+     "foreground": {
+      "r": 1,
+      "g": 1,
+      "b": 1
+     },
+     "kicker": "On the M",
+     "title": "Get off at Powell",
+     "detail": "At 12:16 · 3 stops",
+     "until": 1800000960,
+     "unit": "to get off",
+     "leg": 1
+    },
+    "turn": 1800000600,
+    "legs": [
+     4,
+     6,
+     5,
+     2
+    ],
+    "later": "Next K 12:20",
+    "arrive": 1800001680
+   }
+  },
+  {
+   "name": "on the train",
+   "legs": [
+    {
+     "kind": "walk",
+     "from": "",
+     "to": "",
+     "path": [],
+     "minutes": 4,
+     "metres": 300,
+     "line": "",
+     "mode": "",
+     "destination": "",
+     "stops": 0,
+     "wait": 0,
+     "vehicleId": "",
+     "startAt": 1800000300,
+     "endAt": 1800000540
+    },
+    {
+     "kind": "ride",
+     "from": "Church",
+     "to": "Powell",
+     "path": [],
+     "minutes": 6,
+     "metres": 300,
+     "line": "M",
+     "mode": "metro",
+     "destination": "Embarcadero",
+     "stops": 3,
+     "wait": 0,
+     "vehicleId": "muni:1",
+     "predicted": true,
+     "platform": 1,
+     "startAt": 1800000600,
+     "endAt": 1800000960,
+     "calls": [
+      {
+       "name": "Van Ness",
+       "at": 1800000720
+      },
+      {
+       "name": "Civic Center",
+       "at": 1800000840
+      },
+      {
+       "name": "Powell",
+       "at": 1800000960
+      }
+     ],
+     "later": [
+      {
+       "vehicleId": "muni:2",
+       "line": "K",
+       "destination": "Embarcadero",
+       "path": [],
+       "stops": 3,
+       "minutes": 6,
+       "metres": 2000,
+       "predicted": true,
+       "startAt": 1800001200,
+       "endAt": 1800001560,
+       "calls": []
+      }
+     ]
+    },
+    {
+     "kind": "ride",
+     "from": "Powell",
+     "to": "Mission St & 24th St",
+     "path": [],
+     "minutes": 5,
+     "metres": 300,
+     "line": "Yellow",
+     "mode": "bart",
+     "destination": "Millbrae",
+     "stops": 2,
+     "wait": 0,
+     "vehicleId": "bart:1",
+     "predicted": true,
+     "startAt": 1800001260,
+     "endAt": 1800001560
+    },
+    {
+     "kind": "walk",
+     "from": "",
+     "to": "",
+     "path": [],
+     "minutes": 2,
+     "metres": 161,
+     "line": "",
+     "mode": "",
+     "destination": "",
+     "stops": 0,
+     "wait": 0,
+     "vehicleId": "",
+     "startAt": 1800001560,
+     "endAt": 1800001680
+    }
+   ],
+   "progress": {
+    "step": 1,
+    "aboard": true
+   },
+   "now": 1800000640,
+   "card": {
+    "now": {
+     "badge": "M",
+     "background": {
+      "r": 0,
+      "g": 0.4,
+      "b": 0.2
+     },
+     "foreground": {
+      "r": 1,
+      "g": 1,
+      "b": 1
+     },
+     "kicker": "On the M",
+     "title": "Get off at Powell",
+     "detail": "At 12:16 · 3 stops",
+     "until": 1800000960,
+     "unit": "to get off",
+     "leg": 1
+    },
+    "next": {
+     "badge": "Y",
+     "background": {
+      "r": 1,
+      "g": 0.8,
+      "b": 0
+     },
+     "foreground": {
+      "r": 0,
+      "g": 0,
+      "b": 0
+     },
+     "kicker": "Leaves at 12:21",
+     "title": "Y toward Millbrae",
+     "detail": "At Powell",
+     "until": 1800001260,
+     "unit": "until it leaves",
+     "leg": 2
+    },
+    "turn": 1800000960,
+    "legs": [
+     4,
+     6,
+     5,
+     2
+    ],
+    "later": "",
+    "arrive": 1800001680
+   }
+  },
+  {
+   "name": "one stop left",
+   "legs": [
+    {
+     "kind": "walk",
+     "from": "",
+     "to": "",
+     "path": [],
+     "minutes": 4,
+     "metres": 300,
+     "line": "",
+     "mode": "",
+     "destination": "",
+     "stops": 0,
+     "wait": 0,
+     "vehicleId": "",
+     "startAt": 1800000300,
+     "endAt": 1800000540
+    },
+    {
+     "kind": "ride",
+     "from": "Church",
+     "to": "Powell",
+     "path": [],
+     "minutes": 6,
+     "metres": 300,
+     "line": "M",
+     "mode": "metro",
+     "destination": "Embarcadero",
+     "stops": 3,
+     "wait": 0,
+     "vehicleId": "muni:1",
+     "predicted": true,
+     "platform": 1,
+     "startAt": 1800000600,
+     "endAt": 1800000960,
+     "calls": [
+      {
+       "name": "Van Ness",
+       "at": 1800000720
+      },
+      {
+       "name": "Civic Center",
+       "at": 1800000840
+      },
+      {
+       "name": "Powell",
+       "at": 1800000960
+      }
+     ],
+     "later": [
+      {
+       "vehicleId": "muni:2",
+       "line": "K",
+       "destination": "Embarcadero",
+       "path": [],
+       "stops": 3,
+       "minutes": 6,
+       "metres": 2000,
+       "predicted": true,
+       "startAt": 1800001200,
+       "endAt": 1800001560,
+       "calls": []
+      }
+     ]
+    },
+    {
+     "kind": "ride",
+     "from": "Powell",
+     "to": "Mission St & 24th St",
+     "path": [],
+     "minutes": 5,
+     "metres": 300,
+     "line": "Yellow",
+     "mode": "bart",
+     "destination": "Millbrae",
+     "stops": 2,
+     "wait": 0,
+     "vehicleId": "bart:1",
+     "predicted": true,
+     "startAt": 1800001260,
+     "endAt": 1800001560
+    },
+    {
+     "kind": "walk",
+     "from": "",
+     "to": "",
+     "path": [],
+     "minutes": 2,
+     "metres": 161,
+     "line": "",
+     "mode": "",
+     "destination": "",
+     "stops": 0,
+     "wait": 0,
+     "vehicleId": "",
+     "startAt": 1800001560,
+     "endAt": 1800001680
+    }
+   ],
+   "progress": {
+    "step": 1,
+    "aboard": true
+   },
+   "now": 1800000850,
+   "card": {
+    "now": {
+     "badge": "M",
+     "background": {
+      "r": 0,
+      "g": 0.4,
+      "b": 0.2
+     },
+     "foreground": {
+      "r": 1,
+      "g": 1,
+      "b": 1
+     },
+     "kicker": "On the M",
+     "title": "Get off at Powell",
+     "detail": "At 12:16 · 1 stop",
+     "until": 1800000960,
+     "unit": "to get off",
+     "leg": 1
+    },
+    "next": {
+     "badge": "Y",
+     "background": {
+      "r": 1,
+      "g": 0.8,
+      "b": 0
+     },
+     "foreground": {
+      "r": 0,
+      "g": 0,
+      "b": 0
+     },
+     "kicker": "Leaves at 12:21",
+     "title": "Y toward Millbrae",
+     "detail": "At Powell",
+     "until": 1800001260,
+     "unit": "until it leaves",
+     "leg": 2
+    },
+    "turn": 1800000960,
+    "legs": [
+     4,
+     6,
+     5,
+     2
+    ],
+    "later": "",
+    "arrive": 1800001680
+   }
+  },
+  {
+   "name": "late into its stop",
+   "legs": [
+    {
+     "kind": "walk",
+     "from": "",
+     "to": "",
+     "path": [],
+     "minutes": 4,
+     "metres": 300,
+     "line": "",
+     "mode": "",
+     "destination": "",
+     "stops": 0,
+     "wait": 0,
+     "vehicleId": "",
+     "startAt": 1800000300,
+     "endAt": 1800000540
+    },
+    {
+     "kind": "ride",
+     "from": "Church",
+     "to": "Powell",
+     "path": [],
+     "minutes": 6,
+     "metres": 300,
+     "line": "M",
+     "mode": "metro",
+     "destination": "Embarcadero",
+     "stops": 3,
+     "wait": 0,
+     "vehicleId": "muni:1",
+     "predicted": true,
+     "platform": 1,
+     "startAt": 1800000600,
+     "endAt": 1800000960,
+     "calls": [
+      {
+       "name": "Powell",
+       "at": 1800000960,
+       "by": 1800001100
+      }
+     ],
+     "later": [
+      {
+       "vehicleId": "muni:2",
+       "line": "K",
+       "destination": "Embarcadero",
+       "path": [],
+       "stops": 3,
+       "minutes": 6,
+       "metres": 2000,
+       "predicted": true,
+       "startAt": 1800001200,
+       "endAt": 1800001560,
+       "calls": []
+      }
+     ]
+    },
+    {
+     "kind": "ride",
+     "from": "Powell",
+     "to": "Mission St & 24th St",
+     "path": [],
+     "minutes": 5,
+     "metres": 300,
+     "line": "Yellow",
+     "mode": "bart",
+     "destination": "Millbrae",
+     "stops": 2,
+     "wait": 0,
+     "vehicleId": "bart:1",
+     "predicted": true,
+     "startAt": 1800001260,
+     "endAt": 1800001560
+    },
+    {
+     "kind": "walk",
+     "from": "",
+     "to": "",
+     "path": [],
+     "minutes": 2,
+     "metres": 161,
+     "line": "",
+     "mode": "",
+     "destination": "",
+     "stops": 0,
+     "wait": 0,
+     "vehicleId": "",
+     "startAt": 1800001560,
+     "endAt": 1800001680
+    }
+   ],
+   "progress": {
+    "step": 1,
+    "aboard": true
+   },
+   "now": 1800001000,
+   "card": {
+    "now": {
+     "badge": "M",
+     "background": {
+      "r": 0,
+      "g": 0.4,
+      "b": 0.2
+     },
+     "foreground": {
+      "r": 1,
+      "g": 1,
+      "b": 1
+     },
+     "kicker": "On the M",
+     "title": "Get off at Powell",
+     "detail": "Was due at 12:16 · 1 stop",
+     "until": 1800000960,
+     "unit": "to get off",
+     "leg": 1
+    },
+    "next": {
+     "badge": "Y",
+     "background": {
+      "r": 1,
+      "g": 0.8,
+      "b": 0
+     },
+     "foreground": {
+      "r": 0,
+      "g": 0,
+      "b": 0
+     },
+     "kicker": "Leaves at 12:21",
+     "title": "Y toward Millbrae",
+     "detail": "At Powell",
+     "until": 1800001260,
+     "unit": "until it leaves",
+     "leg": 2
+    },
+    "turn": 1800000960,
+    "legs": [
+     4,
+     6,
+     5,
+     2
+    ],
+    "later": "",
+    "arrive": 1800001680
+   }
+  },
+  {
+   "name": "changing trains",
+   "legs": [
+    {
+     "kind": "walk",
+     "from": "",
+     "to": "",
+     "path": [],
+     "minutes": 4,
+     "metres": 300,
+     "line": "",
+     "mode": "",
+     "destination": "",
+     "stops": 0,
+     "wait": 0,
+     "vehicleId": "",
+     "startAt": 1800000300,
+     "endAt": 1800000540
+    },
+    {
+     "kind": "ride",
+     "from": "Church",
+     "to": "Powell",
+     "path": [],
+     "minutes": 6,
+     "metres": 300,
+     "line": "M",
+     "mode": "metro",
+     "destination": "Embarcadero",
+     "stops": 3,
+     "wait": 0,
+     "vehicleId": "muni:1",
+     "predicted": true,
+     "platform": 1,
+     "startAt": 1800000600,
+     "endAt": 1800000960,
+     "calls": [
+      {
+       "name": "Van Ness",
+       "at": 1800000720
+      },
+      {
+       "name": "Civic Center",
+       "at": 1800000840
+      },
+      {
+       "name": "Powell",
+       "at": 1800000960
+      }
+     ],
+     "later": [
+      {
+       "vehicleId": "muni:2",
+       "line": "K",
+       "destination": "Embarcadero",
+       "path": [],
+       "stops": 3,
+       "minutes": 6,
+       "metres": 2000,
+       "predicted": true,
+       "startAt": 1800001200,
+       "endAt": 1800001560,
+       "calls": []
+      }
+     ]
+    },
+    {
+     "kind": "ride",
+     "from": "Powell",
+     "to": "Mission St & 24th St",
+     "path": [],
+     "minutes": 5,
+     "metres": 300,
+     "line": "Yellow",
+     "mode": "bart",
+     "destination": "Millbrae",
+     "stops": 2,
+     "wait": 0,
+     "vehicleId": "bart:1",
+     "predicted": true,
+     "startAt": 1800001260,
+     "endAt": 1800001560
+    },
+    {
+     "kind": "walk",
+     "from": "",
+     "to": "",
+     "path": [],
+     "minutes": 2,
+     "metres": 161,
+     "line": "",
+     "mode": "",
+     "destination": "",
+     "stops": 0,
+     "wait": 0,
+     "vehicleId": "",
+     "startAt": 1800001560,
+     "endAt": 1800001680
+    }
+   ],
+   "progress": {
+    "step": 2,
+    "aboard": false
+   },
+   "now": 1800001000,
+   "card": {
+    "now": {
+     "badge": "Y",
+     "background": {
+      "r": 1,
+      "g": 0.8,
+      "b": 0
+     },
+     "foreground": {
+      "r": 0,
+      "g": 0,
+      "b": 0
+     },
+     "kicker": "Leaves at 12:21",
+     "title": "Y toward Millbrae",
+     "detail": "At Powell",
+     "until": 1800001260,
+     "unit": "until it leaves",
+     "leg": 2
+    },
+    "next": {
+     "badge": "Y",
+     "background": {
+      "r": 1,
+      "g": 0.8,
+      "b": 0
+     },
+     "foreground": {
+      "r": 0,
+      "g": 0,
+      "b": 0
+     },
+     "kicker": "On the Y",
+     "title": "Get off at Mission St & 24th St",
+     "detail": "At 12:26 · 2 stops",
+     "until": 1800001560,
+     "unit": "to get off",
+     "leg": 2
+    },
+    "turn": 1800001260,
+    "legs": [
+     4,
+     6,
+     5,
+     2
+    ],
+    "later": "",
+    "arrive": 1800001680
+   }
+  },
+  {
+   "name": "nothing in sight for the change",
+   "legs": [
+    {
+     "kind": "walk",
+     "from": "",
+     "to": "",
+     "path": [],
+     "minutes": 4,
+     "metres": 300,
+     "line": "",
+     "mode": "",
+     "destination": "",
+     "stops": 0,
+     "wait": 0,
+     "vehicleId": "",
+     "startAt": 1800000300,
+     "endAt": 1800000540
+    },
+    {
+     "kind": "ride",
+     "from": "Church",
+     "to": "Powell",
+     "path": [],
+     "minutes": 6,
+     "metres": 300,
+     "line": "M",
+     "mode": "metro",
+     "destination": "Embarcadero",
+     "stops": 3,
+     "wait": 0,
+     "vehicleId": "muni:1",
+     "predicted": true,
+     "platform": 1,
+     "startAt": 1800000600,
+     "endAt": 1800000960,
+     "calls": [
+      {
+       "name": "Van Ness",
+       "at": 1800000720
+      },
+      {
+       "name": "Civic Center",
+       "at": 1800000840
+      },
+      {
+       "name": "Powell",
+       "at": 1800000960
+      }
+     ],
+     "later": [
+      {
+       "vehicleId": "muni:2",
+       "line": "K",
+       "destination": "Embarcadero",
+       "path": [],
+       "stops": 3,
+       "minutes": 6,
+       "metres": 2000,
+       "predicted": true,
+       "startAt": 1800001200,
+       "endAt": 1800001560,
+       "calls": []
+      }
+     ]
+    },
+    {
+     "kind": "ride",
+     "from": "Powell",
+     "to": "Mission St & 24th St",
+     "path": [],
+     "minutes": 5,
+     "metres": 300,
+     "line": "Yellow",
+     "mode": "bart",
+     "destination": "Millbrae",
+     "stops": 2,
+     "wait": 0,
+     "vehicleId": "",
+     "predicted": true
+    },
+    {
+     "kind": "walk",
+     "from": "",
+     "to": "",
+     "path": [],
+     "minutes": 2,
+     "metres": 161,
+     "line": "",
+     "mode": "",
+     "destination": "",
+     "stops": 0,
+     "wait": 0,
+     "vehicleId": "",
+     "startAt": 1800001560,
+     "endAt": 1800001680
+    }
+   ],
+   "progress": {
+    "step": 2,
+    "aboard": false
+   },
+   "now": 1800001000,
+   "card": {
+    "now": {
+     "badge": "Y",
+     "background": {
+      "r": 1,
+      "g": 0.8,
+      "b": 0
+     },
+     "foreground": {
+      "r": 0,
+      "g": 0,
+      "b": 0
+     },
+     "kicker": "No Y in sight yet",
+     "title": "Y toward Millbrae",
+     "detail": "At Powell",
+     "until": 1800001680,
+     "unit": "to arrive",
+     "leg": 2
+    },
+    "turn": 1800001680,
+    "legs": [
+     4,
+     6,
+     5,
+     2
+    ],
+    "later": "",
+    "arrive": 1800001680,
+    "guess": true
+   }
+  },
+  {
+   "name": "walking to a train that isn't in sight",
+   "legs": [
+    {
+     "kind": "walk",
+     "from": "",
+     "to": "",
+     "path": [],
+     "minutes": 4,
+     "metres": 300,
+     "line": "",
+     "mode": "",
+     "destination": "",
+     "stops": 0,
+     "wait": 0,
+     "vehicleId": "",
+     "startAt": 1800000300,
+     "endAt": 1800000540
+    },
+    {
+     "kind": "ride",
+     "from": "Church",
+     "to": "Powell",
+     "path": [],
+     "minutes": 6,
+     "metres": 300,
+     "line": "M",
+     "mode": "metro",
+     "destination": "Embarcadero",
+     "stops": 3,
+     "wait": 0,
+     "vehicleId": "",
+     "predicted": true,
+     "platform": 1,
+     "calls": [
+      {
+       "name": "Van Ness",
+       "at": 1800000720
+      },
+      {
+       "name": "Civic Center",
+       "at": 1800000840
+      },
+      {
+       "name": "Powell",
+       "at": 1800000960
+      }
+     ]
+    },
+    {
+     "kind": "ride",
+     "from": "Powell",
+     "to": "Mission St & 24th St",
+     "path": [],
+     "minutes": 5,
+     "metres": 300,
+     "line": "Yellow",
+     "mode": "bart",
+     "destination": "Millbrae",
+     "stops": 2,
+     "wait": 0,
+     "vehicleId": "bart:1",
+     "predicted": true,
+     "startAt": 1800001260,
+     "endAt": 1800001560
+    },
+    {
+     "kind": "walk",
+     "from": "",
+     "to": "",
+     "path": [],
+     "minutes": 2,
+     "metres": 161,
+     "line": "",
+     "mode": "",
+     "destination": "",
+     "stops": 0,
+     "wait": 0,
+     "vehicleId": "",
+     "startAt": 1800001560,
+     "endAt": 1800001680
+    }
+   ],
+   "progress": {
+    "step": 0,
+    "aboard": false
+   },
+   "now": 1800000000,
+   "card": {
+    "now": {
+     "badge": "",
+     "background": {
+      "r": 0.3568627450980392,
+      "g": 0.3843137254901961,
+      "b": 0.4470588235294118
+     },
+     "foreground": {
+      "r": 1,
+      "g": 1,
+      "b": 1
+     },
+     "kicker": "No M in sight yet",
+     "title": "Walk to Church",
+     "detail": "4 min walk",
+     "until": 1800001680,
+     "unit": "to arrive",
+     "leg": 0
+    },
+    "turn": 1800001680,
+    "legs": [
+     4,
+     6,
+     5,
+     2
+    ],
+    "later": "",
+    "arrive": 1800001680,
+    "guess": true
+   }
+  },
+  {
+   "name": "on the last train, without a list of stops",
+   "legs": [
+    {
+     "kind": "walk",
+     "from": "",
+     "to": "",
+     "path": [],
+     "minutes": 4,
+     "metres": 300,
+     "line": "",
+     "mode": "",
+     "destination": "",
+     "stops": 0,
+     "wait": 0,
+     "vehicleId": "",
+     "startAt": 1800000300,
+     "endAt": 1800000540
+    },
+    {
+     "kind": "ride",
+     "from": "Church",
+     "to": "Powell",
+     "path": [],
+     "minutes": 6,
+     "metres": 300,
+     "line": "M",
+     "mode": "metro",
+     "destination": "Embarcadero",
+     "stops": 3,
+     "wait": 0,
+     "vehicleId": "muni:1",
+     "predicted": true,
+     "platform": 1,
+     "startAt": 1800000600,
+     "endAt": 1800000960,
+     "calls": [
+      {
+       "name": "Van Ness",
+       "at": 1800000720
+      },
+      {
+       "name": "Civic Center",
+       "at": 1800000840
+      },
+      {
+       "name": "Powell",
+       "at": 1800000960
+      }
+     ],
+     "later": [
+      {
+       "vehicleId": "muni:2",
+       "line": "K",
+       "destination": "Embarcadero",
+       "path": [],
+       "stops": 3,
+       "minutes": 6,
+       "metres": 2000,
+       "predicted": true,
+       "startAt": 1800001200,
+       "endAt": 1800001560,
+       "calls": []
+      }
+     ]
+    },
+    {
+     "kind": "ride",
+     "from": "Powell",
+     "to": "Mission St & 24th St",
+     "path": [],
+     "minutes": 5,
+     "metres": 300,
+     "line": "Yellow",
+     "mode": "bart",
+     "destination": "Millbrae",
+     "stops": 2,
+     "wait": 0,
+     "vehicleId": "bart:1",
+     "predicted": true,
+     "startAt": 1800001260,
+     "endAt": 1800001560
+    }
+   ],
+   "progress": {
+    "step": 2,
+    "aboard": true
+   },
+   "now": 1800001300,
+   "card": {
+    "now": {
+     "badge": "Y",
+     "background": {
+      "r": 1,
+      "g": 0.8,
+      "b": 0
+     },
+     "foreground": {
+      "r": 0,
+      "g": 0,
+      "b": 0
+     },
+     "kicker": "On the Y",
+     "title": "Get off at Mission St & 24th St",
+     "detail": "At 12:26 · 2 stops",
+     "until": 1800001560,
+     "unit": "to get off",
+     "leg": 2
+    },
+    "turn": 1800001560,
+    "legs": [
+     4,
+     6,
+     5
+    ],
+    "later": "",
+    "arrive": 1800001560
+   }
+  },
+  {
+   "name": "the last walk",
+   "legs": [
+    {
+     "kind": "walk",
+     "from": "",
+     "to": "",
+     "path": [],
+     "minutes": 4,
+     "metres": 300,
+     "line": "",
+     "mode": "",
+     "destination": "",
+     "stops": 0,
+     "wait": 0,
+     "vehicleId": "",
+     "startAt": 1800000300,
+     "endAt": 1800000540
+    },
+    {
+     "kind": "ride",
+     "from": "Church",
+     "to": "Powell",
+     "path": [],
+     "minutes": 6,
+     "metres": 300,
+     "line": "M",
+     "mode": "metro",
+     "destination": "Embarcadero",
+     "stops": 3,
+     "wait": 0,
+     "vehicleId": "muni:1",
+     "predicted": true,
+     "platform": 1,
+     "startAt": 1800000600,
+     "endAt": 1800000960,
+     "calls": [
+      {
+       "name": "Van Ness",
+       "at": 1800000720
+      },
+      {
+       "name": "Civic Center",
+       "at": 1800000840
+      },
+      {
+       "name": "Powell",
+       "at": 1800000960
+      }
+     ],
+     "later": [
+      {
+       "vehicleId": "muni:2",
+       "line": "K",
+       "destination": "Embarcadero",
+       "path": [],
+       "stops": 3,
+       "minutes": 6,
+       "metres": 2000,
+       "predicted": true,
+       "startAt": 1800001200,
+       "endAt": 1800001560,
+       "calls": []
+      }
+     ]
+    },
+    {
+     "kind": "ride",
+     "from": "Powell",
+     "to": "Mission St & 24th St",
+     "path": [],
+     "minutes": 5,
+     "metres": 300,
+     "line": "Yellow",
+     "mode": "bart",
+     "destination": "Millbrae",
+     "stops": 2,
+     "wait": 0,
+     "vehicleId": "bart:1",
+     "predicted": true,
+     "startAt": 1800001260,
+     "endAt": 1800001560
+    },
+    {
+     "kind": "walk",
+     "from": "",
+     "to": "",
+     "path": [],
+     "minutes": 2,
+     "metres": 161,
+     "line": "",
+     "mode": "",
+     "destination": "",
+     "stops": 0,
+     "wait": 0,
+     "vehicleId": "",
+     "startAt": 1800001560,
+     "endAt": 1800001680
+    }
+   ],
+   "progress": {
+    "step": 3,
+    "aboard": false
+   },
+   "now": 1800001600,
+   "card": {
+    "now": {
+     "badge": "",
+     "background": {
+      "r": 0.3568627450980392,
+      "g": 0.3843137254901961,
+      "b": 0.4470588235294118
+     },
+     "foreground": {
+      "r": 1,
+      "g": 1,
+      "b": 1
+     },
+     "kicker": "Last part",
+     "title": "",
+     "detail": "2 min · 0.10 mi",
+     "until": 1800001680,
+     "unit": "to arrive",
+     "leg": 3
+    },
+    "turn": 1800001680,
+    "legs": [
+     4,
+     6,
+     5,
+     2
+    ],
+    "later": "",
+    "arrive": 1800001680
+   }
+  }
+ ]
+}

@@ -50,3 +50,19 @@ declare module "*/tools/gtfs/feeds.json" {
   const feeds: Record<"SF" | "BA" | "CT" | "GG" | "SM", { through: string }>;
   export default feeds;
 }
+// The walking map and stations of the trip planner.
+declare module "*/data/city-network.json" {
+  const data: {
+    grid: { cols: number; rows: number; values: number[] };
+    rail: {
+      routes: { line: string; agency: string; mode: string; color: string; paths: number[][][]; directions: number[] }[];
+      stops: { name: string; x: number; y: number; lines: string[] }[];
+      labels: { name: string; x: number; y: number }[];
+    };
+  };
+  export default data;
+}
+declare module "*/data/city-stations.json" {
+  const data: { exits: { x: number; y: number; lift?: boolean }[] }[];
+  export default data;
+}

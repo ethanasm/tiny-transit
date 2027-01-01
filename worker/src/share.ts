@@ -78,11 +78,11 @@ async function route(request: Request, env: BillingEnv, data: RideData, deps: Sh
   const body = readBody(text);
   const asked = body && readAsked(body);
   if (!asked) return json({ error: "bad request" }, 400);
-  const maker = await subscriber(request, body, env, accounts, deps, now);
-  return maker instanceof Response ? maker : make(asked, maker, links, data, deps, now);
+  const who = await subscriber(request, body, env, accounts, deps, now);
+  return who instanceof Response ? who : make(asked, await makerOf(accounts, who.id), links, data, deps, now);
 }
 
-function readBody(text: string): Record<string, unknown> | null {
+export function readBody(text: string): Record<string, unknown> | null {
   try {
     return Object(JSON.parse(text)) as Record<string, unknown>;
   } catch {
@@ -91,11 +91,11 @@ function readBody(text: string): Record<string, unknown> | null {
 }
 
 /**
- * Who is asking, as a keyed hash, or why they can't have a link. It goes by what a pass is given for
+ * Who is asking and until when they have access, or why they get nothing. It goes by what a pass is given for
  * (billing/routes.ts) and not by the pass, which says nothing about whose it is, so nobody gets more
- * links by asking for more passes.
+ * by asking for more passes. Keep only a keyed hash of `id`.
  */
-async function subscriber(request: Request, body: Record<string, unknown>, env: BillingEnv, accounts: AccountsConfig, deps: ShareDeps, now: number): Promise<string | Response> {
+export async function subscriber(request: Request, body: Record<string, unknown>, env: BillingEnv, accounts: AccountsConfig, deps: BillingDeps, now: number): Promise<{ id: string; until: number } | Response> {
   const unpaid = () => json({ error: "subscription needed" }, 402);
   // It stands on its own, from an iPhone that may never have signed in.
   if (typeof body.transaction === "string") {
@@ -105,7 +105,7 @@ async function subscriber(request: Request, body: Record<string, unknown>, env: 
     } catch {
       return json({ error: "not a purchase record" }, 400);
     }
-    return bought ? makerOf(accounts, "apple", bought.originalTransactionId) : unpaid();
+    return bought ? { id: `apple ${bought.originalTransactionId}`, until: bought.accessUntil } : unpaid();
   }
   const app = bearer(request);
   // A browser sends its cookie for other sites too.
@@ -115,10 +115,11 @@ async function subscriber(request: Request, body: Record<string, unknown>, env: 
   const session = token ? await new AccountStore(accounts.db).sessionRow(await sha256(token), now) : null;
   if (!session) return json({ error: "signed out" }, 401);
   const { until } = await new Billing(accounts, billingConfig(env, accounts), deps).access(session.user_id, now);
-  return until === null ? unpaid() : makerOf(accounts, "account", session.user_id);
+  return until === null ? unpaid() : { id: accountId(session.user_id), until };
 }
 
-const makerOf = (accounts: AccountsConfig, kind: "apple" | "account", id: string) => mac(accounts.secret, "ride link", `${kind} ${id}`);
+export const accountId = (userId: string) => `account ${userId}`;
+const makerOf = (accounts: AccountsConfig, id: string) => mac(accounts.secret, "ride link", id);
 
 interface Asked {
   vehicle: string;
@@ -137,11 +138,13 @@ function readAsked({ vehicle, line, direction, stop, stopIndex }: Record<string,
 }
 
 async function make(asked: Asked, maker: string, links: Links, data: RideData, deps: ShareDeps, now: number): Promise<Response> {
-  const { trip, line, direction, calls } = await data.ride(asked.vehicle);
+  const sighting = await data.ride(asked.vehicle), { trip, line, direction, calls } = sighting;
   const call = calls && callAt(calls, asked.stop, asked.stopIndex);
   // The app's picture can be a little old: the vehicle may have turned around, or passed the stop.
   if (!trip || !call || line !== asked.line || (asked.direction !== undefined && direction !== asked.direction)) return json({ error: "not on its way there" }, 409);
   const ride: Ride = { vehicle: asked.vehicle, trip, line, stop: call.name, stopIndex: call.index ?? null, arrives: call.at };
+  // The vehicle can say that it has been there before Muni takes the stop off its list.
+  if (progress(ride, sighting, now).over) return json({ error: "not on its way there" }, 409);
 
   await links.clear(now);
   const link = secret(), key = secret(), keyHash = await sha256(key), expiresAt = now + LINK_SECONDS;
@@ -202,7 +205,7 @@ export async function forgetRides(userId: string, env: BillingEnv, log: Log): Pr
   if (!on(env)) return;
   try {
     const accounts = accountsConfig(env);
-    if (accounts) await new Links(accounts.db).remove("maker", await makerOf(accounts, "account", userId));
+    if (accounts) await new Links(accounts.db).remove("maker", await makerOf(accounts, accountId(userId)));
   } catch (err) {
     log(JSON.stringify({ event: "ride_links_forget_failed", error: reason(err) }));
   }

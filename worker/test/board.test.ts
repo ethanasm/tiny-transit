@@ -6,6 +6,7 @@ import { makePass } from "../src/billing/pass";
 import type { CityFeed } from "../src/poller";
 import { serve, type ServeEnv } from "../src/serve";
 import { testD1 } from "./d1";
+import { noTrips } from "./no-trips";
 
 const ORIGIN = "https://tiny-transit.example";
 const SECRET = "s".repeat(32);
@@ -40,6 +41,7 @@ beforeEach(async () => {
 
 const send = (method: string, path: string, headers: Record<string, string> = {}, body?: unknown) =>
   serve(new Request(`${ORIGIN}/api/board${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), env, {
+    ...noTrips,
     sfVehicles: async (...asked) => {
       feeds.push(asked);
       await meanwhile();
@@ -316,7 +318,7 @@ describe("limits", () => {
 describe("a screen's session", () => {
   it("opens the map's data and nothing else", async () => {
     const { token } = await paired();
-    const ask = (path: string, headers: Record<string, string>, method = "GET") => serve(new Request(ORIGIN + path, { method, headers }), env, { sfVehicles: async () => CITY, snapshot: () => Promise.reject(new Error()), health: () => Promise.reject(new Error()), ride: () => Promise.reject(new Error()) }, () => {}, () => {});
+    const ask = (path: string, headers: Record<string, string>, method = "GET") => serve(new Request(ORIGIN + path, { method, headers }), env, { ...noTrips, sfVehicles: async () => CITY, snapshot: () => Promise.reject(new Error()), health: () => Promise.reject(new Error()), ride: () => Promise.reject(new Error()) }, () => {}, () => {});
     for (const headers of [app(token), { "board-token": token }, { cookie: `__Host-tt-session=${token}; __Host-tt-pass=${token}`, origin: ORIGIN }] as Record<string, string>[]) {
       expect((await ask("/api/sf-vehicles", headers)).status).toBe(402);
       expect(await (await ask("/api/account", headers)).json()).toMatchObject({ signedIn: false });

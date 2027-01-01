@@ -132,6 +132,57 @@ extension LiveActivityTests {
     #expect(activities.lastState == nil)
   }
 
+  /// The Worker makes the same card to send while the phone is locked.
+  @Test func theWorkerSendsTheSameCard() throws {
+    struct Golden: Decodable {
+      struct Badge: Decodable { let text: String; let background, foreground: RGB }
+      struct Stage: Decodable { let badge, kicker, title, detail, unit: String; let background, foreground: RGB; let until: Double; let leg: Int }
+      struct Card: Decodable { let now: Stage; let next: Stage?; let turn, arrive: Double; let legs: [Int]; let later: String }
+      struct Progress: Decodable { let step: Int; let aboard: Bool }
+      struct Case: Decodable { let name: String; let legs: [CityPlanner.Leg]; let progress: Progress; let now: Double; let card: Card }
+      let badges: [String: Badge]
+      let cases: [Case]
+    }
+    let golden = try Repo.decode(Golden.self, "shared/fixtures/golden/trip-cards.json")
+    func hex(_ c: RGB) -> String { "#" + [c.r, c.g, c.b].map { String(format: "%02x", Int(($0 * 255).rounded())) }.joined() }
+    let styles = Dictionary(uniqueKeysWithValues: golden.badges.map { line, badge in
+      (line, LineInfo(agency: .muni, line: line, name: line, mode: .metro, color: hex(badge.background), textColor: hex(badge.foreground), cars: 1))
+    })
+    for c in golden.cases {
+      var progress = TripProgress()
+      (progress.step, progress.aboard) = (c.progress.step, c.progress.aboard)
+      let trip = CityPlanner.Trip(legs: c.legs, minutes: 0, walking: 0, live: true)
+      let card = try #require(CityActivity(id: "sf", trip: trip, progress: progress, now: c.now, clock: clock, styles: styles), "\(c.name)")
+      let city = try #require(card.state.city)
+      func date(_ t: Double) -> Date { clock.date(forServerTime: t).roundedToSecond }
+      func same(_ a: TripActivityAttributes.CityStage?, _ b: Golden.Stage?) {
+        #expect(a?.badge == b?.badge && a?.kicker == b?.kicker && a?.detail == b?.detail && a?.unit == b?.unit && a?.leg == b?.leg, "\(c.name)")
+        #expect(a?.background == b?.background && a?.foreground == b?.foreground && a?.until == b.map { date($0.until) }, "\(c.name)")
+        // The server never learns where the trip ends.
+        #expect(a?.title == (b?.title == "" ? "Walk to " : b?.title), "\(c.name)")
+      }
+      same(city.now, c.card.now)
+      same(city.next, c.card.next)
+      #expect(city.turn == date(c.card.turn) && card.state.arriveAt == date(c.card.arrive) && city.legs == c.card.legs && city.later == c.card.later, "\(c.name)")
+    }
+  }
+
+  @Test func anUpdateIsNamedByThePhone() throws {
+    var last = trip
+    last.legs.append(CityPlanner.Leg(kind: "walk", from: "Powell", to: "Home", line: "", mode: "", destination: "", vehicleId: "", path: [],
+                                     minutes: 2, stops: 0, wait: 0, metres: 150, startAt: 5720, endAt: 5840))
+    var progress = TripProgress()
+    (progress.step, progress.aboard) = (1, true)
+    let card = try #require(CityActivity(id: "sf", trip: last, progress: progress, now: 5400, clock: clock, styles: [:]))
+    #expect(card.attributes.destinationName == "Home")
+    #expect(card.state.ending(at: "Elsewhere") == card.state)
+    var update = card.state
+    update.city?.destination = ""
+    update.city?.next = card.state.city?.next?.titled("")
+    #expect(update.ending(at: "Home") == card.state)
+    #expect(update.ending(at: "").city?.next?.title == "Walk to your destination")
+  }
+
   @Test func cityKeepsCoordinatesAndVehiclesOutOfTheWidget() throws {
     let state = try #require(CityActivity(id: "sf", trip: trip, progress: TripProgress(), now: 5000, clock: clock, styles: [:])).state
     let data = try JSONEncoder().encode(state)

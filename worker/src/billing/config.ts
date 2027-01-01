@@ -29,6 +29,14 @@ export interface BillingEnv extends AccountsEnv {
    */
   METRO_BOARD?: string;
   /**
+   * "on" lets subscribers have updates sent to the Lock Screen of an iPhone with a trip under way (trip-push.ts). Anything else, or
+   * without the two below, and its address doesn't exist.
+   */
+  TRIP_UPDATES?: string;
+  /** A key from the Apple developer account with Apple Push Notifications service: its id, and the .p8 file. */
+  APNS_KEY_ID?: string;
+  APNS_PRIVATE_KEY?: string;
+  /**
    * A restricted key for this app: rk_test_… or rk_live_…, matching BILLING_MODE.
    */
   STRIPE_SECRET_KEY?: string;
