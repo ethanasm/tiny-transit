@@ -131,6 +131,21 @@ export class MuniSchedule {
     return !date || [start, start - trip.start + 43_200].some((t) => dates.format(t * 1000).replaceAll("-", "") === date);
   }
 
+  /**
+   * The run that Muni means by a trip id and a date, YYYYMMDD, when there is no time to go by. Its date is the one on
+   * which the trip leaves, also after midnight: so it was for every trip in the feeds looked at, before and after it.
+   */
+  on(line: string, tripId: string, date: string): Run | null {
+    const id = number(tripId);
+    for (const trip of (id && date && this.line(line)?.byId.get(Number(id))) || []) {
+      for (const [base, services] of this.data.days) {
+        const start = base + trip.start;
+        if (trip.services.some((s) => services.includes(s)) && dates.format(start * 1000).replaceAll("-", "") === date) return { trip, start };
+      }
+    }
+    return null;
+  }
+
   names(): string[] {
     return Object.keys(this.data.lines);
   }

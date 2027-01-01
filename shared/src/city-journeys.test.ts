@@ -4,7 +4,7 @@ import demo from "../../web/public/demo/sf.json";
 import packed from "../data/city-timetable.json";
 import { problems } from "../../tools/city/journey-check";
 import { packTimes, stopsKey } from "./city-bus-times";
-import { type BusRoute, journeys, locate, type Place, setBuses, setTimetable, type Timetable, type Trip, trips, type Vehicle } from "./city-planner";
+import { type BusRoute, journeys, locate, type Place, setBuses, setCancelled, setTimetable, type Timetable, type Trip, trips, type Vehicle } from "./city-planner";
 import { scheduledTrips } from "./city-timetable";
 
 const routes = bus.routes as BusRoute[];
@@ -179,6 +179,32 @@ describe("the timetable", () => {
     for (const ride of found) {
       const starts = scheduledTrips(now, now + 5400).filter(t => t.run.line === ride.line && t.at.includes(ride.startAt!) && t.at.includes(ride.endAt!)).map(t => t.at[0]!);
       expect(Math.max(...starts)).toBeGreaterThanOrEqual(now);
+    }
+  });
+
+  it("leaves out a bus that Muni has cancelled, and no other", () => {
+    const own = (t: ReturnType<typeof scheduledTrips>[number]) => ({ line: t.run.line, direction: t.run.direction, start: t.at[0]!, end: t.at.at(-1)! });
+    const all = scheduledTrips(now, now + 4500).map(own), find = () => journeys(from, to, [], now, [], working).flatMap(rides).filter(r => r.scheduled);
+    const ride = find()[0]!;
+    const taken = scheduledTrips(now, now + 4500).find(t => t.run.line === ride.line && t.at.includes(ride.startAt!) && t.at.includes(ride.endAt!))!;
+    try {
+      setCancelled({ expires: now + 600, trips: [own(taken)] });
+      expect(scheduledTrips(now, now + 4500).map(own)).toEqual(all.filter(t => JSON.stringify(t) !== JSON.stringify(own(taken))));
+      expect(scheduledTrips(now, now + 4500)).toHaveLength(all.length - 1);
+      expect(find().some(r => r.line === ride.line && r.startAt === ride.startAt)).toBe(false);
+      // One with another end is another bus. So is the same one tomorrow.
+      for (const other of [{ end: own(taken).end + 10 }, { start: own(taken).start + 86_400, end: own(taken).end + 86_400 }, { direction: 1 - taken.run.direction }]) {
+        setCancelled({ expires: now + 600, trips: [{ ...own(taken), ...other }] });
+        expect(scheduledTrips(now, now + 4500)).toHaveLength(all.length);
+      }
+      // Too old to go by.
+      setCancelled({ expires: now, trips: [own(taken)] });
+      expect(scheduledTrips(now, now + 4500)).toHaveLength(all.length);
+      setCancelled({ expires: now + 600, trips: [own(taken)] });
+      setCancelled(undefined);
+      expect(scheduledTrips(now, now + 4500)).toHaveLength(all.length);
+    } finally {
+      setCancelled(null);
     }
   });
 

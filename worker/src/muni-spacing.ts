@@ -235,7 +235,7 @@ function spacings(line: string, direction: 0 | 1, live: Live[], runs: Run[], can
 }
 
 /** The log line goes out at 16:17 UTC (upkeep.ts). */
-const logDay = (time: number) => Math.floor((time - 16.3 * 3600) / 86_400);
+export const logDay = (time: number) => Math.floor((time - 16.3 * 3600) / 86_400);
 
 /** Adds a feed to what the last ones showed. Something is told once two in a row have shown it. */
 export function follow(before: Observed, feed: RtFeed, made: number, schedule: MuniSchedule): Observed {

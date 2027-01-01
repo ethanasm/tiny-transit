@@ -31,9 +31,9 @@ export async function dailyLine(now: number, health: () => Promise<Health>, log:
   const schedules = scheduleDays(now);
   const act = TIMES.some((agency) => ACT.has(schedules[agency]));
   try {
-    const { status, idle, calls511, feeds, others, spacing } = await health();
+    const { status, idle, calls511, feeds, others, spacing, changes } = await health();
     const lastGood = Object.fromEntries(Object.entries({ ...feeds, ...others }).map(([name, feed]) => [name, feed.lastGood]));
-    log(JSON.stringify({ event: "feeds.daily", state: status, idle, calls511, last_good: lastGood, ...(spacing.time !== null && now - spacing.time < 86_400 && { muni_spacing: spacing.most }), schedule_days: schedules, ...(revision && { revision }), ...(act && { alert: "action" }) }));
+    log(JSON.stringify({ event: "feeds.daily", state: status, idle, calls511, last_good: lastGood, ...(spacing.time !== null && now - spacing.time < 86_400 && { muni_spacing: spacing.most }), ...(changes.time !== null && now - changes.time < 86_400 && { muni_changes: changes.most }), schedule_days: schedules, ...(revision && { revision }), ...(act && { alert: "action" }) }));
   } catch (err) {
     log(JSON.stringify({ event: "feeds_daily_failed", schedule_days: schedules, error: err instanceof Error ? err.name : "unknown" }));
   }
