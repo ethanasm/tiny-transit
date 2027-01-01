@@ -21,7 +21,7 @@ const REACH = CHANGE_WALK / 11;
 /** Seconds ahead to look for a departure. */
 const HORIZON = 4500;
 /** Seconds to allow at a change for times that are a little off: both predicted, or not. */
-const ALLOWANCE = { predicted: 60, other: 120 };
+export const ALLOWANCE = { predicted: 60, other: 120 };
 /** Seconds: a bus due sooner than this that Muni doesn't predict isn't coming, or nobody can say so. */
 const EXPECTED = 900;
 /** Seconds: a timetable's bus this close to a live one, or before it, is that one. */
@@ -36,7 +36,7 @@ type Stop = { id: number; place: Place;
   /** The streets around it, searched when first needed. */
   streets?: ReturnType<typeof walksFrom> };
 /** One vehicle on one trip, with the stops that it still makes. Riders can get off at each. */
-type Sailing = {
+export type Sailing = {
   line: string; mode: string; destination: string; vehicleId: string; scheduled: boolean;
   stops: Stop[]; at: number[]; predicted: boolean[]; board: boolean[];
   leg: (start: number, end: number, now: number) => Pick<Leg, "path" | "metres" | "stops"> & Required<Pick<Leg, "startAt" | "endAt" | "predicted" | "calls">>;
@@ -54,7 +54,7 @@ const TILE = 32;
 const tile = (p: Point, dx = 0, dy = 0) => `${Math.floor(p.x / TILE) + dx}:${Math.floor(p.y / TILE) + dy}`;
 
 /** The stops of the routes that `setBuses` was last given, and the trains' platforms. */
-function build() {
+export function build() {
   if (built === busRuns()) return;
   built = busRuns();
   poles = new Map();
@@ -123,7 +123,7 @@ function change(from: Stop, to: Stop): Leg | null {
 }
 
 /** Everything to board in the next hour and a quarter, or to change to, on the lines that pass a stop that `reaches` allows. */
-function sailings(vehicles: Vehicle[], fleet: Map<Run, Train[]>, now: number, excluded: readonly string[], known: Working, reaches: (stop: Stop) => boolean): Sailing[] {
+export function sailings(vehicles: Vehicle[], fleet: Map<Run, Train[]>, now: number, excluded: readonly string[], known: Working, reaches: (stop: Stop) => boolean): Sailing[] {
   const out: Sailing[] = [];
   for (const [run, trains] of fleet) {
     if (excluded.includes(run.mode)) continue;
@@ -182,10 +182,8 @@ function sailings(vehicles: Vehicle[], fleet: Map<Run, Train[]>, now: number, ex
     if (!last.has(run)) last.set(run, new Map());
     const latest = last.get(run)!;
     for (const { index, time } of times) latest.set(index, Math.max(time.at, latest.get(index) ?? 0));
-    if (times.length > 1) {
-      add(run, destination, fix.id, times.map(t => t.index), times.map(t => t.time.at), times.map(t => t.time.predicted),
-        times.map((_, i) => !ends || i < times.length - 1), false);
-    }
+    add(run, destination, fix.id, times.map(t => t.index), times.map(t => t.time.at), times.map(t => t.time.predicted),
+      times.map((_, i) => !ends || i < times.length - 1), false);
   }
   for (const { run, destination, stops: indexes, at } of scheduledTrips(now, now + HORIZON, wanted)) {
     const latest = last.get(run);

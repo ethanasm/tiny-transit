@@ -238,7 +238,8 @@ predictions where a vehicle carries them (`stops` and `next` in
 and known destinations. Trains have no service calendar.
 
 `journeys` (`shared/src/city-journeys.ts`) also plans with Muni's buses and one
-change. No screen asks for it yet. A bus too far ahead to be predicted comes from
+change, and `follow` keeps such a trip up to date once it has started. No screen asks
+for either yet. A bus too far ahead to be predicted comes from
 `shared/data/city-timetable.json`, which neither app loads until then. Rebuild it
 from the same 511 file whenever `bus.json` or Muni's schedule changes, after
 `muni-stops.py`. A line whose stops changed is left out until it is, a test fails,

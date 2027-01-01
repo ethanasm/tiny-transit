@@ -1,0 +1,194 @@
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import bus from "../../web/public/sf/bus.json";
+import demo from "../../web/public/demo/sf.json";
+import packed from "../data/city-timetable.json";
+import { packTimes, stopsKey, unpackTimes } from "./city-bus-times";
+import { type BusRoute, follow, journeys, locate, type Place, setBuses, setTimetable, type Timetable, type Trip, type Vehicle } from "./city-planner";
+
+const routes = bus.routes as BusRoute[];
+const now = demo.recordedAt;
+const rides = (trip: Trip) => trip.legs.filter(l => l.kind === "ride");
+const lines = (trip: Trip) => rides(trip).map(r => r.line).join("/");
+const stop = (line: string, name: string, direction: number) => {
+  const { stops } = routes.find(r => r.line === line)!, index = stops!.findIndex(s => s.name === name && s.direction === direction);
+  return { index, at: { ...stops![index]!, detail: "" } };
+};
+/** A bus with its times at some stops, in seconds from the start, reported at `time`. */
+const due = (id: string, line: string, direction: number, calls: [string, number][], time = 0): Vehicle => ({
+  id, line, x: 0, y: 0, angle: 0, time: now + time, direction, destination: "End",
+  due: packTimes(stopsKey(routes.find(r => r.line === line)!.stops!), calls.map(([name, s]) => ({ index: stop(line, name, direction).index, at: now + s })), true),
+});
+
+beforeEach(() => {
+  setBuses(routes);
+  setTimetable(null);
+});
+afterAll(() => {
+  setBuses([]);
+  setTimetable(null);
+});
+
+describe("a started trip on two buses", () => {
+  const twentieth = "Geary Blvd & 20th Ave", van = "O'Farrell St & Van Ness Ave", corner = "Van Ness Ave & O'Farrell St", work = "Mission St & 24th St";
+  const from = { ...stop("38R", twentieth, 1).at, name: "Home" }, to = { ...stop("49", work, 0).at, name: "Work" };
+  const first = (board: number, off: number, time = 0) => due("g", "38R", 1, [[twentieth, board], [van, off]], time);
+  const south = (seconds: number, id = "v", time = 0) => due(id, "49", 0, [[corner, seconds], [work, seconds + 900]], time);
+  const plan = () => journeys(from, to, [first(300, 1200), south(1600)], now).find(t => lines(t) === "38R/49")!;
+  const at = (trip: Trip, line: string) => trip.legs.findIndex(l => l.line === line);
+
+  it("doesn't change while nothing does", () => {
+    const trip = plan(), same = follow(trip, 0, false, [first(300, 1200), south(1600)], now);
+    expect(rides(same).map(r => [r.vehicleId, r.startAt, r.endAt])).toEqual(rides(trip).map(r => [r.vehicleId, r.startAt, r.endAt]));
+    expect(Math.abs(rides(same)[1]!.margin! - rides(trip)[1]!.margin!)).toBeLessThanOrEqual(1);
+    expect(rides(same)[1]!.missed).toBeUndefined();
+    expect(same.minutes).toBe(trip.minutes);
+  });
+
+  it("moves with both buses, and counts what is left at the change", () => {
+    const trip = plan(), { margin } = rides(trip)[1]!;
+    const late = follow(trip, 0, false, [first(360, 1320, 60), south(1630, "v", 60)], now + 60);
+    expect(rides(late)).toMatchObject([{ startAt: now + 360, endAt: now + 1320 }, { vehicleId: "v", startAt: now + 1630, endAt: now + 2530 }]);
+    expect(Math.abs(rides(late)[1]!.margin! - (margin! - 90))).toBeLessThanOrEqual(1);
+  });
+
+  it("keeps a tight connection, and says when one is missed", () => {
+    const trip = plan(), { margin } = rides(trip)[1]!;
+    const behind = (by: number) => follow(trip, 0, false, [first(300, 1200 + by), south(1600), south(2500, "w")], now);
+    // Within the allowance it can still be made.
+    const tight = rides(behind(Math.ceil((margin! + 30) / 10) * 10))[1]!;
+    expect(tight.vehicleId).toBe("v");
+    expect(tight.margin).toBeLessThan(0);
+    expect(tight.missed).toBeUndefined();
+    const missed = behind(Math.ceil((margin! + 80) / 10) * 10), [, next] = rides(missed);
+    expect(next).toMatchObject({ vehicleId: "w", startAt: now + 2500, missed: now + 1600 });
+    expect(next!.margin).toBeGreaterThan(0);
+    // It says so until the rider is on the next one.
+    const after = follow(missed, 0, false, [first(300, 1400), south(2520, "w")], now + 10);
+    expect(rides(after)[1]).toMatchObject({ vehicleId: "w", startAt: now + 2520, missed: now + 1600 });
+  });
+
+  it("has no times for a connection that nothing makes", () => {
+    const gone = rides(follow(plan(), 0, false, [first(300, 2000), south(1600)], now))[1]!;
+    expect(gone).toMatchObject({ vehicleId: "", predicted: false, missed: now + 1600 });
+    expect(gone.margin).toBeUndefined();
+    expect(gone.calls).toBeUndefined();
+  });
+
+  it("never changes the bus that the rider waits for, and offers the next", () => {
+    const trip = plan(), step = at(trip, "38R");
+    const other = due("h", "38R", 1, [[twentieth, 200], [van, 1100]]);
+    const waiting = rides(follow(trip, step, false, [first(330, 1230), other, due("i", "38R", 1, [[twentieth, 900], [van, 1800]])], now))[0]!;
+    expect(waiting).toMatchObject({ vehicleId: "g", startAt: now + 330, later: [{ vehicleId: "i" }] });
+    // Out of the reports, it keeps its last times.
+    expect(rides(follow(trip, step, false, [], now + 30))[0]).toMatchObject({ vehicleId: "g", startAt: now + 300, endAt: now + 1200, predicted: false });
+  });
+
+  it("says that a bus has gone when it left early", () => {
+    const trip = plan(), early = due("g", "38R", 1, [[van, 1100]], 200);
+    const [one] = rides(follow(trip, 0, false, [early, south(1600, "v", 200)], now + 200));
+    expect(one).toMatchObject({ vehicleId: "g", startAt: now + 199, endAt: now + 1100 });
+    // As a connection, it is missed.
+    const gone = due("v", "49", 0, [[work, 2400]], 200);
+    expect(rides(follow(trip, 0, false, [first(300, 1200, 200), gone, south(2500, "w", 200)], now + 200))[1]).toMatchObject({ vehicleId: "w", missed: now + 1600 });
+  });
+
+  it("counts the stops on board, and isn't fooled by the bus's trip back", () => {
+    const mid = "Geary Blvd & Divisadero St", trip = plan();
+    const whole = journeys(from, to, [due("g", "38R", 1, [[twentieth, 300], [mid, 900], [van, 1200]]), south(1600)], now).find(t => lines(t) === "38R/49")!;
+    const step = at(whole, "38R");
+    const on = rides(follow(whole, step, true, [due("g", "38R", 1, [[van, 1260]], 1000), south(1700, "v", 1000)], now + 1000));
+    expect(on[0]!.calls).toEqual([{ name: mid, at: now + 900 }, { name: van, at: now + 1260 }]);
+    expect(on[0]!.endAt).toBe(now + 1260);
+    expect(on[1]!.startAt).toBe(now + 1700);
+    const back = rides(follow(trip, at(trip, "38R"), true, [first(5000, 6000, 1190)], now + 1190))[0]!;
+    expect(back.endAt).toBe(now + 1200);
+  });
+
+  it("drops the allowance once the rider is off the first bus", () => {
+    const trip = plan(), step = at(trip, "49");
+    const walk = step - 1;
+    expect(trip.legs[walk]!.kind).toBe("walk");
+    const walking = follow(trip, walk, false, [south(1600, "v", 1200)], now + 1200), seconds = trip.legs[walk]!.metres / 78 * 60;
+    expect(Math.abs(rides(walking)[1]!.margin! - (400 - seconds))).toBeLessThanOrEqual(2);
+    expect(rides(follow(trip, step, false, [south(1600, "v", 1400)], now + 1400))[1]!.margin).toBeUndefined();
+  });
+
+  it("takes a live bus in place of the timetable's, or the next when it isn't coming", () => {
+    setTimetable(packed as unknown as Timetable);
+    const other = due("o", "44", 0, [["Hudson Ave & 3rd St", 3000]]);
+    const trip = journeys(from, to, [first(300, 1200), other], now).find(t => lines(t) === "38R/49" && rides(t)[1]!.scheduled)!;
+    const planned = rides(trip)[1]!, leaves = planned.startAt! - now;
+    const live = rides(follow(trip, 0, false, [first(300, 1200), south(leaves + 20), other], now))[1]!;
+    expect(live).toMatchObject({ vehicleId: "v", startAt: now + leaves + 20, predicted: true });
+    expect(live.scheduled).toBeUndefined();
+    expect(live.missed).toBeUndefined();
+    // Ten minutes before it is due, Muni still says nothing of it.
+    const then = leaves - 600, late = { ...other, time: now + then };
+    const gone = rides(follow(trip, 0, false, [first(300, 1200, then), late], now + then))[1]!;
+    expect(gone.startAt).toBeGreaterThan(planned.startAt!);
+    expect(gone.missed).toBe(planned.startAt);
+  });
+});
+
+describe("trips followed through the recorded morning", () => {
+  const place = (name: string, lat: number, lon: number): Place => ({ ...locate(lat, lon)!, name });
+  const pairs: [Place, Place][] = [
+    [place("Glen Park", 37.7331, -122.4338), place("Visitacion Valley", 37.7135, -122.4095)],
+    [place("Caltrain", 37.7766, -122.3949), place("Japantown", 37.7853, -122.4297)],
+    [place("Outer Richmond", 37.7799, -122.4937), place("SF General", 37.7555, -122.4048)],
+    [place("Marina", 37.8053, -122.4386), place("Caltrain", 37.7766, -122.3949)],
+    [place("Inner Sunset", 37.764, -122.4664), place("Bernal Heights", 37.7392, -122.4155)],
+  ];
+  const frames: { at: number; vehicles: Vehicle[] }[] = [];
+  const cars = new Map<string, Vehicle>();
+  for (const f of demo.frames as unknown as { at: number; changed: Vehicle[]; gone: string[]; upcoming?: Vehicle[] }[]) {
+    for (const v of f.changed) cars.set(v.id, v);
+    for (const id of f.gone) cars.delete(id);
+    frames.push({ at: now + f.at, vehicles: [...cars.values(), ...f.upcoming ?? []] });
+  }
+
+  /** The reports with one vehicle running late, as Muni would predict it. */
+  const held = (vehicles: Vehicle[], id: string, by: number) => vehicles.map(v => v.id !== id ? v : { ...v,
+    ...(v.due && { due: v.due.map((n, i) => i === 2 ? n! + by : n) }), ...(v.stops && { stops: Object.fromEntries(Object.entries(v.stops).map(([name, at]) => [name, at + by])) }) });
+
+  it.each([0, 240])("keeps every connection possible and every time the bus's own, with the first %i seconds late", by => {
+    setTimetable(packed as unknown as Timetable);
+    let changes = 0, checked = 0;
+    for (const [from, to] of pairs) {
+      for (const plan of journeys(from, to, frames[0]!.vehicles, now).filter(t => t.legs.some(l => l.mode === "bus"))) {
+        let trip = plan;
+        for (const { at, vehicles: seen } of frames.slice(1)) {
+          const vehicles = held(seen, rides(plan)[0]!.vehicleId, by);
+          const before = trip;
+          trip = follow(before, 0, false, vehicles, at);
+          expect(lines(trip)).toBe(lines(plan));
+          // The first vehicle stays the rider's even once it can't be caught, as with a train. All after it is possible.
+          const first = trip.legs.findIndex(l => l.kind === "ride");
+          trip.legs.forEach((leg, i) => i && i !== first && expect(leg.startAt!).toBeGreaterThanOrEqual(trip.legs[i - 1]!.endAt! - 1));
+          for (const [i, ride] of rides(trip).entries()) {
+            const was = rides(before)[i]!;
+            expect([ride.from, ride.to]).toEqual([was.from, was.to]);
+            if (i && was.startAt && ride.startAt && ride.vehicleId !== was.vehicleId && ride.startAt > was.startAt + 60) {
+              changes++;
+              expect(ride.missed).toBe(was.startAt);
+            }
+            const fix = vehicles.find(v => v.id === ride.vehicleId && v.line === ride.line);
+            if (ride.mode !== "bus" || !fix || at - fix.time >= 180) continue;
+            const { stops } = routes.find(r => r.line === ride.line)!;
+            const times = [fix.due, fix.later?.due].flatMap(d => d && unpackTimes(stopsKey(stops!), d) || []);
+            // A bus that has just gone by keeps its last time.
+            if (ride.startAt! < at) continue;
+            if (!times.length) {
+              expect(ride.predicted).toBe(false);
+              continue;
+            }
+            checked++;
+            expect(times.some(t => stops![t.index]!.name === ride.from && t.at === ride.startAt), `${ride.line} at ${ride.from}`).toBe(true);
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(300);
+    if (by) expect(changes).toBeGreaterThan(5);
+  });
+});
