@@ -103,6 +103,11 @@ describe("a started trip on two buses", () => {
     expect(on[1]!.startAt).toBe(now + 1700);
     const back = rides(follow(trip, at(trip, "38R"), true, [first(5000, 6000, 1190)], now + 1190))[0]!;
     expect(back.endAt).toBe(now + 1200);
+    // On its way back it soon calls across the street, at a stop of the same name.
+    const near = { ...stop("38R", mid, 1).at, name: "Shop" };
+    const one = journeys(from, near, [due("g", "38R", 1, [[twentieth, 300], [mid, 900]])], now).find(t => lines(t) === "38R")!;
+    const turned = follow(one, at(one, "38R"), true, [due("g", "38R", 0, [[mid, 1300]], 920)], now + 920);
+    expect(rides(turned)[0]!.endAt).toBe(now + 900);
   });
 
   it("drops the allowance once the rider is off the first bus", () => {
@@ -185,7 +190,7 @@ describe("a started trip by bus and train", () => {
       const [one, two] = rides(trip) as [Trip["legs"][0], Trip["legs"][0]];
       const run = runs.find(r => r.line === two.line && r.calls.findIndex(c => c.name === two.from) >= 0 && r.calls.findIndex(c => c.name === two.to) > r.calls.findIndex(c => c.name === two.from));
       const own = vehicles.find(v => v.id === two.vehicleId && v.line === two.line);
-      if (one.mode !== "bus" || two.mode !== "metro" || !run || own?.stops?.[two.from] !== two.startAt) continue;
+      if (one.mode !== "bus" || two.mode !== "metro" || !run || !own?.stops || own.stops[two.from] !== two.startAt) continue;
       const i = run.calls.findIndex(c => c.name === two.from) + 1, { x, y } = run.calls[i]!;
       const stops = Object.fromEntries(Object.entries(own.stops).filter(([name]) => run.calls.findIndex(c => c.name === name) > i));
       const { next: _, ...past } = { ...own, x, y, stops };
