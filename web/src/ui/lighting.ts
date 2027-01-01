@@ -8,6 +8,7 @@ import { BottomSheet } from "./bottom-sheet";
 import { creditList } from "./credits";
 import { mapKey } from "./key";
 import type { MapControls } from "./map-controls";
+import { SHOW_CREDITS } from "./new-home";
 import { button, el } from "./sf-elements";
 import cityURL from "./maps/city.webp";
 import marketURL from "./maps/market.webp";
@@ -247,6 +248,12 @@ export function mapSettings(app: HTMLElement, { controls, hidden, onChange, setN
       if (inside) opener.focus({ preventScroll: true });
     }
   }
+  app.addEventListener(SHOW_CREDITS, () => {
+    open(true);
+    credits.row.click();
+    credits.row.focus({ preventScroll: true });
+    body.scrollTop += credits.row.getBoundingClientRect().top - body.getBoundingClientRect().top;
+  });
   opener.addEventListener("click", () => open(panel.hidden === true));
   app.addEventListener("pointerdown", (e) => {
     if (!panel.hidden && e.target instanceof HTMLCanvasElement) open(false);

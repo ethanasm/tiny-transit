@@ -1,6 +1,6 @@
 import type { Arrival, NearbyStop } from "@tms/shared/city-planner";
 import { describe, expect, it } from "vitest";
-import { nearbyRow } from "./sf-nearby";
+import { nearbyRow, steady } from "./sf-nearby";
 
 const stop: NearbyStop = { name: "Church", x: 0, y: 0, walk: 5, lines: [] };
 const arrival = (minutes: number, more: Partial<Arrival> = {}): Arrival => ({
@@ -44,5 +44,13 @@ describe("a departure nearby", () => {
     const r = row(12, [arrival(20, { mode: "train", line: "Caltrain", predicted: false, scheduled: true })]);
     expect(r).toMatchObject({ first: "12 min", tone: "scheduled" });
     expect(r.next).toMatch(/^leaves at \d+:\d\d, scheduled$/);
+  });
+
+  it("keeps the new home's rows in one order, whichever comes first", () => {
+    const line = (line: string, direction: number, destination: string, minutes: number) => ({ leave: 0, times: [arrival(minutes, { line, direction, destination })] });
+    const a = [line("22", 0, "Bay Street", 9), line("7", 1, "Ocean Beach", 3), line("7", 0, "Transit Center", 12), line("22", 1, "UCSF Mission Bay", 1)];
+    const names = (l: typeof a) => steady(l).map(x => `${x.times[0]!.line} ${x.times[0]!.destination}`);
+    expect(names(a)).toEqual(["7 Transit Center", "7 Ocean Beach", "22 Bay Street", "22 UCSF Mission Bay"]);
+    expect(names([...a].reverse())).toEqual(names(a));
   });
 });

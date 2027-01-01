@@ -92,8 +92,8 @@ function centered(p: Pt, w: number, h: number): Box {
 
 // Canvas bounds can extend into the fog, where hit testing is disabled.
 function onMap(cam: SfCamera, box: Box) {
-  return vehicleVisibility(cam.world(box), cam.scale) > 0 &&
-    vehicleVisibility(cam.world({ x: box.x + box.w, y: box.y + box.h }), cam.scale) > 0;
+  return vehicleVisibility(cam.world(box), cam.scale, cam.edges) > 0 &&
+    vehicleVisibility(cam.world({ x: box.x + box.w, y: box.y + box.h }), cam.scale, cam.edges) > 0;
 }
 
 // Opposing BART trains share the same route centerline. Offset each car
@@ -142,7 +142,7 @@ export class CityVehicles {
   }
 
   hit(cam: SfCamera, p: Pt, padding = 10) {
-    if (!vehicleVisibility(cam.world(p), cam.scale)) return;
+    if (!vehicleVisibility(cam.world(p), cam.scale, cam.edges)) return;
     // The generous hit padding must not steal taps on station names.
     if (this.labels.some((b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h)) padding = 0;
     let best: Fix | undefined;
@@ -175,7 +175,7 @@ export class CityVehicles {
       // Keep the feed animating for a vehicle about to enter the view.
       if (p.x < -45 || p.y < -45 || p.x > cam.width + 45 || p.y > cam.height + 45) continue;
       moving ||= inMotion;
-      const opacity = alpha * vehicleVisibility(car, cam.scale);
+      const opacity = alpha * vehicleVisibility(car, cam.scale, cam.edges);
       if (!opacity || p.x < 0 || p.y < 0 || p.x > cam.width || p.y > cam.height) continue;
       const mark = shield(fix, mode, this.lineOf);
       const angle = car.angle * Math.PI / 180;
@@ -259,7 +259,7 @@ export class CityVehicles {
     const boxes: Box[] = [];
     for (const { cars, length, mode } of fleet.frame(now, ms, cam.scale, reduced, selected, this.filter)) {
       for (const car of cars) {
-        if (!vehicleVisibility(car, cam.scale)) continue;
+        if (!vehicleVisibility(car, cam.scale, cam.edges)) continue;
         const angle = car.angle * Math.PI / 180;
         const p = carPoint(cam, car, angle, mode, length, selected, this.filter);
         if (p.x < -length || p.y < -length || p.x > cam.width + length || p.y > cam.height + length) continue;
@@ -349,7 +349,7 @@ export class CityVehicles {
       if (!sprite.naturalWidth) continue;
       const width = Math.max(cars.length > 1 ? 4 : 6, length * sprite.naturalWidth / sprite.naturalHeight);
       for (const [i, car] of cars.entries()) {
-        const opacity = alpha * vehicleVisibility(car, cam.scale);
+        const opacity = alpha * vehicleVisibility(car, cam.scale, cam.edges);
         if (!opacity) continue;
         const angle = car.angle * Math.PI / 180;
         const p = carPoint(cam, car, angle, mode, length, selected, this.filter);

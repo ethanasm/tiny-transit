@@ -26,6 +26,7 @@ import { ACCOUNT_KEY, FORGOTTEN, PLACE_KEYS } from "./ui/account-key";
 import { credits } from "./ui/credits";
 import { behindNote, hiddenAgenciesKey, readHiddenAgencies } from "./map/agencies";
 import { mapSettings } from "./ui/lighting";
+import { useNewHome } from "./ui/new-home";
 import { MapControls } from "./ui/map-controls";
 import { locate, resolveOrigin } from "./ui/locate";
 import { type Located, type SearchRequest, openPicker, type Step } from "./ui/picker";
@@ -649,6 +650,8 @@ async function start(): Promise<void> {
     visible = hiddenAgencies.size ? { ...snap, trips: snap.trips.filter(t => !isHidden(t)) } : snap;
     showNote();
   }
+  // A shared trip along Market Street still opens there, on today's page.
+  if (params.get("home") === "new" && !fixture && !state.origin && !state.dest) useNewHome(app, true);
   const coverage = coverageControl({ app, sprites, fixture: !!fixture, lineOf, hidden: hiddenAgencies, controls, search, recents: () => recents });
   mapSettings(app, { controls, hidden: hiddenAgencies, show: coverage.show, onChange: () => {
     try { store?.setItem(hiddenAgenciesKey, JSON.stringify([...hiddenAgencies])); } catch { /* Session only. */ }
@@ -1176,6 +1179,7 @@ async function start(): Promise<void> {
   // or for someone who has signed in here before.
   const account = () => import("./ui/account");
   whenClosed(() => {
+    useNewHome(app, false);
     coverage.show(true);
     void account().then((a) => {
       a.demo(app, outcome);

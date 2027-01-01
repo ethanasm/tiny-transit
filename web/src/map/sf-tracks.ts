@@ -4,12 +4,16 @@ import { clamp, type Mode, type RailRoute } from "./sf";
 export const trackUnit = (scale: number) => clamp(Math.sqrt(scale), .62, 1.4);
 export const trackInk = (night: boolean) => night ? "#e6ecf6" : "#35485a";
 
+const HOME_INK: Partial<Record<Mode, string>> = { metro: "#0f6e62", bart: "#1f3a60", train: "#c4302f", f: "#b58511" };
+
 type Stroke = [width: number, color: string, ties?: boolean];
 
 // Paint the map and the legend with the same cross sections. Only Caltrain
 // has sleepers. Both edges of the BART tunnel stay continuous.
-export function trackStrokes(mode: Mode, night: boolean): Stroke[] {
-  const ink = trackInk(night);
+// `home` is the new home's daytime map, where F, Metro, BART and Caltrain each have a colour.
+export function trackStrokes(mode: Mode, night: boolean, home = false): Stroke[] {
+  const own = home && !night ? HOME_INK[mode] : undefined;
+  const ink = own ?? trackInk(night);
   const paper = night ? "#0e1b2c" : "#fff";
   switch (mode) {
     case "metro": return [[6.5, paper], [4, ink]];

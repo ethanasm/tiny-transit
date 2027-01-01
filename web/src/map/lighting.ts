@@ -76,6 +76,16 @@ export function gradeNight(g: CanvasRenderingContext2D, width: number, height: n
   g.fillRect(0, 0, width, height);
 }
 
+/** The new home's daylight: the aerial map a little paler and greyer, with warm sandstone over it. */
+export function gradeHome(g: CanvasRenderingContext2D, width: number, height: number) {
+  for (const [mode, color, alpha] of [["saturation", "#808080", 0.22], ["source-over", "#808080", 0.1], ["source-over", "#f2ece0", 0.15]] as const) {
+    g.globalCompositeOperation = mode;
+    g.globalAlpha = alpha;
+    g.fillStyle = color;
+    g.fillRect(0, 0, width, height);
+  }
+}
+
 /** Add lit windows to the graded image once per visible tile. */
 export function nightTile(img: HTMLImageElement, tile: TileRef, scale: number, windows: Windows): HTMLCanvasElement {
   const c = nightBase(img);

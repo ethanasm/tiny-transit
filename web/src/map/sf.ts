@@ -10,7 +10,12 @@ export const SF_SOUTH = 1016;
 // The Headlands and the bay share a continuous north edge.
 export const SF_DRAWN = drawnArea(null, SF.width, SF_SOUTH);
 
-export function vehicleVisibility(p: Pt, scale: number) {
+/** All of the art, for the new home, whose map runs to the edges of the window without fog. */
+const SF_WHOLE = drawnArea(null, SF_ART.width, SF_ART.height);
+
+/** `edges`: the map runs to its very edge, so nothing fades there. */
+export function vehicleVisibility(p: Pt, scale: number, edges = false) {
+  if (edges) return drawnDepth(SF_WHOLE, p) >= 0 ? 1 : 0;
   return clamp(drawnDepth(SF_DRAWN, p) / Math.min(18, 36 / scale), 0, 1);
 }
 
@@ -74,6 +79,9 @@ export function opacity(age: number, line: string): number {
 
 export const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n));
 
+/** CSS px: how round a bottom panel's top corners are (--round-sheet). */
+const CORNER = 30;
+
 /** Independent north-up camera. Fit always shows all the stops, even in portrait. */
 export class SfCamera {
   scale = 1;
@@ -87,13 +95,18 @@ export class SfCamera {
   // and zoom to the part that's still visible, including at the city's edges.
   private left = 0;
   private bottom = 0;
+  /**
+   * The new home: the art fills the open part of the map at every zoom, without fog or blank bands.
+   * It runs on behind a bottom panel's round corners.
+   */
+  edges = false;
   setInsets(left: number, bottom: number) {
     this.left = left;
-    this.bottom = bottom;
+    this.bottom = this.edges ? Math.max(0, bottom - CORNER) : bottom;
   }
   /** Another part of the canvas is covered now. What was in the middle of the open part stays there. */
   makeRoom(left: number, bottom: number) {
-    if (left === this.left && bottom === this.bottom) return;
+    if (left === this.left && (this.edges ? Math.max(0, bottom - CORNER) : bottom) === this.bottom) return;
     const centre = this.world(this.middle), framing = this.framing;
     this.setInsets(left, bottom);
     if (framing) this.fit(framing);
@@ -101,7 +114,12 @@ export class SfCamera {
   }
   clearInsets() { this.makeRoom(0, 0); }
 
-  get min() { return Math.min((this.width - this.left) / SF.width, (this.height - this.bottom) / SF.height); }
+  /** The part of the art that is shown. */
+  get drawn() { return this.edges ? SF_WHOLE : SF_DRAWN; }
+  /** At rest on the whole city, where a panel or a window of another size frames it again. */
+  get framed() { return this.framing !== null; }
+
+  get min() { return this.edges ? Math.max((this.width - this.left) / SF_ART.width, (this.height - this.bottom) / SF_ART.height) : Math.min((this.width - this.left) / SF.width, (this.height - this.bottom) / SF.height); }
   get max() { return Math.max(64, this.min); }
   /** The size of the part that nothing covers. */
   get open() { return { width: this.width - this.left, height: this.height - this.bottom }; }
@@ -109,11 +127,12 @@ export class SfCamera {
 
   /** The scale the map opens at, whatever the shape of the screen. */
   private get opening() {
+    if (this.edges) return this.min;
     return this.height > this.width ? Math.max(this.width / SF.width, this.height / SF.height) :
       Math.min(this.width / 1440, this.height / 915);
   }
   /** Streetcars and cable cars come in here, one zoom step in from the opening view and never after buses. */
-  get streetRail() { return Math.min(this.opening * 1.25, VEHICLE_DETAIL); }
+  get streetRail() { return this.edges ? 0 : Math.min(this.opening * 1.25, VEHICLE_DETAIL); }
 
   screen(p: Pt) { return { x: p.x * this.scale + this.ox, y: p.y * this.scale + this.oy }; }
   world(p: Pt) { return { x: (p.x - this.ox) / this.scale, y: (p.y - this.oy) / this.scale }; }
@@ -131,7 +150,7 @@ export class SfCamera {
     const portrait = this.height > this.width;
     const initial = framing === "initial";
     const scale = initial ? this.opening : this.min;
-    this.move({ x: initial && portrait ? 865 : 750, y: 587 }, this.middle, scale);
+    this.move({ x: this.edges ? 720 : initial && portrait ? 865 : 750, y: 587 }, this.middle, scale);
     this.framing = framing;
   }
 
@@ -144,7 +163,7 @@ export class SfCamera {
       return space >= 0 ? space / 2 : clamp(value, space, 0);
     };
     this.ox = this.left + offset(this.width - this.left, SF.width, dest.x - this.left - anchor.x * this.scale);
-    const south = SF_SOUTH + (SF.height - SF_SOUTH) / Math.max(1, this.scale);
+    const south = this.edges ? SF_ART.height : SF_SOUTH + (SF.height - SF_SOUTH) / Math.max(1, this.scale);
     this.oy = offset(this.height - this.bottom, south, dest.y - anchor.y * this.scale);
   }
 

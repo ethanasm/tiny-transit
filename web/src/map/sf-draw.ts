@@ -2,7 +2,7 @@
 // Market Street canvas this only redraws on camera, data and tile changes.
 import { marketLanes, marketPoint, strokeTrack, trackInk, trackStrokes, trackUnit } from "./sf-tracks";
 import { EdgeFog } from "./fog";
-import { gradeNight } from "./lighting";
+import { gradeHome, gradeNight } from "./lighting";
 import { type BusNetwork, type Label, type Mode, type Network, type RailRoute, type Stop, BUS_ROUTES, VEHICLE_DETAIL, SF, SF_ART, SF_DRAWN, SfCamera, clamp, isStreetRail, nameScale } from "./sf";
 import { BASE_LEVEL, type CityTile, type DetailIndex, cityTiles, detailIndex } from "./sf-tiles";
 import type { CityStations } from "./sf-stations";
@@ -63,6 +63,7 @@ export class CityArt {
     stations?.drawHalls(ctx, cam);
     rail?.draw(ctx, cam, night);
     ctx.restore();
+    if (cam.edges) return;
     this.fog.night = night;
     this.fog.draw(ctx, cam, 0);
   }
@@ -133,9 +134,9 @@ export class CityArt {
     }
     top.filter((t) => loaded(t.image)).forEach(paint);
     this.tiles = next;
-    if (night) {
+    if (night || cam.edges) {
       ctx.save();
-      gradeNight(ctx, cam.width, cam.height);
+      (night ? gradeNight : gradeHome)(ctx, cam.width, cam.height);
       ctx.restore();
     }
   }
@@ -143,7 +144,7 @@ export class CityArt {
 
 export function clipCity(ctx: CanvasRenderingContext2D, cam: SfCamera) {
   ctx.beginPath();
-  for (const { x0, y0, x1, y1 } of SF_DRAWN.rects) {
+  for (const { x0, y0, x1, y1 } of cam.drawn.rects) {
     ctx.rect(cam.ox + x0 * cam.scale, cam.oy + y0 * cam.scale, (x1 - x0) * cam.scale, (y1 - y0) * cam.scale);
   }
   ctx.clip();
@@ -231,6 +232,8 @@ export class RailLayer {
   labels: Box[] = [];
   /** Exit signs, which station names and vehicle badges keep clear of. */
   signs: Box[] = [];
+  /** What stands over the new home's map, which names keep clear of. */
+  controls: Box[] = [];
   // The side of its stop that each name was on, for as long as the map stays put.
   private sides = new Map<string, number>();
   private sidesFor = "";
@@ -357,7 +360,7 @@ export class RailLayer {
     ctx.translate(cam.ox, cam.oy);
     ctx.scale(s, s);
     ctx.beginPath();
-    ctx.rect(0, 0, SF.width, SF.height);
+    ctx.rect(0, 0, SF.width, SF_ART.height);
     ctx.clip();
     // With a selection, keep only the chosen service on the basemap,
     // including where multiple lines would otherwise share a corridor.
@@ -381,11 +384,11 @@ export class RailLayer {
       // Split at the shore so the Ferry Building and bay get a single
       // translucent stroke, without an opaque or compounded halo.
       const shore = 1060;
-      for (const [left, right, alpha] of [[0, shore, 1], [shore, SF.width, .32]] as const) {
+      for (const [left, right, alpha] of [[0, shore, 1], [shore, SF.width, cam.edges ? 1 : .32]] as const) {
         if (cam.ox + right * s < 0 || cam.ox + left * s > cam.width) continue;
         ctx.save();
         ctx.beginPath();
-        ctx.rect(left, 0, right - left, SF.height);
+        ctx.rect(left, 0, right - left, SF_ART.height);
         ctx.clip();
         ctx.globalAlpha = alpha;
         stroke();
@@ -403,7 +406,7 @@ export class RailLayer {
       if (this.filter ? this.filter !== mode : isStreetRail(mode) && !this.streetRail) continue;
       const path = separate && (mode === "bart" || mode === "f") ? this.lanes.get(mode) : this.paths.get(mode);
       if (!path) continue;
-      const strokes = trackStrokes(mode, night);
+      const strokes = trackStrokes(mode, night, cam.edges);
       const weight = trackUnit(s);
       this.drawn.push({ track: path, width: strokes[0]![0] * weight });
       paint(mode === "bart", () => {
@@ -469,7 +472,7 @@ export class RailLayer {
 
     // Labels and vehicle badges share these exclusions. Try another side
     // of the stop or omit its name if the whole label cannot fit.
-    this.labels = [{ x: 8, y: 8, w: 49, h: 178 }, ...this.signs];
+    this.labels = [...(cam.edges ? this.controls : [{ x: 8, y: 8, w: 49, h: 178 }]), ...this.signs];
     if (panel) this.labels.push(panel);
     const names = new Set<string>();
     const occupied = this.labels;

@@ -48,6 +48,38 @@ describe("All SF camera", () => {
     expect(vehicleVisibility({ x: 980, y: 1017 }, c.scale)).toBe(0);
   });
 
+  it("fills every window with the art on the new home, and keeps the city in it", () => {
+    const c = new SfCamera();
+    c.edges = true;
+    for (const [w, h, left, bottom] of [[390, 844, 0, 537], [390, 664, 0, 388], [1440, 810, 336, 0], [1180, 820, 276, 0], [768, 1024, 0, 599]] as const) {
+      c.resize(w, h);
+      c.makeRoom(left, bottom);
+      const filled = () => {
+        expect(c.screen({ x: 0, y: 0 }).x).toBeLessThanOrEqual(left + 1e-8);
+        expect(c.screen({ x: 0, y: 0 }).y).toBeLessThanOrEqual(1e-8);
+        expect(c.screen({ x: SF_ART.width, y: 0 }).x).toBeGreaterThanOrEqual(w - 1e-8);
+        // As far as behind the sheet's round corners.
+        expect(c.screen({ x: 0, y: SF_ART.height }).y).toBeGreaterThanOrEqual(h - bottom + (bottom ? 30 : 0) - 1e-8);
+      };
+      filled();
+      expect(c.framed).toBe(true);
+      // Ocean Beach and the T at Bayview.
+      expect(c.screen({ x: 141.94, y: 609 }).x).toBeGreaterThan(left);
+      expect(c.screen({ x: 1177, y: 808 }).x).toBeLessThan(w);
+      expect(c.scale).toBeGreaterThanOrEqual(c.streetRail);
+      c.zoom(0.1);
+      c.pan(1e5, -1e5);
+      filled();
+      c.fit();
+    }
+    expect(vehicleVisibility({ x: 980, y: 1070 }, 1, true)).toBe(1);
+    expect(vehicleVisibility({ x: 980, y: 1081 }, 1, true)).toBe(0);
+    c.resize(1000, 1080);
+    c.move({ x: 0, y: SF_ART.height }, { x: 0, y: c.height }, c.min);
+    const bottomRow = Math.max(...cityTiles(c, 2).base.map(t => t.row));
+    expect(bottomRow).toBe(Math.floor((SF_ART.height - 1) * cityTiles(c, 2).base[0]!.scale / 512));
+  });
+
   it("keeps the fog level and lets the camera reach the Marin landing", () => {
     for (const x of [25, 269, 270, 373, 414, 415, 750, 1490]) {
       expect(drawnDepth(SF_DRAWN, { x, y: 10 })).toBe(10);

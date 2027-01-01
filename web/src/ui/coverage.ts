@@ -2,6 +2,7 @@ import "./coverage.css";
 import { BESIDE, BottomSheet, keepClear } from "./bottom-sheet";
 import { SHOW_SERVICES } from "./lighting";
 import type { MapControls } from "./map-controls";
+import { addCredits, isNewHome, mapLegend } from "./new-home";
 import { agencies, behindNote, cityFilter, iconURL, type MapFilter } from "../map/agencies";
 import { cityCard, stopAt, stopKey } from "./city-card";
 import type { SearchRequest } from "./picker";
@@ -106,6 +107,12 @@ function cityMap({ app, sprites, fixture, lineOf, hidden, controls, search, rece
   const closeStop = details.querySelector("button")!;
   closeStop.append(icon("close"));
   const cam = new SfCamera();
+  const legend = isNewHome(app) ? mapLegend() : undefined;
+  if (legend) {
+    cam.edges = true;
+    root.append(legend.root);
+    addCredits(app);
+  }
   const art = new CityArt(redraw);
   const stations = new CityStations();
   const layer = new CityVehicles(sprites, paintVehicles, lineOf);
@@ -149,6 +156,7 @@ function cityMap({ app, sprites, fixture, lineOf, hidden, controls, search, rece
     },
     allHidden: stop => linesAt(stop).size > 0 && [...linesAt(stop)].every(line => hidden.has(cityFilter(rail?.byLine.get(line) ?? "bus", line))),
     board: openBoard,
+    newHome: legend && app,
     live: !fixture,
     busy: () => !!(selected || selectedVehicle),
     clearSelection: () => choose(),
@@ -212,6 +220,11 @@ function cityMap({ app, sprites, fixture, lineOf, hidden, controls, search, rece
     rail.busesHidden = hidden.has("bus");
     const boxes = layer.reserved(cam, fleet, reduce.matches, serverNow(), selectedVehicle?.id);
     const legs = trips.legs;
+    if (legend) {
+      const me = trips.location && cam.screen(trips.location);
+      rail.controls = [legend.root, controls.root, app.querySelector<HTMLElement>(".attrib")!].map(e => ({ x: e.offsetLeft, y: e.offsetTop, w: e.offsetWidth, h: e.offsetHeight }));
+      if (me) rail.controls.push({ x: me.x - 14, y: me.y - 14, w: 28, h: 28 });
+    }
     rail.signs = stations.drawExits(stopCtx, cam);
     if (legs.length) rail.labels = rail.signs;
     else rail.drawStops(stopCtx, cam, document.body.hasAttribute("data-night"), boxes, selected, panelBounds());
@@ -291,6 +304,7 @@ function cityMap({ app, sprites, fixture, lineOf, hidden, controls, search, rece
         fleet.streetRail = cam.streetRail;
         rail.streetRail = fleet.showsStreetRail(cam.scale);
       }
+      legend?.update(night, hidden);
       art.draw(ctx, cam, dpr, night, rail, stations);
       void loadBuses();
       nextLayout = 0;
@@ -615,6 +629,13 @@ function cityMap({ app, sprites, fixture, lineOf, hidden, controls, search, rece
   }
   // Turned away just now: show the recording without waiting for the next look.
   whenClosed(() => {
+    // The demo keeps the map it was made for.
+    if (cam.edges) {
+      cam.edges = false;
+      legend?.root.remove();
+      app.querySelector(".attrib .home-credits")?.remove();
+      if (cam.width) resize();
+    }
     trips.close();
     choose();
     root.querySelector("#sf-keys")!.textContent = "A recorded demo, not live. Use arrow keys to pan and plus or minus to zoom.";

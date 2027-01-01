@@ -1,4 +1,4 @@
-import { SF_ART, SF_SOUTH, type SfCamera } from "./sf";
+import { SF_ART, type SfCamera } from "./sf";
 import { chooseLevel, type TileRef, visibleTiles } from "./tiles";
 
 export const BASE_LEVEL = 3;
@@ -23,7 +23,7 @@ export function cityTiles(cam: SfCamera, dpr: number, index?: DetailIndex) {
   const target = chooseLevel(levels, cam.scale * dpr);
   const a = cam.world({ x: 0, y: 0 });
   const b = cam.world({ x: cam.width, y: cam.height });
-  const rect = { x0: a.x, y0: a.y, x1: b.x, y1: Math.min(b.y, SF_SOUTH) };
+  const rect = { x0: a.x, y0: a.y, x1: b.x, y1: Math.min(b.y, cam.drawn.rects[0]!.y1) };
   const refs = (z: number): CityTile[] => {
     const { scale, tileSize } = levels[z]!;
     return visibleTiles({ levels, tileSize }, z, rect)

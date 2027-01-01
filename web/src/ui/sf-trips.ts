@@ -15,7 +15,8 @@ import type { Located, SearchRequest, Step } from "./picker";
 import { type Endpoint, inCity, toCity } from "./places";
 import { button, el } from "./sf-elements";
 import { ahead, boarded, guide, named, nextRide, onNext, type Progress, rideOf, slipped, trainNow } from "./sf-guide";
-import { type NearbyView, nearbyPanel } from "./sf-nearby";
+import { type NearGroup, homeList, homeMiddle } from "./new-home";
+import { type NearbySource, type NearbyView, nearbyPanel, nearbyRow, steady } from "./sf-nearby";
 import "./sf-trips.css";
 
 /** A train with times to list and no place on the map yet, as the server sends it. */
@@ -53,6 +54,8 @@ type Hooks = {
   search: (request: SearchRequest) => void;
   /** Open a station's board. */
   board: (station: Endpoint, back?: Pick<StationBoard, "direction" | "names">) => void;
+  /** The page with the new home on it (new-home.ts), or undefined for today's. */
+  newHome?: HTMLElement;
   /** Whether there is a live feed to list departures from. */
   live: boolean;
   focus: (ids?: Set<string>) => void;
@@ -100,6 +103,8 @@ const AT_RIDER = 10, AT_RIDER_PX = 30;
 const NEW_PLACE = 1;
 /** How long the map rests before the list is worked out for where it stopped. */
 const REST_MS = 200;
+/** The new home's map is on the whole city up to this many times its widest view. Its middle is then no place to list. */
+const WHOLE_CITY = 1.6;
 /** Coming back after this long is opening the page again. */
 const REOPENED_MS = 600_000;
 /** Seconds after which a ride's last estimate is not called live. */
@@ -132,11 +137,12 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   const panel = el("section", "sf-trip");
   panel.setAttribute("aria-label", "San Francisco trip planner");
   panel.hidden = note.hidden = true;
-  const near = nearbyPanel({
+  const source: NearbySource = {
     service: a => caltrainService(a.mode, a.id),
     mode: hooks.modeName,
     badge: (a, service) => hooks.tile(a.line, a.mode, service as Fix["service"]),
-  }, {
+  };
+  const near = nearbyPanel(source, {
     locate() {
       asked = true;
       watch();
@@ -149,7 +155,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       const board = planner!.board(at, fixes, serverNow(), hooks.hiddenModes());
       hooks.board({ ...inCity({ ...at, detail: "Station" }) }, { direction, names: board.directions.map(d => d.name).join() });
     },
-  });
+  }, !!hooks.newHome);
 
   // The panel that is there when no other is.
   const home = el("section", "sf-home");
@@ -161,12 +167,14 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   const bar = el("div", "home-bar");
   bar.append(ask, account);
   const recents = chipStrip({ className: "home-recents", label: "Recent places" });
-  home.append(bar, recents.root, near.root);
+  const around = hooks.newHome && homeList(hooks.newHome, near.root, () => homeSheet.set("tall"));
+  if (around) home.append(bar, around.head, near.root, around.foot);
+  else home.append(bar, recents.root, near.root);
   const status = el("div", "sr-only");
   status.setAttribute("role", "status");
   root.append(aim, home, panel, note, status);
 
-  const homeSheet = new BottomSheet(home, { scroller: () => near.root, changed: () => {
+  const homeSheet = new BottomSheet(home, { scroller: () => near.root, middle: around ? homeMiddle(innerWidth, innerHeight) : undefined, changed: () => {
     if (stage || stop || hooks.busy()) return;
     fit();
     hooks.redraw();
@@ -256,6 +264,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
   /** It was moved before the planner was in. */
   let early = false;
 
+  const wholeCity = () => !!around && cam.scale < cam.min * WHOLE_CITY;
+
   /** The map was moved for the rider, so where it is now says nothing about where they want to look. */
   function settle() {
     clearTimeout(resting);
@@ -270,6 +280,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
       resting = 0;
       if (!planner) early = true;
       if (!live || root.hidden || !hooks.live || !planner || stage || stop || hooks.busy() || !cam.width) return;
+      if (me && !looking && wholeCity()) return;
       const at = cam.world(cam.middle);
       const away = (p: Point) => Math.hypot(p.x - at.x, p.y - at.y);
       if (settled && away(settled) < NEW_PLACE) return;
@@ -313,7 +324,10 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
 
   /** The screen has another size. The place that the list is about stays at the ring. */
   function resized() {
+    if (around) homeSheet.middle = homeMiddle(cam.width, cam.height);
     if (resting) return moved();
+    // The new home's whole city is framed again by the map itself.
+    if (around && cam.framed) return;
     // While the list is away, the place waits for it to come back.
     if (settled && (!listed() || hooks.busy())) return;
     if (settled) {
@@ -350,6 +364,8 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     const view = nearView();
     listedAt = me;
     near.render(view);
+    around?.update(looking?.name, view?.kind === "list" ? view.stops.map((stop): NearGroup =>
+      ({ name: stop.name, lines: steady(stop.lines).map(l => ({ badge: source.badge(l.times[0]!).text, first: nearbyRow(stop, l, source, true).first })) })) : []);
     // Away from the page or on the other map, there is nothing to measure. The map goes back to its place later.
     if (!live || root.hidden) {
       open = false;
@@ -363,8 +379,12 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     if (open && !shown) {
       // On opening only. Later the map stays where it is.
       shown = true;
-      cam.move(me!, cam.middle, Math.max(NEAR_SCALE, cam.scale));
-      settle();
+      // The new home stays on the whole city. Its zoom buttons go to the rider.
+      if (around) settled = { x: me!.x, y: me!.y };
+      else {
+        cam.move(me!, cam.middle, Math.max(NEAR_SCALE, cam.scale));
+        settle();
+      }
       hooks.redraw();
     } else if (open && back && settled) {
       cam.move(settled, cam.middle, scaleBefore ?? cam.scale);
@@ -1172,7 +1192,7 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     },
     /** The map is on the rider. */
     get onRider() {
-      if (!me || stage || looking) return false;
+      if (!me || stage || looking || wholeCity()) return false;
       const { x, y } = cam.screen(me), at = cam.middle;
       return Math.hypot(x - at.x, y - at.y) < AT_RIDER_PX;
     },

@@ -54,7 +54,17 @@ export type NearbyView =
   /** `at` names the place the map was moved to, when that isn't where the rider is. */
   | { kind: "list"; stops: NearbyStop[]; empty: string; at?: string };
 
-export function nearbyPanel(source: NearbySource, hooks: { locate(): void; open(stop: NearbyStop, direction: number): void }) {
+const inOrder = new Intl.Collator("en", { numeric: true }).compare;
+/** The new home keeps each row in its place as times come and go: by line, then direction, then sign. */
+export function steady(lines: NearbyLine[]): NearbyLine[] {
+  return [...lines].sort(({ times: [a] }, { times: [b] }) =>
+    inOrder(a!.line, b!.line) || a!.direction - b!.direction || inOrder(a!.destination, b!.destination));
+}
+/** Minutes at which the new home's count turns urgent. */
+const SOON = 3;
+
+/** `home`: the new home's list, which says when each one comes, and has its own words above it. */
+export function nearbyPanel(source: NearbySource, hooks: { locate(): void; open(stop: NearbyStop, direction: number): void }, home = false) {
   const root = el("section", "sf-near panel-scroll");
   root.setAttribute("aria-label", "Departures near you");
   root.hidden = true;
@@ -92,7 +102,7 @@ export function nearbyPanel(source: NearbySource, hooks: { locate(): void; open(
     about.hidden = !text;
     list.hidden = view.kind !== "list" || !view.stops.length;
     if (view.kind !== "list") return;
-    const groups = view.stops.map((stop) => ({ stop, lines: stop.lines.map((l) => nearbyRow(stop, l, source, at !== undefined)) }));
+    const groups = view.stops.map((stop) => ({ stop, lines: (home ? steady(stop.lines) : stop.lines).map((l) => ({ ...nearbyRow(stop, l, source, home || at !== undefined), soon: home && !l.times[0]!.scheduled && l.times[0]!.minutes <= SOON })) }));
     const saying = JSON.stringify([at, groups.map(({ stop, lines }) => [stop.name, stop.walk, lines])]);
     if (saying === said) return;
     said = saying;
@@ -101,14 +111,18 @@ export function nearbyPanel(source: NearbySource, hooks: { locate(): void; open(
       const group = el("section", "sf-near-stop");
       const head = el("div", "list-head");
       const name = el("h3", "", stop.name);
-      if (at === undefined) name.append(el("small", "", stop.walk ? ` ${stop.walk} min walk` : " you’re here"));
+      if (at === undefined && !home) name.append(el("small", "", stop.walk ? ` ${stop.walk} min walk` : " you’re here"));
       const column = el("span", "", at === undefined ? "Leave in" : "Arrives in");
       column.setAttribute("aria-hidden", "true");
-      head.append(name, column);
+      head.append(name, ...(home ? [] : [column]));
       const rows = el("div", "sf-near-rows");
       rows.setAttribute("role", "list");
       rows.setAttribute("aria-label", `Departures from ${stop.name}`);
-      rows.append(...lines.map((row) => departureItem(row, row.label, () => hooks.open(stop, row.direction))));
+      rows.append(...lines.map((row) => {
+        const item = departureItem(row, row.label, () => hooks.open(stop, row.direction));
+        item.firstElementChild!.classList.toggle("soon", row.soon);
+        return item;
+      }));
       group.append(head, rows);
       return group;
     }));
