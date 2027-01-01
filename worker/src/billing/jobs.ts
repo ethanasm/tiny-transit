@@ -6,8 +6,8 @@ import { Billing, RENEWAL_SECONDS } from "./access";
 import { type BillingEnv, billingConfig } from "./config";
 import { type BillingDeps, defaults } from "./routes";
 
-/** Cloudflare's Free plan lets one run ask others 50 times. Each line in the log is one, and two are left for the last. */
-const REQUESTS = 48;
+/** Cloudflare's Free plan lets one run ask others 50 times. Each line in the log is one, two are left for the last, and one for the day's line (upkeep.ts). */
+const REQUESTS = 47;
 /** A report takes up to 4 requests, a reminder 4 and a check 2, or 5 after a refund. Each can add two lines. */
 const REPORTS = 2;
 const REMINDERS = 6;
@@ -44,7 +44,7 @@ export async function runJobs(env: BillingEnv, overrides: Partial<BillingDeps> =
     const now = deps.now();
     // Only counts, for the money dashboard. Never an account, an address or a place.
     try {
-      deps.log(JSON.stringify({ event: "users.stats", ...(await billing.store.totals(now, RENEWAL_SECONDS)) }));
+      deps.log(JSON.stringify({ event: "users.stats", ...(env.REVISION && { revision: env.REVISION }), ...(await billing.store.totals(now, RENEWAL_SECONDS)) }));
     } catch (err) {
       deps.log(JSON.stringify({ event: "user_stats_failed", error: reason(err) }));
     }

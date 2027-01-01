@@ -92,4 +92,46 @@ describe("shared 511 budget", () => {
     expect(state.positionBudget.requests).toEqual([]);
     expect(reserve(state.attempts, state.positionBudget, T, scope)).toHaveLength(scope === "city" ? 4 : 3);
   });
+
+  describe("with Muni's notices", () => {
+    /** Visits every second from `from` to `to`, asking for notices from `asking` on. */
+    const hours = (state: ReturnType<typeof initialState>, from: number, to: number, asking: number, scope: (t: number) => Scope) => {
+      const calls: { t: number; feed: RequestFeed }[] = [];
+      for (let t = from; t < to; t++) {
+        if (t >= asking && t % 15 === 0) state.positionBudget.wanted = t;
+        for (const feed of reserve(state.attempts, state.positionBudget, t, scope(t))) if (feed !== "bart" && feed !== "bartAlerts") calls.push({ t, feed });
+      }
+      return calls;
+    };
+    const most = (calls: { t: number }[]) => Math.max(...calls.map(({ t }) => calls.filter((c) => c.t > t - 3600 && c.t <= t).length));
+
+    it("asks for none until someone wants them", () => {
+      expect(hours(initialState(), T, T + 3600, Infinity, () => "city").some((c) => c.feed === "muniAlerts")).toBe(false);
+    });
+
+    it.each<[string, (t: number) => Scope]>([["All SF", () => "city"], ["Market Street", () => "corridor"], ["both by turns", (t) => (Math.floor(t / 1700) % 2 ? "city" : "corridor")]])
+    ("stays inside 511's limit on %s, from before they are wanted to well after", (_, scope) => {
+      const calls = hours(initialState(), T, T + 4 * 3600, T + 5000, scope);
+      expect(most(calls)).toBeLessThanOrEqual(60);
+      // They do arrive, and the other feeds aren't starved.
+      const last = calls.filter((c) => c.t >= T + 3 * 3600);
+      expect(last.filter((c) => c.feed === "muniAlerts")).toHaveLength(3);
+      expect(last.filter((c) => c.feed === "muniTrips").length).toBeGreaterThanOrEqual(13);
+      expect(last.filter((c) => c.feed === "muniPositions").length).toBeGreaterThanOrEqual(23);
+    });
+
+    it("goes back to the usual pace an hour after the last person asked", () => {
+      const state = initialState();
+      state.positionBudget.wanted = T;
+      hours(state, T, T + 3600, Infinity, () => "city");
+      expect(hours(state, T + 7200, T + 10800, Infinity, () => "city")).toHaveLength(59);
+    });
+
+    it("counts the trip updates of a row stored before they were counted", () => {
+      const state = initialState();
+      state.attempts.muniTrips = T - 1;
+      reserve(state.attempts, state.positionBudget, T, "corridor");
+      expect(state.positionBudget.trips).toHaveLength(15);
+    });
+  });
 });

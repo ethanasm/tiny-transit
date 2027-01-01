@@ -455,6 +455,22 @@ describe("live data", () => {
     now += HOUR;
     expect((await send("/api/snapshot", {}, cookie)).status).toBe(402);
   });
+  it("keeps the free map's data behind the pass until it is switched on, and then opens that alone", async () => {
+    const free = ["/api/public/snapshot", "/api/public/sf-vehicles?buses=1", "/api/public/service"], paid = ["/api/snapshot", "/api/sf-vehicles?buses=1"];
+    for (const value of [undefined, "off", "true", "ON"]) {
+      env.PUBLIC_MAP = value;
+      for (const path of [...free, ...paid]) expect((await send(path)).status, `${path} ${value}`).toBe(402);
+    }
+    env.PUBLIC_MAP = "on";
+    for (const path of free) expect((await send(path)).headers.get("x-open"), path).toBe("1");
+    for (const path of paid) expect((await send(path)).status, path).toBe(402);
+  });
+  it("opens the free map's data to a pass while it is switched off", async () => {
+    setPurchase("tinytransit_monthly", paid());
+    await look();
+    const cookie = passOf(await post("/api/pass"))!;
+    expect((await send("/api/public/service", {}, cookie)).headers.get("x-open")).toBe("1");
+  });
   it("refuses a pass that was changed", async () => {
     setPurchase("tinytransit_monthly", paid());
     await look();
@@ -1882,6 +1898,8 @@ describe("the hourly totals", () => {
     const today = now - (now % DAY);
     for (const [i, at] of [today, today - 1, today - 6 * DAY, today - 6 * DAY - 1].entries()) joined(`u${i}`, at);
     expect(await logged()).toEqual({ event: "users.stats", total: 4, new_1d: 1, new_7d: 3, trialing: 0, paying: 0 });
+    env.REVISION = "abc12345";
+    expect(await logged()).toMatchObject({ event: "users.stats", revision: "abc12345", total: 4 });
   });
   it("counts each person once, and only those whose subscription is open and real", async () => {
     for (const id of ["trial", "paid", "both", "renewing", "failing", "over", "tester", "withdrawn"]) joined(id, 0);

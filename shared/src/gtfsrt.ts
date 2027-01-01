@@ -14,6 +14,8 @@ export interface RtTrip {
   routeId: string;
   directionId: number | null;
   startDate: string;
+  /** "HH:MM:SS", which can pass 24 hours. Left out when the feed doesn't say. */
+  startTime?: string;
   scheduleRelationship: number; // 0 scheduled, 1 added, 2 unscheduled, 3 canceled
 }
 
@@ -43,8 +45,30 @@ export interface RtVehiclePosition {
   currentStatus: number | null;
 }
 
+/** What an alert is about. Each part that is set narrows it: a route and a stop mean that route at that stop. */
+export interface RtInformed {
+  agencyId: string;
+  routeId: string;
+  stopId: string;
+  directionId: number | null;
+  trip: RtTrip | null;
+}
+
+export interface RtAlert {
+  /** Unix seconds. Null is open at that end, and no periods at all means for as long as the feed has it. */
+  periods: { start: number | null; end: number | null }[];
+  informed: RtInformed[];
+  cause: number | null;
+  effect: number | null;
+  url: string;
+  header: string;
+  description: string;
+}
+
 export interface RtEntity {
   id: string;
+  /** Only when the feed has alerts. */
+  alert?: RtAlert;
   tripUpdate: RtTripUpdate | null;
   vehicle: RtVehiclePosition | null;
 }
@@ -132,6 +156,7 @@ function readTrip(r: Reader): RtTrip {
   while (!r.done()) {
     const [f, w] = r.key();
     if (f === 1) (need(w, 2), (t.tripId = r.string()));
+    else if (f === 2) (need(w, 2), (t.startTime = r.string()));
     else if (f === 3) (need(w, 2), (t.startDate = r.string()));
     else if (f === 4) (need(w, 0), (t.scheduleRelationship = r.varint()));
     else if (f === 5) (need(w, 2), (t.routeId = r.string()));
@@ -240,6 +265,68 @@ function readVehiclePosition(r: Reader): RtVehiclePosition {
   return v;
 }
 
+/** The English text, or the one without a language, or else the first. */
+function readText(r: Reader): string {
+  const texts: { text: string; language: string }[] = [];
+  while (!r.done()) {
+    const [f, w] = r.key();
+    if (f !== 1) {
+      r.skip(w);
+      continue;
+    }
+    need(w, 2);
+    const t = r.sub();
+    const one = { text: "", language: "" };
+    while (!t.done()) {
+      const [g, x] = t.key();
+      if (g === 1) (need(x, 2), (one.text = t.string()));
+      else if (g === 2) (need(x, 2), (one.language = t.string()));
+      else t.skip(x);
+    }
+    texts.push(one);
+  }
+  return (texts.find((t) => /^en\b/i.test(t.language)) ?? texts.find((t) => !t.language) ?? texts[0])?.text ?? "";
+}
+
+function readAlert(r: Reader): RtAlert {
+  const a: RtAlert = { periods: [], informed: [], cause: null, effect: null, url: "", header: "", description: "" };
+  while (!r.done()) {
+    const [f, w] = r.key();
+    if (f === 1) {
+      need(w, 2);
+      const p = r.sub();
+      const period = { start: null as number | null, end: null as number | null };
+      while (!p.done()) {
+        const [g, x] = p.key();
+        if (g === 1) (need(x, 0), (period.start = p.varint() || null));
+        else if (g === 2) (need(x, 0), (period.end = p.varint() || null));
+        else p.skip(x);
+      }
+      a.periods.push(period);
+    } else if (f === 5) {
+      need(w, 2);
+      const e = r.sub();
+      const about: RtInformed = { agencyId: "", routeId: "", stopId: "", directionId: null, trip: null };
+      while (!e.done()) {
+        const [g, x] = e.key();
+        if (g === 1) (need(x, 2), (about.agencyId = e.string()));
+        else if (g === 2) (need(x, 2), (about.routeId = e.string()));
+        else if (g === 4) (need(x, 2), (about.trip = readTrip(e.sub())));
+        else if (g === 5) (need(x, 2), (about.stopId = e.string()));
+        else if (g === 6) (need(x, 0), (about.directionId = e.varint()));
+        else e.skip(x);
+      }
+      a.informed.push(about);
+    } else if (f === 6) (need(w, 0), (a.cause = r.varint()));
+    else if (f === 7) (need(w, 0), (a.effect = r.varint()));
+    else if (f === 8) (need(w, 2), (a.url = readText(r.sub())));
+    else if (f === 10) (need(w, 2), (a.header = readText(r.sub())));
+    else if (f === 11) (need(w, 2), (a.description = readText(r.sub())));
+    else r.skip(w);
+  }
+  return a;
+}
+
 function readEntity(r: Reader): RtEntity {
   const e: RtEntity = { id: "", tripUpdate: null, vehicle: null };
   while (!r.done()) {
@@ -247,6 +334,7 @@ function readEntity(r: Reader): RtEntity {
     if (f === 1) (need(w, 2), (e.id = r.string()));
     else if (f === 3) (need(w, 2), (e.tripUpdate = readTripUpdate(r.sub())));
     else if (f === 4) (need(w, 2), (e.vehicle = readVehiclePosition(r.sub())));
+    else if (f === 5) (need(w, 2), (e.alert = readAlert(r.sub())));
     else r.skip(w);
   }
   return e;

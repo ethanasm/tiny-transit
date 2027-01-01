@@ -2,19 +2,39 @@
 import type { Snapshot } from "../../shared/src/contract";
 import type { Log } from "./axiom";
 import type { CityFeed, Health } from "./poller";
+import type { PublicView } from "./public-data";
+import { scheduleDays } from "./upkeep";
 
 export interface ApiDeps {
   sfVehicles: (buses: boolean | "regional") => Promise<CityFeed>;
   snapshot: () => Promise<Snapshot>;
   health: () => Promise<Health>;
+  /** The free map's data, without times (public-data.ts). */
+  publicJson?: (view: PublicView) => Promise<string>;
+  /** Shared by everyone at one Cloudflare location. Only the free map's answers go in it. */
+  cache?: { match: (key: string) => Promise<Response | undefined>; put: (key: string, response: Response) => Promise<void> };
+  /** Lets that finish after the answer. */
+  waitUntil?: (work: Promise<unknown>) => void;
   /** StaticData, serialised once. */
   staticJson: string;
+  /** The commit that is running, for the health check. */
+  revision?: string;
   /** Defaults to the console alone. */
   log?: Log;
 }
 
 /** The only addresses that are logged as they are, so nothing a visitor typed ends up in a log. */
-const ROUTES = new Set(["/api/snapshot", "/api/sf-vehicles", "/api/static"]);
+const ROUTES = new Set(["/api/snapshot", "/api/sf-vehicles", "/api/static", "/api/public/snapshot", "/api/public/sf-vehicles", "/api/public/service"]);
+/** Seconds that one answer of the free map serves everyone. */
+const SHARED = 5;
+
+function publicView({ pathname, searchParams }: URL): PublicView | null {
+  if (pathname === "/api/public/snapshot") return "snapshot";
+  if (pathname === "/api/public/service") return "service";
+  if (pathname !== "/api/public/sf-vehicles") return null;
+  const buses = searchParams.get("buses");
+  return buses === "regional" ? "regional" : buses === "1" ? "buses" : "rail";
+}
 
 const json = (body: string, status: number, cacheControl: string) =>
   new Response(body, { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": cacheControl } });
@@ -33,11 +53,40 @@ export async function handleApi(request: Request, deps: ApiDeps): Promise<Respon
     route: ROUTES.has(url.pathname) ? url.pathname : "unmatched",
     status: response.status,
     duration_ms: Date.now() - started,
+    ...(response.headers.has("x-cache") && { cache: response.headers.get("x-cache") }),
   }));
   return response;
 }
 
-async function answer(request: Request, { pathname, searchParams }: URL, deps: ApiDeps): Promise<Response> {
+/** Whether the visitor may have it was settled before this (billing/routes.ts). It is the same for everyone. */
+async function shared(view: PublicView, origin: string, deps: ApiDeps): Promise<Response> {
+  const fail = (event: string, err: unknown) => (deps.log ?? console.error)(JSON.stringify({ event, view, error: err instanceof Error ? err.name : "unknown" }));
+  // Our own address for it, so nothing else a visitor puts in the query makes another copy.
+  const key = `${origin}/api/public/${view}?shared=1`;
+  const send = (body: string, from: "HIT" | "MISS") => {
+    const response = json(body, 200, "no-store");
+    response.headers.set("x-cache", from);
+    return response;
+  };
+  try {
+    const kept = await deps.cache?.match(key);
+    if (kept) return send(await kept.text(), "HIT");
+  } catch (err) {
+    fail("public_cache_failed", err);
+  }
+  try {
+    const body = await deps.publicJson!(view);
+    const put = deps.cache?.put(key, json(body, 200, `public, max-age=${SHARED}`)).catch((err) => fail("public_cache_failed", err));
+    if (put) deps.waitUntil?.(put);
+    return send(body, "MISS");
+  } catch (err) {
+    fail("public_data_failed", err);
+    return json(JSON.stringify({ error: "public data unavailable" }), 503, "no-store");
+  }
+}
+
+async function answer(request: Request, url: URL, deps: ApiDeps): Promise<Response> {
+  const { pathname, searchParams } = url;
   if (request.method !== "GET" && request.method !== "HEAD") {
     return json(JSON.stringify({ error: "method not allowed" }), 405, "no-store");
   }
@@ -54,11 +103,13 @@ async function answer(request: Request, { pathname, searchParams }: URL, deps: A
       return json(JSON.stringify({ error: "snapshot unavailable" }), 503, "no-store");
     }
   }
+  const view = publicView(url);
+  if (view && deps.publicJson) return shared(view, url.origin, deps);
   if (pathname === "/api/health") {
     // For uptime checks, which read the status code.
     try {
       const health = await deps.health();
-      return json(JSON.stringify(health), health.status === "down" ? 503 : 200, "no-store");
+      return json(JSON.stringify({ ...health, schedules: scheduleDays(Math.floor(Date.now() / 1000)), revision: deps.revision }), health.status === "down" ? 503 : 200, "no-store");
     } catch (err) {
       (deps.log ?? console.error)(JSON.stringify({ event: "health_failed", error: err instanceof Error ? err.name : "unknown" }));
       return json(JSON.stringify({ status: "down" }), 503, "no-store");

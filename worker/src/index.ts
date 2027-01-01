@@ -7,8 +7,10 @@ import type { Snapshot } from "../../shared/src/contract";
 import type { BillingEnv } from "./billing/config";
 import { runJobs } from "./billing/jobs";
 import { initialState, Poller, type PollerState, type PollerStore } from "./poller";
+import type { PublicView } from "./public-data";
 import { serve } from "./serve";
 import { type AxiomEnv, createLog } from "./axiom";
+import { dailyLine } from "./upkeep";
 
 const logTo = (env: AxiomEnv) => createLog(env, { fetch: (url, init) => fetch(url, init), waitUntil });
 
@@ -49,6 +51,10 @@ export class TransitHub extends DurableObject<Env> {
     return this.poller.health(Math.floor(Date.now() / 1000));
   }
 
+  async publicJson(view: PublicView) {
+    return this.poller.publicJson(Math.floor(Date.now() / 1000), view);
+  }
+
   async snapshot(): Promise<Snapshot> {
     return this.poller.snapshot(Math.floor(Date.now() / 1000));
   }
@@ -61,9 +67,13 @@ export default {
       sfVehicles: (buses) => hub.sfVehicles(buses),
       snapshot: () => hub.snapshot(),
       health: () => hub.health(),
+      publicJson: (view) => hub.publicJson(view),
+      cache: caches.default,
     }, logTo(env), waitUntil);
   },
   async scheduled(_event, env): Promise<void> {
-    await runJobs(env as Env & BillingEnv, { log: logTo(env), waitUntil });
+    const log = logTo(env);
+    await dailyLine(Math.floor(Date.now() / 1000), () => env.TRANSIT.getByName("corridor").health(), log, (env as Env & BillingEnv).REVISION);
+    await runJobs(env as Env & BillingEnv, { log, waitUntil });
   },
 } satisfies ExportedHandler<Env>;
