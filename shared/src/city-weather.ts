@@ -44,7 +44,7 @@ export interface CityContext {
   neighborhoods: NeighborhoodWeather[];
 }
 
-/** Metres beyond which a neighborhood's forecast says nothing of a place. Every bus route in San Francisco stays nearer to one, but for Treasure Island. */
+/** Metres beyond which a neighborhood's forecast says nothing of a place. Every bus route in San Francisco stays nearer to one, but for Treasure Island and the bridges. */
 const REACH = 3_000;
 
 /** The forecast for one neighborhood at `at`, as known at `now`. */

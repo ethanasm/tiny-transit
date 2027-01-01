@@ -4,7 +4,7 @@
 import type { CityContext, NeighborhoodWeather, WeatherHour } from "../../shared/src/city-weather";
 
 const GRID = "https://api.weather.gov/gridpoints/MTR";
-/** They ask every app to name itself. This says nothing of who runs it. */
+/** They ask every app to name itself. This has no contact details, though Cloudflare adds the site's domain to every request a Worker makes. */
 const USER_AGENT = "transit-map/1.0";
 
 /**
@@ -14,12 +14,14 @@ const USER_AGENT = "transit-map/1.0";
 export const NEIGHBORHOODS = [
   { id: "downtown", name: "Downtown", lat: 37.7914, lon: -122.3996, cell: "86,106" },
   { id: "marina", name: "Marina", lat: 37.8021, lon: -122.4369, cell: "84,106" },
+  { id: "presidio", name: "Presidio", lat: 37.799, lon: -122.466, cell: "83,107" },
   { id: "richmond", name: "Richmond", lat: 37.779, lon: -122.493, cell: "82,106" },
   { id: "mission", name: "Mission", lat: 37.7599, lon: -122.4185, cell: "85,105" },
   { id: "castro", name: "Castro", lat: 37.762, lon: -122.435, cell: "84,105" },
   { id: "inner-sunset", name: "Inner Sunset", lat: 37.7637, lon: -122.466, cell: "83,105" },
   { id: "sunset", name: "Sunset", lat: 37.7553, lon: -122.497, cell: "82,105" },
   { id: "west-portal", name: "West Portal", lat: 37.7405, lon: -122.466, cell: "83,104" },
+  { id: "lake-merced", name: "Lake Merced", lat: 37.718, lon: -122.479, cell: "82,103" },
   { id: "excelsior", name: "Excelsior", lat: 37.724, lon: -122.429, cell: "84,103" },
   { id: "bayview", name: "Bayview", lat: 37.73, lon: -122.393, cell: "85,103" },
 ] as const;
@@ -38,6 +40,8 @@ const SENT = 6;
 const AT_ONCE = 2;
 const TIMEOUT_MS = 10_000;
 const MOST_BYTES = 1_000_000;
+/** The longest that we stay away when they ask us to. */
+const LONGEST_PAUSE = 24 * HOUR;
 /** How long a rider waits when a neighborhood has no forecast to show. */
 const WAIT_MS = 2_000;
 /** Tries in a row that failed, after about 15 minutes of them, at which the source counts as failing. */
@@ -51,11 +55,14 @@ interface Held {
   modified: string | null;
   hours: WeatherHour[];
 }
+/** By neighborhood and square (`keyOf`), so that a square given to another neighborhood starts afresh. */
 export interface WeatherState {
   held: Record<string, Held>;
   /** When to ask for each square again, and how many tries have failed since a good one. */
   due: Record<string, number>;
   fails: Record<string, number>;
+  /** Squares that have moved, and that somebody has been told about. */
+  moved: Record<string, true>;
   /** Until when they told us to stay away. */
   paused: number;
   tried: number | null;
@@ -161,32 +168,35 @@ export interface WeatherDeps {
 }
 
 type Place = (typeof NEIGHBORHOODS)[number];
+const keyOf = (n: Place) => `${n.id}:${n.cell}`;
+const KEYS = new Set(NEIGHBORHOODS.map(keyOf));
+const inUse = <T>(all: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([key]) => KEYS.has(key)));
 
 export class CityWeather {
   private state: WeatherState | null = null;
-  private running: { cells: Set<string>; done: Promise<void> } | null = null;
+  private running: { places: readonly Place[]; done: Promise<void> } | null = null;
 
   constructor(private readonly deps: WeatherDeps) {}
 
   async context(now: number): Promise<CityContext> {
     const state = this.load();
     if (!this.running && now >= state.paused) {
-      const due = NEIGHBORHOODS.filter((n) => now >= (state.due[n.cell] ?? 0));
+      const due = NEIGHBORHOODS.filter((n) => now >= (state.due[keyOf(n)] ?? 0));
       if (due.length) {
         state.tried = now;
         const done = this.round(state, due, now).finally(() => (this.running = null));
-        this.running = { cells: new Set(due.map((n) => n.cell)), done };
+        this.running = { places: due, done };
       }
     }
     // Nobody is held up for a newer forecast while the one we have will do.
     const running = this.running;
-    if (running && NEIGHBORHOODS.some((n) => running.cells.has(n.cell) && !this.usable(state, n, now))) {
+    if (running && running.places.some((n) => !this.usable(state, n, now))) {
       let timer!: ReturnType<typeof setTimeout>;
       await Promise.race([running.done, new Promise<void>((done) => (timer = setTimeout(done, WAIT_MS)))]);
       clearTimeout(timer);
     }
     const neighborhoods = NEIGHBORHOODS.map((n): NeighborhoodWeather => {
-      const { id, name, lat, lon } = n, held = state.held[n.cell];
+      const { id, name, lat, lon } = n, held = state.held[keyOf(n)];
       const hours = this.usable(state, n, now) ? held!.hours.filter((h) => h.to > now).slice(0, SENT) : [];
       return { id, name, lat, lon, issued: held?.issued ?? null, checked: held?.checked ?? null, expires: held ? expires(held) : null, hours };
     });
@@ -206,8 +216,8 @@ export class CityWeather {
     };
   }
 
-  private usable(state: WeatherState, { cell }: Place, now: number): boolean {
-    const held = state.held[cell];
+  private usable(state: WeatherState, n: Place, now: number): boolean {
+    const held = state.held[keyOf(n)];
     return held !== undefined && now < expires(held) && held.hours.some((h) => h.to > now);
   }
 
@@ -219,28 +229,35 @@ export class CityWeather {
     } catch (err) {
       this.failed("weather_load_failed", err);
     }
-    return (this.state = saved ?? { held: {}, due: {}, fails: {}, paused: 0, tried: null });
+    // Of a neighborhood whose square was changed, only the new one counts.
+    return (this.state = saved
+      ? { ...saved, held: inUse(saved.held), due: inUse(saved.due), fails: inUse(saved.fails), moved: inUse(saved.moved) }
+      : { held: {}, due: {}, fails: {}, moved: {}, paused: 0, tried: null });
   }
 
   /** Never fails: whatever goes wrong is logged, and the last good forecasts stay until they expire. */
   private async round(state: WeatherState, due: Place[], now: number): Promise<void> {
     // Those that keep failing go last, so that one that is always busy can't keep the others waiting.
-    const queue = due.toSorted((a, b) => (state.fails[a.cell] ?? 0) - (state.fails[b.cell] ?? 0));
+    const queue = due.toSorted((a, b) => (state.fails[keyOf(a)] ?? 0) - (state.fails[keyOf(b)] ?? 0));
     const reasons: string[] = [], moved: string[] = [];
     const work = async () => {
       for (let n = queue.shift(); n && now >= state.paused; n = queue.shift()) {
         try {
           await this.get(state, n, now);
-          state.fails[n.cell] = 0;
-          state.due[n.cell] = now + EVERY;
+          state.fails[keyOf(n)] = 0;
+          delete state.moved[keyOf(n)];
+          state.due[keyOf(n)] = now + EVERY;
         } catch (err) {
-          const fails = (state.fails[n.cell] = (state.fails[n.cell] ?? 0) + 1);
+          const fails = (state.fails[keyOf(n)] = (state.fails[keyOf(n)] ?? 0) + 1);
           // After one, two, four and eight minutes, and then at the usual pace.
-          state.due[n.cell] = now + Math.min(EVERY, 60 * 2 ** (fails - 1));
-          if (err instanceof Busy) state.paused = now + Math.min(EVERY, Math.max(60, err.after));
+          state.due[keyOf(n)] = now + Math.min(EVERY, 60 * 2 ** (fails - 1));
+          if (err instanceof Busy) state.paused = now + Math.min(LONGEST_PAUSE, Math.max(60, err.after));
           const why = err instanceof Unusable ? err.message : err instanceof Error ? err.name : "unknown";
           reasons.push(why);
-          if (why === "square moved" && fails === 1) moved.push(n.cell);
+          if (why === "square moved" && !state.moved[keyOf(n)]) {
+            state.moved[keyOf(n)] = true;
+            moved.push(n.id);
+          }
         }
       }
     };
@@ -255,7 +272,7 @@ export class CityWeather {
   }
 
   private async get(state: WeatherState, n: Place, now: number): Promise<void> {
-    const held = state.held[n.cell];
+    const held = state.held[keyOf(n)];
     // One that hasn't changed still has to have the hours to come, and not be too old.
     const since = held && now - held.issued < ISSUE_LASTS && held.hours.at(-1)!.to >= now + SENT * HOUR ? held.modified : null;
     const res = await this.deps.fetch(`${GRID}/${n.cell}`, {
@@ -268,17 +285,23 @@ export class CityWeather {
     }
     if (!res.ok) {
       await res.body?.cancel();
-      if (res.status === 429 || res.status === 503) throw new Busy(`status ${res.status}`, Number(res.headers.get("retry-after")) || 0);
+      if (res.status === 429 || res.status === 503) throw new Busy(`status ${res.status}`, retryAfter(res.headers.get("retry-after"), now));
       throw new Unusable(`status ${res.status}`);
     }
     const body = await res.text();
     if (body.length > MOST_BYTES) throw new Unusable("too large");
-    state.held[n.cell] = { ...forecastOf(body, n, now), checked: now, modified: res.headers.get("last-modified") };
+    state.held[keyOf(n)] = { ...forecastOf(body, n, now), checked: now, modified: res.headers.get("last-modified") };
   }
 
   private failed(event: string, err: unknown): void {
     this.deps.log(JSON.stringify({ event, error: err instanceof Error ? err.name : "unknown" }));
   }
+}
+
+/** Seconds, whether they say how long or until when. */
+function retryAfter(header: string | null, now: number): number {
+  const seconds = Number(header);
+  return (Number.isFinite(seconds) ? seconds : Date.parse(header!) / 1000 - now) || 0;
 }
 
 /** They asked us to slow down, or can't keep up: then the other squares wait too. */

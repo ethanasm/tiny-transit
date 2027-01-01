@@ -7,6 +7,7 @@ import { handleApi } from "../src/router";
 /** The Sunset's square on January 1, 2027, made at 20:25:47 UTC. */
 const GRID = readFileSync(new URL("./fixtures/weather-grid.json", import.meta.url), "utf8");
 const T = Date.parse("2027-01-01T22:05:00Z") / 1000, HOUR = 3600;
+const N = NEIGHBORHOODS.length;
 const SUNSET = NEIGHBORHOODS.find((n) => n.id === "sunset")!;
 const edit = (change: (grid: { geometry: unknown; properties: Record<string, never> & { updateTime: string } }) => void) => {
   const grid = JSON.parse(GRID);
@@ -87,17 +88,17 @@ describe("asking the Weather Service", () => {
   it("asks once per square every 15 minutes, for everyone", async () => {
     const w = make();
     const [a] = await Promise.all([at(w, T), at(w, T), at(w, T + 5)]);
-    expect(asked).toHaveLength(10);
-    expect(new Set(asked.map((r) => r.url)).size).toBe(10);
+    expect(asked).toHaveLength(N);
+    expect(new Set(asked.map((r) => r.url)).size).toBe(N);
     expect(a!.every((n) => n.hours.length === 6 && n.hours[0]!.temperature === 54 && n.checked === T && n.expires === T + 3 * HOUR)).toBe(true);
     await at(w, T + 899);
-    expect(asked).toHaveLength(10);
+    expect(asked).toHaveLength(N);
     await at(w, T + 900);
     await settle();
-    expect(asked).toHaveLength(20);
+    expect(asked).toHaveLength(2 * N);
     expect(logs).toEqual([]);
   });
-  it("sends nothing about who runs the app", async () => {
+  it("puts no contact details in its headers", async () => {
     await at(make(), T);
     expect(asked[0]!.headers).toEqual({ accept: "application/geo+json", "user-agent": "transit-map/1.0" });
   });
@@ -113,7 +114,7 @@ describe("asking the Weather Service", () => {
     answer = () => new Response(null, { status: 304 });
     await at(w, T + 2 * HOUR);
     await settle();
-    expect(asked[10]!.headers["if-modified-since"]).toBe("Fri, 01 Jan 2027 20:25:47 GMT");
+    expect(asked[N]!.headers["if-modified-since"]).toBe("Fri, 01 Jan 2027 20:25:47 GMT");
     const [n] = await at(w, T + 2 * HOUR + 1);
     expect(n).toMatchObject({ checked: T + 2 * HOUR, expires: T + 5 * HOUR });
     expect(n!.hours[0]!.from).toBe(T - 300 + 2 * HOUR);
@@ -124,24 +125,24 @@ describe("asking the Weather Service", () => {
     answer = (url) => (asked.at(-1)!.headers["if-modified-since"] ? new Response(null, { status: 304 }) : good(url));
     for (let h = 1; h <= 23; h++) { await at(w, T + h * HOUR); await settle(); }
     const day = Date.parse("2027-01-02T20:25:47Z") / 1000;
-    expect(await known(w, day - 1)).toBe(10);
+    expect(await known(w, day - 1)).toBe(N);
     expect((await at(w, day - 1))[0]!.expires).toBe(day);
     expect(await known(w, day)).toBe(0);
   });
   it("shows the last forecast through an outage until it expires, and says so in the health check", async () => {
     const w = make();
     await at(w, T);
-    expect(w.health(T)).toEqual({ status: "ok", lastGood: T, known: 10, of: 10 });
+    expect(w.health(T)).toEqual({ status: "ok", lastGood: T, known: N, of: N });
     answer = () => new Response("no", { status: 500 });
-    for (let t = T + 900; t < T + 3 * HOUR; t += 300) { expect(await known(w, t)).toBe(10); await settle(); }
-    expect(w.health(T + 3 * HOUR - 300)).toEqual({ status: "failing", lastGood: T, known: 10, of: 10 });
+    for (let t = T + 900; t < T + 3 * HOUR; t += 300) { expect(await known(w, t)).toBe(N); await settle(); }
+    expect(w.health(T + 3 * HOUR - 300)).toEqual({ status: "failing", lastGood: T, known: N, of: N });
     const [gone] = await at(w, T + 3 * HOUR);
     expect(gone).toMatchObject({ hours: [], checked: T });
     await settle();
     answer = good;
     await at(w, T + 3 * HOUR + 900);
     await settle();
-    expect(w.health(T + 3 * HOUR + 900)).toMatchObject({ status: "ok", known: 10 });
+    expect(w.health(T + 3 * HOUR + 900)).toMatchObject({ status: "ok", known: N });
     expect(w.health(T + 5 * HOUR)).toMatchObject({ status: "idle" });
   });
   it("tries again after 1, 2, 4, 8 and then 15 minutes, with one line in the log each time", async () => {
@@ -155,8 +156,8 @@ describe("asking the Weather Service", () => {
     }
     expect(tries).toEqual([0, 1, 3, 7, 15, 30, 45]);
     expect(logs).toHaveLength(7);
-    expect(logs[0]).toEqual({ event: "feed_error", feed: "weather", failed: 1, of: 10, error: "status 500" });
-    expect(await known(w, T + 45 * 60)).toBe(9);
+    expect(logs[0]).toEqual({ event: "feed_error", feed: "weather", failed: 1, of: N, error: "status 500" });
+    expect(await known(w, T + 45 * 60)).toBe(N - 1);
   });
   it("leaves every square alone when told to slow down, and one that is always busy doesn't starve the rest", async () => {
     let w = make();
@@ -170,28 +171,64 @@ describe("asking the Weather Service", () => {
     await at(w, T + 299);
     expect(asked).toHaveLength(before);
     await at(w, T + 300);
-    expect(await known(w, T + 301)).toBe(10);
+    expect(await known(w, T + 301)).toBe(N);
 
     saved = null;
     w = make();
     answer = (url) => (url.endsWith(NEIGHBORHOODS[0].cell) ? new Response("no", { status: 503 }) : good(url));
     for (let m = 0; m < 10; m++) await at(w, T + m * 60);
-    expect(await known(w, T + 600)).toBe(9);
+    expect(await known(w, T + 600)).toBe(N - 1);
   });
   it("asks for a person once when a square has moved", async () => {
     const w = make();
     answer = () => new Response(GRID);
     for (let m = 0; m < 5; m++) await at(w, T + m * 60);
-    expect(logs[0]).toMatchObject({ error: "square moved", failed: 9, alert: "action" });
+    expect(logs[0]).toMatchObject({ error: "square moved", failed: N - 1, alert: "action" });
     expect(logs.filter((l) => l.alert)).toHaveLength(1);
+  });
+  it("still asks for a person when something else went wrong first, and again if it moves again", async () => {
+    const w = make();
+    const alerts = () => logs.filter((l) => l.alert).length;
+    answer = () => new Response("no", { status: 500 });
+    await at(w, T);
+    answer = () => new Response(GRID);
+    for (let m = 1; m < 60; m++) await at(w, T + m * 60);
+    expect(alerts()).toBe(1);
+    answer = good;
+    await at(w, T + 2 * HOUR);
+    answer = () => new Response(GRID);
+    await at(w, T + 3 * HOUR);
+    await settle();
+    expect(alerts()).toBe(2);
+  });
+  it("forgets a square that is no longer used", async () => {
+    await at(make(), T);
+    const state = JSON.parse(saved!) as WeatherState;
+    const old = Object.values(state.held)[0]!;
+    saved = JSON.stringify({ ...state, held: { ...state.held, "sunset:1,1": { ...old, checked: T + 60 } }, fails: { ...state.fails, "sunset:1,1": 9 } });
+    expect(make().health(T + 60)).toEqual({ status: "ok", lastGood: T, known: N, of: N });
+  });
+  it("stays away for as long as it is told to, in seconds or until a time", async () => {
+    for (const header of ["3600", new Date((T + HOUR) * 1000).toUTCString()]) {
+      const w = make();
+      asked = [];
+      answer = () => new Response("slow down", { status: 503, headers: { "retry-after": header } });
+      await at(w, T);
+      const before = asked.length;
+      await at(w, T + HOUR - 1);
+      expect(asked, header).toHaveLength(before);
+      await at(w, T + HOUR);
+      expect(asked.length, header).toBeGreaterThan(before);
+      saved = null;
+    }
   });
   it("doesn't ask again after a restart, or fail when nothing can be stored", async () => {
     await at(make(), T);
     expect(saved!.length).toBeLessThan(100_000);
-    expect(await known(make(), T + 60)).toBe(10);
-    expect(asked).toHaveLength(10);
+    expect(await known(make(), T + 60)).toBe(N);
+    expect(asked).toHaveLength(N);
     const broken = new CityWeather({ log: (l) => void logs.push(JSON.parse(l)), fetch: async (url) => good(url), store: { load: () => { throw new Error("x"); }, save: () => { throw new Error("x"); } } });
-    expect(await known(broken, T)).toBe(10);
+    expect(await known(broken, T)).toBe(N);
     expect(logs.map((l) => l.event)).toEqual(["weather_load_failed", "weather_save_failed"]);
   });
   it("doesn't hold a rider up for long, or at all when there is something to show", async () => {
@@ -206,7 +243,7 @@ describe("asking the Weather Service", () => {
     await settle();
     answer = () => new Promise(() => {});
     const again = Date.now();
-    expect(await known(w, T + 900)).toBe(10);
+    expect(await known(w, T + 900)).toBe(N);
     expect(Date.now() - again).toBeLessThan(500);
   });
   it("answers at /api/city-context, and with a 503 when it can't", async () => {
@@ -219,6 +256,22 @@ describe("asking the Weather Service", () => {
     expect(JSON.parse(lines[0]!)).toMatchObject({ route: "/api/city-context", status: 200 });
   });
 
+  it("has a neighborhood for every bus route in the city", async () => {
+    const context = await make().context(T);
+    const { routes } = JSON.parse(readFileSync(new URL("../../web/public/sf/bus.json", import.meta.url), "utf8")) as { routes: { line: string; paths: [number, number][][] }[] };
+    const without = new Set<string>();
+    let places = 0;
+    for (const { line, paths } of routes) for (const [x, y] of paths.flat()) {
+      // The map's own scale (project() in city-places.ts), leaving out the relief, which moves the highest hills by 500 m and the rest by less.
+      const lat = 37.84 - (y * 0.141) / 1080, lon = (x * 0.186) / 1500 - 122.526;
+      // The city's southern edge, the Golden Gate Bridge and the Bay Bridge.
+      if (lat < 37.7085 || lat > 37.809 || lon > -122.385 && lat > 37.785) continue;
+      places++;
+      if (!neighborhoodOf(context, lat, lon)) without.add(`${line} ${lat.toFixed(3)},${lon.toFixed(3)}`);
+    }
+    expect(places).toBeGreaterThan(10_000);
+    expect([...without]).toEqual([]);
+  });
   it("finds a place's forecast at the time someone gets there, until it expires", async () => {
     const context = await make().context(T);
     const sunset = neighborhoodOf(context, 37.7606, -122.5067)!;
