@@ -25,7 +25,7 @@ export const ALLOWANCE = { predicted: 60, other: 120 };
 /** Seconds: a bus due sooner than this that Muni doesn't predict isn't coming, or nobody can say so. */
 const EXPECTED = 900;
 /** Seconds: a timetable's bus this close to a live one, or before it, is that one. */
-const SAME = 300;
+export const SAME = 300;
 /** As in `choose`. Slower than this is never offered, so there is no use in working it out. */
 const FAR_SLOWER = 30;
 
@@ -39,6 +39,8 @@ type Stop = { id: number; place: Place;
 export type Sailing = {
   line: string; mode: string; destination: string; vehicleId: string; scheduled: boolean;
   stops: Stop[]; at: number[]; predicted: boolean[]; board: boolean[];
+  /** A bus's line and direction, with the places of `stops` in the route's list. */
+  run?: BusRun; indexes?: number[];
   leg: (start: number, end: number, now: number) => Pick<Leg, "path" | "metres" | "stops"> & Required<Pick<Leg, "startAt" | "endAt" | "predicted" | "calls">>;
 };
 /** The first ride of a trip, as far as one stop. */
@@ -150,7 +152,7 @@ export function sailings(vehicles: Vehicle[], fleet: Map<Run, Train[]>, now: num
     const { route, line, direction } = run, own = poles.get(route)!;
     const list = indexes.map(i => own[i]!);
     out.push({
-      line, mode: "bus", destination, vehicleId, scheduled, stops: list, at, predicted, board,
+      line, mode: "bus", destination, vehicleId, scheduled, stops: list, at, predicted, board, run, indexes,
       leg: (start, end) => {
         const path = busPath(route, direction, indexes.slice(start, end + 1));
         return {
