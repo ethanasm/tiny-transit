@@ -385,8 +385,15 @@ async function start() {
       const [ax, ay, z] = pin.projected ?? view.project([item.at[0], item.at[1], item.at[2] * scene.scale.z]);
       const [dx, dy] =
         stacked() && item.route ? offsets[item.route.line] : item.route && view.zoom > 6 ? [0, -32] : [0, 0];
-      const x = ax + dx,
-        y = ay + dy;
+      // A selected vehicle can still be on the map while the rotated badge
+      // would straddle its edge. Move just the badge and keep its leader
+      // attached to the projected vehicle.
+      const inset = 26;
+      const x =
+        item === selected && item.route && ax >= 0 && ax <= innerWidth
+          ? Math.max(inset, Math.min(innerWidth - inset, ax + dx))
+          : ax + dx;
+      const y = ay + dy;
       const width = item.route ? 40 : item.name.length * 7 + 28;
       const left = x - width / 2,
         top = y - 15;
@@ -405,7 +412,7 @@ async function start() {
         occupied.some(([a, b, w]) => left < a + w + 5 && left + width + 5 > a && Math.abs(top - b) < 43);
       if (button.hidden !== hidden) button.hidden = hidden;
       if (hidden) continue;
-      if (dx || dy) trace.stem(ax, ay, dx, dy, colors[item.route.line]);
+      if (x !== ax || dy) trace.stem(ax, ay, x - ax, dy, colors[item.route.line]);
       occupied.push([left, top, width]);
       button.classList.toggle("dim", !!selected?.route && item !== selected && !!item.route);
 

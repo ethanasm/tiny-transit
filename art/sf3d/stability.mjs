@@ -152,7 +152,56 @@ async function reversals(page, key, reduced) {
   );
 }
 
+// An off-center wheel reversal at maximum pitch leaves the F just
+// inside the map. Its badge needs more room than its projected center.
+async function edgeBadge() {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    reducedMotion: "reduce",
+  });
+  await page.goto(url + "?mode=dense");
+  await page.waitForSelector("body[data-ready=detail]");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.selectOption("#search", target);
+  await page.focus("#search");
+  await page.evaluate(() => {
+    lab.view.zoom = 1;
+    lab.view.update();
+  });
+  for (const zoom of [12, 24, 23, 24, 12, 1]) {
+    await page.evaluate((zoom) => {
+      const v = lab.view,
+        point = [202, 416];
+      v.move(point, point, zoom / v.zoom);
+    }, zoom);
+    await frame(page);
+    const state = await page.evaluate(() => {
+      const index = lab.fleet.findIndex((v) => v.id === lab.selection);
+      const pin = document.querySelectorAll(".train")[index];
+      const rect = pin.getBoundingClientRect();
+      const [x] = lab.view.project(lab.fleet[index].at);
+      return {
+        x,
+        left: rect.left,
+        right: rect.right,
+        visible: !pin.hidden,
+        focus: document.activeElement.id,
+        id: lab.selection,
+      };
+    });
+    assert.equal(state.id, target);
+    assert.equal(state.focus, "search");
+    assert.ok(state.visible && state.left >= 0 && state.right <= 390);
+    if (zoom === 24) assert.ok(state.x > 0 && state.x < 20);
+    console.log("edge badge", zoom, state.x, state.left, state.right);
+  }
+  await page.close();
+}
+
 try {
+  await edgeBadge();
   for (const [width, height] of [
     [390, 844],
     [1366, 768],
