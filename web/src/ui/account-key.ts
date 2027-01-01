@@ -17,3 +17,9 @@ export function forgetPlaces(): void {
     // The browser keeps nothing for us, or has no room: the places are gone either way.
   }
 }
+
+/** Until the next page is there, this one shows nothing of the last rider's and takes no more places from it. */
+export function putAway(): void {
+  document.body.inert = true;
+  document.body.style.visibility = "hidden";
+}

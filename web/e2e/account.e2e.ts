@@ -470,6 +470,79 @@ for (const width of [390, 1280]) test(`an open trip goes when the session turns 
   expect(await kept(page)).toBeNull();
 });
 
+const someoneElse = (page: Page) => page.evaluate((key) => {
+  localStorage.removeItem(key);
+  localStorage.setItem("tt-forgotten", "later");
+}, PLACES);
+/** A page without the map. */
+async function elsewhere(page: Page) {
+  await page.evaluate(() => location.assign("/terms.html"));
+  await page.waitForURL("**/terms.html");
+}
+const street = (page: Page) => page.locator(".top").getByText("Castro", { exact: false });
+
+test("Back doesn't bring up the last rider's trip on Market Street, and a link still opens one", async ({ page }) => {
+  await server(page, null);
+  await page.goto("/?from=powell&to=castro");
+  await expect(street(page).first()).toBeVisible();
+  // The same rider finds it again.
+  await elsewhere(page);
+  await page.goBack();
+  await expect(street(page).first()).toBeVisible();
+  await elsewhere(page);
+  await someoneElse(page);
+  await page.goBack();
+  await startsClean(page);
+  expect(new URL(page.url()).search).toBe("");
+  await page.goto("/?from=powell&to=castro");
+  await expect(street(page).first()).toBeVisible();
+});
+
+for (const [name, target] of [["pageshow", "window"], ["visibilitychange", "document"]] as const) test(`a page that missed the change starts over on ${name}`, async ({ page }) => {
+  await server(page, null);
+  await page.goto("/");
+  await openTrip(page);
+  // Within the page that makes it, a change to storage sends nothing.
+  await someoneElse(page);
+  await expect(openedTrip(page)).toBeVisible();
+  await page.evaluate(([event, on]) => (on === "window" ? window : document).dispatchEvent(new Event(event!)), [name, target]);
+  await startsClean(page);
+});
+
+test("while the page starts over, it shows nothing and takes no more places", async ({ page, context }) => {
+  await server(page, null);
+  await page.goto("/");
+  await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [PLACES, JSON.stringify(visited)]);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Where to?" }).click();
+  const places = page.locator(".picker .pk-place");
+  await expect(places.first()).toBeVisible();
+  // The next page never comes, so this one stays.
+  await page.route((url) => url.pathname === "/", (route) => route.fulfill({ status: 204 }));
+  const other = await context.newPage();
+  await server(other, member);
+  await other.goto("/terms.html");
+  await someoneElse(other);
+  await expect(places.first()).toBeHidden();
+  await expect(recent(page).first()).toBeHidden();
+  expect(await page.evaluate(() => document.body.inert)).toBe(true);
+  expect(await kept(page)).toBeNull();
+});
+
+test("before the website opens, a session that ran out leads to the front page, with what went wrong", async ({ page }) => {
+  await server(page, { ...signedOut, open: false });
+  let front = false;
+  await page.route((url) => url.pathname === "/" && front, (route) => route.fulfill({ contentType: "text/html", body: "<h1>Not open yet</h1>" }));
+  await page.route("**/api/account", (route) => {
+    front = true;
+    return route.fallback();
+  });
+  await page.addInitScript(() => localStorage.setItem("tt-account", "1"));
+  await page.goto("/?signin=failed").catch(() => {});
+  await expect(page.getByRole("heading", { name: "Not open yet" })).toBeVisible();
+  expect(new URL(page.url()).search).toBe("?signin=failed");
+});
+
 test("a sign-in that failed after the session ran out is still explained once the page has started over", async ({ page }) => {
   await server(page, signedOut);
   await page.goto("/");
