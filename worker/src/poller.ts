@@ -3,14 +3,16 @@
 import { normaliseBart } from "../../shared/src/bart";
 import type { Snapshot, StaticData, TripPrediction, Vehicle } from "../../shared/src/contract";
 import { decodeFeed, type RtFeed } from "../../shared/src/gtfsrt";
+import type { CancelledBuses } from "../../shared/src/city-bus-times";
 import type { TripIndex } from "../../shared/src/lines";
 import { corridorVehicles, markOnTrip, muniTrips, muniVehicles, overdueStops } from "../../shared/src/muni";
 import { ALERT_INTERVALS, callsInHour, type Feed, type FetchState, INTERVALS, type PositionBudget, type RequestFeed, reserve, type Scope } from "./budget";
 import { publicCity, type PublicService, publicSnapshot, type PublicView } from "./public-data";
 import { BartDetails, type BartTrains, type Departure, joinTrains } from "./bart-details";
 import { type Changes, inForce, muniChanges, type NoticeAgency, type Notices, noticesOf } from "./service-facts";
+import { cancelledNow, matchCancelled, type Matched, type MostChanges, mostChanges, noChanges } from "./muni-cancelled";
 import type { MuniSchedule } from "./muni-schedule";
-import { follow, type Kind, type MuniSpacing, nothingObserved, type Observed, restored, told } from "./muni-spacing";
+import { follow, type Kind, logDay, type MuniSpacing, nothingObserved, type Observed, restored, told } from "./muni-spacing";
 import { type CityTrip, cityTrips, PREDICTIONS_LAST, withPredictions } from "./sf-predictions";
 import { cityBart, cityPositions, muniSign, regionalPositions, type CityVehicle, type UpcomingTrain } from "./sf-vehicles";
 
@@ -36,6 +38,8 @@ export interface CityFeed {
   upcoming?: UpcomingTrain[];
   /** Agencies whose data is behind. Left out of the regional answer, which has neither. */
   stale?: Snapshot["stale"];
+  /** Muni's buses that it has cancelled, for the trip planner. Only with the buses, and only when there are any. */
+  cancelled?: CancelledBuses;
 }
 
 /** A feed is failing once its fetches have failed for this many seconds with no good one between. */
@@ -64,6 +68,8 @@ export interface Health {
   others: Record<"regional" | "muniAlerts" | "bartAlerts", FeedState>;
   /** The most late, bunched and widely spaced Muni vehicles told at once since the last day's log line, and as of when. */
   spacing: { time: number | null; known: boolean; most: Record<Kind, number> };
+  /** The most Muni trips at once that it said were cancelled or skip stops, and of the first how many its schedule doesn't have or were over. */
+  changes: { time: number | null; most: MostChanges };
 }
 
 type OtherFeed = Exclude<RequestFeed, Feed>;
@@ -252,6 +258,9 @@ export class Poller {
   /** The last match of BART's trains, good until either list changes. */
   private joined: { feed: string; items: Departure[]; trains: BartTrains["trains"] } | null = null;
 
+  /** The cancelled trips of the last changes, found in the schedule. */
+  private cancelled: { of: Changes; found: Matched } | null = null;
+
   constructor(private readonly deps: PollerDeps) {
     this.putOff = overdueStops(deps.staticData);
     this.bartDetails = new BartDetails({ fetch: deps.fetch, key: deps.bartKey ?? "", log: (event) => this.log(event), stations: new Set(Object.values(deps.index.bart.platforms)) });
@@ -287,7 +296,8 @@ export class Poller {
       }
     }
     // Without Muni's predictions the times are marked as estimates, so only its positions count here.
-    return { vehicles, upcoming, stale: { muni: this.behind(state, "muniPositions", now), bart: this.behind(state, "bart", now) } };
+    const cancelled = buses ? cancelledNow(state.changes, this.matched(state.changes), now, PREDICTIONS_LAST) : undefined;
+    return { vehicles, upcoming, ...(cancelled && { cancelled }), stale: { muni: this.behind(state, "muniPositions", now), bart: this.behind(state, "bart", now) } };
   }
 
   /** What the last fetches found. It never fetches, so an uptime check spends none of the 511 limit. */
@@ -311,7 +321,7 @@ export class Poller {
     };
     const all = Object.values(feeds);
     const failing = all.filter((f) => f.status === "failing").length;
-    return { status: failing === 0 ? "ok" : failing === all.length ? "down" : "degraded", idle: all.every((f) => f.status === "idle"), calls511: callsInHour(state.positionBudget, now), feeds, others, spacing: { time: state.spacing.time, known: state.spacing.known, most: state.spacing.most } };
+    return { status: failing === 0 ? "ok" : failing === all.length ? "down" : "degraded", idle: all.every((f) => f.status === "idle"), calls511: callsInHour(state.positionBudget, now), feeds, others, spacing: { time: state.spacing.time, known: state.spacing.known, most: state.spacing.most }, changes: { time: state.changes.time, most: state.changes.most ?? noChanges() } };
   }
 
   /** The free map's answers, as JSON: one fewer copy on the way out of the Durable Object. */
@@ -485,7 +495,7 @@ export class Poller {
           state.muniTrips = muniTrips(decoded, this.deps.staticData, now, this.deps.index);
           state.cityTrips = cityTrips(decoded);
           state.cityTripsTime = madeAt(decoded, now);
-          state.changes = { time: state.cityTripsTime, ...muniChanges(decoded) };
+          this.change(state, decoded, state.cityTripsTime);
           this.space(state, decoded, state.cityTripsTime);
         } else {
           state.bartFeed = toBase64(bytes);
@@ -507,7 +517,28 @@ export class Poller {
     await this.save(state);
   }
 
+  private change(state: PollerState, feed: RtFeed, time: number): void {
+    const before = state.changes, changes: Changes = { time, ...muniChanges(feed) };
+    state.changes = changes;
+    const { unknown, over } = this.matched(changes);
+    const now: MostChanges = { cancelled: changes.cancelled.length, skipping: changes.skipping.length, unknown, over, ...(changes.cut && { cut: true }) };
+    changes.most = before.time !== null && logDay(before.time) === logDay(time) ? mostChanges(before.most ?? noChanges(), now) : now;
+  }
+
   /** The map must go on without this, whatever the feed holds. */
+  private matched(changes: Changes): Matched {
+    if (this.cancelled?.of === changes) return this.cancelled.found;
+    let found: Matched = { trips: [], unknown: 0, over: 0 };
+    try {
+      if (this.deps.schedule) found = matchCancelled(changes, this.deps.schedule);
+    } catch (err) {
+      this.log({ event: "muni_cancelled_error", error: err instanceof Error ? err.name : "unknown" });
+    }
+    this.cancelled = { of: changes, found };
+    return found;
+  }
+
+  /** The same goes for this. */
   private space(state: PollerState, feed: RtFeed, made: number): void {
     if (!this.deps.schedule) return;
     try {

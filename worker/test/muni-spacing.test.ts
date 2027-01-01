@@ -67,6 +67,15 @@ describe("Muni's schedule by trip", () => {
     expect(night.find("9", "198", "a", 1, DAY + 86_400 + 20 * MIN)!.start).toBe(DAY + 86_400 + 20 * MIN);
   });
 
+  it("finds the trip that a date is for, by the day on which it leaves", () => {
+    const night = new MuniSchedule(line(10, 120));
+    expect(schedule.on("9", "104_M1", "20261212")!.start).toBe(START + 40 * MIN);
+    for (const [name, id, date] of [["9", "104", "20261214"], ["9", "104", ""], ["9", "999", "20261212"], ["9", "", "20261212"], ["10", "104", "20261212"]] as const) expect(schedule.on(name, id, date)).toBeNull();
+    // Trip 100 + 98 leaves at 24:20 and runs on both days.
+    expect(night.on("9", "198", "20261213")!.start).toBe(DAY + 86_400 + 20 * MIN);
+    expect(night.on("9", "198", "20261212")).toBeNull();
+  });
+
   it("knows every trip that Muni predicted one Saturday evening", () => {
     const all = new MuniSchedule(real);
     const trips = decodeFeed(new Uint8Array(readFileSync(new URL("./fixtures/muni_tu.pb", import.meta.url)))).entities.flatMap(({ tripUpdate: t }) => (t?.stopTimeUpdates.length ? [t] : []));
@@ -75,6 +84,7 @@ describe("Muni's schedule by trip", () => {
     for (const t of trips) {
       const u = t.stopTimeUpdates[0]!, time = (u.departure ?? u.arrival)!, run = all.find(t.trip.routeId, t.trip.tripId, u.stopId, u.stopSequence, time);
       expect(run, t.trip.tripId).not.toBeNull();
+      expect(all.on(t.trip.routeId, t.trip.tripId, t.trip.startDate)?.start, t.trip.tripId).toBe(run!.start);
       if (u.stopSequence === 1) waiting.push(time - at(run!, u.stopId)!);
     }
     // Muni predicts a trip that is an hour off to leave when it is due, so the times line up to the second.
