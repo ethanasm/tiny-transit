@@ -8,6 +8,8 @@ import Testing
 struct PhoneHomeTests {
   private let now = 1_798_648_263.0
   private let size = CGSize(width: 390, height: 844)
+  private let pierce = CityRail.Stop(name: "Haight St & Pierce St", x: 744, y: 517, lines: ["7"])
+  private let fillmore = CityRail.Stop(name: "Fillmore St & Haight St", x: 752, y: 516, lines: ["22"])
 
   private func arrival(_ line: String, _ minutes: Int, to sign: String = "Ocean Beach", direction: Int = 1, mode: String = "bus",
                        predicted: Bool = true, scheduled: Bool = false, id: String? = nil) -> CityPlanner.Arrival {
@@ -87,9 +89,9 @@ struct PhoneHomeTests {
     stop.zoom(3)
     let key = PhoneRow.Key(line: "7", sign: "Ocean Beach", direction: 1)
     var flow = PhoneFlow()
-    flow.openBoth(from: "stop a", camera: home)
+    flow.openBoth(pierce, from: "stop a", camera: home)
     flow.openDetail(key, from: "way 7", camera: stop)
-    #expect(flow.screen == .detail(key) && flow.backToBoth)
+    #expect(flow.screen == .detail(key) && flow.before == .both)
     #expect(flow.back() == stop && flow.screen == .both && flow.returned == "way 7")
     #expect(flow.back() == home && flow.isHome && flow.returned == "stop a")
     #expect(flow.back() == nil)
@@ -100,9 +102,9 @@ struct PhoneHomeTests {
     var flow = PhoneFlow(), home = CityCamera()
     home.resize(size)
     flow.openDetail(key, from: "row", camera: home)
-    #expect(!flow.backToBoth)
+    #expect(flow.before == .home)
     // The pin shows both ways, and closing that is home again.
-    flow.openBoth(from: "map", camera: CityCamera())
+    flow.openBoth(pierce, from: "map", camera: CityCamera())
     #expect(flow.screen == .both)
     #expect(flow.close() == home && flow.isHome && flow.returned == "row")
   }
@@ -110,10 +112,23 @@ struct PhoneHomeTests {
   @Test func anotherStopStillClosesToHome() {
     var flow = PhoneFlow(), home = CityCamera()
     home.resize(size)
-    flow.openBoth(from: "a", camera: home)
+    flow.openBoth(pierce, from: "a", camera: home)
     flow.openDetail(.init(line: "7", sign: "x", direction: 0), from: "b", camera: CityCamera())
-    flow.openBoth(from: "map", camera: CityCamera())
-    #expect(flow.close() == home)
+    flow.openBoth(fillmore, from: "map", camera: CityCamera())
+    #expect(flow.stop == fillmore && flow.before == .otherStop)
+    #expect(flow.close() == home && flow.stop == nil)
+  }
+
+  @Test func backFromAnotherStopIsTheOneBefore() {
+    let key = PhoneRow.Key(line: "7", sign: "Ocean Beach", direction: 1)
+    var flow = PhoneFlow(), near = CityCamera()
+    near.resize(size)
+    near.zoom(3)
+    flow.openBoth(pierce, from: "a", camera: CityCamera())
+    flow.openDetail(key, from: "b", camera: CityCamera())
+    flow.openBoth(fillmore, from: "other", camera: near)
+    #expect(flow.back() == near)
+    #expect(flow.screen == .detail(key) && flow.stop == pierce && flow.returned == "other" && flow.before == .both)
   }
 
   @Test func afterTenMinutesHomeIsTheWholeCity() {
@@ -122,7 +137,7 @@ struct PhoneHomeTests {
     near.zoom(4)
     whole.resize(size)
     whole.cover(PhoneLayout(screen: size, safeTop: 59).map)
-    flow.openBoth(from: "a", camera: near)
+    flow.openBoth(pierce, from: "a", camera: near)
     flow.forget(home: whole)
     #expect(flow.close() == whole)
   }
@@ -135,7 +150,7 @@ struct PhoneHomeTests {
     camera.resize(size)
     camera.cover(layout.map)
     #expect(camera.isOverview)
-    #expect(camera.screen(0, 0).x <= 0.5 && camera.screen(0, 0).y <= layout.map.minY + 0.5)
+    #expect(camera.screen(0, 0).x <= 0.5 && camera.screen(0, 0).y <= layout.map.area.minY + 0.5)
     #expect(camera.screen(CityCamera.extent.width, 0).x >= 389.5)
     // Haight & Pierce is over the sheet and under the search.
     let whole = camera
@@ -159,6 +174,42 @@ struct PhoneHomeTests {
     #expect(layout.controls.minY == 128)
     #expect(layout.home == 479)
     #expect(layout.least == 466 && layout.tallest == 574)
+  }
+
+  @Test func theIPadsPlacesAtTheDesignsSize() {
+    let tall = PhoneLayout(screen: CGSize(width: 834, height: 1194), safeTop: 24)
+    #expect(tall.form == .tall && tall.home == 515 && tall.stop(content: 2000) == tall.home)
+    #expect(tall.controls == CGRect(x: 760, y: 24, width: 50, height: 100))
+    #expect(abs(tall.map.area.minY - 37) < 1)
+    let side = PhoneLayout(screen: CGSize(width: 1194, height: 834), safeTop: 24)
+    #expect(side.form == .side && side.page == 338 && side.home == 834)
+    #expect(side.controls.minX == 782 && side.zoom?.maxY == 810)
+    #expect(abs(side.map.area.minY - 127) < 1)
+    // A phone on its side and a low window keep the older screens.
+    #expect(!PhoneLayout.fits(CGSize(width: 844, height: 390)) && !PhoneLayout.fits(CGSize(width: 1194, height: 600)))
+  }
+
+  @Test func turningAnIPadKeepsTheWholeCityOrTheStop() {
+    let sizes = [CGSize(width: 834, height: 1194), CGSize(width: 1194, height: 834)]
+    let layouts = sizes.map { PhoneLayout(screen: $0, safeTop: 24) }
+    func turn(_ camera: inout CityCamera, _ i: Int) {
+      camera.resize(CGSize(width: layouts[i].map.area.width, height: sizes[i].height))
+      camera.keepCover(layouts[i].map)
+    }
+    var whole = CityCamera(), near = CityCamera()
+    turn(&whole, 0)
+    let first = whole
+    turn(&whole, 1)
+    #expect(whole.scale == whole.least && abs(whole.screen(0, 0).y - 127) < 1)
+    #expect(whole.screen(1500, 0).x >= layouts[1].map.area.width)
+    turn(&whole, 0)
+    #expect(whole == first)
+    turn(&near, 0)
+    near.zoom(6, at: near.screen(700, 517))
+    let scale = near.scale
+    turn(&near, 1)
+    turn(&near, 0)
+    #expect(near.scale == scale)
   }
 
   @Test func markersLeaveRoomAndStayWithTheirVehicle() {

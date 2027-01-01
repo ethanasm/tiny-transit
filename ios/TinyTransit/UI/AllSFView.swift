@@ -95,8 +95,6 @@ struct AllSFView: View {
   @State private var notesHeight = 0.0
   /// The phone's new home, off in every release. See PhoneHome.swift.
   @State private var flow = PhoneFlow()
-  /// The stop that `flow` is about, also while a card or a trip is over it.
-  @State private var flowStop: CityRail.Stop?
   @State private var phoneHeight = 0.0
   @State private var phoneExpanded = false
   @State private var phoneRoutes: [PhoneMap.Route] = []
@@ -146,6 +144,11 @@ struct AllSFView: View {
     let revision: Int
     let hidden: HiddenAgencies
     let on: Bool
+  }
+
+  /// An iPad lists the other stops beside the open one.
+  private var nearbyOn: Bool {
+    phase == .active && fixture == nil && (!focused || (phone && phoneLayout.form != .phone && kind == .station))
   }
 
   private var focused: Bool { journey.pair != nil || state.selected != nil }
@@ -309,8 +312,8 @@ struct AllSFView: View {
       if focused, let framed, state.camera != framed { state.camera.keepOpen(open) } else { frameSelection() }
     }
     .task(id: NearbyRequest(place: journey.location.place, current: journey.location.current, looking: journey.look.place, revision: revision, hidden: journey.hiddenAgencies,
-                            on: phase == .active && fixture == nil && !focused)) {
-      guard phase == .active, fixture == nil, !focused else { return }
+                            on: nearbyOn)) {
+      guard nearbyOn else { return }
       while !Task.isCancelled {
         await journey.refreshNearby(vehicles: listed, now: store.serverNow)
         try? await Task.sleep(for: .seconds(15))
@@ -472,9 +475,11 @@ struct AllSFView: View {
   @ViewBuilder private var overMap: some View {
     let right = screen.width - safe.trailing - MapControls.margin
     if phoneShown {
-      PhoneSearchBar(billing: billing, search: { searching = true }, account: account).frame(width: screen.width).offset(y: phoneLayout.top)
-      PhoneControls(hidden: hiddenAgencies, menu: menu, locate: locatePhone, zoom: phoneZooms ? zoomButtons : nil)
-        .offset(x: phoneControls.minX, y: phoneControls.minY)
+      PhoneSearchBar(edge: phoneLayout.edge, billing: billing, search: { searching = true }, account: account)
+        .frame(width: phoneLayout.searchWidth).offset(x: mapStart, y: phoneLayout.top)
+      PhoneControls(size: phoneLayout.control, hidden: hiddenAgencies, menu: menu, locate: locatePhone, zoom: phoneZooms ? zoomButtons : nil)
+        .offset(x: mapStart + phoneControls.minX, y: phoneControls.minY)
+      if let corner = phoneLayout.zoom { PhoneZoom(size: corner.width, zoom: zoomButtons).offset(x: mapStart + corner.minX, y: corner.minY) }
     } else if kind.showsControls {
       MapControls(hidden: hiddenAgencies, menu: menu, locate: backToRider,
                   located: journey.location.place != nil && journey.look.place == nil && kind == .home, zoom: zoomButtons, fit: controlsFit)
@@ -739,20 +744,19 @@ struct AllSFView: View {
   // MARK: - The phone's new home
 
   private var phone: Bool {
-    AppConfig.phoneHome && !layout.docked && book == nil && fixture == nil && screen.height > screen.width
+    AppConfig.phoneHome && fixture == nil && PhoneLayout.fits(screen) && (book == nil || book == BookLayout(page: phoneLayout.page))
   }
   /// A vehicle's card and a trip have the sheets that they have everywhere.
   private var phoneShown: Bool { phone && (kind == .home || kind == .station) }
   private var phoneLayout: PhoneLayout { PhoneLayout(screen: screen, safeTop: safe.top) }
-  private var phoneZooms: Bool { showsZoom || voiceOver || switchControl }
+  /// Under the other buttons. Beside a page it has a corner of its own.
+  private var phoneZooms: Bool { phoneLayout.zoom == nil && (showsZoom || voiceOver || switchControl) }
   private var phoneControls: CGRect {
     let box = phoneLayout.controls
     return phoneZooms ? CGRect(x: box.minX, y: box.minY, width: box.width, height: box.height * 2 + 8) : box
   }
   private var uncovered: CGRect {
-    guard phoneShown else { return open(over: sheetHeight, gap: 0) }
-    let start = phoneLayout.top + PhoneLayout.search
-    return CGRect(x: 0, y: start, width: screen.width, height: max(1, screen.height - phoneHeight - start))
+    phoneShown ? phoneLayout.uncovered(over: phoneHeight) : open(over: sheetHeight, gap: 0)
   }
 
   private var fresh: PhoneFresh { PhoneFresh(listed, now: store.serverNow, answered: journey.reportedAt, stale: journey.stale) }
@@ -765,7 +769,7 @@ struct AllSFView: View {
   }
   /// The open stop's lines. Until its board is in, what home had for it.
   private var stopRows: [PhoneRow] {
-    guard let stop = flowStop else { return [] }
+    guard let stop = flow.stop else { return [] }
     if let board = journey.board { return TinyTransit.phoneRows(board.arrivals, planned: journey.boardPlanned, fresh: fresh) }
     return homeStops.first { platform($0) == stop }?.rows ?? []
   }
@@ -773,7 +777,7 @@ struct AllSFView: View {
   private func platform(_ stop: PhoneStop) -> CityRail.Stop? { rail?.stop(for: stop.stop.place, corners: corners) }
 
   private func way(_ key: PhoneRow.Key) -> PhoneWay? {
-    guard let stop = flowStop else { return nil }
+    guard let stop = flow.stop else { return nil }
     if let angle = bus.heading(key.line, direction: key.direction, at: stop) { return PhoneWay(angle: angle) }
     guard let ways = journey.board?.directions, ways.indices.contains(key.direction) else { return nil }
     return PhoneWay(angle: ways[key.direction].angle)
@@ -798,7 +802,7 @@ struct AllSFView: View {
   private func summary(_ rows: [PhoneRow]) -> ServiceSummary { service?.summary(lines: Set(rows.map(\.key.line))) ?? .unknown }
 
   private var phoneStopContent: PhoneStopContent? {
-    guard !flow.isHome, let stop = flowStop, let rail else { return nil }
+    guard !flow.isHome, let stop = flow.stop, let rail else { return nil }
     let rows = stopRows
     return PhoneStopContent(
       name: stop.name, rows: rows, state: journey.failed ? .failed : journey.board == nil ? .loading : .ready, status: fresh.status(rows),
@@ -807,33 +811,34 @@ struct AllSFView: View {
 
   private var phoneSheets: some View {
     PhoneSheets(
-      flow: flow, layout: phoneLayout, safeBottom: safe.bottom, home: phoneHomeContent, stop: phoneStopContent, badge: phoneBadge,
+      flow: flow, layout: phoneLayout, safe: safe, home: phoneHomeContent, stop: phoneStopContent,
+      others: phoneLayout.form == .phone ? [] : Array(homeStops.filter { platform($0) != flow.stop }.prefix(4)), badge: phoneBadge,
       expanded: $phoneExpanded, settled: { phoneHeight = $0 }, locate: { journey.location.request(center: false) },
-      openStop: { openPhone($0) }, openHomeRow: { openPhone($0, row: $1) },
+      openStop: { openPhone($0, from: $1) }, openHomeRow: { openPhone($0, row: $1, from: PhoneOrigin.row($0, $1)) },
       openRow: { flow.openDetail($0.key, from: PhoneOrigin.way($0.key), camera: state.camera) },
       back: phoneBack, notices: { showNotices = true }, credits: credits)
   }
 
-  private func openPhone(_ stop: PhoneStop, row: PhoneRow? = nil) {
+  private func openPhone(_ stop: PhoneStop, row: PhoneRow? = nil, from origin: String) {
     guard let platform = platform(stop) else { return }
     if let row {
-      flow.openDetail(row.key, from: PhoneOrigin.row(stop, row), camera: state.camera)
+      flow.openDetail(row.key, at: platform, from: origin, camera: state.camera)
     } else {
-      flow.openBoth(from: PhoneOrigin.stop(stop), camera: state.camera)
+      flow.openBoth(platform, from: origin, camera: state.camera)
     }
     select(platform)
   }
 
   private func select(_ stop: CityRail.Stop) {
-    flowStop = stop
     state.clearSelection()
     state.modeFilter = nil
     state.selected = stop
   }
 
   private func phoneBack() {
-    guard flow.backToBoth else { return close() }
-    if let camera = flow.back() { restore(camera) }
+    guard flow.before != .home, let camera = flow.back() else { return close() }
+    if let stop = flow.stop, stop != state.selected { select(stop) }
+    restore(camera)
   }
 
   /// A view from before, in the window as it is now.
@@ -876,10 +881,14 @@ struct AllSFView: View {
   private var phoneMap: PhoneMap? {
     guard phone else { return nil }
     let here = journey.location.place?.point
-    guard phoneShown, !flow.isHome, let stop = flowStop else { return PhoneMap(here: here, nearest: journey.nearby?.first?.name) }
+    let large = phoneLayout.form != .phone, covered = phoneShown ? phoneLayout.covered : []
+    guard phoneShown, !flow.isHome, let stop = flow.stop else {
+      return PhoneMap(here: here, nearest: journey.nearby?.first?.name, large: large, covered: covered)
+    }
     let symbol = detailKey.map { way($0)?.symbol ?? "arrow.up" } ?? "arrow.left.arrow.right"
     let label = stop.name + (detailKey == nil ? "" : ", show both directions")
-    return PhoneMap(routes: phoneRoutes, pin: .init(at: .init(x: stop.x, y: stop.y), symbol: symbol, label: label), oneWay: detailKey != nil, here: here)
+    return PhoneMap(routes: phoneRoutes, pin: .init(at: .init(x: stop.x, y: stop.y), symbol: symbol, label: label), oneWay: detailKey != nil, here: here,
+                    large: large, covered: covered)
   }
 
   /// What the routes on the map are drawn from, so that they aren't worked out again as it moves.
@@ -897,11 +906,11 @@ struct AllSFView: View {
     switch tap {
     case .here:
       guard let stop = homeStops.first, let platform = platform(stop) else { return }
-      flow.openBoth(from: "map", camera: state.camera)
+      flow.openBoth(platform, from: "map", camera: state.camera)
       select(platform)
     case .pin:
-      guard detailKey != nil else { return }
-      if flow.backToBoth { phoneBack() } else { flow.openBoth(from: "map", camera: state.camera) }
+      guard detailKey != nil, let stop = flow.stop else { return }
+      if flow.before == .both { phoneBack() } else { flow.openBoth(stop, from: "map", camera: state.camera) }
     case .vehicle(let id):
       guard let vehicle = vehicles.first(where: { $0.key == id }) else { return }
       if flow.isHome { state.openCard(id) }
@@ -915,7 +924,7 @@ struct AllSFView: View {
     PhoneSearch(finder: finder, nearby: homeStops.compactMap(platform), here: journey.location.place?.point,
                 badge: { CityBadge(line: $0, styles: styles) }, choose: { stop in
       searching = false
-      if stop != flowStop || flow.isHome { flow.openBoth(from: "map", camera: state.camera) }
+      if stop != flow.stop { flow.openBoth(stop, from: "map", camera: state.camera) }
       select(stop)
     }, plan: {
       planning = true
@@ -952,13 +961,11 @@ struct AllSFView: View {
       looked: { phoneCamera = $0 },
       opened: { stop in
         // From the map or the search. A row or a card's way back has the flow there already.
-        guard flow.isHome || stop != flowStop else { return }
-        flow.openBoth(from: "map", camera: state.camera)
-        flowStop = stop
+        guard flow.isHome || stop != flow.stop else { return }
+        flow.openBoth(stop, from: "map", camera: state.camera)
       },
       returned: {
         if kind == .home, let camera = flow.close() { restore(camera) } else if let phoneCamera { restore(phoneCamera) }
-        if kind == .home { flowStop = nil }
       })
   }
 

@@ -32,15 +32,18 @@ struct PhoneStopContent {
 struct PhoneSheets: View {
   let flow: PhoneFlow
   let layout: PhoneLayout
-  let safeBottom: Double
+  let safe: EdgeInsets
   let home: PhoneHomeContent
   let stop: PhoneStopContent?
+  /// Listed beside an open stop on an iPad.
+  let others: [PhoneStop]
   let badge: (PhoneRow) -> CityBadge
   @Binding var expanded: Bool
   /// The height of the sheet on top.
   let settled: (Double) -> Void
   let locate: () -> Void
-  let openStop: (PhoneStop) -> Void
+  /// With what was pressed.
+  let openStop: (PhoneStop, String) -> Void
   /// A row at home.
   let openHomeRow: (PhoneStop, PhoneRow) -> Void
   /// A row of the open stop.
@@ -53,7 +56,11 @@ struct PhoneSheets: View {
   @State private var detailHeight = 0.0
   @AccessibilityFocusState private var focus: String?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.dynamicTypeSize) private var typeSize
 
+  private var form: PhoneLayout.Form { layout.form }
+  /// Two columns, while the words leave room for them.
+  private var columns: Bool { form == .tall && !typeSize.isAccessibilitySize }
   private var inDetail: Bool {
     if case .detail = flow.screen { return true }
     return false
@@ -70,11 +77,11 @@ struct PhoneSheets: View {
     ZStack(alignment: .bottom) {
       homeSheet.modifier(OnTop(shown: flow.isHome))
       if let stop {
-        if !inDetail || flow.backToBoth { both(stop).modifier(OnTop(shown: !inDetail)) }
+        if !inDetail || flow.before == .both { both(stop).modifier(OnTop(shown: !inDetail)) }
         if case .detail(let key) = flow.screen { detail(stop, key).transition(arrival) }
       }
     }
-    .frame(width: layout.screen.width, height: layout.screen.height, alignment: .bottom)
+    .frame(width: form == .side ? layout.page : layout.screen.width, height: layout.screen.height, alignment: .bottom)
     .foregroundStyle(PhoneTheme.ink)
     .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: flow.screen)
     .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.9), value: expanded)
@@ -100,16 +107,10 @@ struct PhoneSheets: View {
   // MARK: - Home
 
   private var homeSheet: some View {
-    PhoneSheet(height: expanded ? layout.tallest : layout.home, range: layout.home...layout.tallest, dragged: { up in expanded = up }) {
+    PhoneSheet(form: form, top: safe.top, height: expanded ? layout.tallest : layout.home, range: layout.home...layout.tallest,
+               dragged: { up in expanded = up }) {
       SideBySide(spacing: 8, stackedSpacing: 2) {
-        Button { expanded.toggle() } label: {
-          Text("Nearby stops").phoneType(28.3, .bold, tight: 0.035, as: .title).multilineTextAlignment(.leading).frame(minHeight: 44)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityValue(expanded ? "Expanded" : "Collapsed")
-        .accessibilityHint(expanded ? "Makes the list smaller" : "Makes the list taller")
+        homeTitle
         .accessibilityFocused($focus, equals: target("title", flow.isHome))
         .accessibilityIdentifier("phone-nearby")
         Spacer(minLength: 0)
@@ -121,20 +122,54 @@ struct PhoneSheets: View {
     } footer: {
       VStack(spacing: 0) {
         PhoneTheme.rule.frame(height: 1)
-        PhoneNotice(summary: home.service, card: false, open: notices)
-        PhoneCredits(all: credits)
+        if columns {
+          HStack(spacing: 44) {
+            PhoneNotice(summary: home.service, card: false, open: notices)
+            PhoneCredits(all: credits)
+          }
+        } else {
+          PhoneNotice(summary: home.service, card: false, open: notices)
+          PhoneCredits(all: credits)
+        }
       }
-      .padding(.bottom, max(8, safeBottom - 10))
+      .padding(.bottom, max(8, safe.bottom - 10))
     }
+  }
+
+  @ViewBuilder private var homeTitle: some View {
+    let words = Text("Nearby stops").phoneType(form == .phone ? 28.3 : form == .tall ? 30.9 : 25.6, .bold, tight: 0.035, as: .title)
+      .multilineTextAlignment(.leading).frame(minHeight: 44)
+    if form == .side {
+      words.accessibilityAddTraits(.isHeader)
+    } else {
+      Button { expanded.toggle() } label: { words.contentShape(.rect) }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+        .accessibilityHint(expanded ? "Makes the list smaller" : "Makes the list taller")
+    }
+  }
+
+  /// Nearest first, across and then down.
+  private func pairs(_ stops: [PhoneStop]) -> [[PhoneStop]] {
+    let across = columns ? 2 : 1
+    return stride(from: 0, to: stops.count, by: across).map { Array(stops[$0..<min(stops.count, $0 + across)]) }
   }
 
   @ViewBuilder private var homeList: some View {
     switch home.list {
     case .stops(let stops):
       VStack(alignment: .leading, spacing: 0) {
-        ForEach(stops) { stop in
-          if stop.id != stops.first?.id { PhoneTheme.rule.frame(height: 1).padding(.top, 7).padding(.bottom, 1) }
-          group(stop)
+        ForEach(pairs(stops), id: \.first?.id) { row in
+          HStack(alignment: .top, spacing: 44) {
+            ForEach(row) { stop in
+              VStack(spacing: 0) {
+                if row.first?.id != stops.first?.id { PhoneTheme.rule.frame(height: 1).padding(.top, form == .phone ? 7 : 10).padding(.bottom, form == .phone ? 1 : 6) }
+                group(stop)
+              }
+            }
+            if columns, row.count == 1 { Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
+          }
         }
       }
       .padding(.bottom, 8)
@@ -146,7 +181,7 @@ struct PhoneSheets: View {
 
   private func group(_ stop: PhoneStop) -> some View {
     VStack(alignment: .leading, spacing: 0) {
-      Button { openStop(stop) } label: { heading(stop) }
+      Button { openStop(stop, PhoneOrigin.stop(stop)) } label: { heading(stop) }
         .buttonStyle(PressScale())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(stop.stop.name), \(stop.stop.walk) minute walk")
@@ -155,7 +190,7 @@ struct PhoneSheets: View {
         .accessibilityFocused($focus, equals: PhoneOrigin.stop(stop))
         .accessibilityIdentifier("phone-stop")
       ForEach(stop.rows) { row in
-        Button { openHomeRow(stop, row) } label: { PhoneHomeRow(row: row, badge: badge(row)) }
+        Button { openHomeRow(stop, row) } label: { PhoneHomeRow(row: row, badge: badge(row), form: form) }
           .buttonStyle(PressScale())
           .accessibilityElement(children: .ignore)
           .accessibilityLabel(spoken(row, nil))
@@ -174,11 +209,7 @@ struct PhoneSheets: View {
       }
       .foregroundStyle(PhoneTheme.stop)
       Spacer(minLength: 0)
-      HStack(spacing: 4) {
-        Image(systemName: "figure.walk").phoneType(14)
-        Text("\(stop.stop.walk) min").phoneType(14)
-      }
-      .foregroundStyle(PhoneTheme.sub)
+      PhoneWalk(minutes: stop.stop.walk)
     }
     .frame(maxWidth: .infinity, minHeight: 44)
     .contentShape(.rect)
@@ -191,47 +222,114 @@ struct PhoneSheets: View {
   // MARK: - A stop
 
   private func both(_ stop: PhoneStopContent) -> some View {
-    PhoneSheet(height: layout.stop(content: bothHeight), range: nil, dragged: { if !$0 { back() } }) {
-      title(stop, shown: !inDetail) { PhoneRound(symbol: "xmark", label: "Close stop", action: back) }
-    } content: {
-      VStack(alignment: .leading, spacing: 0) {
-        if stop.rows.isEmpty { empty(stop) }
-        ForEach(stop.rows) { row in
-          if row.id != stop.rows.first?.id { PhoneTheme.rule.frame(height: 1) }
-          Button { openRow(row) } label: { PhoneStopRow(row: row, badge: badge(row), way: stop.way(row.key)) }
-            .buttonStyle(PressScale())
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(spoken(row, stop.way(row.key)))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityFocused($focus, equals: PhoneOrigin.way(row.key))
-            .accessibilityIdentifier("phone-way")
-        }
-        stopFoot(stop)
+    // Back to another stop, or closed to the home.
+    let other = flow.before == .otherStop
+    let back = other ? PhoneRound(symbol: "chevron.left", label: "Back to the last stop", action: back) : nil
+    return stopSheet(stop, height: $bothHeight) {
+      title(stop, shown: !inDetail, leading: back) { if !other { PhoneRound(symbol: "xmark", label: "Close stop", action: self.back) } }
+    } rows: {
+      if stop.rows.isEmpty { empty(stop) }
+      ForEach(stop.rows) { row in
+        if row.id != stop.rows.first?.id { PhoneTheme.rule.frame(height: 1) }
+        Button { openRow(row) } label: { PhoneStopRow(row: row, badge: badge(row), way: stop.way(row.key), form: form) }
+          .buttonStyle(PressScale())
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(spoken(row, stop.way(row.key)))
+          .accessibilityAddTraits(.isButton)
+          .accessibilityFocused($focus, equals: PhoneOrigin.way(row.key))
+          .accessibilityIdentifier("phone-way")
       }
-      .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { bothHeight = $0 + PhoneSheetMetrics.top + PhoneSheetMetrics.stopHeader }
-    } footer: {
-      EmptyView()
     }
   }
 
   private func detail(_ stop: PhoneStopContent, _ key: PhoneRow.Key) -> some View {
     // A line that has stopped running keeps its place, with nothing to say.
     let row = stop.rows.first { $0.key == key } ?? PhoneRow(key: key, mode: "", times: [])
-    return PhoneSheet(height: layout.stop(content: detailHeight), range: nil, dragged: { if !$0 { back() } }) {
-      title(stop, shown: true, leading: PhoneRound(symbol: "chevron.left", label: flow.backToBoth ? "Back to both directions" : "Back to nearby stops",
-                                                    action: back)) { EmptyView() }
-    } content: {
-      VStack(alignment: .leading, spacing: 0) {
-        PhoneNext(row: row, badge: badge(row), way: stop.way(key))
-        ForEach(row.listed.dropFirst()) { time in
-          PhoneTheme.rule.frame(height: 1)
-          PhoneLater(time: time)
-        }
-        stopFoot(stop)
+    let label = switch flow.before {
+    case .both: "Back to both directions"
+    case .home: "Back to nearby stops"
+    case .otherStop: "Back to the last stop"
+    }
+    return stopSheet(stop, height: $detailHeight) {
+      title(stop, shown: true, leading: PhoneRound(symbol: "chevron.left", label: label, action: back)) { EmptyView() }
+    } rows: {
+      PhoneNext(row: row, badge: badge(row), way: stop.way(key), form: form)
+      ForEach(row.listed.dropFirst()) { time in
+        PhoneTheme.rule.frame(height: 1)
+        PhoneLater(time: time)
       }
-      .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { detailHeight = $0 + PhoneSheetMetrics.top + PhoneSheetMetrics.stopHeader }
+    }
+  }
+
+  /// A stop's departures, with the other stops under them or beside them where there is room.
+  private func stopSheet(_ stop: PhoneStopContent, height: Binding<Double>, @ViewBuilder header: () -> some View,
+                         @ViewBuilder rows: () -> some View) -> some View {
+    let (header, rows) = (header(), rows()), columns = columns
+    return PhoneSheet(form: form, top: safe.top, height: layout.stop(content: height.wrappedValue), range: nil, dragged: { if !$0 { back() } }) {
+      if !columns { header }
+    } content: {
+      if columns {
+        HStack(alignment: .top, spacing: 0) {
+          VStack(alignment: .leading, spacing: 0) {
+            header
+            rows
+            PhoneNotice(summary: stop.service, card: true, open: notices).padding(.vertical, 14)
+          }
+          .padding(.trailing, 43)
+          .frame(maxWidth: .infinity)
+          PhoneTheme.rule.frame(width: 1)
+          alternatives.padding(.leading, 24).frame(maxWidth: .infinity, alignment: .top)
+        }
+      } else {
+        VStack(alignment: .leading, spacing: 0) {
+          rows
+          PhoneNotice(summary: stop.service, card: true, open: notices).padding(.top, 14)
+          if form == .phone {
+            PhoneCredits(all: credits).padding(.top, 5).padding(.bottom, max(8, safe.bottom))
+          } else if !others.isEmpty {
+            PhoneTheme.rule.frame(height: 1).padding(.top, 24).padding(.bottom, 12)
+            alternatives
+          }
+        }
+        .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { height.wrappedValue = $0 + PhoneSheetMetrics.top + PhoneSheetMetrics.stopHeader }
+      }
     } footer: {
-      EmptyView()
+      if form != .phone {
+        VStack(spacing: 0) {
+          PhoneTheme.rule.frame(height: 1)
+          PhoneCredits(all: credits).frame(maxWidth: columns ? 330 : .infinity).frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .padding(.bottom, max(8, safe.bottom - 10))
+      }
+    }
+  }
+
+  @ViewBuilder private var alternatives: some View {
+    if !others.isEmpty {
+      VStack(alignment: .leading, spacing: 0) {
+        Text("Other nearby stops").phoneType(18.9, .bold, tight: 0.03).padding(.vertical, 10).accessibilityAddTraits(.isHeader)
+        ForEach(others) { stop in
+          Button { openStop(stop, PhoneOrigin.other(stop)) } label: {
+            HStack(spacing: 10) {
+              if let row = stop.rows.first { PhoneBadge(badge: badge(row), text: 17, width: 34, height: 30) }
+              SideBySide(spacing: 8, stackedSpacing: 2) {
+                Text(stop.stop.name).phoneType(form == .side ? 14.7 : 16, .semibold, tight: 0.02).multilineTextAlignment(.leading)
+                  .frame(maxWidth: .infinity, alignment: .leading)
+                PhoneWalk(minutes: stop.stop.walk)
+              }
+              Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(PhoneTheme.chevron)
+            }
+            .frame(maxWidth: .infinity, minHeight: form == .tall ? 66 : 60)
+            .contentShape(.rect)
+          }
+          .buttonStyle(PressScale())
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel("\(stop.stop.name), \(stop.stop.walk) minute walk")
+          .accessibilityAddTraits(.isButton)
+          .accessibilityFocused($focus, equals: PhoneOrigin.other(stop))
+          .accessibilityIdentifier("phone-other")
+        }
+      }
     }
   }
 
@@ -239,7 +337,7 @@ struct PhoneSheets: View {
     HStack(spacing: 11) {
       if let leading { leading }
       VStack(alignment: .leading, spacing: 5) {
-        Text(stop.name).phoneType(26.4, .bold, tight: 0.035, as: .title2).fixedSize(horizontal: false, vertical: true)
+        Text(stop.name).phoneType(form == .phone ? 26.4 : form == .tall ? 25.3 : 23.7, .bold, tight: 0.035, as: .title2).fixedSize(horizontal: false, vertical: true)
           .accessibilityAddTraits(.isHeader)
           .accessibilityFocused($focus, equals: target("title", shown))
           .accessibilityIdentifier("phone-title")
@@ -259,20 +357,12 @@ struct PhoneSheets: View {
       EmptyState(text: "Nothing leaves here right now.", action: stop.showHidden == nil ? nil : "Show hidden services") { stop.showHidden?() }
     }
   }
-
-  private func stopFoot(_ stop: PhoneStopContent) -> some View {
-    VStack(spacing: 5) {
-      PhoneNotice(summary: stop.service, card: true, open: notices)
-      PhoneCredits(all: credits)
-    }
-    .padding(.top, 14)
-    .padding(.bottom, max(8, safeBottom))
-  }
 }
 
 /// What was pressed, so that focus goes back to it.
 enum PhoneOrigin {
   static func stop(_ stop: PhoneStop) -> String { "stop \(stop.id)" }
+  static func other(_ stop: PhoneStop) -> String { "other \(stop.id)" }
   static func row(_ stop: PhoneStop, _ row: PhoneRow) -> String { "row \(stop.id) \(way(row.key))" }
   static func way(_ key: PhoneRow.Key) -> String { "way \(key.line) \(key.direction) \(key.sign)" }
 }
@@ -292,8 +382,11 @@ enum PhoneSheetMetrics {
   static let stopHeader = 80.0
 }
 
-/// Paper on the bottom edge. Its header and what is under its list stay in view, but for the largest text, when all of it scrolls.
+/// Paper on the bottom edge, or beside the map. Its header and what is under its list stay in view, but for the largest text, when all of it scrolls.
 private struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
+  let form: PhoneLayout.Form
+  /// The window's safe area over a page.
+  let top: Double
   let height: Double
   /// The heights that it can be dragged between. One without them can only be dragged away.
   let range: ClosedRange<Double>?
@@ -313,17 +406,22 @@ private struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
   }
 
   var body: some View {
-    let shape = UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .continuous)
+    let side = form == .side, radius = side ? 0.0 : 30, edge = form == .phone ? 20.0 : side ? 21 : 28
+    let shape = UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius, style: .continuous)
     let pinned = !typeSize.isAccessibilitySize
     return VStack(spacing: 0) {
       VStack(spacing: 0) {
-        Capsule().fill(PhoneTheme.grabber).frame(width: 38, height: 5).padding(.top, 9).frame(height: PhoneSheetMetrics.top, alignment: .top)
-          .frame(maxWidth: .infinity)
-          .accessibilityHidden(true)
-        if pinned { header().padding(.horizontal, 20) }
+        if side {
+          Color.clear.frame(height: max(top, 20))
+        } else {
+          Capsule().fill(PhoneTheme.grabber).frame(width: 38, height: 5).padding(.top, 9).frame(height: PhoneSheetMetrics.top, alignment: .top)
+            .frame(maxWidth: .infinity)
+            .accessibilityHidden(true)
+        }
+        if pinned { header().padding(.horizontal, edge) }
       }
       .contentShape(.rect)
-      .gesture(drag)
+      .gesture(drag, isEnabled: !side)
       ScrollView {
         VStack(spacing: 0) {
           if !pinned { header() }
@@ -331,16 +429,16 @@ private struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
           if !pinned { footer() }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 20)
+        .padding(.horizontal, edge)
       }
       .scrollIndicators(.hidden)
       .scrollBounceBehavior(.basedOnSize)
-      if pinned { footer().padding(.horizontal, 20) }
+      if pinned { footer().padding(.horizontal, edge) }
     }
-    .frame(height: shown, alignment: .top)
+    .frame(height: side ? height : shown, alignment: .top)
     .background(PhoneTheme.paper)
     .clipShape(shape)
-    .background { shape.fill(PhoneTheme.paper).shadow(color: Color(red: 22 / 255, green: 44 / 255, blue: 66 / 255).opacity(0.18), radius: 11, y: -3) }
+    .background { shape.fill(PhoneTheme.paper).shadow(color: Color(red: 22 / 255, green: 44 / 255, blue: 66 / 255).opacity(0.18), radius: 11, x: side ? 2 : 0, y: side ? 0 : -3) }
   }
 
   private var drag: some Gesture {
@@ -373,13 +471,28 @@ private struct PhoneRound: View {
 
 // MARK: - Rows
 
+private struct PhoneWalk: View {
+  let minutes: Int
+
+  var body: some View {
+    HStack(spacing: 4) {
+      Image(systemName: "figure.walk").phoneType(14)
+      Text("\(minutes) min").phoneType(14)
+    }
+    .foregroundStyle(PhoneTheme.sub)
+  }
+}
+
 private struct PhoneHomeRow: View {
   let row: PhoneRow
   let badge: CityBadge
+  let form: PhoneLayout.Form
+
+  private var large: Bool { form != .phone }
 
   var body: some View {
     HStack(spacing: 10) {
-      PhoneBadge(badge: badge, text: 18.7, width: 36.8, height: 32)
+      PhoneBadge(badge: badge, text: large ? 19.7 : 18.7, width: large ? 39.2 : 36.8, height: large ? 34.4 : 32)
       SideBySide(spacing: 8, stackedSpacing: 2) {
         VStack(alignment: .leading, spacing: 1) {
           Text(row.key.sign).phoneType(17.4, .bold, tight: 0.025)
@@ -387,10 +500,10 @@ private struct PhoneHomeRow: View {
         }
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
-        if let first = row.first { PhoneTime(time: first, size: 25.8, clock: 18, unit: 15) }
+        if let first = row.first { PhoneTime(time: first, size: large ? 29.6 : 25.8, clock: large ? 19.7 : 18, unit: 15) }
       }
     }
-    .frame(maxWidth: .infinity, minHeight: 50)
+    .frame(maxWidth: .infinity, minHeight: form == .phone ? 50 : form == .tall ? 60 : 54)
     .contentShape(.rect)
   }
 }
@@ -399,15 +512,16 @@ private struct PhoneStopRow: View {
   let row: PhoneRow
   let badge: CityBadge
   let way: PhoneWay?
+  let form: PhoneLayout.Form
 
   var body: some View {
     HStack(alignment: .top, spacing: 12) {
       PhoneBadge(badge: badge, text: 24, width: 43.6, height: 38.4)
       VStack(alignment: .leading, spacing: 2) {
         SideBySide(spacing: 8, stackedSpacing: 2) {
-          Text(row.key.sign).phoneType(20.6, .bold, tight: 0.03).multilineTextAlignment(.leading)
+          Text(row.key.sign).phoneType(form == .side ? 17.9 : 20.6, .bold, tight: 0.03).multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
-          if let first = row.first { PhoneTime(time: first, size: 34.9, clock: 21.4, unit: 15) }
+          if let first = row.first { PhoneTime(time: first, size: form == .side ? 31.2 : 34.9, clock: form == .side ? 18.4 : 21.4, unit: 15) }
         }
         follow
       }
@@ -433,6 +547,7 @@ private struct PhoneNext: View {
   let row: PhoneRow
   let badge: CityBadge
   let way: PhoneWay?
+  let form: PhoneLayout.Form
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -440,7 +555,7 @@ private struct PhoneNext: View {
         PhoneBadge(badge: badge, text: 24, width: 43.6, height: 38.4)
         SideBySide(spacing: 8, stackedSpacing: 6) {
           VStack(alignment: .leading, spacing: 3) {
-            Text(row.key.sign).phoneType(20.6, .bold, tight: 0.03).accessibilityAddTraits(.isHeader)
+            Text(row.key.sign).phoneType(form == .side ? 17.9 : 20.6, .bold, tight: 0.03).accessibilityAddTraits(.isHeader)
             if let way {
               HStack(spacing: 5) {
                 Image(systemName: way.symbol).phoneType(13.5, .semibold).accessibilityHidden(true)

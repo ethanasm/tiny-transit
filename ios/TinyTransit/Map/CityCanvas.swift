@@ -567,7 +567,7 @@ final class CityCanvas: UIView {
     let scale = camera.scale, origin = camera.screen(0, 0)
     // The art and rail lines extend beyond the camera. Clip rather than
     // stretching the last row into southern San Mateo County.
-    let visible = CGRect(origin: .zero, size: CityCamera.visible)
+    let visible = CGRect(origin: .zero, size: phone == nil ? CityCamera.visible : CityCamera.extent)
     if phone != nil { PhoneArt.water(ctx, in: bounds, night: night) }
     ctx.saveGState()
     ctx.translateBy(x: origin.x, y: origin.y)

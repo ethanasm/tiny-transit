@@ -177,6 +177,7 @@ struct PhoneCredits: View {
 
 /// The search and the account over the map.
 struct PhoneSearchBar: View {
+  let edge: Double
   let billing: Bool
   let search: () -> Void
   let account: () -> Void
@@ -205,12 +206,13 @@ struct PhoneSearchBar: View {
       .accessibilityIdentifier("account")
     }
     .buttonStyle(PressScale())
-    .padding(.horizontal, PhoneLayout.edge)
+    .padding(.horizontal, edge)
   }
 }
 
 /// The map's layers, the way back to the whole city, and zoom for those who can't pinch.
 struct PhoneControls: View {
+  let size: Double
   let hidden: HiddenAgencies
   let menu: () -> Void
   let locate: () -> Void
@@ -218,36 +220,56 @@ struct PhoneControls: View {
 
   var body: some View {
     VStack(spacing: 8) {
-      group {
-        button("square.3.layers.3d", "Map menu", action: menu)
+      PhoneButtons {
+        PhoneButton(symbol: "square.3.layers.3d", label: "Map menu", size: size, action: menu)
           .overlay(alignment: .topTrailing) {
             if !hidden.isEmpty { Circle().fill(Theme.now).frame(width: 9, height: 9).padding(9).allowsHitTesting(false) }
           }
           .accessibilityValue(hidden.isEmpty ? "" : "Some services are hidden")
           .accessibilityIdentifier("map-menu")
-        line
-        button("location.fill", "Show where I am in the city", tint: PhoneTheme.locate, action: locate).accessibilityIdentifier("locate")
+        PhoneButtonRule(size: size)
+        PhoneButton(symbol: "location.fill", label: "Show where I am in the city", tint: PhoneTheme.locate, size: size, action: locate)
+          .accessibilityIdentifier("locate")
       }
-      if let zoom {
-        group {
-          button("plus", "Zoom in", action: zoom.zoomIn).disabled(!zoom.canZoomIn)
-          line
-          button("minus", "Zoom out", action: zoom.zoomOut).disabled(!zoom.canZoomOut)
-        }
-      }
+      if let zoom { PhoneZoom(size: size, zoom: zoom) }
     }
   }
+}
 
-  private func group(@ViewBuilder _ content: () -> some View) -> some View {
-    VStack(spacing: 0, content: content).phoneFloating(RoundedRectangle(cornerRadius: 23))
+struct PhoneZoom: View {
+  let size: Double
+  let zoom: MapControls.Zoom
+
+  var body: some View {
+    PhoneButtons {
+      PhoneButton(symbol: "plus", label: "Zoom in", size: size, action: zoom.zoomIn).disabled(!zoom.canZoomIn)
+      PhoneButtonRule(size: size)
+      PhoneButton(symbol: "minus", label: "Zoom out", size: size, action: zoom.zoomOut).disabled(!zoom.canZoomOut)
+    }
   }
+}
 
-  private var line: some View { PhoneTheme.rule.frame(width: PhoneLayout.control - 20, height: 1).padding(.vertical, -0.5) }
+private struct PhoneButtons<Content: View>: View {
+  @ViewBuilder let content: () -> Content
 
-  private func button(_ symbol: String, _ label: String, tint: Color = PhoneTheme.ink, action: @escaping () -> Void) -> some View {
+  var body: some View { VStack(spacing: 0, content: content).phoneFloating(RoundedRectangle(cornerRadius: 24)) }
+}
+
+private struct PhoneButtonRule: View {
+  let size: Double
+
+  var body: some View { PhoneTheme.rule.frame(width: size - 20, height: 1).padding(.vertical, -0.5) }
+}
+
+private struct PhoneButton: View {
+  let symbol, label: String
+  var tint = PhoneTheme.ink
+  let size: Double
+  let action: () -> Void
+
+  var body: some View {
     Button(action: action) {
-      Image(systemName: symbol).font(.system(size: 19, weight: .semibold)).foregroundStyle(tint)
-        .frame(width: PhoneLayout.control, height: PhoneLayout.control).contentShape(.rect)
+      Image(systemName: symbol).font(.system(size: 19, weight: .semibold)).foregroundStyle(tint).frame(width: size, height: size).contentShape(.rect)
     }
     .buttonStyle(PressScale())
     .accessibilityLabel(label)

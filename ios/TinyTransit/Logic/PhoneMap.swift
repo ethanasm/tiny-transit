@@ -28,6 +28,10 @@ struct PhoneMap: Equatable {
   /// Where the rider is, and the stop that their dot opens.
   var here: CityPlanner.Point?
   var nearest: String?
+  /// Larger marks and more names, on an iPad.
+  var large = false
+  /// What lies over the map, that its marks keep clear of.
+  var covered: [CGRect] = []
 }
 
 /// What was pressed on that map.
