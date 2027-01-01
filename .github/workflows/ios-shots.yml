@@ -29,9 +29,9 @@ jobs:
       - name: Run
         run: |
           python3 /tmp/kit/serve.py 8787 > /tmp/shots/serve.log 2>&1 &
-          runtime=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and (.version | startswith("26")))] | last.identifier')
+          runtime=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and (.identifier | test("SimRuntime.iOS-26")))] | last.identifier'); echo "runtime $runtime"
           run() { # folder, device type, tests
-            udid=$(xcrun simctl create "$1" "com.apple.CoreSimulator.SimDeviceType.$2" "$runtime") || { xcrun simctl list devicetypes | grep iPhone; return; }
+            udid=$(xcrun simctl create "$1" "com.apple.CoreSimulator.SimDeviceType.$2" "$runtime") || { echo "no simulator $2"; missing=1; return; }
             xcrun simctl bootstatus "$udid" -b > /dev/null
             xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100
             xcrun simctl install "$udid" "$RUNNER_TEMP/app/Build/Products/Debug-iphonesimulator/TinyTransit.app"
@@ -47,6 +47,7 @@ jobs:
           run phone390 iPhone-16e testA1Flow testA2Map testA3Search testA4Large testA5Night testA6Old testA7Locked testA8Speed testA9Idle testB1IdleNow testB2Before
           run phone393 iPhone-16 testA1Flow
           run small iPhone-SE-3rd-generation testA1Flow
+          test -z "${missing:-}" && test -s /tmp/shots/phone390/detail.png
       - if: always()
         uses: actions/upload-artifact@v7
         with: {name: shots, path: /tmp/shots, retention-days: 3}
