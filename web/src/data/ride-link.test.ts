@@ -87,14 +87,79 @@ describe("sharing a ride", () => {
     expect(await endRide(KEY, store, T)).toBe(true);
   });
 
-  it("keeps nothing for the next person when the rider signs out meanwhile", async () => {
-    const store = memory();
-    answer = () => {
-      delete store.values[ACCOUNT_KEY];
-      return Response.json({ link: LINK, key: KEY, expiresAt: T + 7200 }, { status: 201 });
+  describe("when the rider changes before the answer comes", () => {
+    const made = (key = KEY) => Response.json({ link: LINK, key, expiresAt: T + 7200 }, { status: 201 });
+    /** As signing out does, in this tab or in another. */
+    const leave = (store: ReturnType<typeof memory>) => {
+      for (const key of [...PLACE_KEYS, ACCOUNT_KEY]) delete store.values[key];
     };
-    expect(await shareRide(N, store, T)).toMatchObject({ key: KEY });
-    expect(store.values).toEqual({});
+    const slow = async (meanwhile: (store: ReturnType<typeof memory>) => void | Promise<void>) => {
+      const store = memory();
+      answer = async () => {
+        answer = () => Response.json({ ended: true });
+        await meanwhile(store);
+        return made();
+      };
+      return { store, got: await shareRide(N, store, T) };
+    };
+
+    it("keeps nothing for the next one, and ends the link", async () => {
+      for (const next of [false, true]) {
+        calls = [];
+        const { store, got } = await slow((s) => {
+          leave(s);
+          if (next) s.values[ACCOUNT_KEY] = "1";
+        });
+        expect(got).toBe("signed out");
+        expect(sharedRides(store, T)).toEqual([]);
+        expect(store.values[RIDES_KEY]).toBeUndefined();
+        expect(calls[1]![1]).toMatchObject({ method: "DELETE", headers: { "ride-key": KEY } });
+      }
+    });
+
+    it("keeps nothing when there was no room to tell whose it is", async () => {
+      const store = memory(), set = store.setItem;
+      store.setItem = () => { throw new Error("quota"); };
+      answer = () => {
+        leave(store);
+        store.values[ACCOUNT_KEY] = "1";
+        store.setItem = set;
+        return made();
+      };
+      expect(await shareRide(N, store, T)).toMatchObject({ key: KEY });
+      expect(sharedRides(store, T)).toEqual([]);
+    });
+
+    it("lets go of rides whose time is up", async () => {
+      const { store } = await slow(() => {});
+      gives(409);
+      await shareRide(N, store, T + 7200);
+      expect(store.values[RIDES_KEY]).toBe("[]");
+    });
+
+    it("leaves the next one's own rides alone", async () => {
+      const key = "c".repeat(22);
+      const { store, got } = await slow(async (s) => {
+        leave(s);
+        s.values[ACCOUNT_KEY] = "1";
+        answer = () => made(key);
+        await shareRide(N, s, T);
+      });
+      expect(got).toBe("signed out");
+      expect(sharedRides(store, T).map((r) => r.key)).toEqual([key]);
+    });
+
+    it("keeps both of two that the same rider asks for at once, and nothing of one that failed", async () => {
+      const key = "c".repeat(22);
+      const { store } = await slow(async (s) => {
+        answer = () => made(key);
+        await shareRide(N, s, T);
+        gives(409);
+        await shareRide(N, s, T);
+      });
+      expect(sharedRides(store, T).map((r) => r.key)).toEqual([key, KEY]);
+      expect(JSON.parse(store.values[RIDES_KEY]!)).toHaveLength(2);
+    });
   });
 
   it("is forgotten with the rider's places when they sign out", () => expect(PLACE_KEYS).toContain(RIDES_KEY));
@@ -128,6 +193,49 @@ describe("watching one", () => {
     expect(offline(old, T + 179)).toEqual(old);
     expect(offline(old, T + 180)).toEqual({ state: "offline", known });
     expect(offline(old, T + 7200)).toEqual({ state: "ended" });
+  });
+
+  /** An answer that comes some seconds after it was asked for. */
+  const after = (wait: number, body: object) => () => {
+    vi.setSystemTime(Date.now() + wait * 1000);
+    return Response.json(body);
+  };
+
+  it("counts an answer from when it was asked for, and never takes a slow one for live", async () => {
+    // A second left when the server wrote it, and two on the way.
+    answer = after(2, { ...answered, expiresAt: T + 1 });
+    expect(await look(LINK, first)).toEqual({ state: "ended" });
+    vi.setSystemTime(T * 1000);
+    answer = after(65, answered);
+    expect(await look(LINK, first)).toEqual({ state: "offline", known: { ...known, until: known.until + 65, vehicle } });
+    // Its time may be up, or the server may only just have written it.
+    vi.setSystemTime(T * 1000);
+    answer = after(65, { ...answered, expiresAt: T + 60 });
+    expect(await look(LINK, first)).toMatchObject({ state: "offline", known: { until: T + 125 } });
+  });
+
+  it("doesn't take an odd answer for the end", async () => {
+    gives(200, { ...answered, expiresAt: undefined });
+    expect(await look(LINK, live)).toEqual({ state: "offline", known: { ...known, vehicle } });
+  });
+
+  it("doesn't keep asking at once while every answer is slow", async () => {
+    answer = after(12, answered);
+    const stop = watchRide(LINK, () => {}, { hidden: false, addEventListener() {}, removeEventListener() {} } as unknown as Document);
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(calls).toHaveLength(2);
+    stop();
+  });
+
+  it("asks again at once after a slow answer", async () => {
+    const seen: string[] = [];
+    answer = () => {
+      gives(410);
+      return after(65, answered)();
+    };
+    watchRide(LINK, (w) => seen.push(w.state), { hidden: false, addEventListener() {}, removeEventListener() {} } as unknown as Document);
+    await vi.advanceTimersByTimeAsync(1);
+    expect([seen[0], seen.at(-1), calls.length]).toEqual(["offline", "ended", 2]);
   });
 
   it("ends for good", async () => {

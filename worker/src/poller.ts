@@ -47,9 +47,9 @@ export interface CityFeed {
 
 /** A feed is failing once its fetches have failed for this many seconds with no good one between. */
 const FAILING_AFTER = 900;
-/** Seconds without a fetch after which nobody is using the app, so a feed's state is unknown. */
 /** Seconds for which a vehicle's word on how far it has come goes before the predictions. They are made anew within that time. */
 const REPORT_LASTS = INTERVALS.muniTrips;
+/** Seconds without a fetch after which nobody is using the app, so a feed's state is unknown. */
 const IDLE_AFTER = 1800;
 
 export type FeedHealth = "ok" | "failing" | "idle";
