@@ -4,7 +4,8 @@ import demo from "../../web/public/demo/sf.json";
 import packed from "../data/city-timetable.json";
 import { problems } from "../../tools/city/journey-check";
 import { packTimes, stopsKey } from "./city-bus-times";
-import { type BusRoute, journeys, locate, type Place, setBuses, setCancelled, setTimetable, type Timetable, type Trip, trips, type Vehicle } from "./city-planner";
+import { sailings } from "./city-journeys";
+import { type BusRoute, journeys, locate, type Place, setBuses, setCancelled, setTimetable, type Timetable, type Trip, trips, type Vehicle, working as feeds } from "./city-planner";
 import { doors } from "./city-doors";
 import { runs } from "./city-lines";
 import { scheduledTrips } from "./city-timetable";
@@ -261,6 +262,9 @@ describe("the timetable", () => {
     const when = (name: string) => planned.at[planned.stops.indexOf(stop("49", name, 0).index)]! - now;
     const ride = (vehicles: Vehicle[]) => journeys({ ...stop("49", from, 0).at, name: "Home" }, { ...stop("49", work, 0).at, name: "Work" }, vehicles, now)
       .flatMap(rides).find(r => r.line === "49" && r.vehicleId === "v" && r.to === work);
+    /** Every 49 to the south, or only the live ones. */
+    const all = (vehicles: Vehicle[]) => sailings(vehicles, new Map(), now, [], feeds(vehicles, now), run => run.line === "49" && run.direction === 0);
+    const live = (vehicles: Vehicle[]) => all(vehicles).filter(s => s.vehicleId);
     const late = (destination?: string, goesOn?: boolean) => due("v", "49", 0, [[from, when(from) + 90], [last, when(last) + 90]], destination, goesOn);
 
     it("has the rest, as late as the bus is, and doesn't call it predicted", () => {
@@ -275,6 +279,36 @@ describe("the timetable", () => {
       expect(ride([late("Somewhere Else")])).toBeUndefined();
       setTimetable(null);
       expect(ride([late(planned.destination)])).toBeUndefined();
+    });
+
+    it("goes by a timetable's trip within 15 minutes of the bus, and by no other", () => {
+      const others = scheduledTrips(now - 7200, now + 7200).filter(t => t.run.line === "49" && t.run.direction === 0 && t.at[0] !== planned.at[0]);
+      setCancelled({ expires: now + 7200, trips: others.map(t => ({ line: "49", direction: 0, start: t.at[0]!, end: t.at.at(-1)! })) });
+      const by = (seconds: number) => live([due("v", "49", 0, [[from, when(from) + seconds], [last, when(last) + seconds]], planned.destination)])[0]!.at.length;
+      expect(by(880)).toBeGreaterThan(5);
+      expect(by(920)).toBe(2);
+      setCancelled(null);
+    });
+
+    it("isn't there twice, and can't be boarded where it ends", () => {
+      const next = scheduledTrips(now, now + 3600).find(t => t.run.line === "49" && t.run.direction === 0 && t.at[0]! > now + 300 && t.destination === planned.destination)!, { stops } = routes.find(r => r.line === "49")!;
+      const list = next.stops.flatMap((index, i) => next.at[i]! < now + 2700 ? [{ index, at: next.at[i]! + 60 }] : []), index = next.stops[list.length + 2]!;
+      const bus: Vehicle = { id: "v", line: "49", x: 0, y: 0, angle: 0, time: now, direction: 0, destination: next.destination, due: packTimes(stopsKey(stops!), list, true) };
+      const at = (vehicles: Vehicle[]) => all(vehicles).filter(s => s.board[s.indexes!.indexOf(index)] && Math.abs(s.at[s.indexes!.indexOf(index)]! - next.at[list.length + 2]!) < 200);
+      expect(at([]).map(s => s.vehicleId)).toEqual([""]);
+      expect(at([bus]).map(s => s.vehicleId)).toEqual(["v"]);
+      expect(at([bus])[0]!.board.at(-1)).toBe(false);
+      expect(at([bus])[0]!.board.at(-2)).toBe(true);
+    });
+
+    it("needs the longer margin at a change, as its exit isn't predicted", () => {
+      const van = "O'Farrell St & Van Ness Ave", twentieth = "Geary Blvd & 20th Ave";
+      const next = scheduledTrips(now, now + 3600).find(t => t.run.line === "49" && t.run.direction === 0 && t.at[t.stops.indexOf(stop("49", from, 0).index)]! > now + 1400)!;
+      const [board, sixteenth, exit] = [from, last, work].map(name => next.at[next.stops.indexOf(stop("49", name, 0).index)]! - now) as [number, number, number];
+      const first = due("g", "38R", 1, [[twentieth, board - 1100], [van, board - 400]]), south: [string, number][] = [[from, board], [last, sixteenth]];
+      const margin = (second: Vehicle) => journeys({ ...stop("38R", twentieth, 1).at, name: "Home" }, { ...stop("49", work, 0).at, name: "Work" }, [first, second], now)
+        .map(rides).find(r => r.length === 2 && r[1]!.vehicleId === "v" && r[1]!.to === work)![1]!.margin!;
+      expect(margin(due("v", "49", 0, [...south, [work, exit]], next.destination)) - margin(due("v", "49", 0, south, next.destination))).toBe(60);
     });
 
     it("gets from the Presidio to Visitacion Valley and back", () => {

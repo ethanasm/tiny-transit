@@ -38,17 +38,30 @@ function inTimetable(timetable: Timetable, route: BusRoute, from: string, to: st
   return false;
 }
 
-/** Muni's times for a trip with the stops after them, once for each way that the timetable has of going on to the same place. */
+/** Muni's times for a trip with the stops after them, from the trips to the same place that run that day and are the closest in time. */
 function pace(timetable: Timetable, line: string, destination: string, told: { index: number; at: number }[]): { index: number; at: number; told?: boolean }[][] {
-  const last = told.at(-1), plain = (name: string) => name.replace(/[`’]/g, "'");
-  if (!last) return [];
-  return (timetable.lines[line]?.runs ?? []).filter(([, name]) => plain(name) === plain(destination)).flatMap(([, , stops, profiles]) => {
-    const from = stops.indexOf(last.index);
-    return from < 0 ? [] : profiles.map(packed => {
-      let at = last.at;
-      return [...told.map(t => ({ ...t, told: true })), ...numbers(packed).slice(from).map((step, i) => ({ index: stops[from + 1 + i]!, at: at += step * 10 }))];
-    });
-  });
+  const last = told.at(-1), plain = (name: string) => name.replace(/[`’]/g, "'"), found: { off: number; rest: { index: number; at: number }[] }[] = [];
+  for (const [, name, stops, profiles, services] of timetable.lines[line]?.runs ?? []) {
+    const from = last ? stops.indexOf(last.index) : -1;
+    if (from < 0 || from === stops.length - 1 || plain(name) !== plain(destination)) continue;
+    for (const [base, running] of timetable.days) {
+      if (last!.at < base || last!.at > base + 36 * 3600) continue;
+      for (const service of running) {
+        const trips = numbers(services[service] ?? "");
+        let start = 0;
+        for (let i = 0; i < trips.length; i += 2) {
+          start += trips[i]!;
+          if (base + start * 10 > last!.at + 900) break;
+          const at = [base + start * 10];
+          for (const step of numbers(profiles[trips[i + 1]!]!)) at.push(at.at(-1)! + step * 10);
+          const late = last!.at - at[from]!;
+          if (Math.abs(late) < 900) found.push({ off: Math.abs(late), rest: stops.slice(from + 1).map((index, k) => ({ index, at: at[from + 1 + k]! + late })) });
+        }
+      }
+    }
+  }
+  const least = Math.min(...found.map(f => f.off));
+  return found.filter(f => f.off === least).map(({ rest }) => [...told.map(t => ({ ...t, told: true })), ...rest]);
 }
 
 export function problems(from: Place, to: Place, trips: Trip[], vehicles: Vehicle[], now: number, routes: BusRoute[], timetable: Timetable): string[] {

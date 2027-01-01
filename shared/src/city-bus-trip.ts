@@ -66,35 +66,60 @@ export function busesOf(trip: Trip, vehicles: Vehicle[], now: number) {
     return best;
   }
 
+  /**
+   * The order in which a bus calls at its route's stops. Muni has times only for those that the route lists in order.
+   * The ones from the timetable can be on a branch, which are last in the list. They are left out where they
+   * don't go the way that the ride did, as the bus's sign can be the same for two ways.
+   */
+  function along(sailing: Sailing, { run, start, end }: { run: BusRun; start: number; end: number }, calls: Leg["calls"]): { sailing: Sailing; order: number[] } {
+    const stops = run.route.stops!, { rest } = sailing;
+    if (!rest) return { sailing, order: stops.map((_, i) => i) };
+    const on = new Set(calls?.map(c => c.name)), way = sailing.indexes!.slice(rest.from), there = new Set(rest.trip.map(i => stops[i]!.name));
+    const same = rest.trip.includes(end) && (!calls || (calls.every(c => there.has(c.name)) && way.slice(0, way.indexOf(end) + 1).every(i => on.has(stops[i]!.name))));
+    if (!same) {
+      const cut = <T>(list: T[]) => list.slice(0, rest.from);
+      return { sailing: { ...sailing, indexes: cut(sailing.indexes!), stops: cut(sailing.stops), at: cut(sailing.at), predicted: cut(sailing.predicted), board: cut(sailing.board), rest: undefined },
+        order: stops.map((_, i) => i) };
+    }
+    const order = rest.trip.slice();
+    for (const index of [start, ...sailing.indexes!]) {
+      if (!order.includes(index)) order.splice(order.reduce((after, i, at) => i < index && !stops[i]!.variant ? at + 1 : after, 0), 0, index);
+    }
+    return { sailing, order };
+  }
+
   /** What is known of the trip that a ride's own bus makes, or nothing while Muni doesn't predict it. */
   function ownTrip(leg: Leg) {
     const on = onRoute(leg);
     if (!on || !leg.vehicleId) return;
     const names = on.run.route.stops!;
     // How far its times are from those last known: on another trip of the same bus they are much further.
-    const off = (s: Sailing) => Math.min(...s.indexes!.map((index, i) => {
+    const off = (s: Sailing) => Math.min(...s.indexes!.slice(0, s.rest?.from).map((index, i) => {
       const at = s.at[i]!, from = leg.startAt ?? now, to = leg.endAt ?? from;
       return Math.abs(at - (index <= on.start ? from : index >= on.end ? to : Math.max(from, Math.min(to, at))));
     }));
     const [mine] = all.filter(s => s.run === on.run && !s.scheduled && s.vehicleId === leg.vehicleId)
       .map(sailing => ({ sailing, off: off(sailing) })).filter(f => f.off < SHIFT).sort((a, b) => a.off - b.off);
     if (!mine) return;
-    const { sailing } = mine, indexes = sailing.indexes!;
-    const last = indexes.filter(i => i < on.end).at(-1);
+    const { sailing, order } = along(mine.sailing, on, leg.calls), start = order.indexOf(on.start), end = order.indexOf(on.end);
+    // From here on, stops go by their places in the order of the trip.
+    const indexes = sailing.indexes!.map(i => order.indexOf(i)), last = indexes.filter(i => i < end).at(-1);
     // It still has stops to make before the rider's, but the rider's isn't among them.
-    const without = !indexes.includes(on.end) && last !== undefined;
+    // Muni has no times for a branch, so there the next stop's time says that the bus comes by.
+    const passes = !!names[on.end]!.variant && indexes.some(i => i > end);
+    const without = !indexes.includes(end) && last !== undefined && !passes;
     // Muni's times reach 45 minutes ahead, and the trip goes on after the last of them.
-    const unsure = without && !sailing.ends && !indexes.some(i => i > on.end);
-    return { ...on, sailing, indexes, unsure, short: without && !unsure ? names[last]!.name : undefined };
+    const unsure = without && !sailing.ends && !indexes.some(i => i > end);
+    return { sailing, names: order.map(i => names[i]!.name), start, end, indexes, passes, branch: (i: number) => !!names[order[i]!]?.variant, unsure, short: without && !unsure ? names[order[last]!]!.name : undefined };
   }
 
-  /** Where the stops of a ride are in the route's list. Backwards from its end, because a loop can call at one name twice. */
-  function placed(calls: NonNullable<Leg["calls"]>, { run, start, end }: { run: BusRun; start: number; end: number }): number[] {
-    const stops = run.route.stops!, out: number[] = [];
+  /** Where the stops of a ride are in the order of the trip. Backwards from its end, because a loop can call at one name twice. */
+  function placed(calls: NonNullable<Leg["calls"]>, { names, start, end }: { names: string[]; start: number; end: number }): number[] {
+    const out: number[] = [];
     let before = end + 1;
     for (let i = calls.length - 1; i >= 0; i--) {
       let index = before - 1;
-      while (index > start && stops[index]!.name !== calls[i]!.name) index--;
+      while (index > start && names[index] !== calls[i]!.name) index--;
       // One that isn't on the route any more is taken to be just before the next.
       out[i] = before = index > start ? index : before;
     }
@@ -160,8 +185,14 @@ export function busesOf(trip: Trip, vehicles: Vehicle[], now: number) {
       }
       const mine = ownTrip(leg);
       if (!mine) return;
-      const { sailing, indexes, start, end, short, unsure } = mine, a = indexes.indexOf(start), b = indexes.indexOf(end);
-      if (a >= 0 && b > a && sailing.board[a]) return { ...times({ sailing, start: a, end: b }), short: undefined };
+      const { sailing, indexes, start, end, short, unsure, passes } = mine, a = indexes.indexOf(start), b = indexes.indexOf(end);
+      if (a >= 0 && b > a && sailing.board[a]) {
+        const known = times({ sailing, start: a, end: b });
+        // Muni's times leave out the stops of a branch, and the bus still calls there.
+        const all = leg.calls && placed(leg.calls, mine).some(i => mine.branch(i) && !indexes.includes(i));
+        return { ...known, ...(all && { calls: aboard(leg)!.calls }), short: undefined };
+      }
+      if (passes && a >= 0 && leg.calls) return { ...aboard(leg), startAt: Math.round(sailing.at[a]!) };
       if (unsure && leg.calls && (a >= 0 || indexes.every(i => i < start))) return awaited(leg, mine);
       if (a >= 0) return { startAt: Math.round(sailing.at[a]!), predicted: false, short };
       // It turns back before it gets to the rider.

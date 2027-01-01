@@ -45,6 +45,8 @@ export type Sailing = {
   run?: BusRun; indexes?: number[];
   /** A bus that sets everyone down at the last of `stops`. Without it, Muni may only not say yet how it goes on. */
   ends?: boolean;
+  /** Where a bus's stops after the last of Muni's times begin, and all the stops of the timetable's trip that they come from, in order. */
+  rest?: { from: number; trip: number[] };
   leg: (start: number, end: number, now: number) => Pick<Leg, "path" | "metres" | "stops"> & Required<Pick<Leg, "startAt" | "endAt" | "predicted" | "calls">>;
 };
 /** The first ride of a trip, as far as one stop. */
@@ -173,7 +175,7 @@ const plain = (name: string) => name.replace(/[`’]/g, "'");
  * Muni's times stop 45 minutes ahead, and a trip can go on for longer. The stops after them, at the pace of the
  * timetable's nearest trip to the same place. Nothing where that has no such trip.
  */
-function onwards(destination: string, { indexes, at }: { indexes: number[]; at: number[] }, trips: ScheduledTrip[]): { indexes: number[]; at: number[] } | undefined {
+function onwards(destination: string, { indexes, at }: { indexes: number[]; at: number[] }, trips: ScheduledTrip[]): { indexes: number[]; at: number[]; trip: number[] } | undefined {
   const last = indexes.at(-1)!, time = at.at(-1)!;
   let best: { trip: ScheduledTrip; i: number } | undefined, least = EXPECTED;
   for (const trip of trips) {
@@ -185,7 +187,7 @@ function onwards(destination: string, { indexes, at }: { indexes: number[]; at: 
   }
   if (!best) return;
   const { trip, i } = best, late = time - trip.at[i]!;
-  return { indexes: trip.stops.slice(i + 1), at: trip.at.slice(i + 1).map(t => t + late) };
+  return { indexes: trip.stops.slice(i + 1), at: trip.at.slice(i + 1).map(t => t + late), trip: trip.stops };
 }
 
 /** Everything to board in the next hour and a quarter, or to change to, by train and on the `wanted` buses. Trains that call at no `useful` stop are left out. */
@@ -220,10 +222,10 @@ export function sailings(vehicles: Vehicle[], fleet: Map<Run, Train[]>, now: num
     }
   }
   if (excluded.includes("bus")) return out;
-  const add = (run: BusRun, destination: string, vehicleId: string, indexes: number[], at: number[], predicted: boolean[], board: boolean[], scheduled: boolean, ends: boolean) => {
+  const add = (run: BusRun, destination: string, vehicleId: string, indexes: number[], at: number[], predicted: boolean[], board: boolean[], scheduled: boolean, ends: boolean, rest?: Sailing["rest"]) => {
     const { route, line, direction } = run, list = polesAt(run, indexes);
     out.push({
-      line, mode: "bus", destination, vehicleId, scheduled, stops: list, at, predicted, board, run, indexes, ends,
+      line, mode: "bus", destination, vehicleId, scheduled, stops: list, at, predicted, board, run, indexes, ends, rest,
       leg: (start, end) => {
         const path = busPath(route, direction, indexes.slice(start, end + 1));
         return {
@@ -260,7 +262,7 @@ export function sailings(vehicles: Vehicle[], fleet: Map<Run, Train[]>, now: num
     for (let i = 0; i < at.length; i++) latest[indexes[i]!] = Math.max(at[i]!, latest[indexes[i]!] ?? 0);
     const board: boolean[] = new Array(at.length).fill(true);
     if (ends || rest) board[at.length - 1] = false;
-    add(run, destination, fix.id, indexes, at, at.map((_, i) => i < ahead.at.length), board, false, ends);
+    add(run, destination, fix.id, indexes, at, at.map((_, i) => i < ahead.at.length), board, false, ends, rest && { from: ahead.at.length, trip: rest.trip });
   }
   for (const { run, destination, stops: indexes, at } of timetable) {
     const latest = last.get(run), quiet = !known.muni || !told || untold.has(run), stops = run.route.stops!;
