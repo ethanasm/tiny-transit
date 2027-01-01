@@ -147,8 +147,9 @@ describe("the timetable", () => {
   const from = { ...stop("38R", "Geary Blvd & 20th Ave", 1).at, name: "Home" }, to = { ...stop("38R", "O'Farrell St & Van Ness Ave", 1).at, name: "Work" };
   /** 2:30 in the morning on Thursday, by the service of the day before. */
   const night = now - 8 * 3600 - 31 * 60 + 26.5 * 3600;
-  /** One bus elsewhere, which shows that Muni's predictions work. */
-  const other = due("o", "49", 0, [["Mission St & 22nd St", 300], ["Mission St & 24th St", 500]]);
+  /** One bus far from the trip, which shows that Muni's predictions work. */
+  const shore = routes.find(r => r.line === "44")!.stops!.filter(s => s.direction === 0 && !s.variant).slice(-3);
+  const other = due("o", "44", 0, shore.map((s, i): [string, number] => [s.name, 300 + i * 100]));
   const working = { muni: true, bart: true }, broken = { muni: false, bart: false };
   beforeEach(() => void setTimetable(timetable));
 

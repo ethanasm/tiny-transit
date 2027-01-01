@@ -2,8 +2,9 @@
 import type { Boarding, Leg, Place, Point, Trip, Vehicle } from "./city-planner";
 import { choose, COST, type Option, railOptions, routeKey, type Working, withTrains, working } from "./city-planner";
 import { busPath, type BusRoute, type BusRun, busRuns, busTrips } from "./city-bus";
+import { stopsKey } from "./city-bus-times";
 import { scheduledTrips } from "./city-timetable";
-import { type Call, type Run, type Train, arrivesAt, runs, vehiclesOnLines } from "./city-lines";
+import { type Call, type Run, type Train, arrivesAt, fresh, runs, vehiclesOnLines } from "./city-lines";
 import { doors } from "./city-doors";
 import { distance } from "./city-places";
 import { atStop, ridePath, timed } from "./city-trip";
@@ -168,7 +169,9 @@ function sailings(vehicles: Vehicle[], fleet: Map<Run, Train[]>, now: number, ex
   };
   /** The ways on which a bus is out that Muni doesn't predict. Its sign can name a stop short of the line's end, so nobody can say how far it goes. */
   const untold = new Set<BusRun>();
-  let told = false;
+  // From every bus in the city: one line that has gone quiet doesn't mean that Muni has.
+  const keys = new Map(busRuns().map(({ line, route }) => [line, stopsKey(route.stops ?? [])]));
+  const told = vehicles.some(v => v.due?.length && v.due[0] === keys.get(v.line) && fresh(v, now));
   /** When the last live bus of each line calls at each stop. */
   const last = new Map<BusRun, Map<number, number>>();
   for (const { run, fix, destination, times, ends } of busTrips(vehicles, now, wanted)) {
@@ -176,7 +179,6 @@ function sailings(vehicles: Vehicle[], fleet: Map<Run, Train[]>, now: number, ex
       untold.add(run);
       continue;
     }
-    told = true;
     if (!last.has(run)) last.set(run, new Map());
     const latest = last.get(run)!;
     for (const { index, time } of times) latest.set(index, Math.max(time.at, latest.get(index) ?? 0));
