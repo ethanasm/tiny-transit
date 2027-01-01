@@ -115,13 +115,13 @@ function times(run: Run, train: Train, start: number, end: number, startAt: numb
 }
 
 /** The trains that stop at both ends of a ride and board at `ready` or later, soonest first. */
-export function boardings(run: Run, trains: Train[], start: number, end: number, now: number, ready: number) {
+export function boardings(run: Run, trains: Train[], start: number, end: number, now: number, ready: number, most = 3) {
   const a = run.calls[start]!, b = run.calls[end]!;
   return trains.flatMap(train => {
     if (train.end < b.s) return [];
     const board = arrivesAt(run, train, a, now);
     return board && board.at >= ready && board.at - now < HORIZON ? [{ train, board }] : [];
-  }).sort((x, y) => x.board.at - y.board.at).slice(0, 3).map(({ train, board }) => ({
+  }).sort((x, y) => x.board.at - y.board.at).slice(0, most).map(({ train, board }) => ({
     vehicleId: train.fix.id, destination: train.fix.destination || run.destination,
     ...times(run, train, start, end, board.at, board.predicted, now),
   }));

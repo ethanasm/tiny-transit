@@ -235,7 +235,20 @@ files in `shared/data/` so Xcode can build without Node or a network connection.
 The planner uses primary shapes in both directions. Arrivals are the agency's
 predictions where a vehicle carries them (`stops` and `next` in
 `/api/sf-vehicles`, `due` and `later` for a Muni bus). Otherwise they are inferred from recent positions, headings
-and known destinations. It has no service calendar.
+and known destinations. Trains have no service calendar.
+
+`journeys` (`shared/src/city-journeys.ts`) also plans with Muni's buses and one
+change. No screen asks for it yet. A bus too far ahead to be predicted comes from
+`shared/data/city-timetable.json`, which neither app loads until then. Rebuild it
+from the same 511 file whenever `bus.json` or Muni's schedule changes, after
+`muni-stops.py`. A line whose stops changed is left out until it is, a test fails,
+and past the last day of the schedule there are no timetable buses at all.
+
+```sh
+python3 tools/city/timetable.py .local/coverage/SF.zip
+(cd tools/city && python3 -m unittest test_timetable)
+npx tsx tools/city/journeys.ts   # 200 trips, checked against each bus's own times, and how long they take
+```
 
 511 names a predicted Muni stop by its code. `worker/src/sf-muni-stops.json`
 gives the rail stop behind each code, and `worker/src/sf-bus-stops.json` the

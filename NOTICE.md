@@ -115,6 +115,8 @@ and walking routes in `shared/data/city-network.json`.
   > kind, express or implied, including but not limited to warranties of
   > merchantability or fitness for a particular purpose, and assumes no
   > responsibility for anyone's use of the information.
+- `shared/data/city-timetable.json` holds the times of Muni's buses for the same
+  dates, from the same 511.org feed and under the same notice.
 - Regional route paths and ordered passenger stops in `web/public/sf/bus.json`
   are clipped to the map and projected from 511.org's Golden Gate Transit feed
   for September 13, 2026 to January 9, 2027 and [SamTrans GTFS](https://www.samtrans.com/developer).
