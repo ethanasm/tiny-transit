@@ -3,7 +3,7 @@
 import bus from "../../web/public/sf/bus.json";
 import demo from "../../web/public/demo/sf.json";
 import timetable from "../../shared/data/city-timetable.json";
-import { type BusRoute, journeys, locate, type Place, setBuses, setTimetable, type Timetable, type Trip, trips, type Vehicle } from "../../shared/src/city-planner";
+import { type BusRoute, journeys, locate, type Place, prepare, setBuses, setTimetable, type Timetable, type Trip, trips, type Vehicle } from "../../shared/src/city-planner";
 import { problems } from "./journey-check";
 
 const routes = bus.routes as BusRoute[];
@@ -45,6 +45,16 @@ for (let i = 0; pairs.length < 200; i++) pairs.push([all[i % all.length]!, all[(
 /** The recording as the page gets it: the first frame whole, then what changed. */
 const vehicles = demo.frames[0]!.changed.concat(demo.frames[0]!.upcoming as never) as unknown as Vehicle[];
 const now = demo.recordedAt;
+/** What an app does between loading the planner and the first search. `--cold` leaves it out. */
+let longest = 0, ready = 0;
+if (!globalThis.process?.argv.includes("--cold")) {
+  for (const steps = prepare(true);;) {
+    const start = performance.now(), { done } = steps.next(), took = performance.now() - start;
+    ready += took;
+    longest = Math.max(longest, took);
+    if (done) break;
+  }
+}
 const cold: number[] = [], warm: number[] = [], bad: string[] = [], lines = new Map<string, number>();
 const found: { from: string; to: string; trips: Trip[] }[] = [];
 let faster = 0, only = 0, saved = 0;
@@ -74,6 +84,7 @@ const rides = every.flatMap(t => t.legs.filter(l => l.kind === "ride"));
 console.log(`${pairs.length} pairs, ${every.length} trips, ${found.filter(f => !f.trips.length).length} pairs with none`);
 console.log(`${every.filter(t => t.legs.some(l => l.mode === "bus")).length} with a bus, ${every.filter(t => new Set(t.legs.filter(l => l.kind === "ride").map(l => l.mode === "bus")).size > 1).length} with a bus and a train, ${rides.filter(l => l.scheduled).length} of ${rides.length} rides from the timetable`);
 console.log(`Quicker than by train alone: ${faster} pairs, by ${(saved / faster).toFixed(0)} minutes on average; only by bus: ${only}`);
+console.log(`Getting ready: ${ready.toFixed(0)} ms, ${longest.toFixed(1)} at once. The very first search: ${cold[0]!.toFixed(0)} ms`);
 console.log(`First time: median ${at(cold, 0.5)} ms, p95 ${at(cold, 0.95)}, slowest ${at(cold, 0.999)}. Again: median ${at(warm, 0.5)}, p95 ${at(warm, 0.95)}`);
 console.log(["38R", "14R", "22", "49"].map(l => `${l}: ${lines.get(l) ?? 0} rides`).join(", "));
 console.log(bad.length ? `${bad.length} PROBLEMS\n${bad.slice(0, 20).join("\n")}` : "Every trip can be made");

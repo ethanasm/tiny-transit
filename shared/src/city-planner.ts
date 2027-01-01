@@ -103,7 +103,7 @@ export type Trip = { legs: Leg[]; minutes: number; walking: number; live: boolea
 export { type BusRoute, setBuses } from "./city-bus";
 export type { CancelledBuses } from "./city-bus-times";
 export { setCancelled, type Timetable, setTimetable } from "./city-timetable";
-export { journeys } from "./city-journeys";
+export { journeys, prepare } from "./city-journeys";
 export { timetabled } from "./stop-timetable";
 export { locate, placeAt, search } from "./city-places";
 export { board } from "./city-lines";
@@ -127,10 +127,17 @@ const transfers = new Map<Call, Map<Call, Leg | null>>();
 // Share the walking graph across trips. Only look up transfers between
 // platforms within a few blocks. Don't route across a barrier by air.
 function transfer(from: Call, to: Call) {
-  if (!transfers.has(from)) transfers.set(from, new Map());
-  const cache = transfers.get(from)!;
-  if (!cache.has(to)) cache.set(to, walksFrom(from, 36)(to));
-  return cache.get(to);
+  let walks = transfers.get(from);
+  if (!walks) {
+    // One search of the streets has the way to all of them.
+    const walk = walksFrom(from, 36);
+    transfers.set(from, walks = new Map(platformsNear(from).map(call => [call, walk(call)])));
+  }
+  return walks.get(to);
+}
+/** Works out the walks between the platforms of trains, a stop at a time. The first one asked for from a stop has all of its. */
+export function* platformWalks() {
+  for (const { calls } of runs) for (const call of calls) yield void transfer(call, call);
 }
 
 /** Minutes that `ESTIMATED_WAIT` has at the least. */

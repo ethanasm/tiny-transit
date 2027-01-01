@@ -458,7 +458,7 @@ jobs:
           done
           codesign --force --sign - --generate-entitlement-der --entitlements ios/TinyTransit.entitlements "$app"
           codesign -d --entitlements - --xml "$app" > "$RUNNER_TEMP/archived.plist"
-          for want in com.apple.developer.applesignin webcredentials:tiny-transit.ethanasm.me; do
+          for want in aps-environment com.apple.developer.applesignin webcredentials:tiny-transit.ethanasm.me; do
             if ! grep -F "$want" "$RUNNER_TEMP/archived.plist" >/dev/null; then
               echo "::error::The archived app lacks $want."
               exit 1
@@ -529,6 +529,17 @@ jobs:
                   missing=1
                 fi
               done
+              # Pushes reach an App Store build only as "production"; the file in the repository says "development".
+              case "$bundle" in
+                *.app)
+                  for push in "$signed :aps-environment" "$profile :Entitlements:aps-environment"; do
+                    got=$(/usr/libexec/PlistBuddy -c "Print ${push#* }" "${push%% *}" 2>/dev/null || echo missing)
+                    if [ "$got" != production ]; then
+                      echo "::error::${bundle##*/}: aps-environment is ${got} in $(basename "${push%% *}"), expected production."
+                      missing=1
+                    fi
+                  done ;;
+              esac
               if [ "$(/usr/libexec/PlistBuddy -c 'Print :get-task-allow' "$signed" 2>/dev/null || echo false)" != false ]; then
                 echo "::error::${bundle##*/} allows debugging (get-task-allow)."
                 missing=1
