@@ -134,7 +134,7 @@ function transfer(from: Call, to: Call) {
   }
   return walks.get(to);
 }
-/** The walks between the platforms of trains, a stop at a time. */
+/** Works out the walks between the platforms of trains, a stop at a time. The first one asked for from a stop has all of its. */
 export function* platformWalks() {
   for (const { calls } of runs) for (const call of calls) yield void transfer(call, call);
 }

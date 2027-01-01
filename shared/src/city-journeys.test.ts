@@ -66,6 +66,7 @@ describe("trips with buses on a recorded morning", () => {
   it("are the same while and after an app gets ready for them, also if the routes come again", () => {
     const { from, to, found } = all[0]!, steps = prepare(true);
     for (let i = 0; i < 700; i++) steps.next();
+    expect(journeys(from, to, vehicles, now)).toEqual(found);
     setBuses(routes);
     setTimetable(timetable);
     expect(journeys(from, to, vehicles, now)).toEqual(found);
@@ -73,6 +74,10 @@ describe("trips with buses on a recorded morning", () => {
     expect(journeys(from, to, vehicles, now)).toEqual(found);
     expect([...steps].length).toBeGreaterThan(1000);
     expect(journeys(from, to, vehicles, now)).toEqual(found);
+    setBuses(routes);
+    setTimetable(timetable);
+    for (const step of prepare(true)) void step;
+    for (const { from, to, found } of all) expect(journeys(from, to, vehicles, now)).toEqual(found);
     // Without buses there is less to do.
     expect([...prepare()].length).toBe(runs.reduce((n, run) => n + run.calls.length, 0));
   });

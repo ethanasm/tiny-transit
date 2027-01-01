@@ -4,10 +4,11 @@ export type CityPlanner = typeof import("@tms/shared/city-planner");
 /** Goes through the steps of some work while the page has nothing else to do, a few milliseconds at a time. */
 export function whileIdle(steps: Iterator<unknown>): void {
   // Safari has no idle callbacks.
-  const later = "requestIdleCallback" in globalThis ? () => requestIdleCallback(run, { timeout: 1000 }) : () => setTimeout(run, 50);
-  function run() {
-    const until = performance.now() + 5;
-    while (performance.now() < until) if (steps.next().done) return;
+  const later = "requestIdleCallback" in globalThis ? () => requestIdleCallback(run, { timeout: 1000 }) : () => setTimeout(() => run(), 50);
+  function run(idle?: IdleDeadline) {
+    const until = performance.now() + (idle && !idle.didTimeout ? Math.min(5, idle.timeRemaining()) : 5);
+    do if (steps.next().done) return;
+    while (performance.now() < until);
     later();
   }
   later();

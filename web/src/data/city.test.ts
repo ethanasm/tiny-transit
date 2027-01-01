@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { whileIdle } from "./city";
+import { cityPlanner, whileIdle } from "./city";
+
+const planner = vi.hoisted(() => ({ asked: [] as unknown[][], left: 30 }));
+vi.mock("@tms/shared/city-planner", () => ({
+  *prepare(...args: unknown[]) {
+    planner.asked.push(args);
+    while (planner.left--) yield;
+  },
+}));
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => {
@@ -31,5 +39,20 @@ describe("work done while the page is idle", () => {
     vi.runAllTimers();
     expect(done).toHaveLength(10);
     expect(waiting > 0).toBe(idle);
+  });
+
+  it("leaves the page the time that it needs", () => {
+    vi.stubGlobal("performance", { now: () => Date.now() });
+    vi.stubGlobal("requestIdleCallback", (run: (idle: object) => void) => setTimeout(() => run({ didTimeout: false, timeRemaining: () => 1 }), 1));
+    const done: number[] = [];
+    whileIdle(work(done, 10));
+    vi.advanceTimersToNextTimer();
+    expect(done).toHaveLength(1);
+  });
+
+  it("gets the planner ready for train trips once, when it loads", async () => {
+    await Promise.all([cityPlanner(), cityPlanner()]);
+    vi.runAllTimers();
+    expect(planner).toEqual({ asked: [[]], left: -1 });
   });
 });
