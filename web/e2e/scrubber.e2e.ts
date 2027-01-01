@@ -212,9 +212,9 @@ test.describe("on a long map of Market", () => {
   for (const when of ["before", "after"]) test(`with reduced motion set ${when} load, keys move in steps at once`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: when === "before" ? "reduce" : "no-preference" });
     await page.goto("/?fixture=sample&from=powell&to=embarcadero");
-    if (when === "after") await page.emulateMedia({ reducedMotion: "reduce" });
     const slider = page.getByRole("slider");
     await expect(slider).toHaveAttribute("aria-valuetext", "Near Powell");
+    if (when === "after") await page.emulateMedia({ reducedMotion: "reduce" });
     const v0 = await valueNow(page);
     await page.keyboard.press("ArrowDown");
     await expect.poll(() => valueNow(page)).toBeLessThan(v0);
@@ -227,17 +227,29 @@ test.describe("on a long map of Market", () => {
 });
 
 test("Market zoom follows motion changes without reloading the map", async ({ page }) => {
+  await page.clock.install({ time: new Date("2027-01-01T12:00:00Z") });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/?fixture=sample&from=powell&to=embarcadero");
-  // Read in the same task as the key. An eased zoom waits for the next frame.
-  const zoom = () => page.evaluate(() => {
-    const map = (window as unknown as { __tinyTransit: { scale(): number } }).__tinyTransit;
-    const before = map.scale();
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "+", cancelable: true }));
-    return map.scale() / before;
-  });
+  await page.waitForFunction(() => "__tinyTransit" in window);
+  await page.clock.pauseAt(new Date("2027-01-01T12:02:00Z"));
+  const scale = () => page.evaluate(() => (window as unknown as { __tinyTransit: { scale(): number } }).__tinyTransit.scale());
+  const initial = await scale();
+
+  // Interrupt a 180 ms zoom. The very next frame must land on its destination.
+  await page.keyboard.press("+");
+  await page.clock.runFor(32);
+  expect(await scale()).toBeGreaterThan(initial);
+  expect(await scale()).toBeLessThan(initial * 1.6);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  expect(await zoom()).toBeCloseTo(1.6);
+  await page.clock.runFor(16);
+  expect(await scale()).toBeCloseTo(initial * 1.6);
+
+  // Reduced motion applies the step immediately. Switching back restores easing.
+  await page.keyboard.press("-");
+  expect(await scale()).toBeCloseTo(initial);
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  expect(await zoom()).toBe(1);
+  await page.keyboard.press("+");
+  expect(await scale()).toBeCloseTo(initial);
+  await page.clock.runFor(200);
+  expect(await scale()).toBeCloseTo(initial * 1.6);
 });
