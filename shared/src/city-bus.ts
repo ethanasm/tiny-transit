@@ -7,7 +7,9 @@ import { distance } from "./city-places";
 import type { Place, Point, Vehicle } from "./city-planner";
 
 type Platform = Point & { name: string; direction: number; variant?: boolean };
-export type BusRoute = { line: string; pace?: number; stops?: Platform[] };
+export type BusRoute = { line: string; pace?: number; stops?: Platform[];
+  /** The streets it is drawn along, in pieces, with the direction of each. */
+  paths?: number[][][]; directions?: number[] };
 /** One of a line's stops in one direction. `last` is where the trip ends, so nobody boards there. */
 export type BusCall = Place & { index: number; last: boolean; angle: number };
 /** A line's usual stops one way, in order. */
@@ -44,6 +46,62 @@ export function setBuses(routes: readonly BusRoute[]): number {
 
 export const busRuns = (): readonly BusRun[] => runs;
 
+/** Where a route's buses go on the map from one of its stops to a later one, along its drawn streets. */
+export function busPath(route: BusRoute, direction: number, indexes: readonly number[]): Point[] {
+  const out: Point[] = [];
+  indexes.forEach((index, i) => {
+    const b = route.stops![index]!;
+    if (i) {
+      const a = route.stops![indexes[i - 1]!]!;
+      out.push(...streetsBetween(route, direction, a, b));
+    }
+    out.push({ x: b.x, y: b.y });
+  });
+  return out;
+}
+
+/** Map units a stop may be from the line that is drawn past it. */
+const ROADSIDE = 6;
+
+/** The bends of the drawn line between two stops, or none where its pieces don't join them. */
+function streetsBetween(route: BusRoute, direction: number, a: Point, b: Point): Point[] {
+  if (!streets.has(a)) streets.set(a, new Map());
+  const saved = streets.get(a)!;
+  if (!saved.has(b)) saved.set(b, traced(route, direction, a, b));
+  return saved.get(b)!;
+}
+const streets = new WeakMap<Point, Map<Point, Point[]>>();
+
+function traced({ paths = [], directions = [] }: BusRoute, direction: number, a: Point, b: Point): Point[] {
+  let best: Point[] = [], shortest = distance(a, b) * 2 + ROADSIDE;
+  paths.forEach((path, n) => {
+    if (directions[n] !== direction) return;
+    const from = nearest(path, a);
+    if (!from) return;
+    const to = nearest(path, b, from);
+    if (!to) return;
+    const between = path.slice(from.i, to.i).map(([x, y]) => ({ x: x!, y: y! }));
+    const way = [from.p, ...between, to.p];
+    const length = way.reduce((sum, p, i) => i ? sum + distance(way[i - 1]!, p) : 0, 0);
+    if (length < shortest) [best, shortest] = [way, length];
+  });
+  return best;
+}
+
+/** The point of a line closest to a stop, no earlier on it than `after`. */
+function nearest(path: readonly number[][], stop: Point, after?: { i: number; t: number }) {
+  let best: { i: number; t: number; p: Point } | undefined, gap = ROADSIDE;
+  for (let i = after?.i ?? 1; i < path.length; i++) {
+    const [ax, ay] = path[i - 1]! as [number, number], [bx, by] = path[i]! as [number, number];
+    const dx = bx - ax, dy = by - ay, d = dx * dx + dy * dy;
+    if (!d) continue;
+    const t = Math.max(i === after?.i ? after.t : 0, Math.min(1, ((stop.x - ax) * dx + (stop.y - ay) * dy) / d));
+    const p = { x: ax + dx * t, y: ay + dy * t }, off = distance(p, stop);
+    if (off < gap) [best, gap] = [{ i, t, p }, off];
+  }
+  return best;
+}
+
 function predicted(route: BusRoute, due: BusTimes | undefined, now: number) {
   // As at a station: a short wait at the stop, then it has gone.
   return due && unpackTimes(stopsKey(route.stops ?? []), due)?.filter(t => t.at - now >= -30)
@@ -68,26 +126,37 @@ export function busTimes(route: BusRoute, fix: Vehicle, now: number): { index: n
   return out;
 }
 
+/** A bus on one trip: the one that it is on, or the one it makes next. */
+export type BusTrip = { run: BusRun; fix: Vehicle; destination: string; times: { index: number; time: Time }[];
+  /** It sets everyone down at the last of `times`. */
+  ends: boolean };
+
+/** Every bus's trips with the stops ahead of it, in order. One that Muni gives no time for is left out, as it may be skipped. */
+export function busTrips(vehicles: readonly Vehicle[], now: number, wanted: (run: BusRun) => boolean = () => true): BusTrip[] {
+  const byKey = new Map(runs.filter(wanted).map(r => [`${r.line}:${r.direction}`, r]));
+  const out: BusTrip[] = [];
+  const add = (run: BusRun | undefined, fix: Vehicle, destination: string | undefined, times: { index: number; time: Time }[], due?: BusTimes) => {
+    const ends = !!due && !!times.at(-1)?.time.predicted && !goesOn(due);
+    if (run && times.length) out.push({ run, fix, destination: destination ?? "", times, ends });
+  };
+  for (const fix of vehicles) {
+    const run = byKey.get(`${fix.line}:${fix.direction}`);
+    if (run) add(run, fix, fix.destination, busTimes(run.route, fix, now), fix.due);
+    const next = fix.later && byKey.get(`${fix.line}:${fix.later.direction}`);
+    if (next && fresh(fix, now)) add(next, fix, fix.later!.destination, predicted(next.route, fix.later!.due, now) ?? [], fix.later!.due);
+  }
+  return out;
+}
+
 /**
  * The buses that can be boarded on each run, now or on the trip they make next. A bus that turns
  * back early sets everyone down at its last stop, so that one is left out.
  */
 export function busesOnRuns(vehicles: readonly Vehicle[], now: number): Map<BusRun, Bus[]> {
-  const byKey = new Map(runs.map(r => [`${r.line}:${r.direction}`, r]));
   const out = new Map<BusRun, Bus[]>();
-  const add = (run: BusRun | undefined, fix: Vehicle, destination: string | undefined, times: { index: number; time: Time }[], due?: BusTimes) => {
-    const ends = due && times.at(-1)?.time.predicted && !goesOn(due);
+  for (const { run, fix, destination, times, ends } of busTrips(vehicles, now)) {
     const board = new Map((ends ? times.slice(0, -1) : times).map(t => [t.index, t.time]));
-    if (run && board.size) out.set(run, [...out.get(run) ?? [], { fix, destination: destination ?? "", times: board }]);
-  };
-  for (const fix of vehicles) {
-    const run = byKey.get(`${fix.line}:${fix.direction}`);
-    if (!run) continue;
-    add(run, fix, fix.destination, busTimes(run.route, fix, now), fix.due);
-    if (fix.later && fresh(fix, now)) {
-      const { direction, destination, due } = fix.later;
-      add(byKey.get(`${fix.line}:${direction}`), fix, destination, predicted(run.route, due, now) ?? [], due);
-    }
+    if (board.size) out.set(run, [...out.get(run) ?? [], { fix, destination, times: board }]);
   }
   return out;
 }

@@ -4,7 +4,7 @@ import raw from "../data/city-network.json";
 const { rail } = raw;
 import { liveSeconds } from "./city-fresh";
 import { busesAt, busesOnRuns } from "./city-bus";
-import { distance, interpolate, point } from "./city-places";
+import { distance, point } from "./city-places";
 import type { Arrival, Board, Place, Point, Vehicle } from "./city-planner";
 
 type Position = { s: number; angle: number; p: Point; error: number };
@@ -31,18 +31,20 @@ function project(run: Run, q: Point, heading?: number): Position | undefined {
   let best: Position | undefined;
   for (let i = 1; i < run.path.length; i++) {
     const a = run.path[i - 1]!, b = run.path[i]!;
+    // Most of the line is nowhere near.
+    if (Math.min(a.x, b.x) - q.x > 10 || q.x - Math.max(a.x, b.x) > 10 || Math.min(a.y, b.y) - q.y > 10 || q.y - Math.max(a.y, b.y) > 10) continue;
     const dx = b.x - a.x, dy = b.y - a.y;
     const d = Math.hypot(dx, dy);
     if (!d) continue;
     const t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / (d * d)));
-    const p = interpolate(a, b, t);
-    const gap = distance(p, q);
+    const x = a.x + dx * t, y = a.y + dy * t;
+    const gap = Math.hypot(q.x - x, q.y - y);
     if (gap > 10) continue;
     const angle = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
     const alignment = heading === undefined ? 1 : Math.cos((heading - angle) * Math.PI / 180);
     if (alignment < 0.2) continue;
     const error = gap + 1 - alignment;
-    if (error < (best?.error ?? Infinity)) best = { s: run.lengths[i - 1]! + d * t, angle, p, error };
+    if (error < (best?.error ?? Infinity)) best = { s: run.lengths[i - 1]! + d * t, angle, p: { x, y }, error };
   }
   return best;
 }
@@ -88,7 +90,12 @@ export function duration(run: Run, a: number, b: number, stops: number): number 
   return Math.max(0, b - a) / speed + Math.max(0, stops - 1) * 0.4;
 }
 
-const clean = (name: string) => name.toLowerCase().replace(/station|[^a-z0-9]/g, "");
+const cleaned = new Map<string, string>();
+function clean(name: string) {
+  let plain = cleaned.get(name);
+  if (plain === undefined) cleaned.set(name, plain = name.toLowerCase().replace(/station|[^a-z0-9]/g, ""));
+  return plain;
+}
 // A stopped train can report a reversed bearing. Match the scheduled
 // terminus first, retaining heading-based matching for unknown short turns.
 export function metroDirection(fix: Vehicle) {
@@ -215,8 +222,17 @@ function predictions(run: Run, { fix, s, stops }: Train) {
  * as it does for the whole run of a train with none.
  */
 export function arrivesAt(run: Run, train: Train, call: Call, now: number): Time | null {
+  // A search for trips asks for the same time over and over.
+  let saved = asked.get(train);
+  if (saved?.run !== run || saved.now !== now) asked.set(train, saved = { run, now, known: predictions(run, train), times: new Map() });
+  let time = saved.times.get(call);
+  if (time === undefined) saved.times.set(call, time = reckon(run, train, call, now, saved.known));
+  return time;
+}
+const asked = new WeakMap<Train, { run: Run; now: number; known: { s: number; at: number }[]; times: Map<Call, Time | null> }>();
+
+function reckon(run: Run, train: Train, call: Call, now: number, known: { s: number; at: number }[]): Time | null {
   if (train.s > call.s + 0.35 || train.end < call.s) return null;
-  const known = predictions(run, train);
   const next = known.find(k => k.s >= call.s);
   let time: Time;
   if (next?.s === call.s) time = { at: next.at, predicted: true };

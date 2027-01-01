@@ -1,0 +1,394 @@
+// Trips that take Muni's buses as well as trains, with one change at most. No screen asks for them yet.
+import type { Boarding, Leg, Place, Point, Trip, Vehicle } from "./city-planner";
+import { choose, COST, type Option, railOptions, routeKey, type Working, withTrains, working } from "./city-planner";
+import { busPath, type BusRoute, type BusRun, busRuns, busTrips } from "./city-bus";
+import { scheduledTrips } from "./city-timetable";
+import { type Call, type Run, type Train, arrivesAt, runs, vehiclesOnLines } from "./city-lines";
+import { doors } from "./city-doors";
+import { distance } from "./city-places";
+import { atStop, ridePath, timed } from "./city-trip";
+import { metres, PACE, walksFrom } from "./city-walk";
+
+/** Minutes on foot to or from a bus stop. */
+const WALK = 12;
+/** Metres between two stops, in a straight line, for a change to be looked at. */
+const NEAR = 350;
+/** Metres on foot along the streets for a change. */
+const CHANGE_WALK = 600;
+/** Map units that such a walk can cover. */
+const REACH = CHANGE_WALK / 11;
+/** Seconds ahead to look for a departure. */
+const HORIZON = 4500;
+/** Seconds to allow at a change for times that are a little off: both predicted, or not. */
+const ALLOWANCE = { predicted: 60, other: 120 };
+/** Seconds: a bus due sooner than this that Muni doesn't predict isn't coming, or nobody can say so. */
+const EXPECTED = 900;
+/** Seconds: a timetable's bus this close to a live one, or before it, is that one. */
+const SAME = 300;
+/** As in `choose`. Slower than this is never offered, so there is no use in working it out. */
+const FAR_SLOWER = 30;
+
+/** A bus stop's pole, or a station's platform. */
+type Stop = { id: number; place: Place; rail?: { run: Run; call: Call }; near?: { stop: Stop; metres: number }[]; walks: Map<Stop, Leg | null>;
+  /** The streets around it, searched when first needed. */
+  streets?: ReturnType<typeof walksFrom> };
+/** One vehicle on one trip, with the stops that it still makes. Riders can get off at each. */
+type Sailing = {
+  line: string; mode: string; destination: string; vehicleId: string; scheduled: boolean;
+  stops: Stop[]; at: number[]; predicted: boolean[]; board: boolean[];
+  leg: (start: number, end: number, now: number) => Pick<Leg, "path" | "metres" | "stops"> & Required<Pick<Leg, "startAt" | "endAt" | "predicted" | "calls">>;
+};
+/** The first ride of a trip, as far as one stop. */
+type Reached = { sailing: Sailing; start: number; end: number; at: number; walk: Leg };
+type Ride = { sailing: Sailing; start: number; end: number };
+
+let poles = new Map<BusRoute, Stop[]>();
+let platforms = new Map<Call, Stop>();
+let tiles = new Map<string, Stop[]>();
+let count = 0;
+let built: readonly BusRun[] | undefined;
+const TILE = 32;
+const tile = (p: Point, dx = 0, dy = 0) => `${Math.floor(p.x / TILE) + dx}:${Math.floor(p.y / TILE) + dy}`;
+
+/** The stops of the routes that `setBuses` was last given, and the trains' platforms. */
+function build() {
+  if (built === busRuns()) return;
+  built = busRuns();
+  poles = new Map();
+  platforms = new Map();
+  tiles = new Map();
+  count = 0;
+  const known = new Map<string, Stop>();
+  for (const { route } of built) {
+    if (poles.has(route)) continue;
+    poles.set(route, (route.stops ?? []).map(({ name, x, y }) => {
+      const key = `${x},${y}`;
+      if (!known.has(key)) known.set(key, added({ name, detail: "bus", x, y }));
+      return known.get(key)!;
+    }));
+  }
+  for (const run of runs) {
+    for (const call of run.calls) {
+      // Several lines share a platform.
+      const key = `${call.x},${call.y},${call.name},${atStop(run, call)}`;
+      if (!known.has(key)) known.set(key, added(call, { run, call }));
+      platforms.set(call, known.get(key)!);
+    }
+  }
+}
+
+function added(place: Place, rail?: Stop["rail"]): Stop {
+  const stop: Stop = { id: count++, place, rail, walks: new Map() };
+  const key = tile(place);
+  tiles.set(key, [...tiles.get(key) ?? [], stop]);
+  return stop;
+}
+
+const entrances = ({ rail }: Stop) => rail ? doors(rail.run, rail.call) : [];
+/** Seconds between the street and where the vehicle stops. */
+const stairs = ({ rail }: Stop) => rail ? atStop(rail.run, rail.call) * 60 : 0;
+
+/** The stops close enough to change at, by the nearest way in. */
+function near(stop: Stop): { stop: Stop; metres: number }[] {
+  if (stop.near) return stop.near;
+  const own = [stop.place, ...entrances(stop)];
+  const out: { stop: Stop; metres: number }[] = [];
+  for (let dx = -2; dx <= 2; dx++) {
+    for (let dy = -2; dy <= 2; dy++) {
+      for (const other of tiles.get(tile(stop.place, dx, dy)) ?? []) {
+        // The planner for trains has the changes between them.
+        if (stop.rail && other.rail) continue;
+        const gap = Math.min(...own.flatMap(a => [other.place, ...entrances(other)].map(b => metres([a, b]))));
+        if (gap <= NEAR) out.push({ stop: other, metres: gap });
+      }
+    }
+  }
+  return stop.near = out;
+}
+
+/** The way between two stops along the streets, and through a station's entrances. */
+function change(from: Stop, to: Stop): Leg | null {
+  let walk = from.walks.get(to);
+  if (walk === undefined) {
+    const around = (stop: Stop) => stop.streets ??= walksFrom(stop.place, REACH);
+    walk = from.rail ? around(to)(from.place, true, entrances(from)) : around(from)(to.place, false, entrances(to));
+    if (walk && walk.metres > CHANGE_WALK) walk = null;
+    from.walks.set(to, walk);
+  }
+  return walk;
+}
+
+/** Everything to board in the next hour and a quarter, or to change to, on the lines that pass a stop that `reaches` allows. */
+function sailings(vehicles: Vehicle[], fleet: Map<Run, Train[]>, now: number, excluded: readonly string[], known: Working, reaches: (stop: Stop) => boolean): Sailing[] {
+  const out: Sailing[] = [];
+  for (const [run, trains] of fleet) {
+    if (excluded.includes(run.mode)) continue;
+    for (const train of trains) {
+      const calls = run.calls.flatMap((call, index) => {
+        const time = arrivesAt(run, train, call, now);
+        return time ? [{ call, index, time }] : [];
+      });
+      if (calls.length < 2) continue;
+      out.push({
+        line: run.line, mode: run.mode, destination: train.fix.destination || run.destination, vehicleId: train.fix.id, scheduled: false,
+        stops: calls.map(c => platforms.get(c.call)!), at: calls.map(c => c.time.at), predicted: calls.map(c => c.time.predicted),
+        board: calls.map(() => true),
+        leg: (start, end) => {
+          const a = calls[start]!, b = calls[end]!;
+          return { ...timed(run, train, a.index, b.index, now), path: ridePath({ run, start: a.index, end: b.index }),
+            metres: Math.round((b.call.s - a.call.s) * 12), stops: b.index - a.index };
+        },
+      });
+    }
+  }
+  if (excluded.includes("bus")) return out;
+  const add = (run: BusRun, destination: string, vehicleId: string, indexes: number[], at: number[], predicted: boolean[], board: boolean[], scheduled: boolean) => {
+    const { route, line, direction } = run, own = poles.get(route)!;
+    const list = indexes.map(i => own[i]!);
+    out.push({
+      line, mode: "bus", destination, vehicleId, scheduled, stops: list, at, predicted, board,
+      leg: (start, end) => {
+        const path = busPath(route, direction, indexes.slice(start, end + 1));
+        return {
+          startAt: Math.round(at[start]!), endAt: Math.round(at[end]!), predicted: predicted[start]! && predicted[end]!,
+          calls: list.slice(start + 1, end + 1).map((s, i) => ({ name: s.place.name, at: Math.round(at[start + 1 + i]!) })),
+          path, metres: Math.round(metres(path)), stops: end - start,
+        };
+      },
+    });
+  };
+  const passing = new Map<BusRun, boolean>();
+  const wanted = (run: BusRun) => {
+    let passes = passing.get(run);
+    if (passes === undefined) passing.set(run, passes = poles.get(run.route)!.some((stop, i) => run.route.stops![i]!.direction === run.direction && reaches(stop)));
+    return passes;
+  };
+  /** When the last live bus of each line calls at each stop. */
+  const last = new Map<BusRun, Map<number, number>>();
+  for (const { run, fix, destination, times, ends } of busTrips(vehicles, now, wanted)) {
+    if (!last.has(run)) last.set(run, new Map());
+    const latest = last.get(run)!;
+    for (const { index, time } of times) latest.set(index, Math.max(time.at, latest.get(index) ?? 0));
+    if (times.length > 1) {
+      add(run, destination, fix.id, times.map(t => t.index), times.map(t => t.time.at), times.map(t => t.time.predicted),
+        times.map((_, i) => !ends || i < times.length - 1), false);
+    }
+  }
+  for (const { run, destination, stops: indexes, at } of scheduledTrips(now, now + HORIZON, wanted)) {
+    const latest = last.get(run);
+    const board = indexes.map((index, i) => {
+      // Muni gives no times at the stops of a branch, so there nothing says that one isn't coming.
+      const silent = !known.muni || !!run.route.stops![index]!.variant;
+      return i < indexes.length - 1 && at[i]! >= now + (silent ? 0 : EXPECTED) && at[i]! > (latest?.get(index) ?? -Infinity) + SAME;
+    });
+    if (board.includes(true)) add(run, destination, "", indexes, at, at.map(() => false), board, true);
+  }
+  return out;
+}
+
+/** Seconds from getting off one vehicle to when the next one can be boarded. */
+function needs(walk: number, off: Stop, on: Stop, both: boolean) {
+  return walk / PACE * 60 + stairs(off) + stairs(on) + (both ? ALLOWANCE.predicted : ALLOWANCE.other);
+}
+
+const bus = (s: Sailing) => s.mode === "bus";
+
+/**
+ * Up to ten trips, best first, by train and by bus, with one change at most. The trips by train alone are
+ * those of `trips`. A bus counts at the stops that Muni predicts for it and no others, and one too far ahead
+ * to be predicted comes from the timetable. `keep` is as for `trips`.
+ */
+export function journeys(from: Place, to: Place, vehicles: Vehicle[], now: number, excludedModes: readonly string[] = [],
+  known: Working = working(vehicles, now), keep?: Pick<Trip, "legs">): Trip[] {
+  if (distance(from, to) < 0.1) return [];
+  build();
+  const access = walksFrom(from), egress = walksFrom(to);
+  const fleet = vehiclesOnLines(vehicles, now, true);
+  const byTrain = railOptions(from, to, access, egress, fleet, vehicles, now, excludedModes, known, keep);
+  const walks = (place: Place, walk: typeof access, reverse: boolean) => {
+    const found: (Leg | null)[] = [];
+    return (stop: Stop) => {
+      let leg = found[stop.id];
+      if (leg === undefined) {
+        leg = !stop.rail && metres([place, stop.place]) > WALK * PACE ? null : walk(stop.place, reverse, entrances(stop));
+        if (leg && !stop.rail && leg.minutes > WALK) leg = null;
+        found[stop.id] = leg;
+      }
+      return leg;
+    };
+  };
+  const walkIn = walks(from, access, false), walkOut = walks(to, egress, true);
+  const all = sailings(vehicles, fleet, now, excludedModes, known, stop => !!walkIn(stop) || !!walkOut(stop));
+
+  const onFoot = byTrain.options.find(o => !o.key)?.minutes ?? Infinity;
+  let quickest = Math.min(onFoot, ...byTrain.options.map(o => o.minutes));
+  const worth = (minutes: number) => minutes < onFoot && minutes <= Math.max(quickest * 2, quickest + FAR_SLOWER);
+  const best = new Map<string, Option>();
+  const consider = (key: string, minutes: number, walking: number, rides: Ride[], parts: () => (Leg | Ride)[]) => {
+    const live = rides.some(r => r.sailing.vehicleId), changes = rides.length - 1;
+    const score = minutes + walking * COST.walking + changes * COST.change + (live ? 0 : COST.unseen);
+    if (!worth(minutes) || score >= (best.get(key)?.score ?? Infinity)) return;
+    quickest = Math.min(quickest, minutes);
+    best.set(key, { key, score, minutes: Math.round(minutes), walking: Math.round(walking), changes, trip: () => assemble(parts(), all, now) });
+  };
+
+  // The first ride: for each vehicle, the stop to board it that is the shortest walk.
+  const reached: Reached[][] = [];
+  const cost = (at: number, walk: Leg) => at + walk.minutes * 60 * COST.walking;
+  for (const sailing of all) {
+    let on: { start: number; walk: Leg } | undefined;
+    sailing.stops.forEach((stop, i) => {
+      const at = sailing.at[i]!;
+      if (on) {
+        const { start, walk } = on;
+        const out = bus(sailing) ? walkOut(stop) : null;
+        if (out) {
+          const ride = { sailing, start, end: i };
+          consider(sailing.line, (at - now) / 60 + out.minutes, walk.minutes + out.minutes, [ride], () => [walk, ride, out]);
+        }
+        const here = reached[stop.id] ??= [], same = here.findIndex(r => r.sailing.line === sailing.line);
+        if (same < 0 || cost(at, walk) < cost(here[same]!.at, here[same]!.walk)) here[same < 0 ? here.length : same] = { sailing, start, end: i, at, walk };
+      }
+      if (!sailing.board[i] || at > now + HORIZON) return;
+      const walk = walkIn(stop);
+      if (walk && (!on || walk.minutes < on.walk.minutes) && at >= now + walk.minutes * 60 + (walk.metres < 12 ? 0 : stairs(stop))) on = { start: i, walk };
+    });
+  }
+
+  // The second: from where the first one stops, to the stop that is the best way on to the end.
+  const feeders: { first: Reached; off: Stop; metres: number }[][] = [];
+  const feeding = (on: Stop) => {
+    let list = feeders[on.id];
+    if (list) return list;
+    list = feeders[on.id] = [];
+    for (const { stop: off, metres } of near(on)) for (const first of reached[off.id] ?? []) list.push({ first, off, metres });
+    return list.sort((a, b) => a.first.at - b.first.at);
+  };
+  const changes: { least: number; minutes: number; before: number; first: Reached; off: Stop; on: Ride; out: Leg; both: boolean }[] = [];
+  for (const sailing of all) {
+    let last: { end: number; out: Leg; cost: number } | undefined;
+    for (let i = sailing.stops.length - 1; i >= 0; i--) {
+      const stop = sailing.stops[i]!, at = sailing.at[i]!;
+      if (last && sailing.board[i] && at <= now + HORIZON) {
+        const { end, out } = last, minutes = (sailing.at[end]! - now) / 60 + out.minutes;
+        for (const { first, off, metres } of worth(minutes) ? feeding(stop) : []) {
+          if (first.at > at) break;
+          const one = first.sailing;
+          if (one.line === sailing.line || (!bus(one) && !bus(sailing))) continue;
+          const both = one.predicted[first.end]! && sailing.predicted[i]!;
+          // The straight line is the least that the walk can be.
+          if (first.at + needs(metres, off, stop, both) > at) continue;
+          const before = first.walk.minutes + out.minutes;
+          changes.push({ least: minutes + (before + metres / PACE) * COST.walking, minutes, before, first, off, on: { sailing, start: i, end }, out, both });
+        }
+      }
+      const out = walkOut(stop);
+      if (out) {
+        const cost = at / 60 + out.minutes * (1 + COST.walking);
+        if (!last || cost < last.cost) last = { end: i, out, cost };
+      }
+    }
+  }
+
+  // The streets between two stops take longer to search than all the rest, so the likeliest go first.
+  for (const { least, minutes, before, first, off, on, out, both } of changes.sort((a, b) => a.least - b.least)) {
+    const key = `${first.sailing.line}/${on.sailing.line}`, stop = on.sailing.stops[on.start]!;
+    if (least + COST.change >= (best.get(key)?.score ?? Infinity) || !worth(minutes)) continue;
+    const walk = change(off, stop);
+    if (!walk || first.at + needs(walk.metres, off, stop, both) > on.sailing.at[on.start]!) continue;
+    const one = { sailing: first.sailing, start: first.start, end: first.end };
+    consider(key, minutes, before + walk.minutes, [one, on], () => [first.walk, one, walk, on, out]);
+  }
+
+  const again = keep && keep.legs.some(l => l.mode === "bus") ? repeat(keep, all, walkIn, walkOut, now) : undefined;
+  return choose([...byTrain.options, ...best.values()], again ?? byTrain.kept).map(o => withTrains(o.trip(), fleet, now));
+}
+
+/** The same lines between the same stops as a trip that has a bus, on the next vehicles that can be caught. */
+function repeat(keep: Pick<Trip, "legs">, all: Sailing[], walkIn: (stop: Stop) => Leg | null, walkOut: (stop: Stop) => Leg | null, now: number): Option | undefined {
+  const wanted = keep.legs.filter(l => l.kind === "ride"), parts: (Leg | Ride)[] = [], rides: Ride[] = [];
+  let walking = 0;
+  for (const { line, from, to } of wanted) {
+    const before = rides.at(-1);
+    let next: { ride: Ride; walk: Leg } | undefined;
+    for (const sailing of all) {
+      if (sailing.line !== line) continue;
+      const start = sailing.stops.findIndex((s, i) => s.place.name === from && sailing.board[i]);
+      const end = sailing.stops.findIndex((s, i) => i > start && s.place.name === to);
+      if (start < 0 || end < 0 || (next && sailing.at[start]! >= next.ride.sailing.at[next.ride.start]!)) continue;
+      const stop = sailing.stops[start]!, off = before?.sailing.stops[before.end];
+      const walk = off ? change(off, stop) : walkIn(stop);
+      if (!walk) continue;
+      const ready = before ? before.sailing.at[before.end]! + needs(walk.metres, off!, stop, before.sailing.predicted[before.end]! && sailing.predicted[start]!)
+        : now + walk.minutes * 60 + (walk.metres < 12 ? 0 : stairs(stop));
+      if (sailing.at[start]! >= ready) next = { ride: { sailing, start, end }, walk };
+    }
+    if (!next) return;
+    parts.push(next.walk, next.ride);
+    rides.push(next.ride);
+    walking += next.walk.minutes;
+  }
+  const last = rides.at(-1)!, out = walkOut(last.sailing.stops[last.end]!);
+  if (!out) return;
+  const minutes = Math.round((last.sailing.at[last.end]! - now) / 60) + out.minutes;
+  const trip = () => assemble([...parts, out], all, now);
+  return routeKey(trip()) !== routeKey(keep) ? undefined :
+    { key: wanted.map(l => l.line).join("/"), score: 0, minutes, walking: walking + out.minutes, changes: rides.length - 1, trip };
+}
+
+/** A trip with the clock times of every leg. The rider sets off in time for the first vehicle and no sooner. */
+function assemble(parts: (Leg | Ride)[], all: Sailing[], now: number): Trip {
+  const legs: Leg[] = [];
+  let clock = now, before: Ride | undefined, walked: Leg | undefined;
+  for (const part of parts) {
+    if ("kind" in part) {
+      walked = part;
+      // On the corner already.
+      if (part.metres < 12) continue;
+      // To the second after a ride, as its margin is.
+      const seconds = before ? part.metres / PACE * 60 : part.minutes * 60;
+      legs.push({ ...part, startAt: Math.round(clock), endAt: Math.round(clock + seconds) });
+      clock += seconds;
+      continue;
+    }
+    const { sailing, start, end } = part, on = sailing.stops[start]!;
+    const ride = sailing.leg(start, end, now), first = legs[0];
+    const platform = stairs(on) / 60;
+    if (!before && first) {
+      first.startAt = Math.max(now, ride.startAt - (first.minutes + platform) * 60);
+      first.endAt = first.startAt + first.minutes * 60;
+    }
+    const off = before?.sailing.stops[before.end];
+    const margin = before && off && Math.floor(sailing.at[start]! - before.sailing.at[before.end]!
+      - needs(walked?.metres ?? 0, off, on, before.sailing.predicted[before.end]! && sailing.predicted[start]!));
+    legs.push({
+      kind: "ride", line: sailing.line, mode: sailing.mode, destination: sailing.destination, vehicleId: sailing.vehicleId,
+      from: on.place.name, to: sailing.stops[end]!.place.name, wait: Math.max(0, Math.floor((ride.startAt - clock) / 60)),
+      minutes: Math.max(1, Math.round((ride.endAt - ride.startAt) / 60)), ...ride,
+      ...(margin !== undefined && { margin }), ...(sailing.scheduled && { scheduled: true }),
+      ...(!before && first && { platform }),
+      ...(bus(sailing) && { later: after(part, all, now) }),
+    });
+    clock = ride.endAt;
+    before = part;
+  }
+  return {
+    legs, live: legs.some(l => l.vehicleId !== ""), minutes: Math.max(1, Math.round((clock - now) / 60)),
+    walking: legs.reduce((sum, l) => sum + (l.kind === "walk" ? l.minutes : 0), 0),
+  };
+}
+
+/** The next two buses between the same two stops, of any line. */
+function after({ sailing, start, end }: Ride, all: Sailing[], now: number): Boarding[] {
+  const from = sailing.stops[start]!, to = sailing.stops[end]!;
+  return all.flatMap(other => {
+    if (!bus(other) || other === sailing || !other.stops.includes(from) || !other.stops.includes(to)) return [];
+    const a = other.stops.findIndex((s, i) => s === from && other.board[i] && other.at[i]! > sailing.at[start]!);
+    const b = other.stops.findIndex((s, i) => i > a && s === to);
+    return a < 0 || b < 0 ? [] : [{ other, a, b }];
+  }).sort((x, y) => x.other.at[x.a]! - y.other.at[y.a]!).slice(0, 2).map(({ other, a, b }) => {
+    const ride = other.leg(a, b, now);
+    return { ...ride, vehicleId: other.vehicleId, line: other.line, destination: other.destination,
+      minutes: Math.max(1, Math.round((ride.endAt - ride.startAt) / 60)) };
+  });
+}

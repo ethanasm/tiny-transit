@@ -1,0 +1,89 @@
+// Whether a trip can be made, worked out without the planner: each ride against its own vehicle's times.
+import { type BusRoute, type Place, type Timetable, type Trip, type Vehicle } from "../../shared/src/city-planner";
+import { stopsKey, unpackTimes } from "../../shared/src/city-bus-times";
+import { metres, PACE } from "../../shared/src/city-walk";
+
+const DIGIT = (c: string) => c.charCodeAt(0) - (c > "\\" ? 36 : 35);
+function numbers(text: string) {
+  const out: number[] = [];
+  let group: number[] = [];
+  for (const c of text) {
+    group.push(DIGIT(c) % 45);
+    if (DIGIT(c) >= 45) continue;
+    out.push(group.reduceRight((sum, d) => sum * 45 + d, 0));
+    group = [];
+  }
+  return out;
+}
+
+/** Every time that a line's timetable has a bus at one stop and later at another. */
+function inTimetable(timetable: Timetable, route: BusRoute, from: string, to: string, startAt: number, endAt: number) {
+  for (const [, , stops, profiles, services] of timetable.lines[route.line]?.runs ?? []) {
+    for (const [base, running] of timetable.days) {
+      if (startAt < base || startAt > base + 36 * 3600) continue;
+      for (const service of running) {
+        const trips = numbers(services[service]!);
+        let start = 0;
+        for (let i = 0; i < trips.length; i += 2) {
+          start += trips[i]!;
+          if (base + start * 10 > startAt) break;
+          const at = [base + start * 10];
+          for (const step of numbers(profiles[trips[i + 1]!]!)) at.push(at.at(-1)! + step * 10);
+          const a = at.findIndex((t, j) => t === startAt && route.stops![stops[j]!]!.name === from);
+          if (a >= 0 && at.some((t, j) => j > a && t === endAt && route.stops![stops[j]!]!.name === to)) return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+export function problems(from: Place, to: Place, trips: Trip[], vehicles: Vehicle[], now: number, routes: BusRoute[], timetable: Timetable): string[] {
+  const out: string[] = [];
+  for (const trip of trips) {
+    const rides = trip.legs.filter(l => l.kind === "ride"), name = rides.map(r => r.line).join("/") || "walk";
+    const say = (what: string) => out.push(`${name}: ${what}`);
+    if (rides.length > 2) say("more than one change");
+    if (!rides.some(r => r.mode === "bus")) continue;
+    if (!trip.legs[0]!.startAt || trip.legs[0]!.startAt < now) say("starts in the past");
+    trip.legs.forEach((leg, i) => {
+      const before = trip.legs[i - 1];
+      if (leg.endAt! < leg.startAt!) say("a leg runs backwards");
+      if (before && leg.startAt! < before.endAt! - 1) say(`${leg.line || "walk"} leaves before the rider is there`);
+      if (leg.kind === "walk" && metres(leg.path) / PACE > leg.minutes + 2.5) say("a walk is too quick");
+    });
+    const [one, two] = rides;
+    if (two) {
+      const walk = trip.legs[trip.legs.indexOf(two) - 1]!;
+      const spare = two.startAt! - one!.endAt! - (walk.kind === "walk" ? walk.metres / PACE * 60 : 0);
+      if (spare < 58) say(`only ${Math.round(spare)} seconds over at the change`);
+      if (two.margin === undefined || two.margin < 0 || two.margin > spare) say("the margin is wrong");
+    }
+    for (const ride of rides.filter(r => r.mode === "bus")) {
+      const route = routes.find(r => r.line === ride.line)!;
+      if (ride.calls!.at(-1)!.name !== ride.to) say("doesn't end where it says");
+      if (ride.scheduled) {
+        if (ride.predicted || ride.vehicleId) say("a timetable ride says that it is live");
+        if (!inTimetable(timetable, route, ride.from, ride.to, ride.startAt!, ride.endAt!)) say(`no ${ride.line} at ${ride.from} then`);
+        continue;
+      }
+      const fix = vehicles.find(v => v.id === ride.vehicleId && v.line === ride.line);
+      if (!fix) say("no such vehicle");
+      else if (ride.predicted) {
+        const times = [fix.due, fix.later?.due].map(due => due && unpackTimes(stopsKey(route.stops!), due) || []);
+        const calls = (due: typeof times[number], name: string, at: number) => due.findIndex(t => route.stops![t.index]!.name === name && Math.abs(t.at - at) < 1);
+        const ok = times.some(due => {
+          const a = calls(due, ride.from, ride.startAt!), b = calls(due, ride.to, ride.endAt!);
+          // Each stop on the way has Muni's own time, so none is one that it skips.
+          return a >= 0 && b > a && ride.calls!.length === b - a && ride.calls!.every((c, i) => route.stops![due[a + 1 + i]!.index]!.name === c.name);
+        });
+        if (!ok) say(`Muni doesn't have ${ride.vehicleId} at ${ride.from} and ${ride.to} then`);
+      }
+    }
+    if (trip.legs.some(l => l.path.length < 2)) say("a leg has no path");
+    const first = trip.legs[0]!, last = trip.legs.at(-1)!;
+    if (first.kind === "walk" && metres([first.path[0]!, from]) > 1) say("starts somewhere else");
+    if (last.kind === "walk" && metres([last.path.at(-1)!, to]) > 1) say("ends somewhere else");
+  }
+  return out;
+}
