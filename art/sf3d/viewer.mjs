@@ -313,16 +313,17 @@ async function start() {
     };
   }
   gestures(
-    canvas,
+    $("surface"),
     view,
     () => {
       leavePreset();
       stopFollow();
     },
     reset,
+    (x, y) => {
+      if (stacked() && trace.hit(x, y)) chooseLevel();
+    },
   );
-  // A station badge can be directly under the wheel pointer.
-  $("labels").onwheel = canvas.onwheel;
   view.motion.onchange = () => {
     if (view.motion.matches) {
       playing = false;
@@ -332,30 +333,6 @@ async function start() {
     if (!view.manual) view.update();
     updateSelection();
   };
-  // A stationary tap on the crossing linework offers the same choices
-  // as a badge. Never intercept a drag, pinch or keyboard navigation.
-  let tap;
-  canvas.addEventListener("pointerdown", (e) => {
-    tap = e.isPrimary ? [e.clientX, e.clientY] : null;
-  });
-  canvas.addEventListener("pointermove", (e) => {
-    if (tap && Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) >= 4) tap = null;
-  });
-  canvas.addEventListener("pointercancel", () => {
-    tap = null;
-  });
-  // Opening on pointerup lets the subsequent touch click activate the
-  // newly displayed choice underneath the finger.
-  canvas.addEventListener("click", (e) => {
-    if (
-      tap &&
-      stacked() &&
-      Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) < 4 &&
-      trace.hit(e.clientX, e.clientY)
-    )
-      chooseLevel();
-    tap = null;
-  });
   let showLabels = !clean,
     traceVersion = -1;
   const offsets = { F: [-29, -26], N: [29, -26], Yellow: [-29, 26], T: [29, 26] };

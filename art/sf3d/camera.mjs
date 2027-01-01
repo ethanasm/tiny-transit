@@ -139,21 +139,22 @@ export class View {
     const water = line.intersectPlane(horizontal, new T.Vector3());
     return water && this.pickTerrain ? this.pickTerrain(line, this.heightScale, water) : water;
   }
-  move(from, to, scale = 1, orbit = 0) {
-    let target;
+  move(from, to, scale = 1, orbit = 0, target) {
     let [x, y] = to;
-    // Stops have independently sampled elevations. Keep the fractional
-    // pixel offset when input lands on the rounded center of a label.
-    for (const site of this.sites) {
-      const [sx, sy] = this.projectGround(site);
-      if (Math.abs(sx - from[0]) <= 0.5 && Math.abs(sy - from[1]) <= 0.5) {
-        target = new T.Vector3(...site);
-        x += sx - from[0];
-        y += sy - from[1];
-        break;
+    if (!target) {
+      // Stops have independently sampled elevations. Keep the fractional
+      // pixel offset when input lands on the rounded center of a label.
+      for (const site of this.sites) {
+        const [sx, sy] = this.projectGround(site);
+        if (Math.abs(sx - from[0]) <= 0.5 && Math.abs(sy - from[1]) <= 0.5) {
+          target = new T.Vector3(...site);
+          x += sx - from[0];
+          y += sy - from[1];
+          break;
+        }
       }
+      target ??= this.anchor(...from);
     }
-    target ??= this.anchor(...from);
     this.zoom = clamp(this.zoom * scale, 1, 64);
     this.bearing = (this.bearing + orbit + 360) % 360;
     this.update();
@@ -169,7 +170,7 @@ export class View {
   }
 }
 
-export function gestures(canvas, view, interrupt, reset) {
+export function gestures(surface, view, interrupt, reset, tapMap) {
   const touches = new Map();
   function span() {
     const [a, b] = touches.values();
@@ -180,28 +181,67 @@ export function gestures(canvas, view, interrupt, reset) {
       angle: Math.atan2(a[1] - b[1], a[0] - b[0]) / rad,
     };
   }
-  canvas.onpointerdown = (e) => {
-    canvas.setPointerCapture(e.pointerId);
+  // The surface outlives every pin, including during a snapshot rebuild.
+  // Capture there from the first contact, regardless of its starting layer.
+  let tap, ground;
+  surface.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    surface.setPointerCapture(e.pointerId);
     touches.set(e.pointerId, [e.clientX, e.clientY]);
+    ground = null;
+    tap =
+      touches.size === 1 && e.isPrimary
+        ? { x: e.clientX, y: e.clientY, pin: e.target.closest(".pin") }
+        : null;
+    if (touches.size === 2) interrupt();
   };
-  canvas.onpointermove = (e) => {
+  function moved(e) {
+    return Math.hypot(e.clientX - tap.x, e.clientY - tap.y) >= 4;
+  }
+  surface.onpointermove = (e) => {
     if (!touches.has(e.pointerId)) return;
+    if (tap && moved(e)) tap = null;
     interrupt();
     const a = span();
+    // Keep one physical point as the fingers cross labels or the midpoint
+    // moves. Re-anchor only when a contact joins or leaves the gesture.
+    ground ??= view.anchor(...a.mid);
     touches.set(e.pointerId, [e.clientX, e.clientY]);
     const b = span();
-    view.move(a.mid, b.mid, b.size / a.size, a.angle - b.angle);
+    view.move(a.mid, b.mid, b.size / a.size, a.angle - b.angle, ground);
   };
-  canvas.onlostpointercapture =
-    canvas.onpointercancel =
-    canvas.onpointerup =
-      (e) => touches.delete(e.pointerId);
-  canvas.onwheel = (e) => {
-    e.preventDefault();
-    interrupt();
-    const p = [e.clientX, e.clientY];
-    view.move(p, p, Math.exp(-e.deltaY * 0.002));
-  };
+  function finish(e) {
+    if (!touches.delete(e.pointerId)) return;
+    ground = null;
+    if (e.type !== "pointerup" || (tap && moved(e))) tap = null;
+  }
+  surface.onlostpointercapture = surface.onpointercancel = surface.onpointerup = finish;
+  // Wait for click so a touch release cannot also activate a newly opened
+  // crossing dialog. Keyboard and assistive activation go to the button.
+  surface.addEventListener(
+    "click",
+    (e) => {
+      if (e.detail === 0) return;
+      e.stopPropagation();
+      e.preventDefault();
+      const start = tap;
+      tap = null;
+      if (!start || touches.size) return;
+      if (!start.pin) tapMap(start.x, start.y);
+      else if (start.pin.isConnected && !start.pin.hidden) start.pin.click();
+    },
+    true,
+  );
+  surface.addEventListener(
+    "wheel",
+    (e) => {
+      e.preventDefault();
+      interrupt();
+      const p = [e.clientX, e.clientY];
+      view.move(p, p, Math.exp(-e.deltaY * 0.002));
+    },
+    { capture: true, passive: false },
+  );
   window.addEventListener("keydown", (e) => {
     if (e.target.matches("select,input") || e.ctrlKey || e.metaKey || e.altKey) return;
     const mid = [innerWidth / 2, innerHeight / 2];

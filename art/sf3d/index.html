@@ -6,11 +6,13 @@
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="style.css" />
   <main>
-    <canvas
-      tabindex="0"
-      aria-label="Downtown map. Drag to pan, use plus and minus to zoom, left and right arrows to rotate, Home to reset."
-    ></canvas>
-    <div id="labels"></div>
+    <div id="surface">
+      <canvas
+        tabindex="0"
+        aria-label="Downtown map. Drag to pan, use plus and minus to zoom, left and right arrows to rotate, Home to reset."
+      ></canvas>
+      <div id="labels"></div>
+    </div>
     <dialog id="pick">
       <strong>Fourth &amp; Market</strong>
       <div id="choices"></div>

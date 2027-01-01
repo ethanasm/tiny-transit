@@ -18,9 +18,9 @@ npm test
 npm start
 ```
 
-Open [the study](http://127.0.0.1:5174/). Run `node verify.mjs` and
-`node stability.mjs` in a
-second shell in this directory with Playwright Chromium installed. Set
+Open [the study](http://127.0.0.1:5174/). Run `node verify.mjs`,
+`node stability.mjs` and `node touch.mjs` in a second shell here with
+Playwright Chromium installed. Set
 `CHROMIUM` to use a system Chromium executable. Set `CAPTURES` to an
 output directory outside the checkout for screenshots. These checks
 only use loopback. Stop the local server to roll back. The regular
@@ -49,6 +49,11 @@ left/right to orbit. Home or N ↑ fits the entire
 slice, north up. Find a station or vehicle with the native picker,
 which also supports type-ahead. Select a badge and choose Follow.
 A manual gesture interrupts tracking. The selection survives a reset.
+A pinch may start on the map, on a station or vehicle label, or across
+both layers. The map keeps the gesture when the labels refresh. A single
+tap activates a label. Dragging, pinching or cancelling does not select
+a new target. `node touch.mjs` checks these paths at 390 × 844 and
+1024 × 768 with ordinary and reduced motion.
 
 Wheel, pinch, pan and orbit use the terrain under the pointer or gesture
 midpoint. Input checks the relevant 40 m terrain cells once, with a
