@@ -64,7 +64,7 @@ function footpath(corner: Point, to: Point) {
 footpath({ x: 1058.49, y: 348.29 }, { x: 1066.9, y: 341.4 });
 
 const snaps = new WeakMap<Point, Snap>();
-function snap(at: Point): Snap | undefined {
+export function snap(at: Point): Snap | undefined {
   const saved = snaps.get(at);
   if (saved) return saved;
   let best: Snap | undefined, least = 22 ** 2;
