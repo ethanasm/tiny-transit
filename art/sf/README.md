@@ -246,7 +246,8 @@ and past the last day of the schedule there are no timetable buses at all.
 
 ```sh
 python3 tools/city/timetable.py .local/coverage/SF.zip
-(cd tools/city && python3 -m unittest test_timetable)
+python3 tools/city/muni_schedule.py .local/coverage/SF.zip   # the Worker's, with trains and trip ids: both have to come from one file
+(cd tools/city && python3 -m unittest test_timetable test_muni_schedule)
 npx tsx tools/city/journeys.ts   # 200 trips, checked against each bus's own times, and how long they take
 ```
 

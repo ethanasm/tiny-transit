@@ -1,0 +1,271 @@
+// Late, bunched and widely spaced Muni vehicles: Muni's own predictions held against its own schedule.
+// Nothing is inferred from a vehicle that is missing. Where one that should be between two others isn't
+// reported, the space between them is left unsaid, because it may well be running.
+import type { RtFeed, RtTripUpdate } from "../../shared/src/gtfsrt";
+import { at, type MuniSchedule, type Run } from "./muni-schedule";
+
+/** Shares of the usual time between two vehicles. It starts at the first and ends only past the second, so that it doesn't flicker. */
+const BUNCH = { start: 0.35, end: 0.5 };
+const GAP = { start: 1.75, end: 1.5 };
+/** Seconds behind schedule. Muni calls up to four minutes on time. */
+const LATE = { start: 300, end: 240 };
+/** A gap must also be this much longer than usual, in seconds, or a busy line's every wobble would be one. */
+const GAP_OVER = 240;
+/** Seconds before the first of two vehicles from which one that isn't reported may be running late behind it. */
+const BEHIND = 900;
+/** Seconds between vehicles that count as usual. Closer ones are scheduled as a pair, and further ones are two separate trips. */
+const USUAL = { least: 180, most: 5400 };
+/** Seconds ahead within which the first of two vehicles has to come. Further off, predictions are mostly the schedule. */
+const SOON = 1800;
+/** The same for the further stops that they share, which have to agree with it. */
+const LOOK = 2700;
+/** Seconds without news of a vehicle after which its predictions say nothing. */
+const SILENT = 600;
+/** Two feeds have to be made this many seconds apart to be two observations, and at most this many to follow on. */
+const APART = { least: 60, most: 900 };
+/** Less than this share of the scheduled vehicles in the feed is a fault in the feed, not in the service. */
+const ENOUGH = 0.5;
+/**
+ * How many are kept of each kind, as they share a row with the rest of the poller's state, which can't pass 2 MB. At
+ * most about 230 KB. The fullest feed so far had 244 late and 66 bunched.
+ */
+const MOST: Record<Kind, number> = { late: 600, bunches: 300, gaps: 300 };
+
+/** A trip and its vehicle, by the ids that the live maps use. */
+interface Who { tripId: string; vehicleId: string }
+interface Base {
+  line: string;
+  direction: 0 | 1;
+  /** The stop that it was measured at: the next that the vehicle, or both of them, come to. */
+  stopId: string;
+  /** Since when, by Muni's clock. */
+  since: number;
+}
+/** Predicted to be this many seconds behind schedule at its next stop, or in leaving its first. */
+export interface Late extends Base, Who { seconds: number }
+/** Two vehicles in a row, `seconds` apart instead of `usual`. `second` is the one behind. */
+export interface Spacing extends Base { first: Who; second: Who; /** When the first is predicted at the stop. */ at: number; seconds: number; usual: number }
+
+type Seen<T> = T & { /** Seen in two feeds, so it can be told. */ sure: boolean };
+export interface Observed {
+  /** When Muni made the predictions, or null before the first. */
+  time: number | null;
+  /** False when too little of the service is in the feed, the schedule has ended, or there were more than we keep. */
+  known: boolean;
+  late: Seen<Late>[];
+  bunches: Seen<Spacing>[];
+  gaps: Seen<Spacing>[];
+  /** The most told at once on a day that starts with the day's log line, for whoever looks after the app. */
+  most: Record<Kind, number>;
+}
+export type Kind = "late" | "bunches" | "gaps";
+
+/** What the app gets. */
+export interface MuniSpacing {
+  generatedAt: number;
+  time: number | null;
+  /** When it is no longer to be shown, unless there is a newer one. */
+  expires: number | null;
+  /** With this false, empty lists don't mean that all is well. */
+  known: boolean;
+  late: Late[];
+  bunches: Spacing[];
+  gaps: Spacing[];
+}
+
+export const nothingObserved = (): Observed => ({ time: null, known: false, late: [], bunches: [], gaps: [], most: { late: 0, bunches: 0, gaps: 0 } });
+
+interface Live {
+  who: Who;
+  run: ReturnType<MuniSchedule["find"]>;
+  /** Predicted times at the stops ahead, in order. Of a stop that it calls at twice, the next. */
+  times: Map<string, number>;
+  /** Stops that Muni says it will skip. */
+  skips: Set<string>;
+  next: string;
+  underway: boolean;
+  silent: boolean;
+}
+type Cancelled = { tripId: string; date: string };
+type Passage = { live: Live; time: number };
+type Found<T> = Omit<T, "since"> & { starts: boolean };
+
+const runKey = ({ trip, start }: Run) => `${start}:${trip.pattern.stops[0]}:${trip.pattern.stops.length}:${trip.offsets.at(-1)}`;
+
+function liveTrip(t: RtTripUpdate, made: number, schedule: MuniSchedule): Live | null {
+  const times = new Map<string, number>(), skips = new Set<string>();
+  let next: RtTripUpdate["stopTimeUpdates"][number] | undefined, last = -Infinity;
+  for (const u of t.stopTimeUpdates) {
+    const time = u.arrival ?? u.departure;
+    if (u.scheduleRelationship === 1) skips.add(u.stopId);
+    // Times that go back are no prediction. Those just past are for a stop that it is at.
+    else if (time !== null && time >= last && time >= made - 60) {
+      next ??= u;
+      last = time;
+      if (!times.has(u.stopId)) times.set(u.stopId, time);
+    }
+  }
+  if (!next) return null;
+  const run = schedule.find(t.trip.routeId, t.trip.tripId, next.stopId, next.stopSequence, times.get(next.stopId)!);
+  return {
+    who: { tripId: t.trip.tripId, vehicleId: `muni:${t.vehicleId}` }, run, times, skips, next: next.stopId,
+    underway: next.stopSequence !== null ? next.stopSequence > 1 : !!run && run.trip.pattern.stops[0] !== next.stopId,
+    silent: t.timestamp !== null && made - t.timestamp > SILENT,
+  };
+}
+
+/** What one feed shows, by itself. Null when too little of the service is in it. */
+export function observe(feed: RtFeed, made: number, schedule: MuniSchedule): { late: Found<Late>[]; bunches: Found<Spacing>[]; gaps: Found<Spacing>[] } | null {
+  const ways = new Map<string, { line: string; direction: 0 | 1; live: Live[]; cancelled: Cancelled[] }>();
+  for (const { tripUpdate: t } of feed.entities) {
+    const direction = t?.trip.directionId;
+    if (!t?.trip.tripId || (direction !== 0 && direction !== 1)) continue;
+    const key = `${t.trip.routeId}:${direction}`;
+    let way = ways.get(key);
+    if (!way) ways.set(key, (way = { line: t.trip.routeId, direction, live: [], cancelled: [] }));
+    if (t.trip.scheduleRelationship === 3) way.cancelled.push({ tripId: t.trip.tripId, date: t.trip.startDate });
+    else if (t.vehicleId) {
+      const live = liveTrip(t, made, schedule);
+      if (live && !way.live.some((l) => l.who.tripId === live.who.tripId)) way.live.push(live);
+    }
+  }
+
+  const out = { late: [] as Found<Late>[], bunches: [] as Found<Spacing>[], gaps: [] as Found<Spacing>[] };
+  let due = 0, reported = 0;
+  const planned = new Map<string, Run[]>();
+  for (const line of schedule.names()) {
+    const runs = schedule.runs(line, made - 3600, made + 2 * 3600);
+    for (const run of runs) {
+      const key = `${line}:${run.trip.pattern.direction}`, same = planned.get(key);
+      if (same) same.push(run);
+      else planned.set(key, [run]);
+    }
+  }
+  for (const [key, runs] of planned) {
+    const seen = new Set(ways.get(key)?.live.flatMap((l) => (l.run ? [runKey(l.run)] : [])));
+    for (const run of runs) {
+      // Those well into their trips by the schedule.
+      if (run.start + 300 > made || run.start + run.trip.offsets.at(-1)! - 300 < made) continue;
+      due++;
+      if (seen.has(runKey(run))) reported++;
+    }
+  }
+  if (!due || reported < due * ENOUGH) return null;
+
+  for (const [key, { line, direction, live, cancelled }] of ways) {
+    const runs = planned.get(key) ?? [];
+    for (const l of live) {
+      const time = l.times.get(l.next)!, scheduled = l.run?.due;
+      if (scheduled == null || l.silent || time > made + SOON) continue;
+      const seconds = time - scheduled;
+      if (seconds >= LATE.end) out.late.push({ ...l.who, line, direction, stopId: l.next, seconds, starts: seconds >= LATE.start });
+    }
+    spacings(line, direction, live, runs, cancelled, made, schedule, out);
+  }
+  return out;
+}
+
+function spacings(line: string, direction: 0 | 1, live: Live[], runs: Run[], cancelled: Cancelled[], made: number, schedule: MuniSchedule, out: { bunches: Found<Spacing>[]; gaps: Found<Spacing>[] }): void {
+  const stops = new Map<string, Passage[]>();
+  for (const l of live) for (const [stop, time] of l.times) {
+    const same = stops.get(stop);
+    if (same) same.push({ live: l, time });
+    else stops.set(stop, [{ live: l, time }]);
+  }
+  // On a loop nobody can say which of its two calls a time is for, so nothing is said there.
+  for (const { run } of live) for (const stop of run?.trip.pattern.twice ?? []) stops.delete(stop);
+  // Each two that follow each other, with the time between them at every stop where they do.
+  const pairs = new Map<Live, Map<Live, { stop: string; time: number; apart: number }[]>>();
+  for (const [stop, passages] of stops) {
+    passages.sort((a, b) => a.time - b.time);
+    for (let i = 1; i < passages.length; i++) {
+      const a = passages[i - 1]!, b = passages[i]!;
+      if (a.time > made + LOOK) break;
+      let after = pairs.get(a.live);
+      if (!after) pairs.set(a.live, (after = new Map()));
+      const place = { stop, time: a.time, apart: b.time - a.time }, places = after.get(b.live);
+      if (places) places.push(place);
+      else after.set(b.live, [place]);
+    }
+  }
+  const seen = new Map(live.flatMap((l) => (l.run ? [[runKey(l.run), l] as const] : [])));
+  for (const [a, after] of pairs) for (const [b, places] of after) {
+    // At one stop alone they may be about to part.
+    if (places.length < 2 || !b.run || a.silent || b.silent || a.who.vehicleId === b.who.vehicleId) continue;
+    const { stop, time, apart } = places.reduce((x, y) => (y.time < x.time ? y : x));
+    if (time > made + SOON) continue;
+    const due = at(b.run, stop);
+    if (due === null) continue;
+    let before = -Infinity;
+    for (const run of runs) {
+      const t = runKey(run) === runKey(b.run) ? null : at(run, stop);
+      if (t !== null && t <= due && t > before) before = t;
+    }
+    const usual = due - before;
+    if (usual < USUAL.least || usual > USUAL.most) continue;
+    /** At the first stop that they share, and at most of the others. */
+    const holds = (test: (apart: number) => boolean) => test(apart) && places.filter((p) => test(p.apart)).length * 2 >= places.length;
+    const found = (starts: boolean, normal = usual): Found<Spacing> => ({ line, direction, stopId: stop, first: a.who, second: b.who, at: time, seconds: apart, usual: normal, starts });
+    // Two that are scheduled close together haven't bunched, whichever of them comes first.
+    const due0 = a.run && at(a.run, stop), together = due0 === null ? usual : Math.min(usual, Math.abs(due - due0));
+    const close = (share: number) => together >= USUAL.least && holds((s) => s < share * together);
+    const wide = (share: number) => holds((s) => s > share * usual && s >= usual + GAP_OVER);
+    // Vehicles that wait at the end of a line together haven't bunched.
+    if (a.underway && b.underway && close(BUNCH.end)) out.bunches.push(found(close(BUNCH.start), together));
+    else if (wide(GAP.end) && a.run && accounted(a.run, b.run, stop, time, time + apart)) out.gaps.push(found(wide(GAP.start)));
+  }
+
+  /**
+   * Whether every other vehicle that may come between two is known not to: those due between them by the schedule
+   * or by the predictions, as either of the two can be far off its own schedule, or a little before, and running late.
+   */
+  function accounted(a: Run, b: Run, stop: string, first: number, second: number): boolean {
+    const due = [at(a, stop)!, at(b, stop)!], from = Math.min(...due, first) - BEHIND, until = Math.max(...due, second);
+    return runs.every((run) => {
+      const t = at(run, stop);
+      if (t === null || t < from || t > until || [a, b].some((x) => runKey(x) === runKey(run))) return true;
+      const l = seen.get(runKey(run));
+      if (!l) return cancelled.some(({ tripId, date }) => schedule.is(line, tripId, date, run));
+      // Reported, but without a time there: it has gone by, or it skips the stop.
+      const { stops: all } = run.trip.pattern;
+      if (l.silent) return l.skips.has(stop);
+      return l.times.has(stop) || l.skips.has(stop) || all.indexOf(stop) < all.indexOf(l.next);
+    });
+  }
+}
+
+/** The log line goes out at 16:17 UTC (upkeep.ts). */
+const logDay = (time: number) => Math.floor((time - 16.3 * 3600) / 86_400);
+
+/** Adds a feed to what the last ones showed. Something is told once two in a row have shown it. */
+export function follow(before: Observed, feed: RtFeed, made: number, schedule: MuniSchedule): Observed {
+  // An agency's server can put a new time on old predictions, so the newest of them says how old they are.
+  const newest = feed.entities.reduce((t, e) => Math.max(t, e.tripUpdate?.timestamp ?? 0), 0);
+  if (newest) made = Math.min(made, newest);
+  // The same feed again, or an older one, shows nothing new.
+  if (before.time !== null && made - before.time < APART.least) return before;
+  const now = observe(feed, made, schedule);
+  const most = before.time !== null && logDay(before.time) === logDay(made) ? before.most : nothingObserved().most;
+  if (!now) return { ...nothingObserved(), time: made, most };
+  const recent = before.time !== null && made - before.time <= APART.most;
+  function next<T extends Base>(found: Found<T>[], past: Seen<T>[], key: (x: Found<T> | T) => string): Seen<T>[] {
+    const known = new Map(recent ? past.map((p) => [key(p), p]) : []);
+    return found.flatMap(({ starts, ...rest }) => {
+      const was = known.get(key(rest as unknown as T));
+      if (!starts && !was?.sure) return [];
+      return [{ ...rest, since: was?.since ?? made, sure: !!was } as unknown as Seen<T>];
+    });
+  }
+  const pair = (x: Found<Spacing> | Spacing) => `${x.first.tripId}|${x.second.tripId}`;
+  const late = next(now.late, before.late, (x) => x.tripId), bunches = next(now.bunches, before.bunches, pair), gaps = next(now.gaps, before.gaps, pair);
+  const count = (kind: Kind, list: { sure: boolean }[]) => Math.max(most[kind], list.filter((x) => x.sure).length);
+  const known = late.length <= MOST.late && bunches.length <= MOST.bunches && gaps.length <= MOST.gaps;
+  return { time: made, known, late: late.slice(0, MOST.late), bunches: bunches.slice(0, MOST.bunches), gaps: gaps.slice(0, MOST.gaps), most: { late: count("late", late), bunches: count("bunches", bunches), gaps: count("gaps", gaps) } };
+}
+
+/** What can be told now. `lasts`: seconds that a set of predictions can be used. */
+export function told({ time, known, late, bunches, gaps }: Observed, now: number, lasts: number): MuniSpacing {
+  const fresh = time !== null && now - time < lasts;
+  const sure = <T extends Base>(list: Seen<T>[]): T[] => (fresh ? list.filter((x) => x.sure).map(({ sure: _, ...rest }) => rest as unknown as T) : []);
+  return { generatedAt: now, time, expires: time === null ? null : time + lasts, known: fresh && known, late: sure(late), bunches: sure(bunches), gaps: sure(gaps) };
+}

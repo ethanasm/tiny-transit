@@ -9,6 +9,8 @@ import { ALERT_INTERVALS, callsInHour, type Feed, type FetchState, INTERVALS, ty
 import { publicCity, type PublicService, publicSnapshot, type PublicView } from "./public-data";
 import { BartDetails, type BartTrains, type Departure, joinTrains } from "./bart-details";
 import { type Changes, inForce, muniChanges, type NoticeAgency, type Notices, noticesOf } from "./service-facts";
+import type { MuniSchedule } from "./muni-schedule";
+import { follow, type Kind, type MuniSpacing, nothingObserved, type Observed, told } from "./muni-spacing";
 import { type CityTrip, cityTrips, PREDICTIONS_LAST, withPredictions } from "./sf-predictions";
 import { cityBart, cityPositions, muniSign, regionalPositions, type CityVehicle, type UpcomingTrain } from "./sf-vehicles";
 
@@ -60,6 +62,8 @@ export interface Health {
   calls511: number;
   /** Not part of `status`: the map is live without them. Notices are idle until someone asks for them. */
   others: Record<"regional" | "muniAlerts" | "bartAlerts", FeedState>;
+  /** The most late, bunched and widely spaced Muni vehicles told at once since the last day's log line, and as of when. */
+  spacing: { time: number | null; known: boolean; most: Record<Kind, number> };
 }
 
 type OtherFeed = Exclude<RequestFeed, Feed>;
@@ -100,6 +104,8 @@ export interface PollerState {
   cityTripsTime: number | null;
   /** From the same feed as `cityTrips`, with a time of its own: a version from before this fetches the one without the other. */
   changes: Changes;
+  /** Late, bunched and widely spaced vehicles in the last few of the same feed. */
+  spacing: Observed;
   /** Each agency's last good list of notices. */
   notices: Record<NoticeAgency, Notices>;
   /** The same as `ok` and `failures`, for the feeds that the map can do without. */
@@ -121,6 +127,8 @@ export interface PollerDeps {
   bartKey?: string;
   staticData: StaticData;
   index: TripIndex;
+  /** Without it nothing is said of late or bunched Muni vehicles. */
+  schedule?: MuniSchedule;
   store: PollerStore;
   log?: (line: string) => void;
 }
@@ -146,6 +154,7 @@ export function initialState(): PollerState {
     cityTrips: [],
     cityTripsTime: null,
     changes: { time: null, cancelled: [], skipping: [] },
+    spacing: nothingObserved(),
     notices: { muni: { time: null, items: [] }, bart: { time: null, items: [] } },
     otherOk: {},
     otherFailures: {},
@@ -302,7 +311,7 @@ export class Poller {
     };
     const all = Object.values(feeds);
     const failing = all.filter((f) => f.status === "failing").length;
-    return { status: failing === 0 ? "ok" : failing === all.length ? "down" : "degraded", idle: all.every((f) => f.status === "idle"), calls511: callsInHour(state.positionBudget, now), feeds, others };
+    return { status: failing === 0 ? "ok" : failing === all.length ? "down" : "degraded", idle: all.every((f) => f.status === "idle"), calls511: callsInHour(state.positionBudget, now), feeds, others, spacing: { time: state.spacing.time, known: state.spacing.known, most: state.spacing.most } };
   }
 
   /** The free map's answers, as JSON: one fewer copy on the way out of the Durable Object. */
@@ -352,6 +361,11 @@ export class Poller {
     }
     const cancelled = items.filter((d) => d.cancelled).map(({ station, destination, platform, time }) => ({ station, destination, platform, time }));
     return { generatedAt: now, time, known: trains !== null, trains: trains ?? {}, cancelled };
+  }
+
+  /** Late, bunched and widely spaced Muni vehicles. */
+  async muniSpacing(now: number): Promise<MuniSpacing> {
+    return told((await this.update(now, "corridor", "muniTrips")).spacing, now, PREDICTIONS_LAST);
   }
 
   private behind(state: PollerState, feed: Feed, now: number): boolean {
@@ -472,6 +486,7 @@ export class Poller {
           state.cityTrips = cityTrips(decoded);
           state.cityTripsTime = madeAt(decoded, now);
           state.changes = { time: state.cityTripsTime, ...muniChanges(decoded) };
+          this.space(state, decoded, state.cityTripsTime);
         } else {
           state.bartFeed = toBase64(bytes);
           state.bartTime = madeAt(decoded, now);
@@ -490,6 +505,17 @@ export class Poller {
       if (ok) state.ok[feed] = now;
     } else if (ok) state.otherOk[feed] = now;
     await this.save(state);
+  }
+
+  /** The map must go on without this, whatever the feed holds. */
+  private space(state: PollerState, feed: RtFeed, made: number): void {
+    if (!this.deps.schedule) return;
+    try {
+      state.spacing = follow(state.spacing, feed, made, this.deps.schedule);
+    } catch (err) {
+      state.spacing = nothingObserved();
+      this.log({ event: "muni_spacing_error", error: err instanceof Error ? err.name : "unknown" });
+    }
   }
 
   private async fetchFeed(feed: RequestFeed, direct: boolean): Promise<Uint8Array | null> {
