@@ -167,8 +167,8 @@ export async function clearRides(env: BillingEnv, overrides: Partial<ShareDeps> 
     const links = new Links(accounts.db);
     await links.clear(now());
     const { all } = await links.count("");
-    log(JSON.stringify({ event: "limit.usage", ...usage(all) }));
-    if (all >= MOST * WARN_AT) log(JSON.stringify({ event: "limit.warning", ...usage(all), threshold: WARN_AT * 100 }));
+    // One line either way, as the hourly run has few to spare (billing/jobs.ts).
+    log(JSON.stringify(all >= MOST * WARN_AT ? { event: "limit.warning", ...usage(all), threshold: WARN_AT * 100 } : { event: "limit.usage", ...usage(all) }));
   } catch (err) {
     log(JSON.stringify({ event: "ride_links_clear_failed", error: reason(err) }));
   }
