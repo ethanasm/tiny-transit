@@ -1,0 +1,246 @@
+import CoreGraphics
+import Foundation
+import JavaScriptCore
+import Testing
+@testable import TinyTransit
+
+/// The phone's home, a stop both ways and one way from it.
+struct PhoneHomeTests {
+  private let now = 1_798_648_263.0
+  private let size = CGSize(width: 390, height: 844)
+
+  private func arrival(_ line: String, _ minutes: Int, to sign: String = "Ocean Beach", direction: Int = 1, mode: String = "bus",
+                       predicted: Bool = true, scheduled: Bool = false, id: String? = nil) -> CityPlanner.Arrival {
+    .init(id: scheduled ? "" : id ?? "\(line)-\(minutes)", line: line, mode: mode, destination: sign, minutes: minutes, direction: direction,
+          at: now + Double(minutes) * 60, predicted: predicted, scheduled: scheduled ? true : nil)
+  }
+
+  private func vehicles(_ line: String, age: Double) throws -> [CitySnapshot.Vehicle] {
+    let json = #"{"vehicles":[{"id":"a","line":"\#(line)","x":700,"y":500,"angle":0,"time":\#(now - age),"bus":true}]}"#
+    return try JSONDecoder().decode(CitySnapshot.self, from: Data(json.utf8)).vehicles
+  }
+
+  private func fresh(_ line: String = "7", age: Double = 18, answered: Double? = 5, stale: Snapshot.Stale? = nil) throws -> PhoneFresh {
+    PhoneFresh(try vehicles(line, age: age), now: now, answered: answered.map { now - $0 }, stale: stale)
+  }
+
+  // MARK: - Times
+
+  @Test func liveThenTheTimetable() throws {
+    let rows = phoneRows([arrival("7", 7), arrival("7", 34)], planned: [arrival("7", 43, scheduled: true)], fresh: try fresh())
+    let row = try #require(rows.first)
+    #expect(rows.count == 1)
+    #expect(row.first?.text == "7 min")
+    #expect(row.note == "Then 34 min")
+    #expect(row.listed.map(\.right) == ["7 min", "34 min", "Scheduled"])
+    #expect(row.spokenTimes == "7 minutes, then 34 minutes")
+    #expect(row.vehicle == "7-7")
+  }
+
+  @Test func aScheduledTimeIsAClockNeverMinutes() throws {
+    let rows = phoneRows([arrival("7", 19)], planned: [arrival("7", 34, scheduled: true)], fresh: try fresh())
+    #expect(rows.first?.note == "\(clockTime(now + 34 * 60)) scheduled")
+    let only = phoneRows([], planned: [arrival("7", 34, scheduled: true)], fresh: try fresh())
+    #expect(only.first?.first?.clock == true)
+    #expect(only.first?.first?.text == clockAndHalf(now + 34 * 60))
+    #expect(only.first?.note == "Scheduled")
+    #expect(only.first?.vehicle == nil)
+  }
+
+  @Test func bartIsAnEstimate() throws {
+    let rows = phoneRows([arrival("Yellow", 6, to: "Antioch", direction: 0, mode: "bart")], planned: [], fresh: try fresh("Yellow"))
+    #expect(rows.first?.first?.text == "~6 min")
+    #expect(rows.first?.note == "Estimated")
+    #expect(try fresh("Yellow").status(rows) == .estimated(age: 18))
+  }
+
+  @Test func oldTimesAreLeftOutAndSaidToBeOld() throws {
+    for fresh in [try fresh(age: 18, answered: 61), try fresh(age: 4000), try fresh(answered: nil), try fresh(stale: .init(muni: true, bart: false))] {
+      let rows = phoneRows([arrival("7", 7)], planned: [arrival("7", 20, scheduled: true)], fresh: fresh)
+      #expect(rows.first?.times.map(\.tone) == [.scheduled])
+      guard case .old(let last) = fresh.status(rows) else { Issue.record("\(fresh.status(rows))"); continue }
+      #expect(last != nil)
+    }
+  }
+
+  @Test func aFreshFeedWithNothingComingWasChecked() throws {
+    let rows = phoneRows([], planned: [arrival("7", 20, scheduled: true)], fresh: try fresh())
+    #expect(try fresh().status(rows) == .quiet(checked: 5))
+    #expect(try fresh().status(phoneRows([arrival("7", 7)], planned: [], fresh: try fresh())) == .live(age: 18))
+  }
+
+  @Test func rowsKeepTheirOrderAsTimesChange() throws {
+    func order(_ a: Int, _ b: Int) throws -> [String] {
+      phoneRows([arrival("7", a), arrival("7", b, to: "Transit Center", direction: 0), arrival("22", 3, to: "Bay Street")], planned: [], fresh: try fresh())
+        .map { $0.key.line + $0.key.sign }
+    }
+    #expect(try order(7, 19) == order(19, 7))
+    #expect(try order(7, 19) == ["7Ocean Beach", "7Transit Center", "22Bay Street"])
+  }
+
+  // MARK: - Going in and back
+
+  @Test func bothWaysThenOneThenBackRestoresEachView() {
+    var home = CityCamera(), stop = CityCamera()
+    home.resize(size)
+    stop.resize(size)
+    stop.zoom(3)
+    let key = PhoneRow.Key(line: "7", sign: "Ocean Beach", direction: 1)
+    var flow = PhoneFlow()
+    flow.openBoth(from: "stop a", camera: home)
+    flow.openDetail(key, from: "way 7", camera: stop)
+    #expect(flow.screen == .detail(key) && flow.backToBoth)
+    #expect(flow.back() == stop && flow.screen == .both && flow.returned == "way 7")
+    #expect(flow.back() == home && flow.isHome && flow.returned == "stop a")
+    #expect(flow.back() == nil)
+  }
+
+  @Test func aRowAtHomeGoesStraightToOneWayAndBackHome() {
+    let key = PhoneRow.Key(line: "7", sign: "Ocean Beach", direction: 1)
+    var flow = PhoneFlow(), home = CityCamera()
+    home.resize(size)
+    flow.openDetail(key, from: "row", camera: home)
+    #expect(!flow.backToBoth)
+    // The pin shows both ways, and closing that is home again.
+    flow.openBoth(from: "map", camera: CityCamera())
+    #expect(flow.screen == .both)
+    #expect(flow.close() == home && flow.isHome && flow.returned == "row")
+  }
+
+  @Test func anotherStopStillClosesToHome() {
+    var flow = PhoneFlow(), home = CityCamera()
+    home.resize(size)
+    flow.openBoth(from: "a", camera: home)
+    flow.openDetail(.init(line: "7", sign: "x", direction: 0), from: "b", camera: CityCamera())
+    flow.openBoth(from: "map", camera: CityCamera())
+    #expect(flow.close() == home)
+  }
+
+  @Test func afterTenMinutesHomeIsTheWholeCity() {
+    var flow = PhoneFlow(), near = CityCamera(), whole = CityCamera()
+    near.resize(size)
+    near.zoom(4)
+    whole.resize(size)
+    whole.cover(PhoneLayout(screen: size, safeTop: 59).map)
+    flow.openBoth(from: "a", camera: near)
+    flow.forget(home: whole)
+    #expect(flow.close() == whole)
+  }
+
+  // MARK: - The map
+
+  @Test func theWholeCityCoversTheScreenWithoutEdges() {
+    let layout = PhoneLayout(screen: size, safeTop: 59)
+    var camera = CityCamera()
+    camera.resize(size)
+    camera.cover(layout.map)
+    #expect(camera.isOverview)
+    #expect(camera.screen(0, 0).x <= 0.5 && camera.screen(0, 0).y <= layout.map.minY + 0.5)
+    #expect(camera.screen(CityCamera.extent.width, 0).x >= 389.5)
+    // Haight & Pierce is over the sheet and under the search.
+    let whole = camera
+    camera.zoom(4, at: CGPoint(x: 190, y: 230))
+    #expect(!camera.isOverview)
+    camera.zoom(0.01)
+    #expect(abs(camera.scale - whole.scale) < 1e-9)
+    #expect(abs(camera.screen(700, 500).y - whole.screen(700, 500).y) < 0.5)
+  }
+
+  @Test(arguments: [CGSize(width: 375, height: 667), CGSize(width: 390, height: 844), CGSize(width: 440, height: 956)])
+  func theControlsAndTheMapFitEveryPhone(_ size: CGSize) {
+    let layout = PhoneLayout(screen: size, safeTop: size.height < 700 ? 20 : 59)
+    #expect(layout.controls.maxY < size.height - layout.home)
+    #expect(layout.home <= layout.tallest)
+    #expect(layout.open(over: layout.tallest).height > 40)
+  }
+
+  @Test func theDesignsPlacesAtTheDesignsSize() {
+    let layout = PhoneLayout(screen: size, safeTop: 59)
+    #expect(layout.controls.minY == 128)
+    #expect(layout.home == 479)
+    #expect(layout.least == 466 && layout.tallest == 574)
+  }
+
+  @Test func markersLeaveRoomAndStayWithTheirVehicle() {
+    let area = CGRect(x: 0, y: 0, width: 390, height: 300)
+    let all = [(id: "n1", line: "N", at: CGPoint(x: 100, y: 100)), (id: "n2", line: "N", at: CGPoint(x: 200, y: 100)),
+               (id: "l1", line: "L", at: CGPoint(x: 105, y: 110)), (id: "j1", line: "J", at: CGPoint(x: 500, y: 100))]
+    let first = PhoneMarks.pick(all, order: PhoneMarks.order, keeping: [], avoiding: [CGPoint(x: 200, y: 120)], in: area)
+    #expect(first == ["n1"])
+    #expect(PhoneMarks.pick(all, order: PhoneMarks.order, keeping: ["n2"], avoiding: [], in: area).contains("n2"))
+  }
+
+  @Test func theBusOnTheMapGoesToBothEnds() throws {
+    let bus = try JSONDecoder().decode(CityBus.self, from: Repo.data("web/public/sf/bus.json"))
+    let rail = try JSONDecoder().decode(CityRail.self, from: Repo.data("web/public/sf/rail.json"))
+    let rows = [PhoneRow(key: .init(line: "7", sign: "Ocean Beach", direction: 1), mode: "bus", times: []),
+                PhoneRow(key: .init(line: "7", sign: "Transit Center", direction: 0), mode: "bus", times: [])]
+    let route = try #require(phoneRoutes(rows, rail: rail, bus: bus) { _ in "#005b95" }.first)
+    #expect(route.paths.count == 2 && route.ends.count == 2)
+    let west = try #require(route.ends.first { $0.name == "Ocean Beach" }), east = try #require(route.ends.first { $0.name == "Transit Center" })
+    #expect(west.at.x < 200 && east.at.x > 900)
+    let stop = try #require(bus.corners(beside: rail).first { $0.name == "Haight St & Pierce St" })
+    #expect(bus.heading("7", direction: 1, at: stop).map(PhoneWay.init(angle:)) == .west)
+    #expect(bus.heading("7", direction: 0, at: stop).map(PhoneWay.init(angle:)) == .east)
+    // A metro line the same way round.
+    let metro = phoneRoutes([PhoneRow(key: .init(line: "N", sign: "Ocean Beach", direction: 1), mode: "metro", times: [])], rail: rail, bus: bus) { _ in "#005b95" }
+    let end = try #require(metro.first?.ends.first)
+    #expect(end.at.x < 300)
+    #expect((metro.first?.stops.count ?? 0) > 10)
+  }
+
+  // MARK: - Notices
+
+  private func service(known: Bool, _ items: String = "") throws -> PublicService {
+    let json = #"{"notices":{"muni":{"known":\#(known),"items":[\#(items)]},"bart":{"known":true,"items":[]}},"elevators":{"known":false,"text":"","stations":[]}}"#
+    return try JSONDecoder().decode(PublicService.self, from: Data(json.utf8))
+  }
+
+  @Test func onlyAnAnswerMeansNoNotices() throws {
+    #expect(try service(known: true).summary(lines: ["7"]).text == "No active notices")
+    #expect(try service(known: false).summary(lines: ["7"]).text == "Notices unavailable")
+    #expect(try !service(known: true).summary(lines: ["7", "Yellow"]).clear)
+    #expect(!ServiceSummary.unknown.clear)
+    let other = #"{"id":"1","header":"The 22 is late","about":[{"line":"22"}]}"#
+    #expect(try service(known: true, other).summary(lines: ["7"]).clear)
+    #expect(try service(known: true, other).summary(lines: ["22"]).text == "1 active notice")
+  }
+
+  // MARK: - Search
+
+  @Test func theSearchFindsStopsAndLines() throws {
+    let bus = try JSONDecoder().decode(CityBus.self, from: Repo.data("web/public/sf/bus.json"))
+    let rail = try JSONDecoder().decode(CityRail.self, from: Repo.data("web/public/sf/rail.json"))
+    let finder = PhoneFinder(rail.stops + bus.corners(beside: rail))
+    let here = CityPlanner.Point(x: 745, y: 480)
+    let found = finder.find("haight pierce", near: here)
+    #expect(found.map(\.stop.name) == ["Haight St & Pierce St"])
+    #expect(finder.find("Haight & Pierce", near: here) == found)
+    #expect(finder.find("22", near: here).allSatisfy { $0.stop.lines.contains("22") })
+    #expect(finder.find("zzz", near: here).isEmpty && finder.find(" ", near: here).isEmpty)
+  }
+
+  // MARK: - The timetable in the app's own planner
+
+  @Test func bundledPlannerListsTheTimetablesBuses() throws {
+    let context = try #require(JSContext())
+    for (name, path) in [("cityNetworkJSON", "shared/data/city-network.json"), ("busJSON", "web/public/sf/bus.json"),
+                         ("timetableJSON", "shared/data/city-timetable.json"), ("demoJSON", "web/public/demo/sf.json")] {
+      context.setObject(String(decoding: try Repo.data(path), as: UTF8.self), forKeyedSubscript: name as NSString)
+    }
+    context.evaluateScript(String(decoding: try Repo.data("shared/data/city-planner.js"), as: UTF8.self))
+    let answer = context.evaluateScript("""
+      CityPlanner.setBuses(JSON.parse(busJSON).routes);
+      CityPlanner.setTimetable(JSON.parse(timetableJSON));
+      const demo = JSON.parse(demoJSON);
+      const vehicles = demo.frames[0].changed.concat(demo.frames[0].upcoming).filter(v => v.bus);
+      const stop = JSON.parse(busJSON).routes.find(r => r.line === "7").stops.find(s => s.name === "Haight St & Pierce St");
+      JSON.stringify(CityPlanner.timetabled([stop], vehicles, demo.recordedAt));
+      """)?.toString()
+    #expect(context.exception == nil)
+    let planned = try JSONDecoder().decode([[CityPlanner.Arrival]].self, from: Data(try #require(answer).utf8))
+    let first = try #require(planned.first)
+    #expect(Set(first.map(\.line)).isSuperset(of: ["7"]))
+    #expect(first.allSatisfy { $0.tone == .scheduled && $0.id.isEmpty && $0.at > now })
+  }
+}
