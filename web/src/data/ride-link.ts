@@ -55,7 +55,8 @@ export interface Watched {
  * the same for a link that never was.
  */
 export type Watching =
-  | { state: "waiting" | "ended" }
+  | { state: "waiting" }
+  | { state: "ended" }
   | { state: "live"; known: Known & { vehicle: Watched } }
   | { state: "unavailable"; known: Known }
   | { state: "offline"; known?: Known };
@@ -181,7 +182,7 @@ export function watchRide(link: string, show: (watching: Watching) => void, page
     clearTimeout(timer);
     if (stopped || page.hidden) return;
     // What was live before a long rest isn't any more, and the answer can take a while.
-    if (last.state === "live" && seconds() - last.known.heard > 3 * EVERY) tell(offline(last, seconds()));
+    if ("known" in last && last.known && seconds() - last.known.heard > 3 * EVERY) tell(offline(last, seconds()));
     if (looking || stopped) return;
     looking = true;
     const seen = await look(link, last);
@@ -194,7 +195,12 @@ export function watchRide(link: string, show: (watching: Watching) => void, page
   const tell = (seen: Watching) => {
     last = seen;
     if (seen.state === "ended") stop();
-    show(seen);
+    try {
+      show(seen);
+    } catch (err) {
+      // A mistake in drawing one answer doesn't stop the next.
+      console.error(err);
+    }
   };
   const stop = () => {
     stopped = true;

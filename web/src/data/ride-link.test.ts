@@ -163,6 +163,32 @@ describe("watching one", () => {
     expect(page.removeEventListener).toHaveBeenCalled();
   });
 
+  it("goes on after a mistake in showing it, and drops an old vehicle when it is shown again offline", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let shown = () => {};
+    const page = { hidden: false, addEventListener: (_: string, run: () => void) => void (shown = run), removeEventListener() {} };
+    const seen: Watching[] = [];
+    gives(200, answered);
+    const stop = watchRide(LINK, (w) => {
+      seen.push(w);
+      throw new Error("drawing");
+    }, page as unknown as Document);
+    await vi.advanceTimersByTimeAsync(0);
+    fails();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(seen.at(-1)).toMatchObject({ state: "offline", known: { vehicle } });
+    page.hidden = true;
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    page.hidden = false;
+    // An answer that never comes.
+    answer = () => new Promise(() => {});
+    shown();
+    expect(seen.at(-1)).toEqual({ state: "offline", known });
+    expect(calls).toHaveLength(3);
+    stop();
+    vi.restoreAllMocks();
+  });
+
   it("tells nothing more once it is stopped", async () => {
     gives(200, answered);
     const show = vi.fn();
