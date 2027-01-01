@@ -207,16 +207,24 @@ describe("watching one", () => {
     expect(await look(LINK, first)).toEqual({ state: "ended" });
     vi.setSystemTime(T * 1000);
     answer = after(65, answered);
-    expect(await look(LINK, first)).toEqual({ state: "offline", known: { ...known, vehicle } });
+    expect(await look(LINK, first)).toEqual({ state: "offline", known: { ...known, until: known.until + 65, vehicle } });
     // Its time may be up, or the server may only just have written it.
     vi.setSystemTime(T * 1000);
     answer = after(65, { ...answered, expiresAt: T + 60 });
-    expect(await look(LINK, first)).toEqual({ state: "offline" });
+    expect(await look(LINK, first)).toMatchObject({ state: "offline", known: { until: T + 125 } });
   });
 
   it("doesn't take an odd answer for the end", async () => {
     gives(200, { ...answered, expiresAt: undefined });
     expect(await look(LINK, live)).toEqual({ state: "offline", known: { ...known, vehicle } });
+  });
+
+  it("doesn't keep asking at once while every answer is slow", async () => {
+    answer = after(12, answered);
+    const stop = watchRide(LINK, () => {}, { hidden: false, addEventListener() {}, removeEventListener() {} } as unknown as Document);
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(calls).toHaveLength(2);
+    stop();
   });
 
   it("asks again at once after a slow answer", async () => {

@@ -207,14 +207,13 @@ export async function look(link: string, before: Watching): Promise<Watching> {
     if ([400, 404, 410].includes(res.status)) return { state: "ended" };
     if (!res.ok) throw new Error(`ride: HTTP ${res.status}`);
     const { state, line, stop, stale, expiresAt, generatedAt, vehicle } = await res.json();
-    const until = asked + expiresAt - generatedAt, now = seconds();
+    const now = seconds(), slow = now - asked > PROMPT;
+    // It can't be told how long ago the server wrote a slow one, so neither that its time is up. The next answer says.
+    const until = (slow ? now : asked) + expiresAt - generatedAt;
     if (!Number.isFinite(until)) throw new Error("ride: no end");
     const known = { line, stop, stale, heard: asked, until };
     const seen: Watching = state === "live" && vehicle ? { state, known: { ...known, vehicle } } : { state: "unavailable", known };
-    if (now - asked <= PROMPT) return now < until ? seen : { state: "ended" };
-    // It can't be told how long ago the server wrote it, so neither that the time is up. The next answer says.
-    const old = offline(seen, now);
-    return old.state === "ended" ? { state: "offline" } : old;
+    return slow || now >= until ? offline(seen, now) : seen;
   } catch {
     return offline(before, seconds());
   }
@@ -228,7 +227,7 @@ const EVERY = 15;
  * page is hidden, and looks at once when it is shown again.
  */
 export function watchRide(link: string, show: (watching: Watching) => void, page: Pick<Document, "hidden" | "addEventListener" | "removeEventListener"> = document): () => void {
-  let last: Watching = { state: "waiting" }, timer: ReturnType<typeof setTimeout> | undefined, looking = false, stopped = false;
+  let last: Watching = { state: "waiting" }, timer: ReturnType<typeof setTimeout> | undefined, looking = false, again = false, stopped = false;
   const next = async () => {
     clearTimeout(timer);
     if (stopped || page.hidden) return;
@@ -240,7 +239,9 @@ export function watchRide(link: string, show: (watching: Watching) => void, page
     looking = false;
     // `stopped` can have changed meanwhile.
     if (stopped) return;
-    if (seen.state !== "ended") timer = setTimeout(next, seconds() - asked > PROMPT ? 0 : EVERY * 1000);
+    // At once after a slow answer, but not time after time, as when the server is in trouble.
+    again = !again && seconds() - asked > PROMPT;
+    if (seen.state !== "ended") timer = setTimeout(next, again ? 0 : EVERY * 1000);
     tell(seen);
   };
   const tell = (seen: Watching) => {
