@@ -13,6 +13,8 @@ const SOURCES = {
 } as const;
 type Source = keyof typeof SOURCES;
 const TIMEOUT_MS = 10_000;
+/** Seconds that BART's clock may be ahead of ours. An answer from further ahead says nothing about how old it is. */
+const AHEAD = 60;
 /** How long a rider waits when there is no recent answer. */
 const WAIT_MS = 2_000;
 const MOST_BYTES = 1_000_000;
@@ -64,8 +66,12 @@ const text = (value: unknown): string => (typeof value === "string" ? value : ty
 export function madeAt(date: string, time: string): number | null {
   const d = /^(\d\d)\/(\d\d)\/(\d{4})$/.exec(date), t = /^(\d\d?):(\d\d):(\d\d) ([AP])M P([SD])T$/.exec(time);
   if (!d || !t) return null;
+  const [year, month, day] = [Number(d[3]), Number(d[1]) - 1, Number(d[2])];
+  // Date.UTC would take December 32 for January 1.
+  const real = new Date(Date.UTC(year, month, day));
+  if (real.getUTCMonth() !== month || real.getUTCDate() !== day || Number(t[1]) > 23 || Number(t[2]) > 59 || Number(t[3]) > 59) return null;
   const hour = Number(t[1]), h = hour > 12 ? hour : (hour % 12) + (t[4] === "P" ? 12 : 0);
-  return Date.UTC(Number(d[3]), Number(d[1]) - 1, Number(d[2]), h + (t[5] === "D" ? 7 : 8), Number(t[2]), Number(t[3])) / 1000;
+  return Date.UTC(year, month, day, h + (t[5] === "D" ? 7 : 8), Number(t[2]), Number(t[3])) / 1000;
 }
 
 function root(body: string): { json: Json; time: number } {
@@ -136,7 +142,7 @@ export function joinTrains(feed: RtFeed, departures: Departure[], index: TripInd
     found.set(only.tripId, [...(found.get(only.tripId) ?? []), d]);
   }
   return Object.fromEntries([...found].flatMap(([tripId, seen]) => {
-    if (seen.length < (trips[tripId] ? 1 : 2) || new Set(seen.map((d) => `${end(d.destination)} ${d.cars}`)).size > 1) return [];
+    if (new Set(seen.map((d) => d.station)).size < (trips[tripId] ? 1 : 2) || new Set(seen.map((d) => `${end(d.destination)} ${d.cars}`)).size > 1) return [];
     const { cars, delay } = seen.reduce((a, b) => (b.time < a.time ? b : a));
     return cars === null && delay === null ? [] : [[tripId, { ...(cars !== null && { cars }), ...(delay !== null && { delay }) }]];
   }));
@@ -172,7 +178,8 @@ export class BartDetails {
     return { time, known: this.recent("bartElevators", this.lifts, now), text, stations };
   }
 
-  private recent = (source: Source, got: { time: number } | null, now: number) => got !== null && now - got.time < SOURCES[source].lasts;
+  /** By BART's clock and by ours, whichever says it is older. */
+  private recent = (source: Source, held: { time: number } | null, now: number) => held !== null && now - Math.min(held.time, this.got[source] ?? -Infinity) < SOURCES[source].lasts;
 
   private async refresh(source: Source, now: number, held: { time: number } | null): Promise<void> {
     let running = this.inflight.get(source);
@@ -199,8 +206,11 @@ export class BartDetails {
       }
       const body = await res.text();
       if (body.length > MOST_BYTES) throw new Error("too large");
-      if (source === "bartDepartures") this.departures = departuresOf(body);
-      else this.lifts = elevatorsOf(body, this.deps.stations);
+      const departures = source === "bartDepartures" ? departuresOf(body) : null;
+      const lifts = departures ? null : elevatorsOf(body, this.deps.stations);
+      if ((departures ?? lifts)!.time > now + AHEAD) throw new RangeError("from the future");
+      if (departures) this.departures = departures;
+      else this.lifts = lifts;
       this.got[source] = now;
     } catch (err) {
       // Never the message: a network error's can hold the address, and the key is in it.
