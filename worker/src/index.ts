@@ -7,6 +7,7 @@ import type { Snapshot } from "../../shared/src/contract";
 import type { BillingEnv } from "./billing/config";
 import { runJobs } from "./billing/jobs";
 import muniSchedule from "./muni-schedule.json";
+import { CityWeather, type WeatherState, type WeatherStore } from "./context";
 import { MuniSchedule } from "./muni-schedule";
 import { initialState, Poller, type PollerState, type PollerStore } from "./poller";
 import type { PublicView } from "./public-data";
@@ -38,8 +39,23 @@ function sqlStore(storage: DurableObjectStorage): PollerStore {
   };
 }
 
+/** A row of its own, so the weather can't crowd the poller's state. */
+function weatherStore(storage: DurableObjectStorage): WeatherStore {
+  storage.sql.exec("CREATE TABLE IF NOT EXISTS weather_state (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL)");
+  return {
+    load() {
+      const row = storage.sql.exec<{ json: string }>("SELECT json FROM weather_state WHERE id = 1").toArray()[0];
+      return row ? (JSON.parse(row.json) as WeatherState) : null;
+    },
+    save(state) {
+      storage.sql.exec("INSERT OR REPLACE INTO weather_state (id, json) VALUES (1, ?)", JSON.stringify(state));
+    },
+  };
+}
+
 export class TransitHub extends DurableObject<Env> {
   private readonly poller: Poller;
+  private readonly weather: CityWeather;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -53,14 +69,20 @@ export class TransitHub extends DurableObject<Env> {
       store: sqlStore(ctx.storage),
       log: logTo(env),
     });
+    this.weather = new CityWeather({ fetch: (url, init) => fetch(url, init), store: weatherStore(ctx.storage), log: logTo(env) });
   }
 
-  async sfVehicles(buses: boolean | "regional") {
-    return this.poller.sfVehicles(Math.floor(Date.now() / 1000), buses);
+  async sfVehicles(buses: boolean | "regional", patient = false) {
+    return this.poller.sfVehicles(Math.floor(Date.now() / 1000), buses, patient);
   }
 
   async health() {
-    return this.poller.health(Math.floor(Date.now() / 1000));
+    const now = Math.floor(Date.now() / 1000);
+    return { ...(await this.poller.health(now)), weather: this.weather.health(now) };
+  }
+
+  async cityContext() {
+    return this.weather.context(Math.floor(Date.now() / 1000));
   }
 
   async publicJson(view: PublicView) {
@@ -88,11 +110,12 @@ export default {
   async fetch(request, env): Promise<Response> {
     const hub = env.TRANSIT.getByName("corridor");
     return serve(request, env as Env & BillingEnv, {
-      sfVehicles: (buses) => hub.sfVehicles(buses),
+      sfVehicles: (buses, patient) => hub.sfVehicles(buses, patient),
       snapshot: () => hub.snapshot(),
       health: () => hub.health(),
       bartTrains: () => hub.bartTrains(),
       muniSpacing: () => hub.muniSpacing(),
+      cityContext: () => hub.cityContext(),
       publicJson: (view) => hub.publicJson(view),
       ride: (vehicle, trip) => hub.ride(vehicle, trip),
       cache: caches.default,

@@ -7,6 +7,7 @@ import type { CancelledBuses } from "../../shared/src/city-bus-times";
 import type { TripIndex } from "../../shared/src/lines";
 import { corridorVehicles, markOnTrip, muniTrips, muniVehicles, overdueStops } from "../../shared/src/muni";
 import { ALERT_INTERVALS, callsInHour, type Feed, type FetchState, INTERVALS, type PositionBudget, type RequestFeed, reserve, type Scope } from "./budget";
+import type { WeatherHealth } from "./context";
 import { publicCity, type PublicService, publicSnapshot, publicVehicle, type PublicView } from "./public-data";
 import { callsOf, namedCalls, type Sighting } from "./ride";
 import { BartDetails, type BartTrains, type Departure, joinTrains } from "./bart-details";
@@ -71,6 +72,8 @@ export interface Health {
   spacing: { time: number | null; known: boolean; most: Record<Kind, number> };
   /** The most Muni trips at once that it said were cancelled or skip stops, and of the first how many its schedule doesn't have or were over. */
   changes: { time: number | null; most: MostChanges };
+  /** Not part of `status` either. Idle until someone asks for the weather. */
+  weather?: WeatherHealth;
 }
 
 type OtherFeed = Exclude<RequestFeed, Feed>;
@@ -271,8 +274,9 @@ export class Poller {
     return this.build(await this.update(now, "corridor"), now);
   }
 
-  async sfVehicles(now: number, buses: boolean | "regional" = false): Promise<CityFeed> {
-    const state = await this.update(now, "city");
+  /** `patient`: waits for Muni's predictions too, a second as for the others unless they are long out of date, for a screen that won't ask again soon (board.ts). */
+  async sfVehicles(now: number, buses: boolean | "regional" = false, patient = false): Promise<CityFeed> {
+    const state = await this.update(now, "city", patient ? ["muniPositions", "muniTrips", "bart", "regional"] : undefined);
     // Market already gets Muni and BART from its own snapshot. Reuse the
     // same regional poll as All SF without rebuilding the rail fleet.
     if (buses === "regional") {
@@ -413,7 +417,7 @@ export class Poller {
   }
 
   /** `only`: the feeds that this visitor has to wait for. */
-  private async update(now: number, scope: Scope, only?: readonly Feed[]): Promise<PollerState> {
+  private async update(now: number, scope: Scope, only?: readonly RequestFeed[]): Promise<PollerState> {
     const state = await this.load();
     const last: Record<RequestFeed, number | null> = { ...state.attempts, regional: state.positionBudget.caltrain, muniAlerts: null, bartAlerts: null };
     const feeds = reserve(state.attempts, state.positionBudget, now, scope, this.inflight);
@@ -427,7 +431,7 @@ export class Poller {
     // waits for them, and the corridor never waits for the regional feed.
     // Nobody here waits for notices.
     const skip = new Set<RequestFeed>([scope === "city" ? "muniTrips" : "regional", "muniAlerts", "bartAlerts"]);
-    await this.wait([...this.inflight.values()].filter((r) => (only ? isMain(r.feed) && only.includes(r.feed) : !skip.has(r.feed))));
+    await this.wait([...this.inflight.values()].filter((r) => (only ? only.includes(r.feed) : !skip.has(r.feed))));
     return state;
   }
 

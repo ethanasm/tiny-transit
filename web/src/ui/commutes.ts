@@ -1,6 +1,6 @@
 // The rider's saved commutes in this browser. Nothing is sent to the server. No screen uses them yet.
 import { type Commute, putCommute, readCommutes, removeCommute, type Saved } from "../../../shared/src/commutes";
-import { COMMUTES_KEY } from "./account-key";
+import { COMMUTES_KEY, isAway } from "./account-key";
 import type { KeyValue } from "./places";
 
 export function loadCommutes(store: KeyValue | null): Commute[] {
@@ -15,7 +15,7 @@ export function loadCommutes(store: KeyValue | null): Commute[] {
 function keep(store: KeyValue | null, saved: Saved): Saved {
   if ("problem" in saved) return saved;
   try {
-    if (!store) return { problem: "storage" };
+    if (!store || isAway()) return { problem: "storage" };
     store.setItem(COMMUTES_KEY, JSON.stringify(saved.commutes));
     return saved;
   } catch {

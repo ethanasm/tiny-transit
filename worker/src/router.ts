@@ -1,4 +1,5 @@
 // HTTP routes. Anything outside /api/ goes to static assets (null here).
+import type { CityContext } from "../../shared/src/city-weather";
 import type { Snapshot } from "../../shared/src/contract";
 import type { Log } from "./axiom";
 import type { BartTrains } from "./bart-details";
@@ -8,13 +9,16 @@ import type { PublicView } from "./public-data";
 import { scheduleDays } from "./upkeep";
 
 export interface ApiDeps {
-  sfVehicles: (buses: boolean | "regional") => Promise<CityFeed>;
+  /** `patient`: waits for Muni's predictions as well. */
+  sfVehicles: (buses: boolean | "regional", patient?: boolean) => Promise<CityFeed>;
   snapshot: () => Promise<Snapshot>;
   health: () => Promise<Health>;
   /** Each BART train's length and lateness. */
   bartTrains?: () => Promise<BartTrains>;
   /** Late, bunched and widely spaced Muni vehicles. */
   muniSpacing?: () => Promise<MuniSpacing>;
+  /** The weather by neighborhood. */
+  cityContext?: () => Promise<CityContext>;
   /** The free map's data, without times (public-data.ts). */
   publicJson?: (view: PublicView) => Promise<string>;
   /** Shared by everyone at one Cloudflare location. Only the free map's answers go in it. */
@@ -30,7 +34,7 @@ export interface ApiDeps {
 }
 
 /** The only addresses that are logged as they are, so nothing a visitor typed ends up in a log. */
-const ROUTES = new Set(["/api/bart-trains", "/api/muni-spacing", "/api/snapshot", "/api/sf-vehicles", "/api/static", "/api/public/snapshot", "/api/public/sf-vehicles", "/api/public/service"]);
+const ROUTES = new Set(["/api/bart-trains", "/api/city-context", "/api/muni-spacing", "/api/snapshot", "/api/sf-vehicles", "/api/static", "/api/public/snapshot", "/api/public/sf-vehicles", "/api/public/service"]);
 /** Seconds that one answer of the free map serves everyone. */
 const SHARED = 5;
 
@@ -123,6 +127,14 @@ async function answer(request: Request, url: URL, deps: ApiDeps): Promise<Respon
     } catch (err) {
       (deps.log ?? console.error)(JSON.stringify({ event: "muni_spacing_failed", error: err instanceof Error ? err.name : "unknown" }));
       return json(JSON.stringify({ error: "Muni spacing unavailable" }), 503, "no-store");
+    }
+  }
+  if (pathname === "/api/city-context" && deps.cityContext) {
+    try {
+      return json(JSON.stringify(await deps.cityContext()), 200, "no-store");
+    } catch (err) {
+      (deps.log ?? console.error)(JSON.stringify({ event: "city_context_failed", error: err instanceof Error ? err.name : "unknown" }));
+      return json(JSON.stringify({ error: "weather unavailable" }), 503, "no-store");
     }
   }
   const view = publicView(url);

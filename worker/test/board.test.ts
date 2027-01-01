@@ -40,8 +40,8 @@ beforeEach(async () => {
 
 const send = (method: string, path: string, headers: Record<string, string> = {}, body?: unknown) =>
   serve(new Request(`${ORIGIN}/api/board${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), env, {
-    sfVehicles: async (buses) => {
-      feeds.push(buses);
+    sfVehicles: async (...asked) => {
+      feeds.push(asked);
       await meanwhile();
       if (down) throw new Error("feeds are down");
       return CITY;
@@ -106,7 +106,7 @@ describe("pairing", () => {
     const { code, key, expiresAt } = await start();
     expect(code).toMatch(/^\d{6}$/);
     expect(expiresAt).toBe(T + CODE_SECONDS);
-    expect(await json(await trade(key), 202)).toEqual({ state: "waiting", expiresAt, ask: 5 });
+    expect(await json(await trade(key), 202)).toEqual({ state: "waiting", lasts: CODE_SECONDS, expiresAt, ask: 5 });
     now += 30;
     const found = await json<{ id: string }>(await find(code), 200);
     expect(found).toEqual({ id: expect.any(String), kind: "tv", startedAt: T });
@@ -114,8 +114,8 @@ describe("pairing", () => {
     expect((await trade(key)).status).toBe(202);
     expect(await json(await confirm(found.id), 200)).toEqual({ confirmed: true });
     const { token } = await json<{ token: string }>(await trade(key), 201);
-    expect(await json(await read(token), 200)).toEqual({ generatedAt: now, refresh: 45, city: CITY });
-    expect(feeds).toEqual([true]);
+    expect(await json(await read(token), 200)).toEqual({ generatedAt: now, refresh: 90, city: CITY });
+    expect(feeds).toEqual([[true, true]]);
     expect(await list()).toEqual([{ id: found.id, kind: "tv", pairedAt: now, seenAt: now }]);
   });
 
@@ -232,6 +232,8 @@ describe("limits", () => {
     await start("192.0.2.1");
     expect(events()).toContainEqual(expect.objectContaining({ event: "limit.warning", limit: "board_codes", used: 40, cap: MOST_CODES }));
     while (rows("board_pairings") < MOST_CODES) fill.run(crypto.randomUUID(), T + 60);
+    // The first place gives up all but one of its five. After that nobody has more than anybody else.
+    for (let i = 1; i < MOST_CODES_PER_SOURCE; i++) await start(`203.0.113.${i}`);
     expect((await send("POST", "/pair", { "cf-connecting-ip": "192.0.2.2" }, { kind: "tv" })).status).toBe(503);
     expect(events()).toContainEqual(expect.objectContaining({ event: "board_codes_full", alert: "action" }));
     now += 60;
@@ -243,9 +245,41 @@ describe("limits", () => {
     const one = await ask(() => "192.0.2.1", 20);
     expect(one.map((r) => r.status).sort()).toEqual([...Array(MOST_CODES_PER_SOURCE).fill(201), ...Array(20 - MOST_CODES_PER_SOURCE).fill(429)]);
     const many = await ask((i) => `198.51.100.${i}`, MOST_CODES + 10);
-    expect(many.filter((r) => r.status === 201)).toHaveLength(MOST_CODES - MOST_CODES_PER_SOURCE);
-    expect(many.filter((r) => r.status === 503)).toHaveLength(10 + MOST_CODES_PER_SOURCE);
+    // All but one, which the first place keeps.
+    expect(many.filter((r) => r.status === 201)).toHaveLength(MOST_CODES - 1);
+    expect(many.filter((r) => r.status === 503)).toHaveLength(11);
     expect(rows("board_pairings")).toBe(MOST_CODES);
+  });
+
+  it("takes a code from whoever has the most when none are left, and never one that was confirmed", async () => {
+    // Ten places with five each, as many as they can have.
+    const held = [];
+    for (let i = 0; i < MOST_CODES; i++) {
+      held.push(await start(`198.51.100.${i % 10}`));
+    }
+    const safe = held[0]!;
+    await json(await confirm((await json<{ id: string }>(await find(safe.code), 200)).id), 200);
+    const mine = await start("192.0.2.1");
+    expect(rows("board_pairings")).toBe(MOST_CODES);
+    expect((await trade(mine.key)).status).toBe(202);
+    // Of a place that has five still unconfirmed, so not the first one's.
+    const gone = (await Promise.all(held.map(({ key }) => trade(key)))).map((r) => r.status);
+    expect(gone[0]).toBe(201);
+    expect(gone.filter((s) => s === 410)).toHaveLength(1);
+    expect(gone.indexOf(410) % 10).not.toBe(0);
+  });
+
+  it("needs as many places as there are codes to shut everyone else out, also all at once", async () => {
+    const from = (n: number, net: string) => Promise.all(Array.from({ length: n }, (_, i) => send("POST", "/pair", { "cf-connecting-ip": `${net}.${i}` }, { kind: "tv" })));
+    for (let i = 0; i < MOST_CODES; i++) await start(`198.51.100.${i % 10}`);
+    const many = await from(MOST_CODES, "192.0.2");
+    expect(many.filter((r) => r.status === 201).length).toBeGreaterThan(30);
+    expect(rows("board_pairings")).toBe(MOST_CODES);
+    await from(MOST_CODES, "203.0.113");
+    await from(MOST_CODES, "203.0.114");
+    expect(rows("board_pairings")).toBe(MOST_CODES);
+    expect((d1.sqlite.prepare("SELECT MAX(n) AS n FROM (SELECT COUNT(*) AS n FROM board_pairings GROUP BY source_hash)").get() as { n: number }).n).toBe(1);
+    expect((await send("POST", "/pair", { "cf-connecting-ip": "192.0.3.1" }, { kind: "tv" })).status).toBe(503);
   });
 
   it("limits a person's screens, also when they are confirmed at once", async () => {

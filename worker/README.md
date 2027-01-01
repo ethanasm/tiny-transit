@@ -17,7 +17,16 @@ The Worker and one Durable Object share upstream requests across visitors. The a
 | `/api/public/service` | Muni's and BART's service notices, BART's elevators that are out, and the Muni trips that are cancelled or skip stops. `known: false` means the list couldn't be read, is too old or was too long to keep whole, which isn't the same as no notices |
 | `/api/bart-trains` | Needs a pass. How many cars each BART train has and how late it is, by trip id, and the departures BART has cancelled. A train that can't be told from another is left out. `known: false` means that BART couldn't be read, or that its two lists were made too far apart to match |
 | `/api/muni-spacing` | Needs a pass, and no screen uses it yet. Muni vehicles that are late, bunched or followed by a gap, by trip id, from Muni's own predictions held against its schedule. Each has a `time`, when Muni last heard from its vehicle (of two, the one heard from longer ago), and `expires`, ten minutes later, when to stop showing it. The `time` and `expires` outside the lists are for `known`, and `known: false` means that too little of the service was in the feed or the schedule has ended, so empty lists say nothing. Even with `known: true`, something that is gone from a list may have ended or may only have gone without news, so a screen mustn't show it as over |
+| `/api/city-context` | Needs a pass, and no screen uses it yet. The forecast for twelve neighborhoods, this hour and the next five. See [below](#neighborhood-weather) |
 | `/api/ride` | Doesn't exist until `RIDE_LINKS` is `"on"`. A link to watch one vehicle on one trip. See [below](#ride-links) |
+
+### Neighborhood weather
+
+[`worker/src/context.ts`](src/context.ts) reads the National Weather Service's forecast grid, which is free and needs no key. Each neighborhood is a square about 2.5 km wide with a forecast of its own. They are forecasts, not readings, and a screen has to say so. Each has °F, wind, cloud, humidity, visibility and whether any fog is forecast, by the hour. `null` means that the forecast doesn't say.
+
+The Weather Service is asked only while someone asks here, every 15 minutes at most, and sends the whole forecast only when it has changed. So an app needs to ask no more often than that. If it can't be reached, the last forecast stays until `expires`: three hours after we last checked it or a day after it was made, whichever is sooner. After that `hours` is empty. An app stops showing one at `expires` by itself, and [`shared/src/city-weather.ts`](../shared/src/city-weather.ts) does that and finds the neighborhood of a place. In `/api/health`, `weather` says how many neighborhoods have a forecast, and doesn't change `status`.
+
+If the log has `feed_error` for `weather` with `square moved`, the grid was redrawn: look each neighborhood up again at `api.weather.gov/points/{lat},{lon}`.
 
 ### Late and bunched Muni vehicles
 
@@ -62,12 +71,12 @@ To undo it, take out `RIDE_LINKS`: every link stops working at once. Rows left b
 
 ### Metro Board
 
-[`worker/src/board.ts`](src/board.ts) lets a TV, tablet or computer show the live map on someone's subscription without being signed in. The screen shows a six-digit code, and the subscriber types it in and confirms the screen where they are signed in. No page uses it yet, and it is off until `METRO_BOARD` is `"on"` in [`wrangler.jsonc`](wrangler.jsonc), which needs the maintainer's yes, migration 0009 in the live database, and the privacy policy to say what is kept. A screen that is signed in itself doesn't need any of this.
+[`worker/src/board.ts`](src/board.ts) lets a TV, tablet or computer show the live map on someone's subscription without being signed in. The screen shows a six-digit code, and the subscriber types it in and confirms the screen where they are signed in. No page uses it yet, and it is off until `METRO_BOARD` is `"on"` in [`wrangler.jsonc`](wrangler.jsonc), which needs the maintainer's yes, migration 0009 in the live database, and the privacy policy to say what is kept. A screen that is signed in itself doesn't need any of this. The screen's side of it, without anything to look at yet, is [`web/src/data/board.ts`](../web/src/data/board.ts).
 
 | Request | From | Answer |
 | --- | --- | --- |
-| `POST /api/board/pair` with `{"kind":"tv"}`, or `tablet`, `computer` or `phone` | Screen | 201 with the `code` to show, a `key` to keep, `expiresAt` and `ask`, the seconds between the next requests. 429 with five codes open from one address. Renew a code that ran out twice at most, and then wait for someone to touch the screen |
-| `POST /api/board/session` with the header `board-key: <key>` | Screen | 202 with the next `ask` while nobody has confirmed it, then 201 with a `token`, once. 410 when the code has run out or the key was used |
+| `POST /api/board/pair` with `{"kind":"tv"}`, or `tablet`, `computer` or `phone` | Screen | 201 with the `code` to show, a `key` to keep, `expiresAt`, `lasts`, the seconds until then, and `ask`, the seconds between the next requests. 429 with five codes open from one address. Renew a code that ran out twice at most, and then wait for someone to touch the screen |
+| `POST /api/board/session` with the header `board-key: <key>` | Screen | 202 with the next `ask` and `lasts` while nobody has confirmed it, then 201 with a `token`, once. 410 when the code has run out or the key was used |
 | `GET /api/board` with the header `board-token: <token>` | Screen | 200 with `city`, which is what `/api/sf-vehicles?buses=1` gives, and `refresh`, the seconds until the next read. 401 once it was removed, so pair again. 402 while there is no subscription, so keep the token and ask again later |
 | `DELETE /api/board` with the same header | Screen | Ends its session |
 | `POST /api/board/find` with `{"code":"482917"}` | Subscriber | 200 with the screen's `id`, `kind` and `startedAt`, to show before confirming. 404 for no such code, 429 after ten tries in 15 minutes, 402 without a subscription |
@@ -78,8 +87,9 @@ To undo it, take out `RIDE_LINKS`: every link stops working at once. Rows left b
 - **The subscriber's requests** take the website's session cookie or the iPhone app's session in `Authorization`. A pass isn't enough, because it doesn't say whose it is. Someone who subscribed on iPhone and never signed in has to sign in first.
 - **A code** lasts ten minutes, or a minute more once confirmed, and works once. It opens nothing by itself: the session goes to whoever has the key, which never leaves the screen.
 - **A session** opens `GET /api/board` and nothing else. The subscription is looked up again every hour. It ends when it is removed, when the account is deleted, or after 30 days without the screen. One that is never used ends after ten minutes.
-- **The limits** are five codes open from one address, 50 in all, five screens for one person and 20 in all. A screen that is always on makes 1,920 requests a day, so 20 take 38% of the Free plan's 100,000. Raise that one only with a bigger plan. Someone with ten addresses can keep all the codes taken, which stops new pairings and logs `board_codes_full`, but not the screens already paired.
+- **The limits** are five codes open from one address, 50 in all, five screens for one person and 20 in all. A screen that is always on makes 960 requests a day, so 20 take 19% of the Free plan's 100,000. Raise that one only with a bigger plan. With none left, the address with the most gives one up to one that has at least two fewer, so it takes 50 addresses (networks, for IPv6) to keep everyone else out. That logs `board_codes_full`, and the screens already paired carry on.
 - **The tables** hold hashes of the codes, keys, tokens and addresses, never the things themselves. Codes and their addresses' hashes are deleted within the hour after they run out.
+- **A read every 90 seconds** shows a screen that is alone Muni as fresh as one every 45 would: its positions are fetched every 150 seconds and its predictions every 240, and the read waits for both, usually a second at most. BART's data is 45 seconds old on average, not 22. While others use the map, Muni's is about 30 seconds older as well, and its positions can be up to 240 seconds old just before a read.
 - **It costs no extra 511 requests** beyond the usual limit, but a screen that is always on keeps the feeds running day and night.
 
 To undo it, take out `METRO_BOARD`: every screen stops at its next read. `DELETE FROM board_displays` also ends the sessions for good. Versions from before it work with the tables there.

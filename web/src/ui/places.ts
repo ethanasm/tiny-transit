@@ -1,6 +1,6 @@
 // The place picker's data: places in corridor order, the lines each one serves, search across the
 // corridor and the city, ride times from the origin and recent places. Pure, no DOM; picker.ts draws it.
-import { RECENTS_KEY } from "./account-key";
+import { isAway, RECENTS_KEY } from "./account-key";
 import { badgeLabel, BART_BADGES } from "./format";
 import type { LineInfo, MapManifest, Place, Snapshot, StaticData } from "@tms/shared";
 import type { Place as CityPlace, Point } from "@tms/shared/city-planner";
@@ -268,7 +268,7 @@ export function saveRecents(store: KeyValue | null, recents: Endpoint[], used: E
     .filter((e, i, a) => a.findIndex((x) => sameEnd(x, e)) === i).slice(0, MAX_RECENTS);
   try {
     // A station's services can change with the filters, so they aren't kept.
-    store?.setItem(RECENTS_KEY, JSON.stringify(next.map((e) => e.corridor?.id ?? (isStation(e) ? { ...e.city!, detail: "Station" } : e.city))));
+    if (!isAway()) store?.setItem(RECENTS_KEY, JSON.stringify(next.map((e) => e.corridor?.id ?? (isStation(e) ? { ...e.city!, detail: "Station" } : e.city))));
   } catch {
     // private mode or full: recents just don't stick
   }

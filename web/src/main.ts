@@ -22,7 +22,7 @@ import { type Followed, followModel, refreshFollowed, routeFor } from "./ui/foll
 import { BESIDE, BottomSheet, keepClear } from "./ui/bottom-sheet";
 import { chipStrip } from "./ui/chip-strip";
 import { coverageControl } from "./ui/coverage";
-import { ACCOUNT_KEY, FORGOTTEN_KEY, forgetPlaces, putAway } from "./ui/account-key";
+import { ACCOUNT_KEY, FORGOTTEN_KEY, forgetPlaces, isAway, putAway } from "./ui/account-key";
 import { credits } from "./ui/credits";
 import { behindNote, hiddenAgenciesKey, readHiddenAgencies } from "./map/agencies";
 import { mapSettings } from "./ui/lighting";
@@ -1191,7 +1191,7 @@ async function start(): Promise<void> {
   // Another tab signed out, found the session over or has someone else signed in. This page still has the
   // last rider's trip, search and view of the map, and so does one that Back brings up as it was.
   const startAgain = () => {
-    if ((store?.getItem(FORGOTTEN_KEY) ?? "") === forgotten) return;
+    if (isAway() || (store?.getItem(FORGOTTEN_KEY) ?? "") === forgotten) return;
     putAway();
     location.replace("/");
   };
