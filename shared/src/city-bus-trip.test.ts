@@ -199,10 +199,31 @@ describe("a started trip on two buses", () => {
       expect(rides(on)[0]).toMatchObject({ endAt: now + 2560, predicted: false, short: undefined });
       // Where the trip ends, it does.
       expect(rides(follow(direct, step, true, [due("v", "49", 0, [[sixteenth, 2260]], 1700)], now + 1700))[0]).toMatchObject({ endAt: now + 2500, predicted: false, short: sixteenth });
+      // Muni had no time for 16th when the trip was planned. Nothing after it comes before it, and what has gone by stays gone.
+      const eddy = "Van Ness Ave & Eddy St", legs = direct.legs.map((l, i) => i === step ? { ...l, calls: [{ name: eddy, at: now + 1700 }, { name: work, at: now + 2500 }] } : l);
+      const slow = (calls: [string, number][], time: number) => rides(follow({ ...direct, legs }, step, true, [onward("v", "49", 0, calls, time)], now + time))[0]!.calls;
+      expect(slow([[eddy, 1700], [sixteenth, 2900]], 1650)).toEqual([{ name: eddy, at: now + 1700 }, { name: work, at: now + 2900 }]);
+      expect(slow([[sixteenth, 2900]], 1800)).toEqual([{ name: eddy, at: now + 1700 }, { name: work, at: now + 2900 }]);
       // Stuck before any of the stops ahead has a time.
       const stuck = follow(direct, step, true, [onward("v", "49", 0, [[corner, 2600]], 1700)], now + 1700);
       expect(rides(stuck)[0]).toMatchObject({ endAt: now + 2600, predicted: false, short: undefined });
     });
+  });
+
+  it.each([["39", 1, 25, 32, 28], ["23", 1, 100, 118, 105], ["36", 0, 8, 20, 11]])("keeps the order of stops on the %s, which passes some names twice, where its times stop", (line, direction, start, end, last) => {
+    const stops = routes.find(r => r.line === line)!.stops!, key = stopsKey(stops), between = Array.from({ length: end - start + 1 }, (_, i) => start + i);
+    const name = (i: number) => stops[i]!.name, spot = (i: number) => ({ x: stops[i]!.x, y: stops[i]!.y });
+    // Each stop a minute after the one before.
+    const at = (i: number) => now + 2000 + (i - start) * 60;
+    const leg: Trip["legs"][0] = { kind: "ride", line, mode: "bus", destination: "", vehicleId: "v", from: name(start), to: name(end), path: [spot(start), spot(end)],
+      minutes: end - start, metres: 0, stops: end - start, wait: 33, startAt: at(start), endAt: at(end), predicted: true, calls: between.slice(1).map(i => ({ name: name(i), at: at(i) })) };
+    const trip: Trip = { legs: [leg], minutes: 60, walking: 0, live: true };
+    const bus = (from: number, late: number, time: number): Vehicle => ({ id: "v", line, x: 0, y: 0, angle: 0, time, direction, destination: "",
+      due: packTimes(key, between.filter(i => i >= from && i <= last).map(index => ({ index, at: at(index) + late })), true) });
+    const waiting = follow(trip, 0, false, [bus(start, 60, now)], now).legs[0]!;
+    expect(waiting).toMatchObject({ startAt: at(start) + 60, endAt: at(end) + 60, calls: leg.calls!.map(c => ({ name: c.name, at: c.at + 60 })) });
+    const then = at(start + 1) + 90, on = follow(trip, 0, true, [bus(start + 2, 60, then)], then).legs[0]!;
+    expect(on).toMatchObject({ endAt: at(end) + 60, calls: leg.calls!.map((c, i) => ({ name: c.name, at: i ? c.at + 60 : c.at })) });
   });
 
   it("gives the next buses' times at the rider's own corner, where a loop passes two of one name", () => {

@@ -87,43 +87,51 @@ export function busesOf(trip: Trip, vehicles: Vehicle[], now: number) {
     return { ...on, sailing, indexes, unsure, short: without && !unsure ? names[last]!.name : undefined };
   }
 
+  /** Where the stops of a ride are in the route's list. Backwards from its end, because a loop can call at one name twice. */
+  function placed(calls: NonNullable<Leg["calls"]>, { run, start, end }: { run: BusRun; start: number; end: number }): number[] {
+    const stops = run.route.stops!, out: number[] = [];
+    let before = end + 1;
+    for (let i = calls.length - 1; i >= 0; i--) {
+      let index = before - 1;
+      while (index > start && stops[index]!.name !== calls[i]!.name) index--;
+      // One that isn't on the route any more is taken to be just before the next.
+      out[i] = before = index > start ? index : before;
+    }
+    return out;
+  }
+
+  /**
+   * Stops past the last one that Muni has a time for, which the bus still gets to. They stay as far apart as they
+   * were, and never before that one.
+   */
+  function onward(calls: NonNullable<Leg["calls"]>, by: number, until: number) {
+    return calls.map(({ name, at }) => ({ name, at: Math.max(at + by, until) }));
+  }
+
   /** The ride's stops and their times once its bus has left. A stop that the bus has passed keeps the time it was last expected there. */
   function aboard(leg: Leg): Own | undefined {
     const mine = leg.calls && ownTrip(leg);
     if (!mine) return;
-    const { sailing, indexes, end, short, unsure } = mine, calls = leg.calls!.slice();
-    // Backwards from the end, because a loop can call at one name twice.
-    let j = indexes.filter(i => i <= end).length - 1, ahead = false;
-    for (let i = calls.length - 1; i >= 0; i--) {
-      const { name, at } = calls[i]!;
-      let k = j;
-      while (k >= 0 && sailing.stops[k]!.place.name !== name) k--;
-      if (k >= 0) {
-        calls[i] = { name, at: Math.round(sailing.at[k]!) };
-        // The stops that it has no times for yet are as far behind as the last that it has.
-        if (unsure && !ahead) for (let n = i + 1; n < calls.length; n++) calls[n] = { ...calls[n]!, at: calls[n]!.at + calls[i]!.at - at };
-        j = k - 1;
-        ahead = true;
-      // Nobody knows about the stops after the one where it turns back.
-      } else if (ahead || !(short || unsure)) calls[i] = { name, at: Math.min(at, Math.round(now) - 1) };
-    }
+    const { sailing, indexes, end, short, unsure } = mine, was = leg.calls!, at = placed(was, mine), last = indexes.at(-1)!;
+    const cut = at.filter(i => i <= last).length;
+    const calls = was.slice(0, cut).map((call, i) => {
+      const k = indexes.indexOf(at[i]!);
+      return { name: call.name, at: k >= 0 ? Math.round(sailing.at[k]!) : Math.min(call.at, Math.round(now) - 1) };
+    });
+    const rest = was.slice(cut), until = Math.round(sailing.at.at(-1)!);
+    // Nobody knows about the stops after the one where it turns back.
+    calls.push(...unsure ? onward(rest, at[cut - 1] === last ? until - was[cut - 1]!.at : 0, until) : rest);
     const exit = indexes.indexOf(end);
-    if (unsure && !ahead) calls.forEach((c, i) => calls[i] = { ...c, at: Math.max(c.at, Math.round(sailing.at.at(-1)!)) });
     return { calls, endAt: calls.at(-1)!.at, predicted: exit >= 0 && sailing.predicted[exit]!, short };
   }
 
-  /**
-   * A bus that is coming, before the rider is on it, while the rider's stop is too far ahead for Muni to give a time.
-   * From the last stop that has one, the rest stay as far apart as they were.
-   */
-  function awaited(leg: Leg, { sailing, indexes, run, start }: NonNullable<ReturnType<typeof ownTrip>>): Own {
-    const a = indexes.indexOf(start), until = Math.round(sailing.at.at(-1)!);
+  /** A bus that is coming, before the rider is on it, while the rider's stop is too far ahead for Muni to give a time. */
+  function awaited(leg: Leg, mine: NonNullable<ReturnType<typeof ownTrip>>): Own {
+    const { sailing, indexes, start } = mine, a = indexes.indexOf(start), until = Math.round(sailing.at.at(-1)!), last = indexes.at(-1)!;
     const startAt = a < 0 ? Math.max(leg.startAt!, until) : Math.round(sailing.at[a]!);
     const known = a < 0 ? [] : sailing.stops.slice(a + 1).map((s, i) => ({ name: s.place.name, at: Math.round(sailing.at[a + 1 + i]!) }));
-    const passed = new Set(run.route.stops!.slice(start + 1, indexes.at(-1)! + 1).map(s => s.name));
-    const was = leg.calls!, next = was.map(c => passed.has(c.name)).lastIndexOf(true) + 1;
-    const from = was[next - 1], shift = known.length && from?.name === known.at(-1)!.name ? known.at(-1)!.at - from.at : startAt - leg.startAt!;
-    const calls = [...known, ...was.slice(next).map(({ name, at }) => ({ name, at: Math.max(at + shift, until) }))];
+    const was = leg.calls!, at = placed(was, mine), cut = at.filter(i => i <= last).length;
+    const calls = [...known, ...onward(was.slice(cut), cut && at[cut - 1] === last ? until - was[cut - 1]!.at : startAt - leg.startAt!, until)];
     return { startAt, endAt: calls.at(-1)!.at, calls, predicted: false, short: undefined };
   }
 
