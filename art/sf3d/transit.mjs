@@ -125,11 +125,6 @@ export function simulated(routes, dense) {
   return fleet;
 }
 
-export function gentle(zoom) {
-  const t = Math.min(1, Math.max(0, (Math.log2(zoom) - 1) / 2));
-  return 28 * t * t * (3 - 2 * t);
-}
-
 // A deterministic overlap at Fourth and Market. Snap the common control
 // separately to each service's own directed shape, never across levels.
 export function crossing(routes) {

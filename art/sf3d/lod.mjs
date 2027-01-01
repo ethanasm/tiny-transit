@@ -49,6 +49,18 @@ function cells(rows, point) {
   return groups.values();
 }
 
+// Keep the existing representation through small reversals around 4×.
+// Overhead cache and local detail must use the same decision.
+export function closeRange(wasClose, zoom) {
+  return wasClose ? zoom > 3.6 : zoom >= 4.4;
+}
+
+// A gesture can postpone new work but cannot evict a visible cell.
+// Keep extra space around resident cells for panning and tracking.
+export function retainDetail(active, distance, defer) {
+  return active ? distance < 510 : !defer && distance < 420;
+}
+
 export function detailLayers(map, rows, trees) {
   const tiles = [];
   const roofs = new T.Group();
@@ -59,29 +71,40 @@ export function detailLayers(map, rows, trees) {
     const { min, max } = mesh.geometry.boundingBox;
     tiles.push({ mesh, plain: mesh.material, bounds: new T.Box2(min, max) });
   }
-  const treeGroups = [...cells(trees, (p) => p)];
+  const treeGroups = [...cells(trees, (p) => p)].map((points) => ({
+    points,
+    bounds: new T.Box2().setFromPoints(points.map(([x, y]) => new T.Vector2(x, y))),
+  }));
+  const focus = new T.Vector2();
   let texture;
-  const crowns = [];
-  return function update(view, settings, defer) {
-    roofs.visible = settings.blocks;
-    const near = !defer && view.zoom >= 4 && view.tilt > 0;
-    const material = near && settings.texture;
-    if (material && !texture && trees.length) {
-      texture = tiles[0].plain.clone();
-      texture.map = proxyTexture();
+  return function update(view, settings, near, defer) {
+    const state = { deferred: false, crowns: 0, facades: 0 };
+    focus.set(view.center.x, view.center.y);
+    function visible(cell, enabled) {
+      const distance = cell.bounds.distanceToPoint(focus);
+      cell.active = near && enabled && retainDetail(cell.active, distance, defer);
+      if (near && enabled && !cell.active && distance < 420) state.deferred = true;
+      return cell.active;
     }
-    const focus = new T.Vector2(view.center.x, view.center.y);
-    for (const { mesh, plain, bounds } of tiles) {
-      mesh.material = material && texture && bounds.distanceToPoint(focus) < 420 ? texture : plain;
+    roofs.visible = settings.blocks;
+    for (const tile of tiles) {
+      const { mesh, plain } = tile;
+      const textured = visible(tile, settings.blocks && settings.texture && view.tilt > 0);
+      if (textured && !texture) {
+        texture = plain.clone();
+        texture.map = proxyTexture();
+      }
+      if (textured) state.facades++;
+      mesh.material = textured ? texture : plain;
       mesh.geometry.setDrawRange(0, view.tilt === 0 ? mesh.userData.roofCount : Infinity);
     }
-    const showTrees = !defer && settings.canopies && view.zoom >= 4;
-    if (showTrees && !crowns.length) {
-      for (const group of treeGroups) crowns.push(canopies(map, group));
+    for (const group of treeGroups) {
+      if (visible(group, settings.canopies)) {
+        group.mesh ??= canopies(map, group.points);
+        state.crowns += group.points.length;
+      }
+      if (group.mesh) group.mesh.visible = group.active;
     }
-    for (const mesh of crowns) {
-      const { center, radius } = mesh.boundingSphere;
-      mesh.visible = showTrees && Math.hypot(center.x - focus.x, center.y - focus.y) < 420 + radius;
-    }
+    return state;
   };
 }

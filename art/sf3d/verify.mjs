@@ -121,7 +121,7 @@ async function journey(width, height) {
   await page.click("#home");
   await page.selectOption("#search", "F-outbound-0");
   await page.click("#plus");
-  assert.equal((await state(page)).tilt, 0);
+  assert.ok((await state(page)).tilt > 0);
   await capture(page, width + "-vehicle");
   await page.click("#follow");
   assert.ok((await state(page)).following);
@@ -142,7 +142,8 @@ async function journey(width, height) {
   assert.equal((await state(page)).zoom, 1);
   await capture(page, width + "-reset");
   console.log("journey", width, Date.now() - start, "ms including screenshots");
-  await page.selectOption("#camera", "Gentle");
+  assert.equal(await page.locator("#camera").count(), 0);
+  assert.ok(await page.locator("#tilt").isHidden());
   await page.locator("canvas[tabindex]").focus();
   const point = await clearPoint(page);
   const ground = await page.evaluate(([x, y]) => lab.view.anchor(x, y).toArray(), point);
@@ -157,13 +158,7 @@ async function journey(width, height) {
     const s = await state(page);
     zooms.push([s.zoom, s.tilt]);
   }
-  await capture(page, width + "-gentle");
-  await page.locator("#tilt").evaluate((e) => {
-    e.value = "30";
-    e.dispatchEvent(new Event("input"));
-  });
-  await page.keyboard.press("+");
-  assert.equal((await state(page)).tilt, 30);
+  await capture(page, width + "-zoom");
   await page.click("#home");
   if (width < 1000) {
     const session = await page.context().newCDPSession(page);
@@ -199,6 +194,15 @@ async function journey(width, height) {
   await page.waitForFunction(() => lab.fleet.length === 11);
   await capture(page, width + "-recorded");
   assert.equal(await page.evaluate(() => lab.fleet.filter((v) => v.source === "estimated").length), 2);
+  await page.goto(url + "?lab");
+  await ready(page);
+  assert.ok(await page.locator("#tilt").isVisible());
+  await page.locator("#tilt").evaluate((e) => {
+    e.value = "30";
+    e.dispatchEvent(new Event("input"));
+  });
+  await page.keyboard.press("+");
+  assert.equal((await state(page)).tilt, 30);
   await page.close();
 }
 
@@ -447,12 +451,11 @@ async function detailSwitch() {
   await page.selectOption("#search", "N-outbound-0");
   await page.evaluate(() => {
     const v = lab.view;
-    v.tilt = 30;
-    v.zoom = 4.1;
+    v.zoom = 12;
     v.update();
   });
-  await page.waitForFunction(() => lab.stats().deferred, { polling: "raf" });
-  await page.waitForFunction(() => !lab.stats().deferred);
+  await page.waitForFunction(() => lab.stats().crowns && lab.stats().facades && !lab.stats().deferred);
+  await page.waitForTimeout(350);
   assert.equal((await state(page)).selection, "N-outbound-0");
   const count = await page.evaluate(() => lab.stats().traceRedraws);
   await page.click("#play");

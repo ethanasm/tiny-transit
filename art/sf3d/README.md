@@ -18,7 +18,8 @@ npm test
 npm start
 ```
 
-Open [the study](http://127.0.0.1:5174/). Run `node verify.mjs` in a
+Open [the study](http://127.0.0.1:5174/). Run `node verify.mjs` and
+`node stability.mjs` in a
 second shell in this directory with Playwright Chromium installed. Set
 `CHROMIUM` to use a system Chromium executable. Set `CAPTURES` to an
 output directory outside the checkout for screenshots. These checks
@@ -44,14 +45,17 @@ offline page, checks for zero requests and exercises the return link.
 ## Controls
 
 Drag to pan, use the wheel, pinch or +/− to zoom, and twist or use
-left/right to orbit. Up/down adjust tilt. Home or N ↑ fits the entire
+left/right to orbit. Home or N ↑ fits the entire
 slice, north up. Find a station or vehicle with the native picker,
 which also supports type-ahead. Select a badge and choose Follow.
 A manual gesture interrupts tracking. The selection survives a reset.
 
-Manual starts directly overhead. Gentle adds up to 28 degrees of tilt
-between 2× and 8× unless overridden. Reduced motion starts paused and
-disables follow and automatic tilt. The separate Reference camera uses
+The camera stays overhead until about 2×. Tilt follows log zoom directly,
+using 46° × smoothstep(0.215, 0.98, log(zoom) / log(24)). Reversing the
+gesture retraces the same curve. Releasing it adds no animation. Reduced
+motion starts paused and disables follow and automatic tilt. For lab
+comparisons, try `?curve=gentle` (28° peak) or `?lab` (tilt slider and
+up/down arrows). The separate Reference camera uses
 a vertical field of view of 46.5°, eye (2490, 2245, 605), target
 (1825, 1815, 40). Use [1920 × 1080](http://127.0.0.1:5174/?reference&clean)
 for the unlabelled comparison. The comparison includes only this finite
@@ -94,21 +98,22 @@ slice. Reset after inspecting it.
   compare 60% drawing-buffer resolution with full-resolution controls.
   No production artwork, shadows, fog or citywide streaming is included.
 
-Below 4× at zero tilt, one 1536 × 1536 texture holds the static overview.
-Layer changes, new detail and graphics recovery invalidate it. Moving
-vehicles and labels render separately. At 4× and above, the study draws
-nearby canopy instances and adds the test texture on tilted views.
-Camera manipulation defers these two details until the first frame at
-least 200 ms after the last change. Follow alone allows them to return.
-The switch is discrete. Compare both sides of 4× when checking quality.
+Close detail enters at 4.4× and exits at 3.6×. Between those scales
+the previous state holds. Outside close range at zero tilt a 1536 × 1536
+texture holds the static overview. Layer changes and graphics recovery
+invalidate it. Vehicles and labels render separately.
+
 Ground and road triangles use 420 m cells. Buildings and trees use 210 m
-cells with a 420 m focus radius for texture and canopy detail. The camera
+cells. In close range, canopy instances and tilted facade textures load
+within 420 m of focus and stay active to 510 m. During manipulation only
+new admissions wait until 200 ms after the last input. Follow alone does
+not extend the wait. The camera
 matrix is shared by traces and pins. Only segments wholly beyond a common
 screen edge are culled in 2D. Badge leaders have their own drawing surface
 so they can move without repainting a stationary route.
 
-For local comparison, append `&detail=always` to `?mode=dense` to show
-close-up detail throughout a gesture. Append `&profile` to expose
+For local comparison, append `&detail=always` to `?mode=dense` to admit
+new cells immediately during a gesture. Append `&profile` to expose
 `lab.stats()` counts and CPU timings in milliseconds for trace drawing,
 label placement and render submission. These timers exclude asynchronous
 GPU work. Profile with a single active browser and no concurrent builds.

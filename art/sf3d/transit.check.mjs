@@ -2,8 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import scene from "./data/scene.json" with { type: "json" };
 import sample from "./data/recorded.json" with { type: "json" };
-import { prepare, position, ingest, simulated, gentle } from "./transit.mjs";
-import { View } from "./camera.mjs";
+import { prepare, position, ingest, simulated } from "./transit.mjs";
+import { closeRange, retainDetail } from "./lod.mjs";
+import { View, pitch } from "./camera.mjs";
 
 scene.routes.forEach(prepare);
 const route = (id) => scene.routes.find((r) => r.id === id);
@@ -80,7 +81,7 @@ test("sparse, stale, reversed, duplicate and reconnect reports", () => {
   assert.equal(sparse.fleet.size, 0);
 });
 
-test("A is flat, B is continuous and pointer anchors survive reversals, tilt and orbit", () => {
+test("zoom drives tilt and pointer anchors survive reversals, tilt and orbit", () => {
   globalThis.matchMedia = () => ({ matches: false });
   for (const [w, h] of [
     [390, 844],
@@ -98,14 +99,16 @@ test("A is flat, B is continuous and pointer anchors survive reversals, tilt and
       close(x, p[0]);
       close(y, p[1]);
     };
-    view.move(p, p, 4);
-    assert.equal(view.tilt, 0);
-    check();
-    view.variant = "Gentle";
-    for (const z of [1, 2.01, 1.99, 2.01, 4, 7.99, 8.01, 7.99, 16, 1]) {
-      view.move(p, p, z / view.zoom);
-      close(view.tilt, gentle(z));
-      check();
+    for (const peak of [46, 28]) {
+      view.maximum = peak;
+      close(pitch(1.9, peak), 0);
+      close(pitch(24 ** 0.5975, peak), peak / 2);
+      close(pitch(24, peak), peak);
+      for (const z of [1, 2.01, 1.99, 2.01, 3.99, 4.01, 3.99, 8, 12, 24, 12, 8, 4, 2, 1]) {
+        view.move(p, p, z / view.zoom);
+        close(view.tilt, pitch(z, peak));
+        check();
+      }
     }
     view.manual = true;
     for (const t of [0, 30, 60]) {
@@ -223,4 +226,21 @@ test("N surface, portal and tunnel traces follow the directed vehicle level", as
       [[], [2, 4], [6, 4]],
     );
   }
+});
+
+test("close detail resists zoom reversals and keeps resident cells during gestures", () => {
+  for (const start of [true, false]) {
+    let near = start;
+    for (let i = 0; i < 26; i++) {
+      near = closeRange(near, i % 2 ? 3.99 : 4.01);
+      assert.equal(near, start);
+    }
+  }
+  assert.equal(closeRange(false, 4.4), true);
+  assert.equal(closeRange(true, 3.6), false);
+  assert.equal(retainDetail(false, 419, true), false);
+  assert.equal(retainDetail(false, 419, false), true);
+  assert.equal(retainDetail(true, 421, true), true);
+  assert.equal(retainDetail(false, 421, false), false);
+  assert.equal(retainDetail(true, 510, false), false);
 });

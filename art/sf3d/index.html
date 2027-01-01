@@ -8,7 +8,7 @@
   <main>
     <canvas
       tabindex="0"
-      aria-label="Downtown map. Drag to pan, use plus and minus to zoom, arrows to rotate or tilt, Home to reset."
+      aria-label="Downtown map. Drag to pan, use plus and minus to zoom, left and right arrows to rotate, Home to reset."
     ></canvas>
     <div id="labels"></div>
     <dialog id="pick">
@@ -34,12 +34,7 @@
         <strong id="name"></strong><button id="follow">Follow</button
         ><button id="clear" aria-label="Clear selection">×</button>
       </div>
-      <div class="row">
-        <select id="camera" aria-label="Camera">
-          <option>Manual</option>
-          <option>Gentle</option>
-          <option>Reference</option>
-        </select>
+      <div class="row" id="lab-tilt" hidden>
         <label>Tilt <input id="tilt" type="range" min="0" max="60" value="0" /><output>0°</output></label>
       </div>
       <div class="row">

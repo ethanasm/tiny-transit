@@ -1,5 +1,5 @@
 import * as T from "./node_modules/three/build/three.module.min.js";
-import { overview, detailLayers } from "./lod.mjs";
+import { overview, detailLayers, closeRange } from "./lod.mjs";
 import { ground, landmarks, colors, vehicles } from "./model.mjs";
 import { ingest, prepare, position, simulated, crossing, describe } from "./transit.mjs";
 import { View, gestures } from "./camera.mjs";
@@ -27,7 +27,8 @@ if (bundled) {
 }
 const bare = mode === "bare";
 const dense = ["dense", "incoming", "soak"].includes(mode);
-const view = new View();
+const view = new View({ maximum: params.get("curve") === "gentle" ? 28 : 46, lab: params.has("lab") });
+$("lab-tilt").hidden = !view.lab;
 const scene = new T.Scene();
 const status = $("status");
 const retry = $("retry");
@@ -98,7 +99,7 @@ async function start() {
   const resize = () => {
     dirty = true;
     renderer.setSize(innerWidth, innerHeight, false);
-    if ($("camera").value === "Reference") view.reference();
+    if (view.preset) view.reference();
     else view.update();
   };
   view.reset();
@@ -192,28 +193,13 @@ async function start() {
     }
   }
   function leavePreset() {
-    if (view.variant === "Reference") {
-      view.variant = "Manual";
-      $("camera").value = "Manual";
-    }
+    if (!view.preset) return;
+    view.preset = false;
+    view.manual = view.lab;
   }
   function reset() {
     stopFollow();
-    if (view.variant === "Reference") view.variant = "Manual";
-    $("camera").value = view.variant;
     view.reset();
-  }
-  function changeCamera() {
-    stopFollow();
-    if (view.variant === "Reference") view.reset();
-    view.variant = $("camera").value;
-    if (view.variant === "Reference") view.reference();
-    else {
-      view.manual = false;
-      view.tilt = 0;
-      const p = [innerWidth / 2, innerHeight / 2];
-      view.move(p, p);
-    }
   }
   function advance() {
     for (const item of fleet) {
@@ -304,8 +290,8 @@ async function start() {
     $("play").textContent = playing ? "Pause" : "Play";
   };
   $("home").onclick = reset;
-  $("camera").onchange = changeCamera;
   $("tilt").oninput = () => {
+    if (!view.lab) return;
     leavePreset();
     view.manual = true;
     view.tilt = +$("tilt").value;
@@ -338,11 +324,8 @@ async function start() {
       playing = false;
       $("play").textContent = "Play";
       stopFollow();
-      if (!view.manual) {
-        view.tilt = 0;
-        view.update();
-      }
     }
+    if (!view.manual) view.update();
     updateSelection();
   };
   // A stationary tap on the crossing linework offers the same choices
@@ -517,7 +500,8 @@ async function start() {
   let renderedView = -1,
     settleAt = 0;
   let flat = false;
-  let deferred = false;
+  let near = false;
+  let detailStats = { deferred: false, crowns: 0, facades: 0 };
   function frame() {
     const now = clock(),
       dt = Math.min(now - last, 0.25);
@@ -542,7 +526,7 @@ async function start() {
     }
     // Check for user camera changes before the follow step below. Tracking
     // alone should not keep close-up detail suspended indefinitely.
-    if (deferDetail && renderedView !== -1 && renderedView !== view.revision && view.variant !== "Reference")
+    if (deferDetail && renderedView !== -1 && renderedView !== view.revision && !view.preset)
       settleAt = now + 0.2;
     if (settleAt && now >= settleAt) {
       settleAt = 0;
@@ -571,10 +555,9 @@ async function start() {
     scene.scale.z = 0.04 + 0.96 * Math.min(1, view.tilt / 24);
     renderedView = view.revision;
     const renderStart = profiling && performance.now();
-    flat = view.tilt === 0 && view.zoom < 4 && (bare || !!layer);
-    deferred = settleAt > 0 && view.zoom >= 4;
-    // Never populate the overview with a previously visible canopy layer.
-    layer?.(view, settings, deferred);
+    near = closeRange(near, view.zoom);
+    flat = view.tilt === 0 && !near && (bare || !!layer);
+    if (layer) detailStats = layer(view, settings, near, settleAt > 0);
     plan.show(flat, bodies);
     drawFleet(
       fleet.filter((item) => {
@@ -623,7 +606,7 @@ async function start() {
     stats: () => ({
       calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
-      ...(profiling ? { ...timings, flat, deferred, traceRedraws } : {}),
+      ...(profiling ? { ...timings, flat, near, ...detailStats, traceRedraws } : {}),
       matched: observed.size,
       ingestions,
     }),
@@ -638,10 +621,7 @@ async function start() {
       plan.invalidate();
     },
   };
-  if (params.has("reference")) {
-    $("camera").value = "Reference";
-    changeCamera();
-  }
+  if (params.has("reference")) view.reference();
   status.textContent = "";
   frame();
   renderer.setAnimationLoop(frame);

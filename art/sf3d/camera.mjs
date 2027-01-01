@@ -1,23 +1,34 @@
 import * as T from "./node_modules/three/build/three.module.min.js";
-import { gentle } from "./transit.mjs";
 
 const rad = Math.PI / 180;
 const ground = new T.Plane(new T.Vector3(0, 0, 1), 0);
 const ray = new T.Raycaster();
 const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
 
+// The same pinch scale always produces the same pitch, including on
+// reversal. There is no independent animation on pointer release.
+export function pitch(zoom, maximum = 46) {
+  const u = Math.log(zoom) / Math.log(24);
+  const t = clamp((u - 0.215) / (0.98 - 0.215), 0, 1);
+  return maximum * t * t * (3 - 2 * t);
+}
+
 export class View {
   camera = new T.PerspectiveCamera(46.5, 1, 1, 12000);
   center = new T.Vector3();
   projection = new T.Matrix4();
   motion = matchMedia("(prefers-reduced-motion: reduce)");
-  variant = "Manual";
+  constructor({ maximum = 46, lab = false } = {}) {
+    this.maximum = maximum;
+    this.lab = lab;
+  }
   reset() {
     this.center.set(1560, 1600, 0);
     this.zoom = 1;
     this.tilt = 0;
     this.bearing = 0;
-    this.manual = false;
+    this.manual = this.lab;
+    this.preset = false;
     this.update();
   }
   get fit() {
@@ -26,6 +37,7 @@ export class View {
   }
   revision = 0;
   update() {
+    if (!this.manual) this.tilt = this.motion.matches ? 0 : pitch(this.zoom, this.maximum);
     this.revision++;
     const c = this.camera;
     const b = this.bearing * rad,
@@ -45,6 +57,7 @@ export class View {
     this.projection.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
   }
   reference() {
+    this.preset = true;
     this.center.set(1825, 1815, 40);
     this.zoom = this.fit / Math.hypot(665, 430, 565);
     this.bearing = 180 + Math.atan2(665, 430) / rad;
@@ -70,7 +83,6 @@ export class View {
     const a = this.anchor(...from);
     this.zoom = clamp(this.zoom * scale, 1, 64);
     this.bearing = (this.bearing + orbit + 360) % 360;
-    if (!this.manual && !this.motion.matches) this.tilt = this.variant === "Gentle" ? gentle(this.zoom) : 0;
     this.update();
     const b = this.anchor(...to);
     if (a && b) this.center.add(a.sub(b));
@@ -118,7 +130,11 @@ export function gestures(canvas, view, interrupt, reset) {
     else if (["+", "=", "-"].includes(e.key)) {
       interrupt();
       view.move(mid, mid, e.key === "-" ? 0.8 : 1.25);
-    } else if (e.key.startsWith("Arrow")) {
+    } else if (
+      e.key === "ArrowLeft" ||
+      e.key === "ArrowRight" ||
+      (view.lab && ["ArrowUp", "ArrowDown"].includes(e.key))
+    ) {
       interrupt();
       if (e.key === "ArrowLeft" || e.key === "ArrowRight")
         view.move(mid, mid, 1, e.key === "ArrowLeft" ? -5 : 5);
