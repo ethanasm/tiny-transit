@@ -78,6 +78,7 @@ struct ContentView: View {
       city.clearSelection()
       city.modeFilter = nil
       city.requested = nil
+      if city.camera.size != .zero { city.camera.fit() }
       journey.wanted = nil
       journey.picker = nil
       journey.plan(nil)

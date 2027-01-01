@@ -375,9 +375,12 @@ test("a session that ended by itself takes the recent places too, and someone ne
   await expect(dialog(page)).toContainText("cancelled");
   expect(await kept(page)).not.toBeNull();
   await set("tt-account", "1");
-  await page.goto("/");
+  await page.goto("/?from=powell&to=castro");
   await expect.poll(() => kept(page)).toBeNull();
   await expect(recent(page)).toHaveCount(0);
+  // Nor does signing in lead back to their trip.
+  await bar(page).getByRole("button", { name: "Sign in" }).click();
+  await expect(dialog(page).getByRole("link", { name: "Continue with Google" })).toHaveAttribute("href", "/api/auth/google?return=%2F");
 });
 
 test("a session found over while the search is open takes the places out of it, and it doesn't put them back", async ({ page }) => {
@@ -411,7 +414,7 @@ test("a session found over while the search is open takes the places out of it, 
   expect(await kept(page)).not.toContain("555 Market St");
 });
 
-test("signing in where an earlier session had run out doesn't bring back the last person's places", async ({ page }) => {
+test("signing in where an earlier session had run out doesn't bring back the last person's places", async ({ page, context }) => {
   await server(page, member);
   await page.goto("/");
   // The front page of the closed site can't tell, so both are still there when the next person signs in.
@@ -421,10 +424,15 @@ test("signing in where an earlier session had run out doesn't bring back the las
   }, [PLACES, JSON.stringify(visited)]);
   await page.goto("/?signin=cancelled");
   await expect(recent(page).first()).toBeVisible();
+  const other = await context.newPage();
+  await server(other, member);
+  await other.goto("/");
+  await expect(recent(other).first()).toBeVisible();
   await page.goto("/?signin=ok");
   await expect(page.getByRole("button", { name: "Account", exact: true })).toBeVisible();
   await expect(recent(page)).toHaveCount(0);
   expect(await kept(page)).toBeNull();
+  await expect(recent(other)).toHaveCount(0);
 });
 
 test("deleting an account takes a second step and says what is lost", async ({ page }) => {

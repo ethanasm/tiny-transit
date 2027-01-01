@@ -1186,6 +1186,8 @@ async function start(): Promise<void> {
   const startAgain = () => location.replace("/");
   addEventListener("storage", (e) => {
     if (e.key === ACCOUNT_KEY && e.newValue === null) startAgain();
+    // Someone else may have signed in there.
+    if (e.key === RECENTS_KEY && e.newValue === null) dispatchEvent(new Event(FORGOTTEN));
   });
   let member = false;
   addEventListener("pagehide", () => member = !!store?.getItem(ACCOUNT_KEY));

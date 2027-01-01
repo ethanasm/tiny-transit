@@ -577,6 +577,11 @@ const wasSignedIn = () => {
 /** Where someone has been is not for whoever uses this browser next. */
 function forgetPlaces(): void {
   note(RECENTS_KEY, false);
+  // Signing in leads back to this address.
+  const url = new URL(location.href);
+  url.searchParams.delete("from");
+  url.searchParams.delete("to");
+  history.replaceState(null, "", url.pathname + url.search);
   dispatchEvent(new Event(FORGOTTEN));
 }
 
