@@ -56,11 +56,13 @@ function busTimes(line: string, direction: number | null, updates: NonNullable<R
   const out: StopTime[] = [];
   let goesOn = false;
   for (const u of at ? updates : []) {
+    // With nothing but skipped stops left, the trip ends at the last that it makes.
+    if (u.scheduleRelationship === 1) continue;
     const time = u.arrival ?? u.departure;
     const last = out.at(-1);
     const index = at!.get(u.stopId)?.find((i) => i > (last?.index ?? -1));
     // One that can't be placed still says that the trip goes past the last that can.
-    goesOn = u.scheduleRelationship === 1 || time === null || index === undefined || time < (last?.at ?? 0);
+    goesOn = time === null || index === undefined || time < (last?.at ?? 0);
     if (!goesOn) out.push({ index: index!, at: time! });
   }
   return { times: out, goesOn };
