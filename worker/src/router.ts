@@ -9,7 +9,8 @@ import type { PublicView } from "./public-data";
 import { scheduleDays } from "./upkeep";
 
 export interface ApiDeps {
-  sfVehicles: (buses: boolean | "regional") => Promise<CityFeed>;
+  /** `patient`: waits for Muni's predictions as well. */
+  sfVehicles: (buses: boolean | "regional", patient?: boolean) => Promise<CityFeed>;
   snapshot: () => Promise<Snapshot>;
   health: () => Promise<Health>;
   /** Each BART train's length and lateness. */

@@ -72,8 +72,8 @@ export class TransitHub extends DurableObject<Env> {
     this.weather = new CityWeather({ fetch: (url, init) => fetch(url, init), store: weatherStore(ctx.storage), log: logTo(env) });
   }
 
-  async sfVehicles(buses: boolean | "regional") {
-    return this.poller.sfVehicles(Math.floor(Date.now() / 1000), buses);
+  async sfVehicles(buses: boolean | "regional", patient = false) {
+    return this.poller.sfVehicles(Math.floor(Date.now() / 1000), buses, patient);
   }
 
   async health() {
@@ -110,7 +110,7 @@ export default {
   async fetch(request, env): Promise<Response> {
     const hub = env.TRANSIT.getByName("corridor");
     return serve(request, env as Env & BillingEnv, {
-      sfVehicles: (buses) => hub.sfVehicles(buses),
+      sfVehicles: (buses, patient) => hub.sfVehicles(buses, patient),
       snapshot: () => hub.snapshot(),
       health: () => hub.health(),
       bartTrains: () => hub.bartTrains(),
