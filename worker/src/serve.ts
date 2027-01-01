@@ -7,7 +7,7 @@ import type { BillingEnv } from "./billing/config";
 import { accountHooks, handleBilling } from "./billing/routes";
 import { frontDoor } from "./front-door";
 import { type ApiDeps, handleApi } from "./router";
-import { handleShare, type RideData } from "./share";
+import { forgetRides, handleShare, type RideData } from "./share";
 
 const STATIC_JSON = JSON.stringify(staticData);
 
@@ -17,9 +17,14 @@ export type TransitData = Pick<ApiDeps, "sfVehicles" | "snapshot" | "health" | "
 export type ServeEnv = BillingEnv & { ASSETS: { fetch: (request: Request) => Promise<Response> } };
 
 export async function serve(request: Request, env: ServeEnv, data: TransitData, log: Log, waitUntil: (work: Promise<unknown>) => void): Promise<Response> {
+  const hooks = accountHooks(env, { log, waitUntil });
+  const afterDelete = async (userId: string) => {
+    await hooks.afterDelete(userId);
+    await forgetRides(userId, env, log);
+  };
   // The first two are null for every request while the paid app is switched off (no BILLING_MODE).
   // Switched on, the second also turns away live data requests without a pass.
-  return (await handleAccounts(request, env, { log, ...accountHooks(env, { log, waitUntil }) }))
+  return (await handleAccounts(request, env, { log, ...hooks, afterDelete }))
     ?? (await handleBilling(request, env, { log, waitUntil }))
     ?? (await handleShare(request, env, data, { log, waitUntil }))
     ?? (await handleApi(request, { ...data, staticJson: STATIC_JSON, log, waitUntil, revision: env.REVISION }))

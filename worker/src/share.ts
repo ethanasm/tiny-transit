@@ -96,7 +96,6 @@ function readBody(text: string): Record<string, unknown> | null {
  * links by asking for more passes.
  */
 async function subscriber(request: Request, body: Record<string, unknown>, env: BillingEnv, accounts: AccountsConfig, deps: ShareDeps, now: number): Promise<string | Response> {
-  const hash = (who: string) => mac(accounts.secret, "ride link", who);
   const unpaid = () => json({ error: "subscription needed" }, 402);
   // It stands on its own, from an iPhone that may never have signed in.
   if (typeof body.transaction === "string") {
@@ -106,7 +105,7 @@ async function subscriber(request: Request, body: Record<string, unknown>, env: 
     } catch {
       return json({ error: "not a purchase record" }, 400);
     }
-    return bought ? hash(`apple ${bought.originalTransactionId}`) : unpaid();
+    return bought ? makerOf(accounts, "apple", bought.originalTransactionId) : unpaid();
   }
   const app = bearer(request);
   // A browser sends its cookie for other sites too.
@@ -116,8 +115,10 @@ async function subscriber(request: Request, body: Record<string, unknown>, env: 
   const session = token ? await new AccountStore(accounts.db).sessionRow(await sha256(token), now) : null;
   if (!session) return json({ error: "signed out" }, 401);
   const { until } = await new Billing(accounts, billingConfig(env, accounts), deps).access(session.user_id, now);
-  return until === null ? unpaid() : hash(`account ${session.user_id}`);
+  return until === null ? unpaid() : makerOf(accounts, "account", session.user_id);
 }
+
+const makerOf = (accounts: AccountsConfig, kind: "apple" | "account", id: string) => mac(accounts.secret, "ride link", `${kind} ${id}`);
 
 interface Asked {
   vehicle: string;
@@ -144,14 +145,20 @@ async function make(asked: Asked, maker: string, links: Links, data: RideData, d
 
   await links.clear(now);
   const link = secret(), key = secret(), keyHash = await sha256(key), expiresAt = now + LINK_SECONDS;
-  await links.add(await sha256(link), keyHash, maker, ride, expiresAt);
-  const made = await links.has(keyHash, now), { all, own } = await links.count(maker);
-  if (!made) {
-    if (own >= MOST_EACH) return json({ error: "too many links" }, 429);
+  if (!(await links.add(await sha256(link), keyHash, maker, ride, expiresAt))) {
+    const { all, own } = await links.count(maker);
+    // With room in all, it was the maker's own limit, though one of theirs may have ended since.
+    if (own >= MOST_EACH || all < MOST) return json({ error: "too many links" }, 429);
     deps.log(JSON.stringify({ event: "ride_links_full", ...usage(all), alert: "action" }));
     return json({ error: "ride links unavailable" }, 503);
   }
-  if (all === MOST * WARN_AT) deps.log(JSON.stringify({ event: "limit.warning", ...usage(all), threshold: WARN_AT * 100 }));
+  // The link is made by now, so a count that fails costs only the warning.
+  try {
+    const { all } = await links.count(maker);
+    if (all === MOST * WARN_AT) deps.log(JSON.stringify({ event: "limit.warning", ...usage(all), threshold: WARN_AT * 100 }));
+  } catch (err) {
+    deps.log(JSON.stringify({ event: "ride_links_count_failed", error: reason(err) }));
+  }
   return json({ link, key, expiresAt }, 201);
 }
 
@@ -190,6 +197,17 @@ async function end(request: Request, links: Links, now: number): Promise<Respons
   return json({ ended: true });
 }
 
+/** Ends the links of an account that was just deleted. It never fails the deletion: what it leaves ends by itself. */
+export async function forgetRides(userId: string, env: BillingEnv, log: Log): Promise<void> {
+  if (!on(env)) return;
+  try {
+    const accounts = accountsConfig(env);
+    if (accounts) await new Links(accounts.db).remove("maker", await makerOf(accounts, "account", userId));
+  } catch (err) {
+    log(JSON.stringify({ event: "ride_links_forget_failed", error: reason(err) }));
+  }
+}
+
 /** Once an hour: deletes the links that nobody opened again after their time, and logs how many are open. */
 export async function clearRides(env: BillingEnv, overrides: Partial<ShareDeps> = {}): Promise<void> {
   if (!on(env)) return;
@@ -210,13 +228,14 @@ export async function clearRides(env: BillingEnv, overrides: Partial<ShareDeps> 
 class Links {
   constructor(private readonly db: Database) {}
 
-  /** Adds nothing once a limit is reached. Counted in the same statement, so a burst of requests can't get past it. */
-  async add(linkHash: string, keyHash: string, maker: string, r: Ride, expiresAt: number): Promise<void> {
-    await this.db.prepare(
+  /** Whether it was added, which it isn't once a limit is reached. Counted in the same statement, so a burst of requests can't get past it. */
+  async add(linkHash: string, keyHash: string, maker: string, r: Ride, expiresAt: number): Promise<boolean> {
+    return (await this.db.prepare(
       `INSERT INTO ride_links (link_hash, key_hash, maker, vehicle, trip, line, stop, stop_index, arrives, expires_at)
        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-       WHERE (SELECT COUNT(*) FROM ride_links WHERE maker = ?) < ? AND (SELECT COUNT(*) FROM ride_links) < ?`,
-    ).bind(linkHash, keyHash, maker, r.vehicle, r.trip, r.line, r.stop, r.stopIndex, r.arrives, expiresAt, maker, MOST_EACH, MOST).run();
+       WHERE (SELECT COUNT(*) FROM ride_links WHERE maker = ?) < ? AND (SELECT COUNT(*) FROM ride_links) < ?
+       RETURNING 1 AS made`,
+    ).bind(linkHash, keyHash, maker, r.vehicle, r.trip, r.line, r.stop, r.stopIndex, r.arrives, expiresAt, maker, MOST_EACH, MOST).first()) !== null;
   }
 
   find(hash: string, now: number): Promise<(Ride & { expiresAt: number }) | null> {
@@ -232,7 +251,7 @@ class Links {
     await this.db.prepare("UPDATE ride_links SET arrives = ? WHERE link_hash = ?").bind(arrives, hash).run();
   }
 
-  async remove(by: "link_hash" | "key_hash", hash: string): Promise<void> {
+  async remove(by: "link_hash" | "key_hash" | "maker", hash: string): Promise<void> {
     await this.db.prepare(`DELETE FROM ride_links WHERE ${by} = ?`).bind(hash).run();
   }
 

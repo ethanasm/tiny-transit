@@ -116,6 +116,14 @@ const seen = async (link: string) => {
   expect(res.status).toBe(200);
   return await res.json() as { state: string; vehicle: Record<string, unknown> | null; stale: boolean } & Record<string, unknown>;
 };
+/** Runs something just before the links are counted. */
+const beforeCount = (first: () => void) => {
+  const db = d1.db;
+  env.ACCOUNTS = { batch: (s) => db.batch(s), prepare: (sql) => {
+    if (sql.startsWith("SELECT COUNT(*) AS 'all'")) first();
+    return db.prepare(sql);
+  } };
+};
 const rows = () => (d1.sqlite.prepare("SELECT COUNT(*) AS n FROM ride_links").get() as { n: number }).n;
 
 describe("switched off", () => {
@@ -244,6 +252,43 @@ describe("making a link", () => {
     await send("DELETE", { headers: { "ride-key": key } });
     await made();
     expect((await create()).status).toBe(429);
+  });
+
+  it("gives the link that it made, though the count after it fails", async () => {
+    beforeCount(() => { throw new Error("D1 is down"); });
+    const { link } = await made();
+    expect((await watch(link)).status).toBe(200);
+    expect(lines.join()).toContain("ride_links_count_failed");
+  });
+
+  it("raises no alarm when one of their ten ends just as they are refused", async () => {
+    for (let i = 0; i < MOST_EACH; i++) await made();
+    beforeCount(() => void d1.sqlite.exec("DELETE FROM ride_links WHERE rowid = (SELECT MIN(rowid) FROM ride_links)"));
+    expect((await create()).status).toBe(429);
+    expect(lines.join()).not.toContain("ride_links_full");
+  });
+});
+
+describe("deleting the account", () => {
+  const forget = () => serve(new Request(`${ORIGIN}/api/account`, { method: "DELETE", headers: { authorization: `Bearer ${token}` } }), env, {} as never, (l) => lines.push(l), () => {});
+
+  it("ends its links and nobody else's", async () => {
+    const { link } = await made();
+    const other = await (await create(N, (await person("g2")).token)).json() as { link: string };
+    expect((await forget()).status).toBe(200);
+    expect((await watch(link)).status).toBe(410);
+    expect((await watch(other.link)).status).toBe(200);
+  });
+
+  it("works without the table, switched on or off", async () => {
+    d1.sqlite.exec("DROP TABLE ride_links");
+    expect((await forget()).status).toBe(200);
+    expect(lines.join()).toContain("ride_links_forget_failed");
+    lines = [];
+    ({ token } = await person("g1"));
+    env.RIDE_LINKS = undefined;
+    expect((await forget()).status).toBe(200);
+    expect(lines.join()).not.toContain("ride_links");
   });
 });
 
