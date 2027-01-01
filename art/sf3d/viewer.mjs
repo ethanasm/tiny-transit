@@ -40,6 +40,8 @@ async function start() {
     return;
   }
   const renderer = new T.WebGLRenderer({ canvas, context: gl });
+  // Fixed low-resolution stress comparison, independent of the CSS overlays.
+  if (params.has("economy")) renderer.setPixelRatio(0.6);
   renderer.setClearColor("#e5edea");
   const sun = new T.DirectionalLight("#fff4dd", 2.15);
   sun.position.set(0.674, -0.314, 0.669);
@@ -47,10 +49,12 @@ async function start() {
   const water = ground(scene, data);
   landmarks(scene, data.landmarks);
   const drawFleet = vehicles(scene);
+  let dirty = true;
   let layer,
     texture,
     lost = false;
   const resize = () => {
+    dirty = true;
     renderer.setSize(innerWidth, innerHeight, false);
     if ($("camera").value === "Reference") view.reference();
     else view.update();
@@ -65,6 +69,7 @@ async function start() {
   });
   canvas.addEventListener("webglcontextrestored", () => {
     lost = false;
+    dirty = true;
     status.textContent = "";
   });
   const clock = () => performance.now() / 1000;
@@ -82,6 +87,7 @@ async function start() {
   const nodes = new Map();
   const search = $("search");
   function rebuild() {
+    dirty = true;
     $("labels").replaceChildren();
     nodes.clear();
     search.length = 1;
@@ -113,6 +119,7 @@ async function start() {
     $("follow").textContent = "Follow";
   }
   function select(item) {
+    dirty = true;
     stopFollow();
     selected = item;
     $("selection").hidden = !item;
@@ -183,6 +190,7 @@ async function start() {
       const { fleet: matches, rejected } = ingest(data, recording);
       replaceFleet([...matches.values()]);
       $("play").hidden = true;
+      status.textContent = "";
       $("readout").title = JSON.stringify(rejected);
     } catch {
       $("source").value = "Simulation";
@@ -359,6 +367,7 @@ async function start() {
   const setText = (node, text) => {
     if (node.textContent !== text) node.textContent = text;
   };
+  let renderedView = -1;
   function frame() {
     const now = clock(),
       dt = Math.min(now - last, 0.25);
@@ -369,6 +378,10 @@ async function start() {
       observed = ingest(data, recording, observed).fleet;
       incomingAt = now + 15;
     }
+    // A still map only needs a redraw when content or camera state changes.
+    const moving = playing && fleet.length && $("source").value === "Simulation";
+    if (!dirty && !moving && !following && renderedView === view.revision) return;
+    dirty = false;
     if ($("source").value === "Simulation") {
       if (playing) elapsed += dt;
       if (elapsed >= 360) {
@@ -385,6 +398,7 @@ async function start() {
     // Flatten the massing continuously at overhead scale. Tall roofs must
     // not shift across the streets while riders are navigating flat.
     scene.scale.z = 0.04 + 0.96 * Math.min(1, view.tilt / 24);
+    renderedView = view.revision;
     drawFleet(fleet);
     renderer.render(scene, view.camera);
     labels();
@@ -425,6 +439,7 @@ async function start() {
       matched: observed.size,
     }),
     layers(settings) {
+      dirty = true;
       if (layer) layer.visible = settings.blocks;
       if (layer && texture) {
         layer.material.map = settings.texture ? texture : null;
@@ -449,7 +464,8 @@ async function start() {
       const rows = await load("blocks");
       texture = dense ? proxyTexture() : null;
       layer = blocks(scene, rows, texture);
-      status.textContent = "";
+      dirty = true;
+      if (!connected && !lost) status.textContent = "";
       document.body.dataset.ready = "detail";
     } catch {
       failure("Buildings unavailable. Routes still work.", detail);

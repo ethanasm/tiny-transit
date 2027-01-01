@@ -23,11 +23,16 @@ export class View {
     const usable = Math.min(innerWidth - 42, innerHeight - (innerWidth > 1180 ? 80 : 240));
     return (1680 * innerHeight) / (Math.max(140, usable) * 2 * Math.tan((46.5 * rad) / 2));
   }
+  revision = 0;
   update() {
+    this.revision++;
     const c = this.camera;
     const b = this.bearing * rad,
       t = this.tilt * rad;
     c.aspect = innerWidth / innerHeight;
+    // Keep centimetre-scale street offsets distinguishable even at the
+    // flattened overview, where the eye can be several kilometres away.
+    c.near = Math.max(0.5, (this.fit / this.zoom) * 0.08);
     c.updateProjectionMatrix();
     c.position
       .set(-Math.sin(b) * Math.sin(t), -Math.cos(b) * Math.sin(t), Math.cos(t))
