@@ -26,8 +26,10 @@ with Swift 6 strict concurrency and a plain Xcode project.
   the search, the Market Street slider and corridor rail, the account and the first screen
 - `TinyTransit/LiveActivity/` starting, updating and ending the Live Activity; `ActivityPush.swift`
   is the seam for APNs updates
-- `Shared/` code compiled into both the app and the widget extension (activity attributes, line badge)
-- `TinyTransitWidgets/` the widget extension with the Lock Screen and Dynamic Island views
+- `Shared/` code compiled into both the app and the widget extension (activity attributes, line badge, the
+  departures widget's storage, requests and timing)
+- `TinyTransitWidgets/` the widget extension with the Lock Screen and Dynamic Island views, and the unfinished
+  departures widget in Debug builds
 - `TinyTransitTests/` unit tests; they read `shared/fixtures/` from the repo in place
 - `screenshots/` the All SF map, trip options and preview on an iPhone 18 Pro Max simulator
   using recorded and sample positions, plus older Market Street and Live Activity examples
@@ -146,6 +148,26 @@ the app, so it keeps working offline.
   Its domain has to name the app in `web/public/.well-known/apple-app-site-association`.
 - `-paywall welcome` shows the first screen with sample prices in the simulator, and `map` its demo. `failed` and
   `failed-web` show it after a failed payment; `plans`, `account`, `paid` and `thanks` open the screens after it.
+
+### Departures widget (not in releases yet)
+
+The widget waits for its design, so it is only in Debug builds and no screen saves a stop for it. What it is built on:
+
+- **Data:** it downloads the same feed as All SF and works out its stops on the phone with
+  `shared/data/stop-departures.js`, so the server never learns which stop is on a widget. That script is the station
+  boards' code without the trip planner, as a widget may use 30 MB; check that on a phone before it
+  ships. `node tools/city/build-ios.mjs` makes it.
+- **Sign-in:** once a stop is saved, `WidgetDesk` leaves the widget whatever opened the live map (the session, or the
+  App Store's record) and the current pass, in a keychain that only the two share. A clear no removes them with the
+  times. Signing out removes the stops too. A widget without them asks the server nothing. One that uses the App
+  Store's record needs the app opened after each renewal.
+- **Refreshing:** about every 30 minutes, 15 after a failure, and not between 1 and 5 AM in San Francisco. All
+  widgets share one answer.
+- **Old times:** minutes count down for 5 minutes, then only clock times show, and after 45 minutes nothing does.
+- **Still to do:** the design, a screen that saves stops (`commuteStop` in the planner gives a saved commute's; save
+  them again after an update, as the map's coordinates can move), and the App Group
+  `group.me.ethanasm.tinytransit`, which Apple has to know before both parts are signed with it. Without the group
+  nothing is shared, and the widget only says to choose a stop.
 
 ### Parity with the TypeScript
 

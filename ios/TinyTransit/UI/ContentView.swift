@@ -68,6 +68,13 @@ struct ContentView: View {
     }
     // Work out the options as soon as a snapshot lands, not at the next refresh tick.
     .onChange(of: model.store.revision) { _, _ in model.refresh() }
+    // From the widget. A trip under way stays, as its stop is what matters now.
+    .onOpenURL { url in
+      guard let stop = model.access.widgets.stop(for: url), journey.phase != .active, model.followed == nil else { return }
+      (showMenu, showAccount, showCredits, journey.picker) = (false, false, false, nil)
+      city.requested = .init(name: stop.name, detail: "", x: stop.x, y: stop.y)
+      allSF = true
+    }
     // Another All SF trip, or none, ends the last one's Live Activity.
     .onChange(of: journey.id) { old, _ in
       if model.activities.trackedTripId == old { model.activities.end() }
