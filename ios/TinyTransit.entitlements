@@ -10,5 +10,9 @@
 	<array>
 		<string>webcredentials:tiny-transit.ethanasm.me</string>
 	</array>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.me.ethanasm.tinytransit</string>
+	</array>
 </dict>
 </plist>
