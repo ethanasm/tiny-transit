@@ -31,7 +31,12 @@ describe("BART's older API", () => {
     expect(madeAt("12/31/2026", "22:30:03 PM PST")).toBe(T);
     expect(madeAt("07/04/2026", "12:05:00 AM PDT")).toBe(Date.parse("2026-07-04T07:05:00Z") / 1000);
     expect(madeAt("07/04/2026", "12:05:00 PM PDT")).toBe(Date.parse("2026-07-04T19:05:00Z") / 1000);
-    expect(madeAt("", "soon")).toBeNull();
+    expect(madeAt("01/01/2027", "12:00:01 AM PST")! - madeAt("12/31/2026", "11:59:59 PM PST")!).toBe(2);
+    expect(madeAt("01/01/2027", "00:00:01 AM PST")! - madeAt("12/31/2026", "23:59:59 PM PST")!).toBe(2);
+    expect(madeAt("02/29/2028", "1:00:00 AM PST")).not.toBeNull();
+    for (const [date, time] of [["", "soon"], ["12/32/2026", "10:30:03 PM PST"], ["13/01/2026", "10:30:03 PM PST"], ["02/29/2027", "10:30:03 PM PST"], ["00/10/2027", "10:30:03 PM PST"], ["12/31/2026", "24:30:03 PM PST"], ["12/31/2026", "10:60:03 PM PST"]] as const) {
+      expect(madeAt(date, time), `${date} ${time}`).toBeNull();
+    }
   });
 
   it("reads departures, and doesn't believe an odd length", () => {
@@ -75,6 +80,12 @@ describe("which train is which", () => {
     const trains = [trip(airport, ["M16-1", 640]), trip(daly, ["M16-1", 700])];
     expect(join(trains, [{ platform: "1", to: "MLBR" }, { platform: "1", to: "DALY", length: "6" }])).toEqual({ [airport]: { cars: 9, delay: 0 }, [daly]: { cars: 6, delay: 0 } });
   });
+  it("counts two platforms of one station as one, for a trip outside the schedule", () => {
+    const both = [trip("a", ["M16-2", 680], ["M16-1", 900])];
+    const rows = [{}, { platform: "1", minutes: "15" }];
+    expect(join(both, rows)).toEqual({});
+    expect(join([trip("a", ["M16-2", 680], ["M16-1", 900], ["M10-2", 1300])], [...rows, { at: "WOAK", minutes: "21" }])).toEqual({ a: { cars: 9, delay: 0 } });
+  });
   it("leaves out cancelled trains", () => {
     expect(join([trip(A, ["M16-2", 680])], [{ cancelflag: "1" }])).toEqual({});
     expect(join([{ ...trip("a", ["M16-2", 680]), trip: { tripId: "a", relationship: 3 } }], [{}])).toEqual({});
@@ -108,6 +119,30 @@ describe("asking BART", () => {
     await new Promise((done) => setTimeout(done, 0));
     expect(await d.elevators(T + 61)).toMatchObject({ known: true, stations: ["MCAR"] });
     expect(await d.elevators(T + 300)).toMatchObject({ known: false, stations: ["MCAR"] });
+  });
+  it("doesn't take an answer from the future for a fresh one, and keeps the last list it could trust", async () => {
+    for (const wrong of ["12/32/2026", "01/01/2027"]) {
+      const d = make();
+      await d.elevators(T);
+      const at = (date: string, said: string) => new Response(elevators(said).replace("12/31/2026", date));
+      answer = () => at(wrong, "EMBR: platform elevator out");
+      await d.elevators(T + 60);
+      await new Promise((done) => setTimeout(done, 0));
+      expect(await d.elevators(T + 61)).toMatchObject({ known: true, time: T, stations: ["MCAR"] });
+      answer = () => new Response("no", { status: 503 });
+      expect(await d.elevators(T + 3600)).toMatchObject({ known: false, time: T, stations: ["MCAR"] });
+      // BART is right again.
+      answer = () => new Response(elevators("16TH: Platform", "11:31:03 PM PST"));
+      expect(await d.elevators(T + 3660)).toMatchObject({ known: true, stations: ["16TH"] });
+      answer = (url) => new Response(url.includes("etd") ? etd([{}]) : elevators(OUT));
+    }
+    expect(logs.filter((l) => l.feed === "bartElevators" && l.error)).toHaveLength(2);
+  });
+  it("lets BART's clock run a little ahead, without the answer lasting longer for it", async () => {
+    const d = make();
+    expect(await d.elevators(T - 50)).toMatchObject({ known: true });
+    answer = () => new Response("no", { status: 503 });
+    expect(await d.elevators(T + 250)).toMatchObject({ known: false });
   });
   it("logs a refused key as its own failure, and never the key", async () => {
     answer = () => new Response("Invalid key", { status: 400 });
