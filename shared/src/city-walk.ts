@@ -104,6 +104,31 @@ export function metres(path: Point[]) {
 // One bounded search per endpoint, shared by all candidate stops. `metres` are along the way so far.
 type Step = { at: Vertex; cost: number; metres: number; prev?: Step };
 type Way = { end: Point; on: Point; metres: number; link?: Step };
+
+/**
+ * A walk whose path is drawn when it is first read. Some walks are kept for good, so this is outside of
+ * `walksFrom`: inside, each would hold on to everything that its search has seen.
+ */
+function walked(way: Way, start: Point, root: Point, end: Point, reverse: boolean, from: string, to: string, far: number): Leg {
+  let left: Way | undefined = way, path: Point[] = [];
+  return {
+    kind: "walk",
+    get path() {
+      if (left) {
+        // From its end back to the start.
+        path = left.end === end ? [end, left.on] : [{ x: end.x, y: end.y }, left.end, left.on];
+        for (let step = left.link; step; step = step.prev) path.push({ x: step.at.x, y: step.at.y });
+        path.push(root, start);
+        if (!reverse) path.reverse();
+        left = undefined;
+      }
+      return path;
+    },
+    from, to, metres: Math.round(far), minutes: Math.ceil(far / PACE), stops: 0, wait: 0,
+    line: "", mode: "", destination: "", vehicleId: "",
+  };
+}
+
 export function walksFrom(start: Place, limit = 180) {
   const root = snap(start);
   const best = new Map<Vertex, Step>();
@@ -133,6 +158,7 @@ export function walksFrom(start: Place, limit = 180) {
         }
       }
     }
+    queue.length = 0;
   }
   // The shortest way to a point.
   function way(end: Point): Way | null {
@@ -152,13 +178,6 @@ export function walksFrom(start: Place, limit = 180) {
   }
   /** To the entrances, which the lines at a station share. */
   const ways = new Map<Point, Way | null>();
-  /** From its end back to the start. */
-  function drawn({ end, on, link }: Way): Point[] {
-    const path = [end, on];
-    for (let step = link; step; step = step.prev) path.push({ x: step.at.x, y: step.at.y });
-    path.push(root!.p, start);
-    return path;
-  }
   /**
    * `doors` are the street entrances of an underground station, where the walk on the street ends. `name` is for
    * the end, where it isn't its own. Most ways are only compared, so a path is drawn when it is first read.
@@ -190,20 +209,6 @@ export function walksFrom(start: Place, limit = 180) {
       }
     }
     if (!found) return null;
-    const shortest = found;
-    let path: Point[] | undefined;
-    return {
-      kind: "walk",
-      get path() {
-        if (!path) {
-          path = drawn(shortest);
-          if (shortest.end !== end) path.unshift({ x: end.x, y: end.y });
-          if (!reverse) path.reverse();
-        }
-        return path;
-      },
-      from, to, metres: Math.round(m), minutes: Math.ceil(m / PACE), stops: 0, wait: 0,
-      line: "", mode: "", destination: "", vehicleId: "",
-    };
+    return walked(found, start, root!.p, end, reverse, from, to, m);
   };
 }

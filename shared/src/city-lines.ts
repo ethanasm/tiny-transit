@@ -48,7 +48,8 @@ function stretches(path: Point[]) {
   return boxes;
 }
 
-function project(run: Run, q: Point, heading?: number): Position | undefined {
+/** Where on a line a point is, or nothing where the line is nowhere near. */
+export function project(run: Run, q: Point, heading?: number): Position | undefined {
   let best: Position | undefined;
   const boxes = stretches(run.path);
   for (let i = 1; i < run.path.length; i++) {
