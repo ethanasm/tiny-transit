@@ -115,6 +115,10 @@ describe("one feed", () => {
     expect(see(service(T, { 4: { late: 12 }, 5: null })).gaps).toEqual([]);
     // The one behind is so late that the next, due before it, isn't accounted for.
     expect(see(service(T, { 4: null, 5: { late: 12 }, 6: null })).gaps).toEqual([]);
+    // 103 was due just before 104, and may be late behind it.
+    const cancelled = { trip: { tripId: "105", routeId: "9", directionId: 0, relationship: 3 }, stops: [] };
+    expect(see([...service(T, { 5: null }), cancelled]).gaps).toHaveLength(1);
+    expect(see([...service(T, { 3: null, 5: null }), cancelled]).gaps).toEqual([]);
   });
 
   it("takes a cancellation for its own day only", () => {

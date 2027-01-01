@@ -26,7 +26,7 @@ The Worker and one Durable Object share upstream requests across visitors. The a
 - **Bunched:** under 35% of the scheduled time behind the vehicle in front, until it is half.
 - **Gap:** over 175% of the scheduled time, and at least four minutes more than it, until it is 150%.
 
-The scheduled time is the one between that trip and the trip before it at the same stop, so services that are meant to come in pairs aren't bunched. If a trip that may come inside a gap, by the schedule or the predictions, is neither reported nor cancelled, nothing is said, as it may well be running. These are forecasts of spacing, not proof that a trip didn't run. The limits are starting values, and the plan asks for a check against a weekday rush hour before a screen shows them.
+The scheduled time is the one between that trip and the trip before it at the same stop, so services that are meant to come in pairs aren't bunched. If a trip that may come inside a gap, by the schedule or the predictions, or was due up to 15 minutes before it, is neither reported nor cancelled, nothing is said, as it may well be running. These are forecasts of spacing, not proof that a trip didn't run. The limits are starting values, and the plan asks for a check against a weekday rush hour before a screen shows them.
 
 The schedule is [`worker/src/muni-schedule.json`](src/muni-schedule.json), made by `tools/city/muni_schedule.py`. Once its last day has passed, `known` is false.
 

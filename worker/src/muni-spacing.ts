@@ -11,6 +11,8 @@ const GAP = { start: 1.75, end: 1.5 };
 const LATE = { start: 300, end: 240 };
 /** A gap must also be this much longer than usual, in seconds, or a busy line's every wobble would be one. */
 const GAP_OVER = 240;
+/** Seconds before the first of two vehicles from which one that isn't reported may be running late behind it. */
+const BEHIND = 900;
 /** Seconds between vehicles that count as usual. Closer ones are scheduled as a pair, and further ones are two separate trips. */
 const USUAL = { least: 180, most: 5400 };
 /** Seconds ahead within which the first of two vehicles has to come. Further off, predictions are mostly the schedule. */
@@ -215,10 +217,10 @@ function spacings(line: string, direction: 0 | 1, live: Live[], runs: Run[], can
 
   /**
    * Whether every other vehicle that may come between two is known not to: those due between them by the schedule
-   * or by the predictions, as either of the two can be far off its own schedule.
+   * or by the predictions, as either of the two can be far off its own schedule, or a little before, and running late.
    */
   function accounted(a: Run, b: Run, stop: string, first: number, second: number): boolean {
-    const due = [at(a, stop)!, at(b, stop)!], from = Math.min(...due, first), until = Math.max(...due, second);
+    const due = [at(a, stop)!, at(b, stop)!], from = Math.min(...due, first) - BEHIND, until = Math.max(...due, second);
     return runs.every((run) => {
       const t = at(run, stop);
       if (t === null || t < from || t > until || [a, b].some((x) => runKey(x) === runKey(run))) return true;
