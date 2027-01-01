@@ -351,7 +351,126 @@ async function offline() {
   await page.close();
 }
 
+// Exercise the real frame update. Change only the simulated start offset
+// to avoid waiting several minutes for each crossing.
+async function portal(direction, reduced) {
+  const page = await open(390, 844);
+  if (reduced) await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    const original = CanvasRenderingContext2D.prototype.setLineDash;
+    window.patterns = new Set();
+    CanvasRenderingContext2D.prototype.setLineDash = function (pattern) {
+      if (this.canvas.id === "trace") window.patterns.add(pattern.join(","));
+      return original.call(this, pattern);
+    };
+  });
+  const outbound = direction === "outbound";
+  const id = "N-" + direction + "-0";
+  await page.goto(url + (outbound ? "" : "?mode=dense"));
+  await ready(page);
+  await page.selectOption("#search", id);
+  if (!reduced) await page.click("#follow");
+  await page.focus("#search");
+  await page.evaluate(() => {
+    const picker = document.querySelector("#search");
+    window.option = picker.selectedOptions[0];
+    window.pin = document.querySelector("#labels").children[picker.selectedIndex - 1];
+    patterns.clear();
+  });
+  const samples = outbound
+    ? [
+        [175, "Surface"],
+        [345, "Portal"],
+        [799, "Muni Metro"],
+      ]
+    : [
+        [1600, "Muni Metro"],
+        [2020, "Portal"],
+        [2200, "Surface"],
+      ];
+  for (const [target, label] of samples) {
+    await page.evaluate((target) => {
+      const n = lab.fleet.find((x) => x.id === lab.selection);
+      n.start += target - n.distance;
+      lab.view.update();
+    }, target);
+    await page.waitForFunction(
+      (target) => Math.abs(lab.fleet.find((x) => x.id === lab.selection)?.distance - target) < 10,
+      target,
+    );
+    const expected = "N · " + label + " · " + direction;
+    const current = await page.evaluate(() => {
+      const picker = document.querySelector("#search");
+      return {
+        names: [
+          document.querySelector("#name").textContent,
+          option.text,
+          pin.getAttribute("aria-label"),
+          pin.title,
+        ],
+        retained:
+          picker.selectedOptions[0] === option && document.activeElement === picker && pin.isConnected,
+        id: lab.selection,
+        following: lab.following,
+        hidden: document.querySelector("#follow").hidden,
+      };
+    });
+    assert.deepEqual(current, {
+      names: Array(4).fill(expected),
+      retained: true,
+      id,
+      following: !reduced,
+      hidden: reduced,
+    });
+    console.log("portal", direction, reduced, target, current.names);
+  }
+  // Reduced motion doesn't follow the car. Bring all three spans into
+  // the viewport before checking what the actual trace canvas stroked.
+  await page.evaluate(() => patterns.clear());
+  await page.click("#home");
+  await page.waitForFunction(() => lab.view.zoom === 1 && patterns.size > 0);
+  assert.deepEqual(await page.evaluate(() => [...patterns].sort()), ["", "2,4", "6,4"]);
+  const reset = await state(page);
+  assert.equal(reset.selection, id);
+  assert.equal(reset.following, false);
+  assert.equal(reset.zoom, 1);
+  assert.equal(reset.tilt, 0);
+  assert.equal(await page.inputValue("#search"), id);
+  await page.close();
+}
+
+async function detailSwitch() {
+  const page = await open(390, 844);
+  await page.goto(url + "?mode=dense&profile");
+  await ready(page);
+  await page.click("#play");
+  await page.selectOption("#search", "N-outbound-0");
+  await page.evaluate(() => {
+    const v = lab.view;
+    v.tilt = 30;
+    v.zoom = 4.1;
+    v.update();
+  });
+  await page.waitForFunction(() => lab.stats().deferred, { polling: "raf" });
+  await page.waitForFunction(() => !lab.stats().deferred);
+  assert.equal((await state(page)).selection, "N-outbound-0");
+  const count = await page.evaluate(() => lab.stats().traceRedraws);
+  await page.click("#play");
+  await page.waitForTimeout(350);
+  assert.equal(await page.evaluate(() => lab.stats().traceRedraws), count);
+  await page.click("#home");
+  await page.waitForFunction(() => lab.stats().flat);
+  assert.equal((await state(page)).selection, "N-outbound-0");
+  console.log("detail restored from pause, static trace reused, overhead recovered");
+  await page.close();
+}
+
 try {
+  for (const direction of ["outbound", "inbound"]) {
+    await portal(direction, false);
+    await portal(direction, true);
+  }
+  await detailSwitch();
   await offline();
   await outage(false);
   await outage(true);

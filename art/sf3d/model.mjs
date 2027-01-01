@@ -104,9 +104,18 @@ function ribbon(batch, points, width, color, lift, dashed = false, join = false)
   }
 }
 
+// Assign whole triangles to coarse cells, including long road segments.
+// Each cell's actual bounds drive Three's frustum culling at rider zoom.
 export function ground(scene, data) {
-  const batch = new Batch(),
-    { vertices, indices } = data.terrain;
+  const cells = new Map();
+  const batch = {
+    triangle(a, b, c, color) {
+      const key = Math.floor(a[0] / 420) + "," + Math.floor(a[1] / 420);
+      if (!cells.has(key)) cells.set(key, new Batch());
+      cells.get(key).triangle(a, b, c, color);
+    },
+  };
+  const { vertices, indices } = data.terrain;
   const sand = new T.Color("#e6dec9");
   for (let i = 0; i < indices.length; i += 3) {
     batch.triangle(vertices[indices[i]], vertices[indices[i + 1]], vertices[indices[i + 2]], sand);
@@ -127,7 +136,7 @@ export function ground(scene, data) {
       line === "F",
     );
   }
-  batch.add(scene);
+  for (const cell of cells.values()) cell.add(scene);
   routes.add(scene);
   // Underground paths remain at their real level. The badge is the
   // discoverable surface indicator, independent of depth occlusion.

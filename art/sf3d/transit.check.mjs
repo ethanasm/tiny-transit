@@ -210,3 +210,17 @@ test("the Steuart bends turn continuously through the former collision sites", (
     assert.ok(peak < 2, direction + " changed by " + peak + " degrees in 10 cm");
   }
 });
+
+test("N surface, portal and tunnel traces follow the directed vehicle level", async () => {
+  const { dashFor } = await import("./trace.mjs");
+  for (const [direction, distances] of [
+    ["outbound", [165, 330, 780]],
+    ["inbound", [2200, 2020, 1600]],
+  ]) {
+    const r = route("N-" + direction);
+    assert.deepEqual(
+      distances.map((d) => dashFor(position(r, d).level)),
+      [[], [2, 4], [6, 4]],
+    );
+  }
+});

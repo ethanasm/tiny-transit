@@ -62,9 +62,9 @@ export function detailLayers(map, rows, trees) {
   const treeGroups = [...cells(trees, (p) => p)];
   let texture;
   const crowns = [];
-  return function update(view, settings) {
+  return function update(view, settings, defer) {
     roofs.visible = settings.blocks;
-    const near = view.zoom >= 4 && view.tilt > 0;
+    const near = !defer && view.zoom >= 4 && view.tilt > 0;
     const material = near && settings.texture;
     if (material && !texture && trees.length) {
       texture = tiles[0].plain.clone();
@@ -75,7 +75,7 @@ export function detailLayers(map, rows, trees) {
       mesh.material = material && texture && bounds.distanceToPoint(focus) < 420 ? texture : plain;
       mesh.geometry.setDrawRange(0, view.tilt === 0 ? mesh.userData.roofCount : Infinity);
     }
-    const showTrees = settings.canopies && view.zoom >= 4;
+    const showTrees = !defer && settings.canopies && view.zoom >= 4;
     if (showTrees && !crowns.length) {
       for (const group of treeGroups) crowns.push(canopies(map, group));
     }

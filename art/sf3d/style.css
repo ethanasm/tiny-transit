@@ -218,6 +218,7 @@ footer {
 body {
   min-height: 100dvh;
 }
+#stems,
 #trace {
   pointer-events: none;
 }

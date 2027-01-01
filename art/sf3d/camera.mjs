@@ -9,6 +9,7 @@ const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
 export class View {
   camera = new T.PerspectiveCamera(46.5, 1, 1, 12000);
   center = new T.Vector3();
+  projection = new T.Matrix4();
   motion = matchMedia("(prefers-reduced-motion: reduce)");
   variant = "Manual";
   reset() {
@@ -41,6 +42,7 @@ export class View {
     c.up.set(Math.sin(b), Math.cos(b), 0);
     c.lookAt(this.center);
     c.updateMatrixWorld();
+    this.projection.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
   }
   reference() {
     this.center.set(1825, 1815, 40);
@@ -50,9 +52,15 @@ export class View {
     this.manual = true;
     this.update();
   }
-  project(at) {
-    const p = new T.Vector3(...at).project(this.camera);
-    return [((1 + p.x) * innerWidth) / 2, ((1 - p.y) * innerHeight) / 2, p.z];
+  project([x, y, z]) {
+    // One combined camera transform per view change for all paths and pins.
+    const m = this.projection.elements;
+    const w = m[3] * x + m[7] * y + m[11] * z + m[15];
+    return [
+      ((1 + (m[0] * x + m[4] * y + m[8] * z + m[12]) / w) * innerWidth) / 2,
+      ((1 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w) * innerHeight) / 2,
+      (m[2] * x + m[6] * y + m[10] * z + m[14]) / w,
+    ];
   }
   anchor(x, y) {
     ray.setFromCamera({ x: (x / innerWidth) * 2 - 1, y: 1 - (y / innerHeight) * 2 }, this.camera);

@@ -32,6 +32,8 @@ const scene = new T.Scene();
 const status = $("status");
 const retry = $("retry");
 const clean = params.has("clean");
+const deferDetail = params.get("detail") !== "always";
+const profiling = params.has("profile");
 if (clean) document.querySelectorAll("header,nav,section").forEach((el) => (el.hidden = true));
 
 async function load(file) {
@@ -154,8 +156,9 @@ async function start() {
       }
       button.onclick = () => (stacked() && item.route ? chooseLevel() : select(item));
       $("labels").append(button);
-      nodes.set(item, button);
-      search.add(new Option(label, item.id));
+      const option = new Option(label, item.id);
+      nodes.set(item, { button, option });
+      search.add(option);
     }
   }
   function stopFollow() {
@@ -213,7 +216,19 @@ async function start() {
     }
   }
   function advance() {
-    for (const item of fleet) Object.assign(item, position(item.route, item.distance));
+    for (const item of fleet) {
+      const previous = item.level;
+      Object.assign(item, position(item.route, item.distance));
+      const pin = nodes.get(item);
+      if (pin && item.level !== previous) {
+        // Keep both DOM nodes alive. Rebuilding the picker here would
+        // discard its selection and move focus off a keyboard user's pin.
+        const label = describe(item);
+        pin.option.text = pin.button.title = label;
+        pin.button.setAttribute("aria-label", label);
+        if (item === selected) updateSelection();
+      }
+    }
   }
   function replaceFleet(items) {
     if (selected?.route) select();
@@ -356,14 +371,18 @@ async function start() {
   });
   let showLabels = !clean,
     traceVersion = -1;
+  const offsets = { F: [-29, -26], N: [29, -26], Yellow: [-29, 26], T: [29, 26] };
+  const timings = {};
+  let traceRedraws = 0;
   function labels() {
-    // At wide zoom moving badges have no stems. Preserve unchanged paths
-    // instead of rasterizing every track again on each animation frame.
-    const redraw = traceVersion !== view.revision || stacked() || view.zoom > 6;
+    const start = profiling && performance.now();
+    // Badge stems move independently of the selected track.
+    const redraw = traceVersion !== view.revision;
     if (redraw) trace.clear();
     traceVersion = view.revision;
     const projectTrace = (route, selected) => trace.path(view, route, scene.scale.z, selected);
     if (redraw && !clean && traces && !bare) {
+      traceRedraws++;
       if (selected?.route) projectTrace(selected.route, true);
       else
         for (const r of data.routes) {
@@ -371,15 +390,16 @@ async function start() {
             projectTrace(r, false);
         }
     }
-    if (selected?.route) setText($("name"), describe(selected) + (selected.stale ? " · stale" : ""));
+    const pinsStart = profiling && performance.now();
+    trace.clearStems();
 
     const occupied = [];
     const items = [...nodes.keys()];
     if (selected) items.unshift(...items.splice(items.indexOf(selected), 1));
     for (const item of items) {
-      const button = nodes.get(item);
-      const [ax, ay, z] = view.project([item.at[0], item.at[1], item.at[2] * scene.scale.z]);
-      const offsets = { F: [-29, -26], N: [29, -26], Yellow: [-29, 26], T: [29, 26] };
+      const pin = nodes.get(item);
+      const { button } = pin;
+      const [ax, ay, z] = pin.projected ?? view.project([item.at[0], item.at[1], item.at[2] * scene.scale.z]);
       const [dx, dy] =
         stacked() && item.route ? offsets[item.route.line] : item.route && view.zoom > 6 ? [0, -32] : [0, 0];
       const x = ax + dx,
@@ -387,9 +407,7 @@ async function start() {
       const width = item.route ? 40 : item.name.length * 7 + 28;
       const left = x - width / 2,
         top = y - 15;
-      const collision = occupied.some(
-        ([a, b, w]) => left < a + w + 5 && left + width + 5 > a && Math.abs(top - b) < 43,
-      );
+
       const panel = left < 394 && (top < 80 || top > innerHeight - (selected ? 222 : 170));
       const hidden =
         !showLabels ||
@@ -399,25 +417,30 @@ async function start() {
         left + width > innerWidth ||
         top < 0 ||
         top > innerHeight - 48 ||
-        collision ||
         panel ||
-        (left + width > innerWidth - 76 && top < 340);
+        (left + width > innerWidth - 76 && top < 340) ||
+        occupied.some(([a, b, w]) => left < a + w + 5 && left + width + 5 > a && Math.abs(top - b) < 43);
       if (button.hidden !== hidden) button.hidden = hidden;
       if (hidden) continue;
-      if (redraw && (dx || dy)) trace.stem(ax, ay, dx, dy, colors[item.route.line]);
+      if (dx || dy) trace.stem(ax, ay, dx, dy, colors[item.route.line]);
       occupied.push([left, top, width]);
       button.classList.toggle("dim", !!selected?.route && item !== selected && !!item.route);
 
       button.classList.toggle("picked", item === selected);
       const underground = item.level && item.level !== "street";
       button.style.borderStyle = underground ? "dashed" : "";
-      button.style.transform =
-        "translate(" +
-        Math.round(x) +
-        "px," +
-        Math.round(y) +
-        "px) translate(-50%,-50%)" +
-        (item.route?.line === "F" ? " rotate(45deg)" : "");
+      if (pin.x !== Math.round(x) || pin.y !== Math.round(y)) {
+        pin.x = Math.round(x);
+        pin.y = Math.round(y);
+        button.style.transform =
+          `translate(${pin.x}px, ${pin.y}px) translate(-50%, -50%)` +
+          (item.route?.line === "F" ? " rotate(45deg)" : "");
+      }
+    }
+    if (profiling) {
+      timings.traceMs = pinsStart - start;
+      timings.labelsMs = performance.now() - pinsStart;
+      timings.visiblePins = occupied.length;
     }
   }
 
@@ -469,7 +492,7 @@ async function start() {
       stopFollow();
       for (const item of fleet) {
         item.stale = true;
-        nodes.get(item).classList.add("stale");
+        nodes.get(item).button.classList.add("stale");
       }
       updateSelection();
       dirty = true;
@@ -491,7 +514,10 @@ async function start() {
   const setText = (node, text) => {
     if (node.textContent !== text) node.textContent = text;
   };
-  let renderedView = -1;
+  let renderedView = -1,
+    settleAt = 0;
+  let flat = false;
+  let deferred = false;
   function frame() {
     const now = clock(),
       dt = Math.min(now - last, 0.25);
@@ -503,7 +529,7 @@ async function start() {
       for (const item of fleet)
         if (!item.stale && utc - item.time > 90) {
           item.stale = true;
-          nodes.get(item).classList.add("stale");
+          nodes.get(item).button.classList.add("stale");
           updateSelection();
           status.textContent = "No recent fix. Older positions marked stale.";
           dirty = true;
@@ -513,6 +539,14 @@ async function start() {
       observed = ingest(data, recording, observed).fleet;
       ingestions++;
       incomingAt = now + 15;
+    }
+    // Check for user camera changes before the follow step below. Tracking
+    // alone should not keep close-up detail suspended indefinitely.
+    if (deferDetail && renderedView !== -1 && renderedView !== view.revision && view.variant !== "Reference")
+      settleAt = now + 0.2;
+    if (settleAt && now >= settleAt) {
+      settleAt = 0;
+      dirty = true;
     }
     // A still map only needs a redraw when content or camera state changes.
     const moving = playing && fleet.length && ($("source").value === "Simulation" || stacked());
@@ -536,18 +570,24 @@ async function start() {
     // not shift across the streets while riders are navigating flat.
     scene.scale.z = 0.04 + 0.96 * Math.min(1, view.tilt / 24);
     renderedView = view.revision;
-    const flat = view.tilt === 0 && view.zoom < 4 && (bare || !!layer);
-    layer?.(view, settings);
+    const renderStart = profiling && performance.now();
+    flat = view.tilt === 0 && view.zoom < 4 && (bare || !!layer);
+    deferred = settleAt > 0 && view.zoom >= 4;
+    // Never populate the overview with a previously visible canopy layer.
+    layer?.(view, settings, deferred);
     plan.show(flat, bodies);
     drawFleet(
       fleet.filter((item) => {
+        const projected = view.project([item.at[0], item.at[1], item.at[2] * scene.scale.z]);
+        nodes.get(item).projected = projected;
         if (flat && item.level !== "street") return false;
-        const [x, y, z] = view.project([item.at[0], item.at[1], item.at[2] * scene.scale.z]);
+        const [x, y, z] = projected;
         const pad = 18 * view.zoom;
         return z >= -1 && z <= 1 && x >= -pad && x <= innerWidth + pad && y >= -pad && y <= innerHeight + pad;
       }),
     );
     renderer.render(scene, view.camera);
+    if (profiling) timings.submitMs = performance.now() - renderStart;
     labels();
     setText(document.querySelector("output"), Math.round(view.tilt) + "°");
     if (document.activeElement !== $("tilt")) $("tilt").value = view.tilt;
@@ -583,6 +623,7 @@ async function start() {
     stats: () => ({
       calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
+      ...(profiling ? { ...timings, flat, deferred, traceRedraws } : {}),
       matched: observed.size,
       ingestions,
     }),

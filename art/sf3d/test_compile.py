@@ -133,6 +133,11 @@ class Slice(unittest.TestCase):
                 poses.push([d,...at,heading]);
               }
             }
+            // Preserve the tight inbound clearance identified between grid samples.
+            if(route.id==="F-inbound") {
+              const {at,heading}=position(route,1683.825);
+              poses.push([1683.825,...at,heading]);
+            }
             if(poses.length) console.log(JSON.stringify([route.id,poses]));
           }
         """

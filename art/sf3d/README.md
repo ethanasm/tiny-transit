@@ -67,7 +67,11 @@ slice. Reset after inspecting it.
   pauses simulated F, N, Yellow and T vehicles together. In the flat view, look for the F diamond,
   Metro circles and BART square. Tap the linework
   or press Enter on its badge and choose a line, direction and level.
-  The dashed traces highlight the selected underground alignment.
+  Follow the N in Simulation to inspect the transition. Its line runs
+  solid on the surface, with short dashes through the portal and longer
+  dashes in the subway. The picker, badge name, tooltip and selected
+  readout change together at each boundary. The dense simulation
+  includes the reverse direction.
 - Recording places one checked-in observation on compatible line and
   direction shapes, rejecting offsets over 25 m. The timestamp is UTC.
   A tilde marks estimates. Dashed outlines indicate an underground or
@@ -93,10 +97,21 @@ slice. Reset after inspecting it.
 Below 4× at zero tilt, one 1536 × 1536 texture holds the static overview.
 Layer changes, new detail and graphics recovery invalidate it. Moving
 vehicles and labels render separately. At 4× and above, the study draws
-nearby canopy instances and adds the test texture on tilted views. It
-groups static meshes into 210 m cells for frustum culling and limits
-texture and tree detail to cells near the camera focus (420 m radius).
+nearby canopy instances and adds the test texture on tilted views.
+Camera manipulation defers these two details until the first frame at
+least 200 ms after the last change. Follow alone allows them to return.
 The switch is discrete. Compare both sides of 4× when checking quality.
+Ground and road triangles use 420 m cells. Buildings and trees use 210 m
+cells with a 420 m focus radius for texture and canopy detail. The camera
+matrix is shared by traces and pins. Only segments wholly beyond a common
+screen edge are culled in 2D. Badge leaders have their own drawing surface
+so they can move without repainting a stationary route.
+
+For local comparison, append `&detail=always` to `?mode=dense` to show
+close-up detail throughout a gesture. Append `&profile` to expose
+`lab.stats()` counts and CPU timings in milliseconds for trace drawing,
+label placement and render submission. These timers exclude asynchronous
+GPU work. Profile with a single active browser and no concurrent builds.
 
 ## Coordinate and data contract
 
