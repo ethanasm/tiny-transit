@@ -24,6 +24,11 @@ export interface BillingEnv extends AccountsEnv {
    */
   RIDE_LINKS?: string;
   /**
+   * "on" lets subscribers pair a screen at home (board.ts). Anything else and its addresses don't exist.
+   * It needs migration 0009 in the database first.
+   */
+  METRO_BOARD?: string;
+  /**
    * A restricted key for this app: rk_test_… or rk_live_…, matching BILLING_MODE.
    */
   STRIPE_SECRET_KEY?: string;
