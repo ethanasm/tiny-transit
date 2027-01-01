@@ -406,5 +406,6 @@ describe("trips followed through the recorded morning", () => {
     }
     expect(checked).toBeGreaterThan(300);
     if (by) expect(changes).toBeGreaterThan(5);
-  });
+  // Three seconds on its own, more on a busy machine.
+  }, 20_000);
 });
