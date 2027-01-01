@@ -33,7 +33,19 @@ jobs:
             && '["actions","javascript-typescript","python","swift"]'
             || '["actions","javascript-typescript","python"]') }}
     steps:
+      # Xcode bundles the map. The three build-free scans can leave out the
+      # generated tiles. Keep every directory, including any named like a tile.
       - uses: actions/checkout@v7
+        if: matrix.language == 'swift'
+      - uses: actions/checkout@v7
+        if: matrix.language != 'swift'
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/web/public/sf/z[0-6]/[0-9]*_[0-9]*.jpg
+            !/web/public/sf/z[0-6]/[0-9]*_[0-9]*.webp
+            */
       - name: Select Xcode 26.6
         if: matrix.language == 'swift'
         run: sudo xcode-select -s /Applications/Xcode_26.6.app
