@@ -4,6 +4,8 @@ export const ACCOUNT_KEY = "tt-account";
 export const RECENTS_KEY = "tiny-transit:recent-places";
 /** Where a rider's commutes are kept, on this device alone. They go with the recent places. */
 export const COMMUTES_KEY = "tiny-transit:commutes";
-export const PLACE_KEYS = [RECENTS_KEY, COMMUTES_KEY];
+/** The ride links made here that are still open, with the keys that end them. */
+export const RIDES_KEY = "tiny-transit:shared-rides";
+export const PLACE_KEYS = [RECENTS_KEY, COMMUTES_KEY, RIDES_KEY];
 /** Sent on the page when its recent places are gone. */
 export const FORGOTTEN = "tt:places-forgotten";

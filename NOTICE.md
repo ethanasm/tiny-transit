@@ -194,7 +194,7 @@ and `lanes.json`, `market-stations.json`, `city-stations.json`, `market-streets.
 the street route shapes and that Caltrain approach, as data derived from it, are
 available under the ODbL too. See <https://www.openstreetmap.org/copyright>.
 
-### Transit data from 511.org and BART
+### Transit data from 511.org and BART, and the weather
 
 - The street positions of three exits in `shared/data/market-stations.json`, from the
   entrances in the BART GTFS feed.
@@ -215,6 +215,10 @@ This data stays under its providers' terms:
   [API](https://www.bart.gov/schedules/developers/api), under the same license.
 - BART data is provided by [BART](https://www.bart.gov/schedules/developers)
   under the [BART Developer License Agreement](https://www.bart.gov/schedules/developers/developer-license-agreement).
+
+- Neighborhood forecasts come from the [National Weather Service](https://www.weather.gov/documentation/services-web-api).
+  They are in the [public domain](https://www.weather.gov/disclaimer). `worker/test/fixtures/weather-grid.json`
+  is one of them, cut down. This project isn't affiliated with or endorsed by the Weather Service or NOAA.
 
 To reuse the data, get it from the providers under your own agreement with
 them (a 511 API token comes with that agreement) rather than copying it from

@@ -14,7 +14,7 @@ import { forgetTrips, handleTripPush, type TripData } from "./trip-push";
 const STATIC_JSON = JSON.stringify(staticData);
 
 /** Where the transit data comes from: the agencies, by way of the TransitHub. */
-export type TransitData = Pick<ApiDeps, "sfVehicles" | "snapshot" | "health" | "bartTrains" | "muniSpacing" | "publicJson" | "cache"> & RideData & TripData;
+export type TransitData = Pick<ApiDeps, "sfVehicles" | "snapshot" | "health" | "bartTrains" | "muniSpacing" | "cityContext" | "publicJson" | "cache"> & RideData & TripData;
 
 export type ServeEnv = BillingEnv & { ASSETS: { fetch: (request: Request) => Promise<Response> } };
 
