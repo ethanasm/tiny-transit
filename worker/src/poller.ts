@@ -10,7 +10,7 @@ import { publicCity, type PublicService, publicSnapshot, type PublicView } from 
 import { BartDetails, type BartTrains, type Departure, joinTrains } from "./bart-details";
 import { type Changes, inForce, muniChanges, type NoticeAgency, type Notices, noticesOf } from "./service-facts";
 import type { MuniSchedule } from "./muni-schedule";
-import { follow, type Kind, type MuniSpacing, nothingObserved, type Observed, told } from "./muni-spacing";
+import { follow, type Kind, type MuniSpacing, nothingObserved, type Observed, restored, told } from "./muni-spacing";
 import { type CityTrip, cityTrips, PREDICTIONS_LAST, withPredictions } from "./sf-predictions";
 import { cityBart, cityPositions, muniSign, regionalPositions, type CityVehicle, type UpcomingTrain } from "./sf-vehicles";
 
@@ -442,7 +442,7 @@ export class Poller {
 
   private load(): Promise<PollerState> {
     if (this.state) return Promise.resolve(this.state);
-    this.loading ??= this.deps.store.load().then((s) => (this.state = s ?? initialState()));
+    this.loading ??= this.deps.store.load().then((s) => (this.state = s ? { ...s, spacing: restored(s.spacing) } : initialState()));
     return this.loading;
   }
 

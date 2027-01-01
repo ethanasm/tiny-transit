@@ -30,7 +30,7 @@ const line = (every: number, count = 24, extra: number[] = []): ScheduleData => 
 const START = DAY + 480 * MIN;
 /** Trip 100 + n, `late` minutes behind, as predicted at `now`. */
 const trip = (n: number, now: number, { every = 10, late = 0, vehicleId = `v${n}`, skip = "", id = `${100 + n}_M1`, hide = "" } = {}): EncTripUpdate => ({
-  trip: { tripId: id, routeId: "9", directionId: 0 }, vehicleId,
+  trip: { tripId: id, routeId: "9", directionId: 0 }, vehicleId, timestamp: now,
   stops: STOPS.flatMap((stopId, i) => {
     const arrival = START + (n * every + late + i * 5) * MIN;
     return arrival < now || stopId === hide ? [] : [{ stopId, sequence: i + 1, ...(stopId === skip ? { relationship: 1 } : { arrival }) }];
@@ -43,6 +43,9 @@ const feed = (trips: EncTripUpdate[], now = T) => decodeFeed(encodeFeed(now, { t
 type Change = Parameters<typeof trip>[2];
 const service = (now: number, changes: Record<number, Change | null> = {}) =>
   [1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((n) => (changes[n] === null ? [] : [trip(n, now, changes[n])])).filter((t) => t.stops.length);
+/** The service as it was predicted at T with trip 104 eight minutes late, in a feed made at `now`. Every vehicle was last heard from at T but those in `heard`. */
+const unchanged = (now: number, heard: Record<string, number | undefined> = {}, changes: Record<number, Change | null> = { 4: { late: 8 } }) =>
+  feed(service(T, changes).map((t) => ({ ...t, timestamp: t.vehicleId! in heard ? heard[t.vehicleId!] : T })), now);
 const see = (trips: EncTripUpdate[], with_ = schedule) => observe(feed(trips), T, with_)!;
 const ids = (list: { first: { tripId: string }; second: { tripId: string } }[]) => list.map((x) => `${parseInt(x.first.tripId)} ${parseInt(x.second.tripId)}`);
 
@@ -85,14 +88,14 @@ describe("Muni's schedule by trip", () => {
 
 describe("one feed", () => {
   it("says nothing of a service that runs as it should", () => {
-    expect(see(service(T))).toEqual({ late: [], bunches: [], gaps: [] });
+    expect(see(service(T))).toMatchObject({ late: [], bunches: [], gaps: [] });
     // Two minutes either way is usual.
-    expect(see(service(T, { 4: { late: 2 }, 5: { late: -1 } }))).toEqual({ late: [], bunches: [], gaps: [] });
+    expect(see(service(T, { 4: { late: 2 }, 5: { late: -1 } }))).toMatchObject({ late: [], bunches: [], gaps: [] });
   });
 
   it("finds two that run together and the gap ahead of them", () => {
     const { late, bunches, gaps } = see(service(T, { 4: { late: 8 } }));
-    expect(bunches).toEqual([{ line: "9", direction: 0, stopId: "b", first: { tripId: "104_M1", vehicleId: "muni:v4" }, second: { tripId: "105_M1", vehicleId: "muni:v5" }, at: START + 53 * MIN, seconds: 120, usual: 600, starts: true }]);
+    expect(bunches).toEqual([{ line: "9", direction: 0, stopId: "b", first: { tripId: "104_M1", vehicleId: "muni:v4" }, second: { tripId: "105_M1", vehicleId: "muni:v5" }, at: START + 53 * MIN, seconds: 120, usual: 600, starts: true, heard: [T, T] }]);
     expect(ids(gaps)).toEqual(["103 104"]);
     expect(gaps[0]).toMatchObject({ seconds: 1080, usual: 600, starts: true });
     expect(late).toMatchObject([{ tripId: "104_M1", seconds: 480, starts: true }]);
@@ -141,7 +144,7 @@ describe("one feed", () => {
     // It calls at b again in place of g.
     run[1] = pack([0, 1, 2, 3, 4, 5, 1, 7, 8, 9]);
     const trips = service(T).map((t) => ({ ...t, stops: t.stops.map((s) => ({ ...s, stopId: s.stopId === "g" ? "b" : s.stopId })) }));
-    expect(see(trips, new MuniSchedule(loop))).toEqual({ late: [], bunches: [], gaps: [] });
+    expect(see(trips, new MuniSchedule(loop))).toMatchObject({ late: [], bunches: [], gaps: [] });
   });
 
   it("leaves vehicles that wait at the end of a line together out of the bunches", () => {
@@ -212,14 +215,160 @@ describe("feed after feed", () => {
     const state = run([[T, LATE], [T + 240, LATE]]);
     expect(state.most).toEqual({ late: 1, bunches: 1, gaps: 1 });
     const broken = follow(state, feed([trip(9, T + 480)], T + 480), T + 480, schedule);
-    expect(broken).toEqual({ ...nothingObserved(), time: T + 480, most: state.most });
+    expect(broken).toEqual({ ...nothingObserved(), time: T + 480, heard: state.heard, most: state.most });
     expect(told(broken, T + 480, 600).known).toBe(false);
-    expect(follow(state, feed(service(T)), T + 86_400, schedule).most).toEqual({ late: 0, bunches: 0, gaps: 0 });
+    expect(follow(state, feed([], T + 86_400), T + 86_400, schedule).most).toEqual({ late: 0, bunches: 0, gaps: 0 });
+  });
+});
+
+describe("news of some vehicles and not of others", () => {
+  const PAIRS = { v3: T, v4: T, v5: T };
+  /** What each feed leaves to tell, with the server restarted in between. */
+  const after = (steps: [number, Parameters<typeof unchanged>[1], Parameters<typeof unchanged>[2]?][], from: Observed = nothingObserved()) =>
+    steps.reduce((state, [now, heard, changes]) => follow(JSON.parse(JSON.stringify(state)) as Observed, unchanged(now, heard, changes), now, schedule), from);
+  const all = (time: number) => Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`v${n}`, time]));
+  const brief = (state: Observed, now: number) => {
+    const { late, bunches, gaps } = told(state, now, 600);
+    return [late, bunches, gaps].map((list) => list.map((x) => [x.time - T, x.expires - T]));
+  };
+  const NOTHING = [[], [], []];
+
+  it("isn't made surer by news of a vehicle that it isn't about", () => {
+    for (const seconds of [59, 60, 240, 599]) expect(brief(after([[T, {}], [T + seconds, { v1: T + seconds }]]), T + seconds)).toEqual(NOTHING);
+    // Nor by any number of them.
+    expect(brief(after([[T, {}], [T + 240, { v1: T + 240 }], [T + 480, { ...all(T + 480), ...PAIRS }]]), T + 480)).toEqual(NOTHING);
+  });
+
+  it("is told once its own vehicles have been heard from again, each a minute later", () => {
+    const at = (seconds: number) => brief(after([[T, {}], [T + 240, { v3: T + seconds, v4: T + seconds, v5: T + seconds }]]), T + 240);
+    expect(at(59)).toEqual(NOTHING);
+    expect(at(60)).toEqual([[[60, 660]], [[60, 660]], [[60, 660]]]);
+  });
+
+  it("needs news of both of two", () => {
+    // 104 and 105 are bunched, with a gap from 103 to 104.
+    expect(brief(after([[T, {}], [T + 240, { v5: T + 240 }]]), T + 240)).toEqual(NOTHING);
+    expect(brief(after([[T, {}], [T + 240, { v4: T + 240 }]]), T + 240)).toEqual([[[240, 840]], [], []]);
+    expect(brief(after([[T, {}], [T + 240, { v4: T + 240, v5: T + 200 }]]), T + 240)).toEqual([[[240, 840]], [[200, 800]], []]);
+    // The one that was behind catches up with the other, which hasn't been heard from since.
+    expect(brief(after([[T, { v5: T - 300 }], [T + 240, { v5: T + 240 }]]), T + 240)).toEqual(NOTHING);
+  });
+
+  it("is told of one when the other is heard from in a later feed", () => {
+    const state = after([[T, {}], [T + 240, { v5: T + 240 }], [T + 480, { v4: T + 480, v5: T + 240 }]]);
+    expect(brief(state, T + 480)).toEqual([[[480, 1080]], [[240, 840]], []]);
+    expect(told(state, T + 480, 600).bunches[0]!.since).toBe(T);
+  });
+
+  it("keeps its time and expiry while only others are heard from", () => {
+    const sure = after([[T, {}], [T + 240, all(T + 240)]]);
+    const later = after([[T + 480, { ...all(T + 480), v3: T + 240, v4: T + 240, v5: T + 240 }]], sure);
+    expect(told(later, T + 480, 600)).toMatchObject({ known: true, time: T + 480, expires: T + 1080 });
+    expect(brief(later, T + 839)).toEqual([[[240, 840]], [[240, 840]], [[240, 840]]]);
+    expect(brief(later, T + 840)).toEqual(NOTHING);
+    // News of one of two doesn't renew what is said of both.
+    const one = after([[T + 480, { ...all(T + 480), v3: T + 240, v5: T + 240 }]], sure);
+    expect(brief(one, T + 480)).toEqual([[[480, 1080]], [[240, 840]], [[240, 840]]]);
+    expect(brief(one, T + 840)).toEqual([[[480, 1080]], [], []]);
+  });
+
+  it("learns nothing from the same feed again, or from an older one", () => {
+    const first = after([[T, {}]]), sure = after([[T + 240, all(T + 240)]], first);
+    expect(after([[T, {}], [T + 240, {}], [T + 480, {}]], first)).toEqual(first);
+    expect(after([[T + 240, all(T + 240)], [T + 480, all(T + 240)]], sure)).toEqual(sure);
+    expect(after([[T + 100, all(T + 100)]], sure)).toEqual(sure);
+  });
+
+  it("doesn't let older news end what newer news has shown, or bring it back", () => {
+    const sure = after([[T, {}], [T + 240, all(T + 240)]]), fine = { 4: { late: 0 } };
+    // A whole feed of it, under a new time or an old one.
+    expect(after([[T + 300, all(T - 60), fine]], sure)).toEqual(sure);
+    expect(after([[T + 200, all(T + 240), fine]], sure)).toEqual(sure);
+    expect(brief(after([[T + 300, all(T - 60), fine], [T + 480, all(T + 480)]], sure), T + 480)[0]).toEqual([[480, 1080]]);
+    // Of one vehicle.
+    const old = after([[T + 300, { ...all(T + 300), v3: T + 240, v4: T + 100, v5: T + 240 }, fine]], sure);
+    expect(brief(old, T + 300)).toEqual([[[240, 840]], [[240, 840]], [[240, 840]]]);
+    expect(after([[T + 840, { ...all(T + 840), v4: T + 100 }, fine]], old).late).toEqual([]);
+    expect(old.heard["104_M1"]).toBe(T + 240);
+    // Times as new as those we had do end it.
+    expect(brief(after([[T + 300, all(T + 240), fine]], sure), T + 300)).toEqual(NOTHING);
+    // Of others, or of all but one. They are still out there, so they leave no gap in doubt and the service is known.
+    const others = after([[T + 300, { ...all(T + 300), v2: T + 239 }]], sure);
+    expect(brief(others, T + 300)).toEqual([[[300, 900]], [[300, 900]], [[300, 900]]]);
+    const most = after([[T + 300, { ...all(T + 239), v6: T + 300 }]], sure);
+    expect(told(most, T + 300, 600).known).toBe(true);
+    expect(brief(most, T + 300)).toEqual([[[240, 840]], [[240, 840]], [[240, 840]]]);
+    // What is known of two is out of date once there is news of one and the other can't be judged.
+    expect(brief(after([[T + 300, { ...all(T + 300), v4: T + 100 }, fine]], sure), T + 300)).toEqual([[[240, 840]], [], []]);
+    const over = after([[T + 480, all(T + 480), fine]], sure);
+    expect(brief(after([[T + 500, { ...all(T + 500), v4: T + 100 }], [T + 520, { ...all(T + 520), v4: T + 240 }]], over), T + 520)).toEqual(NOTHING);
+  });
+
+  it("starts again when a trip changes vehicles", () => {
+    const swapped = (now: number) => feed(service(now, { 4: { late: 8, vehicleId: "v99" } }), now);
+    const state = follow(after([[T, {}], [T + 240, all(T + 240)]]), swapped(T + 480), T + 480, schedule);
+    expect(brief(state, T + 480)).toEqual(NOTHING);
+    expect(told(follow(state, swapped(T + 720), T + 720, schedule), T + 720, 600).late).toMatchObject([{ vehicleId: "muni:v99", since: T + 480 }]);
+  });
+
+  it("goes by the vehicle's own time, and by the feed's if that is a little behind", () => {
+    const state = after([[T, { v4: T - 100 }], [T + 240, all(T + 240)]]);
+    expect(told(state, T + 240, 600).late).toMatchObject([{ since: T - 100, time: T + 240 }]);
+    // Once told, any newer news renews it.
+    expect(brief(after([[T + 270, all(T + 270)]], state), T + 270)[0]).toEqual([[270, 870]]);
+    const ahead = (seconds: number) => brief(after([[T, {}], [T + 240, { ...all(T + 240), v4: T + 240 + seconds }]]), T + 240)[0];
+    expect(ahead(30)).toEqual([[240, 840]]);
+    expect(ahead(31)).toEqual([]);
+  });
+
+  it("remembers when it heard from a trip for 15 minutes", () => {
+    const state = after([[T, {}]]);
+    expect(state.heard["104_M1"]).toBe(T);
+    const later = (seconds: number) => after([[T + seconds, { ...all(T + seconds), v4: T }]], state).heard;
+    expect(later(900)).toMatchObject({ "104_M1": T, "105_M1": T + 900 });
+    expect(later(901)).not.toHaveProperty("104_M1");
+  });
+
+  it("says nothing of a vehicle whose news has no time, or one still to come", () => {
+    for (const time of [undefined, T + 5000]) {
+      const heard = (now: number) => ({ ...all(now), v4: time });
+      expect(brief(after([[T, heard(T)], [T + 240, heard(T + 240)]]), T + 240)).toEqual(NOTHING);
+    }
+    // With a time on none of them, nothing is known.
+    const none = Object.fromEntries(Object.keys(all(T)).map((v) => [v, undefined]));
+    expect(told(after([[T, none], [T + 240, none]]), T + 240, 600)).toMatchObject({ known: false, late: [], bunches: [], gaps: [] });
+  });
+
+  it("knows nothing once most of the service hasn't been heard from", () => {
+    expect(told(after([[T, {}], [T + 599, { v1: T + 599 }]]), T + 599, 600).known).toBe(true);
+    expect(told(after([[T, {}], [T + 600, { v1: T + 600 }]]), T + 600, 600).known).toBe(false);
+  });
+
+  it("ends when the trip is cancelled or back on time, whoever else is heard from", () => {
+    const sure = after([[T, {}], [T + 240, all(T + 240)]]);
+    expect(brief(after([[T + 480, all(T + 480), { 4: { late: 1 } }]], sure), T + 480)).toEqual(NOTHING);
+    const cancelled = (heard: number) => feed([...service(T, { 4: null }).map((t) => ({ ...t, timestamp: heard })), { trip: { tripId: "104", routeId: "9", directionId: 0, relationship: 3 }, stops: [] }], T + 480);
+    // The gap is now between 103 and 105, and has to be seen twice itself. The time on the others can be the old one.
+    for (const heard of [T + 480, T + 240]) expect(brief(follow(sure, cancelled(heard), T + 480, schedule), T + 480)).toEqual(NOTHING);
+  });
+
+  it("starts again after more than 15 minutes without its vehicle", () => {
+    const sure = after([[T, {}], [T + 240, all(T + 240)]]);
+    expect(brief(after([[T + 1140, all(T + 1140), { 4: { late: 30 } }]], sure), T + 1140)[0]).toEqual([[1140, 1740]]);
+    expect(brief(after([[T + 1141, all(T + 1141), { 4: { late: 30 } }]], sure), T + 1141)[0]).toEqual([]);
+  });
+
+  it("counts for the day only what was told", () => {
+    const first = after([[T, {}], [T + 240, { v1: T + 240 }]]);
+    expect(first.most).toEqual({ late: 0, bunches: 0, gaps: 0 });
+    const one = after([[T + 480, { v1: T + 480, v4: T + 480 }]], first);
+    expect(one.most).toEqual({ late: 1, bunches: 0, gaps: 0 });
+    expect(after([[T + 500, { v1: T + 500, v4: T + 480 }]], one).most).toEqual(one.most);
   });
 });
 
 describe("on the server", () => {
-  const make = (store = memoryStore(), using: MuniSchedule = schedule) => {
+  const make = (store = memoryStore(), using: MuniSchedule = schedule, predictions = (now: number) => encodeFeed(now, { tripUpdates: service(now, { 4: { late: 8 } }) })) => {
     let now = T;
     const logs: Record<string, unknown>[] = [], calls: string[] = [];
     const poller = new Poller({
@@ -227,7 +376,7 @@ describe("on the server", () => {
       log: (l) => void logs.push(JSON.parse(l)),
       fetch: async (url) => {
         calls.push(url);
-        return new Response((url.includes("tripupdates") ? encodeFeed(now, { tripUpdates: service(now, { 4: { late: 8 } }) })
+        return new Response((url.includes("tripupdates") ? predictions(now)
           : encodeFeed(now, { vehicles: [{ vehicleId: "v4", lat: 37.77, lon: -122.42, timestamp: now, trip: { tripId: "104_M1", routeId: "9", directionId: 0 } }] })).slice());
       },
     });
@@ -243,6 +392,35 @@ describe("on the server", () => {
     expect(await response!.json()).toMatchObject({ known: true, time: T + 240, bunches: [{ since: T }], gaps: [{ since: T }], late: [{ tripId: "104_M1" }] });
     expect(calls.filter((c) => c.includes("tripupdates"))).toHaveLength(1);
     expect((await poller.health(T + 241)).spacing).toEqual({ time: T + 240, known: true, most: { late: 1, bunches: 1, gaps: 1 } });
+  });
+
+  it("keeps old predictions as old as they are through a restart", async () => {
+    const at = (fresh: string[]) => (now: number) => encodeFeed(now, { tripUpdates: service(T, { 4: { late: 8 } }).map((t) => ({ ...t, timestamp: fresh.includes(t.vehicleId!) ? now : T })) });
+    for (const [fresh, late, bunches] of [[["v1"], [], []], [["v1", "v4"], [T + 840], []], [["v1", "v4", "v5"], [T + 840], [T + 840]]] as const) {
+      const first = make(undefined, undefined, at([...fresh]));
+      await first.poller.muniSpacing(T);
+      const second = make(first.store, undefined, at([...fresh]));
+      second.go(T + 240);
+      const got = await second.poller.muniSpacing(T + 240), again = await make(first.store).poller.muniSpacing(T + 300);
+      for (const answer of [got, again]) expect([answer.late.map((x) => x.expires), answer.bunches.map((x) => x.expires), answer.gaps]).toEqual([late, bunches, []]);
+      expect(second.calls.filter((c) => c.includes("tripupdates"))).toHaveLength(1);
+    }
+  });
+
+  it("starts over with what an earlier version stored", async () => {
+    const first = make();
+    await first.poller.muniSpacing(T);
+    const state = first.store.peek()!;
+    for (const list of [state.spacing.late, state.spacing.bunches, state.spacing.gaps]) for (const x of list) Object.assign(x, { sure: true, heard: undefined });
+    Object.assign(state.spacing, { heard: undefined });
+    await first.store.save(state);
+    const { poller, go, logs } = make(first.store);
+    expect(await poller.muniSpacing(T + 10)).toMatchObject({ known: true, late: [], bunches: [], gaps: [] });
+    go(T + 240);
+    expect(await poller.muniSpacing(T + 240)).toMatchObject({ known: true, late: [], bunches: [], gaps: [] });
+    go(T + 480);
+    expect((await poller.muniSpacing(T + 480)).late).toMatchObject([{ since: T + 240 }]);
+    expect(logs.filter((l) => l.event === "muni_spacing_error")).toEqual([]);
   });
 
   it("puts the day's highest counts on the daily line, and nothing older", async () => {
