@@ -1,0 +1,120 @@
+import * as T from "./node_modules/three/build/three.module.min.js";
+import { gentle } from "./transit.mjs";
+
+const rad = Math.PI / 180;
+const ground = new T.Plane(new T.Vector3(0, 0, 1), 0);
+const ray = new T.Raycaster();
+const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
+
+export class View {
+  camera = new T.PerspectiveCamera(46.5, 1, 1, 12000);
+  center = new T.Vector3();
+  motion = matchMedia("(prefers-reduced-motion: reduce)");
+  variant = "Manual";
+  reset() {
+    this.center.set(1560, 1600, 0);
+    this.zoom = 1;
+    this.tilt = 0;
+    this.bearing = 0;
+    this.manual = false;
+    this.update();
+  }
+  get fit() {
+    const usable = Math.min(innerWidth - 42, innerHeight - (innerWidth > 1180 ? 80 : 240));
+    return (1680 * innerHeight) / (Math.max(140, usable) * 2 * Math.tan((46.5 * rad) / 2));
+  }
+  update() {
+    const c = this.camera;
+    const b = this.bearing * rad,
+      t = this.tilt * rad;
+    c.aspect = innerWidth / innerHeight;
+    c.updateProjectionMatrix();
+    c.position
+      .set(-Math.sin(b) * Math.sin(t), -Math.cos(b) * Math.sin(t), Math.cos(t))
+      .multiplyScalar(this.fit / this.zoom)
+      .add(this.center);
+    c.up.set(Math.sin(b), Math.cos(b), 0);
+    c.lookAt(this.center);
+    c.updateMatrixWorld();
+  }
+  reference() {
+    this.center.set(1825, 1815, 40);
+    this.zoom = this.fit / Math.hypot(665, 430, 565);
+    this.bearing = 180 + Math.atan2(665, 430) / rad;
+    this.tilt = Math.atan2(Math.hypot(665, 430), 565) / rad;
+    this.manual = true;
+    this.update();
+  }
+  project(at) {
+    const p = new T.Vector3(...at).project(this.camera);
+    return [((1 + p.x) * innerWidth) / 2, ((1 - p.y) * innerHeight) / 2, p.z];
+  }
+  anchor(x, y) {
+    ray.setFromCamera({ x: (x / innerWidth) * 2 - 1, y: 1 - (y / innerHeight) * 2 }, this.camera);
+    return ray.ray.intersectPlane(ground, new T.Vector3());
+  }
+  move(from, to, scale = 1, orbit = 0) {
+    const a = this.anchor(...from);
+    this.zoom = clamp(this.zoom * scale, 1, 64);
+    this.bearing = (this.bearing + orbit + 360) % 360;
+    if (!this.manual && !this.motion.matches) this.tilt = this.variant === "Gentle" ? gentle(this.zoom) : 0;
+    this.update();
+    const b = this.anchor(...to);
+    if (a && b) this.center.add(a.sub(b));
+    this.update();
+  }
+}
+
+export function gestures(canvas, view, interrupt, reset) {
+  const touches = new Map();
+  function span() {
+    const [a, b] = touches.values();
+    if (!b) return { mid: a, size: 1, angle: 0 };
+    return {
+      mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
+      size: Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])),
+      angle: Math.atan2(a[1] - b[1], a[0] - b[0]) / rad,
+    };
+  }
+  canvas.onpointerdown = (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    touches.set(e.pointerId, [e.clientX, e.clientY]);
+  };
+  canvas.onpointermove = (e) => {
+    if (!touches.has(e.pointerId)) return;
+    interrupt();
+    const a = span();
+    touches.set(e.pointerId, [e.clientX, e.clientY]);
+    const b = span();
+    view.move(a.mid, b.mid, b.size / a.size, a.angle - b.angle);
+  };
+  canvas.onlostpointercapture =
+    canvas.onpointercancel =
+    canvas.onpointerup =
+      (e) => touches.delete(e.pointerId);
+  canvas.onwheel = (e) => {
+    e.preventDefault();
+    interrupt();
+    const p = [e.clientX, e.clientY];
+    view.move(p, p, Math.exp(-e.deltaY * 0.002));
+  };
+  window.addEventListener("keydown", (e) => {
+    if (e.target.matches("select,input") || e.ctrlKey || e.metaKey || e.altKey) return;
+    const mid = [innerWidth / 2, innerHeight / 2];
+    if (e.key === "Home") reset();
+    else if (["+", "=", "-"].includes(e.key)) {
+      interrupt();
+      view.move(mid, mid, e.key === "-" ? 0.8 : 1.25);
+    } else if (e.key.startsWith("Arrow")) {
+      interrupt();
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight")
+        view.move(mid, mid, 1, e.key === "ArrowLeft" ? -5 : 5);
+      else {
+        view.manual = true;
+        view.tilt = clamp(view.tilt + (e.key === "ArrowUp" ? 5 : -5), 0, 60);
+        view.update();
+      }
+    } else return;
+    e.preventDefault();
+  });
+}

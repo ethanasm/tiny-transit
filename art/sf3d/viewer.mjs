@@ -1,0 +1,463 @@
+import * as T from "./node_modules/three/build/three.module.min.js";
+import { ground, landmarks, blocks, colors, vehicles, proxyTexture } from "./model.mjs";
+import { ingest, prepare, position, simulated } from "./transit.mjs";
+import { View, gestures } from "./camera.mjs";
+
+const $ = (key) => document.getElementById(key);
+const canvas = document.querySelector("canvas");
+const params = new URLSearchParams(location.search);
+const mode = params.get("mode") || "study";
+const bare = mode === "bare";
+const dense = ["dense", "incoming", "soak"].includes(mode);
+const view = new View();
+const scene = new T.Scene();
+const status = $("status");
+const retry = $("retry");
+const clean = params.has("clean");
+if (clean) document.querySelectorAll("header,nav,section").forEach((el) => (el.hidden = true));
+
+async function load(file) {
+  const response = await fetch("data/" + file + ".json", { signal: AbortSignal.timeout(10000) });
+  if (!response.ok) throw Error(file + " " + response.status);
+  return response.json();
+}
+
+function failure(message, action) {
+  status.textContent = message;
+  retry.hidden = false;
+  retry.onclick = () => {
+    retry.hidden = true;
+    action();
+  };
+}
+
+async function start() {
+  const data = await load("scene");
+  data.routes.forEach(prepare);
+  const gl = canvas.getContext("webgl2", { antialias: false, alpha: false });
+  if (!gl) {
+    status.textContent = "WebGL 2 unavailable. Open the regular map instead.";
+    return;
+  }
+  const renderer = new T.WebGLRenderer({ canvas, context: gl });
+  renderer.setClearColor("#e5edea");
+  const sun = new T.DirectionalLight("#fff4dd", 2.15);
+  sun.position.set(0.674, -0.314, 0.669);
+  scene.add(sun, new T.AmbientLight("#f4f7ff", 1.85));
+  const water = ground(scene, data);
+  landmarks(scene, data.landmarks);
+  const drawFleet = vehicles(scene);
+  let layer,
+    texture,
+    lost = false;
+  const resize = () => {
+    renderer.setSize(innerWidth, innerHeight, false);
+    if ($("camera").value === "Reference") view.reference();
+    else view.update();
+  };
+  view.reset();
+  resize();
+  window.addEventListener("resize", resize);
+  canvas.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault();
+    lost = true;
+    status.textContent = "Graphics interrupted. Waiting for recovery…";
+  });
+  canvas.addEventListener("webglcontextrestored", () => {
+    lost = false;
+    status.textContent = "";
+  });
+  const clock = () => performance.now() / 1000;
+  let fleet = [],
+    selected,
+    following = false,
+    playing = !view.motion.matches;
+  let elapsed = 0,
+    last = clock(),
+    incomingAt = 0,
+    recording,
+    observed = new Map();
+  const stops = data.stops.filter((s, i, list) => list.findIndex((other) => other.name === s.name) === i);
+  const sites = [...stops, ...data.landmarks];
+  const nodes = new Map();
+  const search = $("search");
+  function rebuild() {
+    $("labels").replaceChildren();
+    nodes.clear();
+    search.length = 1;
+    for (const item of [...fleet, ...sites]) {
+      const label = item.route
+        ? item.route.line + " · " + item.route.direction + " · " + item.source
+        : item.name;
+      const button = document.createElement("button");
+      button.className = "pin";
+      button.title = label;
+      button.setAttribute("aria-label", label);
+      button.textContent = item.route
+        ? (item.source === "estimated" ? "~" : "") +
+          (item.route.line === "Yellow" ? "Y" : item.route.line === "Red" ? "R" : item.route.line)
+        : label;
+      if (item.route) {
+        button.classList.add("train");
+        button.style.setProperty("--line", colors[item.route.line]);
+        button.classList.toggle("stale", !!item.stale);
+      }
+      button.onclick = () => select(item);
+      $("labels").append(button);
+      nodes.set(item, button);
+      search.add(new Option(label, item.id));
+    }
+  }
+  function stopFollow() {
+    following = false;
+    $("follow").textContent = "Follow";
+  }
+  function select(item) {
+    stopFollow();
+    selected = item;
+    $("selection").hidden = !item;
+    search.value = item?.id ?? "";
+    if (!item) return;
+    $("name").textContent = item.route
+      ? item.route.line + " · " + item.route.direction + " · " + item.source
+      : item.name;
+    $("follow").hidden = !item.route || !!item.stale || view.motion.matches;
+  }
+  function follow() {
+    leavePreset();
+    if (!selected?.route || selected.stale || view.motion.matches) return;
+    following = !following;
+    $("follow").textContent = following ? "Stop" : "Follow";
+    if (following) {
+      view.zoom = Math.max(view.zoom, 8);
+      view.center.set(selected.at[0], selected.at[1], 0);
+      view.update();
+    }
+  }
+  function leavePreset() {
+    if (view.variant === "Reference") {
+      view.variant = "Manual";
+      $("camera").value = "Manual";
+    }
+  }
+  function reset() {
+    stopFollow();
+    if (view.variant === "Reference") view.variant = "Manual";
+    $("camera").value = view.variant;
+    view.reset();
+  }
+  function changeCamera() {
+    stopFollow();
+    if (view.variant === "Reference") view.reset();
+    view.variant = $("camera").value;
+    if (view.variant === "Reference") view.reference();
+    else {
+      view.manual = false;
+      view.tilt = 0;
+      const p = [innerWidth / 2, innerHeight / 2];
+      view.move(p, p);
+    }
+  }
+  function advance() {
+    for (const item of fleet) Object.assign(item, position(item.route, item.distance));
+  }
+  function replaceFleet(items) {
+    if (selected?.route) select();
+    fleet = items;
+    advance();
+    rebuild();
+    if (selected) search.value = selected.id;
+  }
+  function simulation() {
+    elapsed = 0;
+    replaceFleet(bare ? [] : simulated(data.routes, dense));
+    $("play").hidden = bare;
+    $("play").textContent = playing ? "Pause" : "Play";
+    $("readout").title = "Engineering motion only";
+  }
+  async function changeSource() {
+    if ($("source").value === "Simulation") return simulation();
+    try {
+      recording ??= await load("recorded");
+      if ($("source").value !== "Recording") return;
+      const { fleet: matches, rejected } = ingest(data, recording);
+      replaceFleet([...matches.values()]);
+      $("play").hidden = true;
+      $("readout").title = JSON.stringify(rejected);
+    } catch {
+      $("source").value = "Simulation";
+      failure("Recording unavailable. Showing simulation.", () => {
+        $("source").value = "Recording";
+        changeSource();
+      });
+    }
+  }
+  simulation();
+  $("source").onchange = changeSource;
+  $("clear").onclick = () => select();
+  $("follow").onclick = follow;
+  search.onchange = () => {
+    leavePreset();
+    const item = [...nodes.keys()].find((v) => v.id === search.value);
+    select(item);
+    if (!item) return;
+    view.center.set(item.at[0], item.at[1], 0);
+    view.zoom = Math.max(view.zoom, 5);
+    view.update();
+  };
+  $("play").onclick = () => {
+    if (elapsed >= 360) {
+      stopFollow();
+      elapsed = 0;
+    }
+    playing = !playing;
+    $("play").textContent = playing ? "Pause" : "Play";
+  };
+  $("home").onclick = reset;
+  $("camera").onchange = changeCamera;
+  $("tilt").oninput = () => {
+    leavePreset();
+    view.manual = true;
+    view.tilt = +$("tilt").value;
+    view.update();
+  };
+  for (const [key, scale, angle] of [
+    ["plus", 1.4, 0],
+    ["minus", 1 / 1.4, 0],
+    ["left", 1, -15],
+    ["right", 1, 15],
+  ]) {
+    $(key).onclick = () => {
+      leavePreset();
+      stopFollow();
+      const p = [innerWidth / 2, innerHeight / 2];
+      view.move(p, p, scale, angle);
+    };
+  }
+  gestures(
+    canvas,
+    view,
+    () => {
+      leavePreset();
+      stopFollow();
+    },
+    reset,
+  );
+  view.motion.onchange = () => {
+    if (view.motion.matches) {
+      playing = false;
+      $("play").textContent = "Play";
+      stopFollow();
+      if (!view.manual) {
+        view.tilt = 0;
+        view.update();
+      }
+    }
+    $("follow").hidden = !selected?.route || view.motion.matches;
+  };
+  let showLabels = !clean;
+  function labels() {
+    const occupied = [];
+    const items = [...nodes.keys()];
+    if (selected) items.unshift(...items.splice(items.indexOf(selected), 1));
+    for (const item of items) {
+      const button = nodes.get(item);
+      const [x, y, z] = view.project([item.at[0], item.at[1], item.at[2] * scene.scale.z]);
+      const width = item.route ? 40 : item.name.length * 7 + 28;
+      const left = x - width / 2,
+        top = y - 15;
+      const collision = occupied.some(
+        ([a, b, w]) => left < a + w + 5 && left + width + 5 > a && Math.abs(top - b) < 43,
+      );
+      const panel = left < 394 && (top < 80 || top > innerHeight - (selected ? 222 : 170));
+      const hidden =
+        !showLabels ||
+        z > 1 ||
+        z < -1 ||
+        left < 0 ||
+        left + width > innerWidth ||
+        top < 0 ||
+        top > innerHeight - 48 ||
+        collision ||
+        panel ||
+        (left + width > innerWidth - 76 && top < 340);
+      if (button.hidden !== hidden) button.hidden = hidden;
+      if (hidden) continue;
+      occupied.push([left, top, width]);
+      button.classList.toggle("picked", item === selected);
+      const underground = item.level === "metro" || item.level === "bart" || item.level === "portal";
+      button.style.borderStyle = underground ? "dashed" : "";
+      button.style.transform =
+        "translate(" + Math.round(x) + "px," + Math.round(y) + "px) translate(-50%,-50%)";
+    }
+  }
+
+  // Reprocess the pinned recording on a timer to measure incoming snapshot
+  // cost. It is one observation, never advanced to the wall clock.
+  if (mode === "incoming" || mode === "soak") recording = await load("recorded");
+  let nextPoll = 0,
+    failures = 0,
+    loading = false;
+  // A developer may serve this directory beside an authorized, same-origin
+  // snapshot reader. Never proxy, collect credentials or fall back to replay.
+  async function receive() {
+    loading = true;
+    try {
+      const response = await fetch("/api/snapshot", { cache: "no-store", signal: AbortSignal.timeout(8000) });
+      if (!response.ok) throw Error("HTTP " + response.status);
+      const snapshot = await response.json();
+      if (!Number.isFinite(snapshot.generatedAt) || !Array.isArray(snapshot.vehicles))
+        throw Error("invalid snapshot");
+      const oldId = selected?.route && selected.id;
+      const result = ingest(data, snapshot, observed, Date.now() / 1000);
+      // Retain a selected missing report as stale briefly, never switch
+      // to another vehicle when a response is sparse.
+      if (oldId && !result.fleet.has(oldId) && Date.now() / 1000 - selected.time < 240) {
+        result.fleet.set(oldId, { ...selected, stale: true });
+      }
+      observed = result.fleet;
+      fleet = [...observed.values()];
+      advance();
+      rebuild();
+      if (oldId) {
+        selected = observed.get(oldId);
+        if (!selected) select();
+        else if (selected.stale) stopFollow();
+      }
+      $("follow").hidden = !selected?.route || !!selected.stale || view.motion.matches;
+      search.value = selected?.id ?? "";
+      status.textContent =
+        "Snapshot " +
+        new Date(snapshot.generatedAt * 1000).toISOString() +
+        " · " +
+        fleet.length +
+        " matched · " +
+        result.rejected.stale +
+        " stale";
+      failures = 0;
+    } catch (error) {
+      stopFollow();
+      for (const item of fleet) {
+        item.stale = true;
+        nodes.get(item).classList.add("stale");
+      }
+      status.textContent = "Snapshot unavailable (" + error.message + "). Last positions stale.";
+      failures++;
+      if (/HTTP (401|402|403|404)/.test(error.message)) nextPoll = Infinity;
+    } finally {
+      loading = false;
+      nextPoll = Math.max(nextPoll, clock() + Math.min(120, 15 * 2 ** failures));
+    }
+  }
+  const connected = mode === "snapshot";
+  if (connected) {
+    replaceFleet([]);
+    $("source").add(new Option("Snapshot", "Snapshot"));
+    $("source").value = "Snapshot";
+    $("source").disabled = $("play").hidden = true;
+  }
+  const setText = (node, text) => {
+    if (node.textContent !== text) node.textContent = text;
+  };
+  function frame() {
+    const now = clock(),
+      dt = Math.min(now - last, 0.25);
+    last = now;
+    if (lost || document.hidden) return;
+    if (connected && !loading && now >= nextPoll) void receive();
+    if (recording && now >= incomingAt) {
+      observed = ingest(data, recording, observed).fleet;
+      incomingAt = now + 15;
+    }
+    if ($("source").value === "Simulation") {
+      if (playing) elapsed += dt;
+      if (elapsed >= 360) {
+        playing = false;
+        $("play").textContent = "Restart";
+      }
+      for (const item of fleet) item.distance = Math.min(item.route.length, item.start + elapsed * 6);
+      advance();
+    }
+    if (following && selected) {
+      view.center.lerp(new T.Vector3(selected.at[0], selected.at[1], 0), 1 - Math.exp(-dt * 7));
+      view.update();
+    }
+    // Flatten the massing continuously at overhead scale. Tall roofs must
+    // not shift across the streets while riders are navigating flat.
+    scene.scale.z = 0.04 + 0.96 * Math.min(1, view.tilt / 24);
+    drawFleet(fleet);
+    renderer.render(scene, view.camera);
+    labels();
+    setText(document.querySelector("output"), Math.round(view.tilt) + "°");
+    if (document.activeElement !== $("tilt")) $("tilt").value = view.tilt;
+    setText(
+      $("readout"),
+      $("source").value === "Recording" && recording
+        ? new Date(recording.generatedAt * 1000).toISOString().slice(0, 16).replace("T", " ") + "Z"
+        : view.zoom.toFixed(1) + "× · " + Math.round(view.bearing) + "°",
+    );
+  }
+  window.lab = {
+    view,
+    data,
+    get fleet() {
+      return fleet;
+    },
+    get selection() {
+      return selected?.id;
+    },
+    get following() {
+      return following;
+    },
+    restart() {
+      elapsed = 0;
+      playing = true;
+      stopFollow();
+      reset();
+    },
+    followFirst() {
+      select(fleet.find((v) => v.route.line === "F"));
+      follow();
+    },
+    stats: () => ({
+      calls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+      matched: observed.size,
+    }),
+    layers(settings) {
+      if (layer) layer.visible = settings.blocks;
+      if (layer && texture) {
+        layer.material.map = settings.texture ? texture : null;
+        layer.material.needsUpdate = true;
+      }
+      water.visible = settings.water;
+      showLabels = settings.labels;
+      if (settings.fleet && !fleet.length) simulation();
+      if (!settings.fleet) replaceFleet([]);
+    },
+  };
+  if (params.has("reference")) {
+    $("camera").value = "Reference";
+    changeCamera();
+  }
+  status.textContent = "";
+  frame();
+  renderer.setAnimationLoop(frame);
+  document.body.dataset.ready = "coarse";
+  async function detail() {
+    try {
+      const rows = await load("blocks");
+      texture = dense ? proxyTexture() : null;
+      layer = blocks(scene, rows, texture);
+      status.textContent = "";
+      document.body.dataset.ready = "detail";
+    } catch {
+      failure("Buildings unavailable. Routes still work.", detail);
+    }
+  }
+  if (!bare) requestAnimationFrame(() => requestAnimationFrame(detail));
+}
+start().catch((error) => {
+  console.error(error);
+  failure("Map unavailable. Check the local data files and connection.", () => location.reload());
+});
