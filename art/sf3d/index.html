@@ -11,6 +11,11 @@
       aria-label="Downtown map. Drag to pan, use plus and minus to zoom, arrows to rotate or tilt, Home to reset."
     ></canvas>
     <div id="labels"></div>
+    <dialog id="pick">
+      <strong>Fourth &amp; Market</strong>
+      <div id="choices"></div>
+      <form method="dialog"><button>Close</button></form>
+    </dialog>
     <header>
       <div class="brand"><span>SF</span> Downtown</div>
       <select id="search" aria-label="Find station, landmark or vehicle">
@@ -40,6 +45,7 @@
       <div class="row">
         <select id="source" aria-label="Vehicle source">
           <option>Simulation</option>
+          <option>Crossing</option>
           <option>Recording</option>
         </select>
         <button id="play">Pause</button>

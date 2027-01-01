@@ -46,6 +46,10 @@ slice. Reset after inspecting it.
   Watch the 14 turn from Steuart onto Mission, the N dive at the
   Embarcadero portal and the F take Don Chee Way, Steuart and Market.
   It is a geometry exercise. No arrivals or stop calls are inferred.
+- Crossing or [Fourth and Market](http://127.0.0.1:5174/?mode=crossing)
+  pauses simulated F, N, Yellow and T vehicles together. Tap the group
+  or press Enter on its badge and choose a line, direction and level.
+  The dashed traces highlight the selected underground alignment.
 - Recording places one checked-in observation on compatible line and
   direction shapes, rejecting offsets over 25 m. The timestamp is UTC.
   A tilde marks estimates. Dashed outlines indicate an underground or
@@ -57,7 +61,8 @@ slice. Reset after inspecting it.
   has no API and returns 404. Permission failures stop polling. There
   is no credentials UI, proxy, production connection or fixture fallback.
 - `?mode=bare` omits background buildings and fleet.
-  `?mode=dense` adds 48 simulated bodies and a generated test texture.
+  `?mode=dense` adds 48 simulated bodies, 975 instanced canopy proxies
+  and a generated test texture.
   `?mode=incoming` also processes the same recording every 15 seconds
   without changing its observation time or showing it as live.
   `?mode=soak` uses that load for repeated tests. Append `&economy` to
@@ -76,14 +81,16 @@ up, with local water set to zero. Ground uses the existing sampled
 elevations, clamped to at least one metre on land. This is a rendering
 datum without survey-grade vertical control. Bearings are clockwise
 from true north. Route distance is horizontal polyline arclength.
-Tunnel cover (metro 12 m, BART 24 m) and the 8% ramp are illustrative.
+Metro, BART and Central Subway use relative drawing planes at −4, −10
+and −16, with a 150 m illustrative transition near the N portal. These
+represent local ordering only. Actual tunnel depths and grades are unknown.
 The overhead view reduces vertical relief for readability.
 
 The compiler clips the ground survey against a 40 m grid and combines
 street widths, lidar footprints and the original corridor GTFS shapes.
 It retains simplified podium and tower masses, replacing three survey
-groups with landmark proxies. One base file and a deferred building file
-bound the resident geometry. A missing building file leaves routes usable.
+groups with landmark proxies. Base geometry loads first. Buildings and optional
+canopies load separately. A missing building file leaves routes usable.
 To check reproducibility use `python compile.py --out /path/to/empty-directory`
 twice and compare directories. The manifest includes source commit dates,
 feed versions, input and output SHA-256 hashes, counts and bounds. Restore

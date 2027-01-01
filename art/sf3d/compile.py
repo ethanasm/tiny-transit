@@ -135,7 +135,7 @@ def routes(static, height):
     # the N's surface/metro split and the Transbay Tube.
     groups = defaultdict(list)
     for shape in static["shapes"]:
-        if shape["line"] in ("F", "14", "N", "Yellow", "Red"):
+        if shape["line"] in ("F", "14", "N", "T", "Yellow", "Red"):
             groups[shape["line"], shape["direction"]].append(shape)
     for (line, direction), shapes in sorted(groups.items()):
         points = []
@@ -152,15 +152,18 @@ def routes(static, height):
                     points.append([round(x, 2), round(y, 2), height(x, y), s["level"]])
         if not points:
             continue
-        # Approximate cover, never use displaced artwork for height or level.
+        # Relative display planes only. Layer tags describe ordering, not
+        # surveyed depths. Do not follow surface hills beneath the street.
         portal = next((i for i in range(1, len(points)) if points[i-1][3] != points[i][3]), None)
         for i, p in enumerate(points):
             if p[3] == "bart":
-                p[2] -= 24
+                p[2] = -10
+            elif line == "T" and p[3] == "metro":
+                p[2], p[3] = -16, "central"
             elif p[3] == "metro":
-                depth = 12 if portal is None else min(12, math.dist(p[:2], points[portal][:2]) * .08)
-                p[2] = round(p[2] - depth, 2)
-                if depth < 12:
+                t = 1 if portal is None else min(1, math.dist(p[:2], points[portal][:2]) / 150)
+                p[2] = round((1-t)*p[2] - t*4, 2)
+                if t < 1:
                     p[3] = "portal"
         yield dict(id=f"{line}-{direction}", line=line, direction=direction, points=points)
 
@@ -183,6 +186,9 @@ def build(output):
     scene = dict(origin=[LAT, LON], scale=[EAST, NORTH], bounds=BOUNDS.bounds,
                  terrain=terrain(city, height), roads=list(streets(city, height)),
                  routes=route_list, stops=stops, landmarks=landmarks)
+    # A bounded sample of survey trees for the density comparison only.
+    canopies = [[x, y, height(x, y)] for x, y, _ in city["trees"]
+                if 720 < x < 2400 and 760 < y < 2440][::4]
     blocks = list(buildings(survey["solids"]["solids"], height))
     sample = dict(generatedAt=recording["generatedAt"], stale=recording["stale"],
                   vehicles=[{k: v[k] for k in ("id", "line", "agency", "lat", "lon", "direction", "source", "fixTime")}
@@ -195,10 +201,10 @@ def build(output):
         return dict(bytes=len(raw), sha256=digest(raw))
 
     files = {name: write(name, obj) for name, obj in
-             [("scene.json", scene), ("blocks.json", blocks), ("recorded.json", sample)]}
+             [("scene.json", scene), ("blocks.json", blocks), ("canopies.json", canopies), ("recorded.json", sample)]}
     manifest = dict(version=1, sources=SOURCES, feeds=static["generatedFrom"], bounds=BOUNDS.bounds,
                     counts={k: len(scene[k]) for k in ("routes", "roads", "stops", "landmarks")} |
-                    dict(buildings=len(blocks), triangles=len(scene["terrain"]["indices"])//3),
+                    dict(buildings=len(blocks), canopies=len(canopies), triangles=len(scene["terrain"]["indices"])//3),
                     files=files)
     write("manifest.json", manifest)
     print(json.dumps(manifest, indent=2))

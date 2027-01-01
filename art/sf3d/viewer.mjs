@@ -1,8 +1,9 @@
 import * as T from "./node_modules/three/build/three.module.min.js";
-import { ground, landmarks, blocks, colors, vehicles, proxyTexture } from "./model.mjs";
-import { ingest, prepare, position, simulated } from "./transit.mjs";
+import { ground, landmarks, blocks, colors, vehicles, proxyTexture, canopies } from "./model.mjs";
+import { ingest, prepare, position, simulated, crossing, describe } from "./transit.mjs";
 import { View, gestures } from "./camera.mjs";
 
+import { overlay } from "./trace.mjs";
 const $ = (key) => document.getElementById(key);
 const canvas = document.querySelector("canvas");
 const params = new URLSearchParams(location.search);
@@ -49,6 +50,24 @@ async function start() {
   const water = ground(scene, data);
   landmarks(scene, data.landmarks);
   const drawFleet = vehicles(scene);
+  const trace = overlay();
+  let trees,
+    traces = true;
+  const stacked = () => $("source").value === "Crossing";
+  function chooseLevel() {
+    const panel = $("choices");
+    panel.replaceChildren();
+    for (const item of fleet) {
+      const choice = document.createElement("button");
+      choice.textContent = describe(item);
+      choice.onclick = () => {
+        select(item);
+        $("pick").close();
+      };
+      panel.append(choice);
+    }
+    $("pick").showModal();
+  }
   let dirty = true;
   let layer,
     texture,
@@ -92,9 +111,7 @@ async function start() {
     nodes.clear();
     search.length = 1;
     for (const item of [...fleet, ...sites]) {
-      const label = item.route
-        ? item.route.line + " · " + item.route.direction + " · " + item.source
-        : item.name;
+      const label = describe(item);
       const button = document.createElement("button");
       button.className = "pin";
       button.title = label;
@@ -108,7 +125,7 @@ async function start() {
         button.style.setProperty("--line", colors[item.route.line]);
         button.classList.toggle("stale", !!item.stale);
       }
-      button.onclick = () => select(item);
+      button.onclick = () => (stacked() && item.route ? chooseLevel() : select(item));
       $("labels").append(button);
       nodes.set(item, button);
       search.add(new Option(label, item.id));
@@ -125,9 +142,7 @@ async function start() {
     $("selection").hidden = !item;
     search.value = item?.id ?? "";
     if (!item) return;
-    $("name").textContent = item.route
-      ? item.route.line + " · " + item.route.direction + " · " + item.source
-      : item.name;
+    $("name").textContent = describe(item);
     $("follow").hidden = !item.route || !!item.stale || view.motion.matches;
   }
   function follow() {
@@ -176,6 +191,8 @@ async function start() {
     if (selected) search.value = selected.id;
   }
   function simulation() {
+    if (status.textContent.startsWith("Simulated overlap")) status.textContent = "";
+
     elapsed = 0;
     replaceFleet(bare ? [] : simulated(data.routes, dense));
     $("play").hidden = bare;
@@ -183,6 +200,20 @@ async function start() {
     $("readout").title = "Engineering motion only";
   }
   async function changeSource() {
+    if (stacked()) {
+      reset();
+      playing = false;
+      elapsed = 0;
+      replaceFleet(crossing(data.routes));
+      $("play").hidden = false;
+      $("play").textContent = "Play";
+      status.textContent = "Simulated overlap · Tap a badge to choose a level.";
+      view.center.set(919, 911, 0);
+      view.zoom = 6;
+      view.update();
+      return;
+    }
+
     if ($("source").value === "Simulation") return simulation();
     try {
       recording ??= await load("recorded");
@@ -202,6 +233,10 @@ async function start() {
   }
   simulation();
   $("source").onchange = changeSource;
+  if (mode === "crossing") {
+    $("source").value = "Crossing";
+    changeSource();
+  }
   $("clear").onclick = () => select();
   $("follow").onclick = follow;
   search.onchange = () => {
@@ -265,12 +300,28 @@ async function start() {
   };
   let showLabels = !clean;
   function labels() {
+    trace.clear();
+    const projectTrace = (route, selected) => trace.path(view, route, scene.scale.z, selected);
+    if (showLabels && traces && !bare) {
+      if (selected?.route) projectTrace(selected.route, true);
+      else
+        for (const r of data.routes) {
+          if (r.direction === "outbound" && ["Yellow", "T", "N"].includes(r.line)) projectTrace(r, false);
+        }
+    }
+    if (selected?.route) setText($("name"), describe(selected) + (selected.stale ? " · stale" : ""));
+
     const occupied = [];
     const items = [...nodes.keys()];
     if (selected) items.unshift(...items.splice(items.indexOf(selected), 1));
     for (const item of items) {
       const button = nodes.get(item);
-      const [x, y, z] = view.project([item.at[0], item.at[1], item.at[2] * scene.scale.z]);
+      const [ax, ay, z] = view.project([item.at[0], item.at[1], item.at[2] * scene.scale.z]);
+      const offsets = { F: [-29, -26], N: [29, -26], Yellow: [-29, 26], T: [29, 26] };
+      const [dx, dy] =
+        stacked() && item.route ? offsets[item.route.line] : item.route && view.zoom > 6 ? [0, -32] : [0, 0];
+      const x = ax + dx,
+        y = ay + dy;
       const width = item.route ? 40 : item.name.length * 7 + 28;
       const left = x - width / 2,
         top = y - 15;
@@ -291,9 +342,12 @@ async function start() {
         (left + width > innerWidth - 76 && top < 340);
       if (button.hidden !== hidden) button.hidden = hidden;
       if (hidden) continue;
+      if (dx || dy) trace.stem(ax, ay, dx, dy, colors[item.route.line]);
       occupied.push([left, top, width]);
+      button.classList.toggle("dim", !!selected?.route && item !== selected && !!item.route);
+
       button.classList.toggle("picked", item === selected);
-      const underground = item.level === "metro" || item.level === "bart" || item.level === "portal";
+      const underground = item.level && item.level !== "street";
       button.style.borderStyle = underground ? "dashed" : "";
       button.style.transform =
         "translate(" + Math.round(x) + "px," + Math.round(y) + "px) translate(-50%,-50%)";
@@ -379,10 +433,10 @@ async function start() {
       incomingAt = now + 15;
     }
     // A still map only needs a redraw when content or camera state changes.
-    const moving = playing && fleet.length && $("source").value === "Simulation";
+    const moving = playing && fleet.length && ($("source").value === "Simulation" || stacked());
     if (!dirty && !moving && !following && renderedView === view.revision) return;
     dirty = false;
-    if ($("source").value === "Simulation") {
+    if ($("source").value === "Simulation" || stacked()) {
       if (playing) elapsed += dt;
       if (elapsed >= 360) {
         playing = false;
@@ -441,6 +495,8 @@ async function start() {
     layers(settings) {
       dirty = true;
       if (layer) layer.visible = settings.blocks;
+      if (trees) trees.visible = !!settings.canopies;
+      traces = settings.traces !== false;
       if (layer && texture) {
         layer.material.map = settings.texture ? texture : null;
         layer.material.needsUpdate = true;
@@ -464,11 +520,19 @@ async function start() {
       const rows = await load("blocks");
       texture = dense ? proxyTexture() : null;
       layer = blocks(scene, rows, texture);
+      if (dense && !trees) trees = canopies(scene, await load("canopies"));
       dirty = true;
-      if (!connected && !lost) status.textContent = "";
+      if (!connected && !lost && !stacked()) status.textContent = "";
       document.body.dataset.ready = "detail";
     } catch {
-      failure("Buildings unavailable. Routes still work.", detail);
+      if (layer) {
+        scene.remove(layer);
+        layer.geometry.dispose();
+        layer.material.dispose();
+        texture?.dispose();
+        layer = null;
+      }
+      failure("Detail unavailable. Routes still work.", detail);
     }
   }
   if (!bare) requestAnimationFrame(() => requestAnimationFrame(detail));

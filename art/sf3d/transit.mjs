@@ -103,3 +103,28 @@ export function gentle(zoom) {
   const t = Math.min(1, Math.max(0, (Math.log2(zoom) - 1) / 2));
   return 28 * t * t * (3 - 2 * t);
 }
+
+// A deterministic overlap at Fourth and Market. Snap the common control
+// separately to each service's own directed shape, never across levels.
+export function crossing(routes) {
+  return ["F", "N", "Yellow", "T"].map((line) => {
+    const route = routes.find((r) => r.line === line && r.direction === "outbound");
+    const { distance } = match(route, 919, 911);
+    return { id: route.id, route, distance, start: distance, source: "simulation" };
+  });
+}
+
+export function describe(item) {
+  if (!item.route) return item.name;
+  const level = {
+    street: "Surface",
+    metro: "Muni Metro",
+    central: "Central Subway",
+    bart: "BART",
+    portal: "Portal",
+  }[item.level];
+  return (
+    [item.route.line, level, item.route.direction].join(" · ") +
+    (item.source === "estimated" ? " · estimated" : "")
+  );
+}

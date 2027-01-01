@@ -37,8 +37,8 @@ test("N descends through a portal, without switching to F or BART", () => {
 
 test("recorded original positions are direction-specific, estimates stay estimates", () => {
   const { fleet, rejected } = ingest(scene, sample);
-  assert.equal(fleet.size, 9);
-  assert.equal(rejected.unmatched, 51);
+  assert.equal(fleet.size, 11);
+  assert.equal(rejected.unmatched, 49);
   assert.equal(rejected.stale, 0);
   const matches = [...fleet.values()];
   assert.equal(matches.filter((v) => v.source === "estimated").length, 2);
@@ -123,5 +123,36 @@ test("A is flat, B is continuous and pointer anchors survive reversals, tilt and
     assert.equal(view.tilt, 0);
     view.reference();
     view.camera.position.toArray().forEach((n, i) => close(n, [2490, 2245, 605][i]));
+  }
+});
+
+test("an overlap keeps its segment, level and selection key through refresh", async () => {
+  const { crossing } = await import("./transit.mjs");
+  const reports = crossing(scene.routes).map((item) => {
+    const {
+      at: [x, y],
+    } = position(item.route, item.distance);
+    return {
+      id: item.id,
+      agency: item.route.line === "Yellow" ? "bart" : "muni",
+      line: item.route.line,
+      direction: item.route.direction,
+      lat: scene.origin[0] + y / scene.scale[1],
+      lon: scene.origin[1] + x / scene.scale[0],
+      fixTime: 100,
+      source: "gps",
+    };
+  });
+  let last = new Map();
+  for (const now of [100, 200, 201]) {
+    const vehicles = reports.map((r) => ({ ...r, fixTime: now === 200 ? 100 : now }));
+    last = ingest(scene, { generatedAt: now, vehicles }, last).fleet;
+    assert.equal(last.size, 4);
+    for (const [i, id] of ["F-outbound", "N-outbound", "Yellow-outbound", "T-outbound"].entries()) {
+      const fix = last.get(id);
+      assert.equal(fix.route.id, id);
+      assert.equal(fix.stale, now === 200);
+      assert.equal(position(fix.route, fix.distance).level, ["street", "metro", "bart", "central"][i]);
+    }
   }
 });

@@ -10,7 +10,7 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM,
   args: ["--enable-unsafe-swiftshader"],
 });
-const url = "http://127.0.0.1:5174/";
+const url = "http://127.0.0.1:" + (process.env.STUDY_PORT || 5174) + "/";
 const errors = [];
 async function open(width, height) {
   const page = await browser.newPage({
@@ -18,6 +18,7 @@ async function open(width, height) {
     isMobile: width < 1000,
     hasTouch: width < 1000,
   });
+  page.setDefaultTimeout(60000);
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route("**/*", (r) => (r.request().url().startsWith(url) ? r.continue() : r.abort()));
   return page;
@@ -48,6 +49,45 @@ async function clearPoint(page) {
   await page.mouse.move(...point);
   return point;
 }
+async function crossing(width, height) {
+  const page = await open(width, height);
+  await page.goto(url + "?mode=crossing");
+  await ready(page);
+  const ids = ["F-outbound", "N-outbound", "Yellow-outbound", "T-outbound"];
+  assert.deepEqual(await page.evaluate(() => lab.fleet.map((v) => v.level)), [
+    "street",
+    "metro",
+    "bart",
+    "central",
+  ]);
+  for (const [i, tilt] of [0, 30, 60, 0].entries()) {
+    await page.evaluate((t) => {
+      lab.view.manual = true;
+      lab.view.tilt = t;
+      lab.view.bearing = t * 3;
+      lab.view.update();
+    }, tilt);
+    await page.waitForFunction((t) => document.querySelector("output").textContent === t + "°", tilt);
+    const badge = page.locator(".train:visible").first();
+    if (width === 390) await badge.tap();
+    else {
+      await badge.focus();
+      await page.keyboard.press("Enter");
+    }
+    await page.locator("#choices button").nth(i).click();
+    assert.equal((await state(page)).selection, ids[i]);
+    await page.click("#follow");
+    assert.equal((await state(page)).following, true);
+    await capture(page, width + "-crossing-" + i);
+    await page.click("#follow");
+    assert.equal((await state(page)).selection, ids[i]);
+  }
+  await page.click("#home");
+  assert.equal((await state(page)).selection, "T-outbound");
+  console.log(width, "four-level crossing passed");
+  await page.close();
+}
+
 async function journey(width, height) {
   const page = await open(width, height);
   const start = Date.now();
@@ -137,7 +177,7 @@ async function journey(width, height) {
   assert.ok(await page.locator("#follow").isHidden());
   await page.click("#home");
   await page.selectOption("#source", "Recording");
-  await page.waitForFunction(() => lab.fleet.length === 9);
+  await page.waitForFunction(() => lab.fleet.length === 11);
   await capture(page, width + "-recorded");
   assert.equal(await page.evaluate(() => lab.fleet.filter((v) => v.source === "estimated").length), 2);
   await page.close();
@@ -202,14 +242,16 @@ async function refresh() {
 }
 
 try {
+  await crossing(390, 844);
+  await crossing(1366, 768);
+  await recovery();
+  await refresh();
   for (const size of [
     [390, 844],
     [1366, 768],
     [820, 1180],
   ])
     await journey(...size);
-  await recovery();
-  await refresh();
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

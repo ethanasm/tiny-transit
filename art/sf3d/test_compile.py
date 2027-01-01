@@ -8,7 +8,7 @@ from pathlib import Path
 from pyproj import Geod
 from shapely import LineString, Point, Polygon, union_all
 
-from compile import BOUNDS, HERE, LANDMARKS, LAT, LON, SOURCES, geographic, local, read
+from compile import BOUNDS, HERE, LANDMARKS, LAT, LON, ROOT, SOURCES, digest, geographic, local, read
 
 
 def check_errors(errors, limit):
@@ -74,6 +74,30 @@ class Slice(unittest.TestCase):
             pts = self.routes["N-"+direction]
             self.assertIn("portal", [p[3] for p in pts])
             self.assertLess(max(abs(a[2]-b[2]) for a, b in zip(pts, pts[1:])), 2)
+
+    def test_fourth_and_market(self):
+        # OSM way metadata gives an ordering, never an elevation.
+        raw = (ROOT / "tools/osm/cache/tunnels.json").read_bytes()
+        self.assertEqual(digest(raw), "712795054f2ef973e8a2ce896b2d0e2d16d17f33c01f5048be9c9b8459ce30d8")
+        elements = json.loads(raw)["elements"]
+        nodes = {p["id"]: local(p["lat"], p["lon"]) for p in elements if p["type"] == "node"}
+        ways = {p["id"]: p for p in elements if p["type"] == "way"}
+        control = Point(919, 911)
+        heights = []
+        for line, level, layer, way in [
+            ("F", "street", 0, 160305461), ("N", "metro", -2, 340366203),
+            ("Yellow", "bart", -3, 160308691), ("T", "central", -4, 1335815555),
+        ]:
+            w = ways[way]
+            self.assertEqual(int(w["tags"].get("layer", 0)), layer)
+            alignment = LineString([nodes[n] for n in w["nodes"]])
+            pts = self.routes[line+"-outbound"]
+            nearest = min(pts, key=lambda p: control.distance(Point(p[:2])))
+            self.assertEqual(nearest[3], level)
+            self.assertLess(control.distance(Point(nearest[:2])), 5)
+            self.assertLess(alignment.distance(Point(nearest[:2])), 15)
+            heights.append(nearest[2])
+        self.assertTrue(all(a>b for a,b in zip(heights, heights[1:])))
 
     def test_survey_and_clearance(self):
         for group in [*map(self.data.get, ["roads", "routes", "stops", "landmarks"]), self.blocks]:

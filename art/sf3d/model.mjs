@@ -1,6 +1,13 @@
 import * as T from "./node_modules/three/build/three.module.min.js";
 
-export const colors = { F: "#097659", 14: "#b83d2f", N: "#215e9b", Yellow: "#9b6700", Red: "#b94848" };
+export const colors = {
+  T: "#7f467a",
+  F: "#097659",
+  14: "#b83d2f",
+  N: "#215e9b",
+  Yellow: "#9b6700",
+  Red: "#b94848",
+};
 const vector = (p) => new T.Vector3(...p.slice(0, 3));
 
 // Batch static triangles into one draw per layer. Roof triangles and side
@@ -175,4 +182,18 @@ export function vehicles(scene) {
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     });
   };
+}
+
+// The survey gives plan positions only. These identical crowns are a
+// draw-cost proxy, not an estimate of tree dimensions or condition.
+export function canopies(scene, points) {
+  const mesh = new T.InstancedMesh(
+    new T.IcosahedronGeometry(3, 0),
+    new T.MeshLambertMaterial({ color: "#768b67" }),
+    points.length,
+  );
+  const matrix = new T.Matrix4();
+  points.forEach(([x, y, z], i) => mesh.setMatrixAt(i, matrix.makeTranslation(x, y, z + 6)));
+  scene.add(mesh);
+  return mesh;
 }

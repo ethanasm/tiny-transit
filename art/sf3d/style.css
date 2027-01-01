@@ -218,3 +218,25 @@ footer {
 body {
   min-height: 100dvh;
 }
+#trace {
+  pointer-events: none;
+}
+dialog {
+  color: inherit;
+  background: #fffdf8;
+  border: 0;
+  border-radius: 16px;
+  max-width: 95vw;
+  padding: 18px;
+}
+dialog button {
+  margin-top: 8px;
+  width: 100%;
+  min-height: 44px;
+}
+dialog::backdrop {
+  background: #17384455;
+}
+.pin.dim {
+  opacity: 0.55;
+}
