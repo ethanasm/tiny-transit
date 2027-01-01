@@ -7,7 +7,7 @@ import type { TripIndex } from "../../shared/src/lines";
 import { corridorVehicles, markOnTrip, muniTrips, muniVehicles, overdueStops } from "../../shared/src/muni";
 import { ALERT_INTERVALS, callsInHour, type Feed, type FetchState, INTERVALS, type PositionBudget, type RequestFeed, reserve, type Scope } from "./budget";
 import { publicCity, type PublicService, publicSnapshot, type PublicView } from "./public-data";
-import { BartDetails, type BartTrains, joinTrains } from "./bart-details";
+import { BartDetails, type BartTrains, type Departure, joinTrains } from "./bart-details";
 import { type Changes, inForce, muniChanges, type NoticeAgency, type Notices, noticesOf } from "./service-facts";
 import { type CityTrip, cityTrips, PREDICTIONS_LAST, withPredictions } from "./sf-predictions";
 import { cityBart, cityPositions, muniSign, regionalPositions, type CityVehicle, type UpcomingTrain } from "./sf-vehicles";
@@ -240,6 +240,8 @@ export class Poller {
   /** Keeps the stops that a late Muni vehicle is still short of. */
   private readonly putOff: ReturnType<typeof overdueStops>;
   private readonly bartDetails: BartDetails;
+  /** The last match of BART's trains, good until either list changes. */
+  private joined: { feed: string; items: Departure[]; trains: BartTrains["trains"] } | null = null;
 
   constructor(private readonly deps: PollerDeps) {
     this.putOff = overdueStops(deps.staticData);
@@ -336,26 +338,28 @@ export class Poller {
 
   /** Each BART train's length and lateness, where a departure can be told to be that train. */
   async bartTrains(now: number): Promise<BartTrains> {
-    const [state, { time, known, items }] = await Promise.all([this.update(now, "corridor"), this.bartDetails.trains(now)]);
-    const made = state.bartTime;
-    let trains: BartTrains["trains"] = {};
+    const [state, { time, known, items }] = await Promise.all([this.update(now, "corridor", "bart"), this.bartDetails.trains(now)]);
+    const { bartFeed: feed, bartTime: made } = state;
+    let trains: BartTrains["trains"] | null = null;
     // Of two lists made minutes apart, one train's time can pass for the next one's.
-    if (known && state.bartFeed && made !== null && time !== null && Math.abs(made - time) < 120) {
+    if (known && feed && made !== null && time !== null && Math.abs(made - time) <= 60) {
       try {
-        trains = joinTrains(decodeFeed(fromBase64(state.bartFeed)), items, this.deps.index);
+        if (this.joined?.feed !== feed || this.joined.items !== items) this.joined = { feed, items, trains: joinTrains(decodeFeed(fromBase64(feed)), items, this.deps.index) };
+        trains = this.joined.trains;
       } catch (err) {
         this.log({ event: "bart_trains_error", error: err instanceof Error ? err.name : "unknown" });
       }
     }
     const cancelled = items.filter((d) => d.cancelled).map(({ station, destination, platform, time }) => ({ station, destination, platform, time }));
-    return { generatedAt: now, time, known, trains, cancelled };
+    return { generatedAt: now, time, known: trains !== null, trains: trains ?? {}, cancelled };
   }
 
   private behind(state: PollerState, feed: Feed, now: number): boolean {
     return behind(state, feed, now, this.inflight.has(feed));
   }
 
-  private async update(now: number, scope: Scope): Promise<PollerState> {
+  /** `only`: the one feed that this visitor has to wait for. */
+  private async update(now: number, scope: Scope, only?: Feed): Promise<PollerState> {
     const state = await this.load();
     const last: Record<RequestFeed, number | null> = { ...state.attempts, regional: state.positionBudget.caltrain, muniAlerts: null, bartAlerts: null };
     const feeds = reserve(state.attempts, state.positionBudget, now, scope, this.inflight);
@@ -369,7 +373,7 @@ export class Poller {
     // waits for them, and the corridor never waits for the regional feed.
     // Nobody here waits for notices.
     const skip = new Set<RequestFeed>([scope === "city" ? "muniTrips" : "regional", "muniAlerts", "bartAlerts"]);
-    await this.wait([...this.inflight.values()].filter((r) => !skip.has(r.feed)));
+    await this.wait([...this.inflight.values()].filter((r) => (only ? r.feed === only : !skip.has(r.feed))));
     return state;
   }
 

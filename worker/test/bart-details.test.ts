@@ -35,9 +35,9 @@ describe("BART's older API", () => {
   });
 
   it("reads departures, and doesn't believe an odd length", () => {
-    expect(departuresOf(etd([{ minutes: "Leaving", delay: "186", length: "8" }, { length: "2" }, { length: "" }, { minutes: "?" }])).items).toEqual([
+    expect(departuresOf(etd([{ minutes: "Leaving", delay: "186", length: "8" }, { length: "2" }, { length: "", delay: "" }, { minutes: "?" }])).items).toEqual([
       { station: "EMBR", destination: "ANTC", platform: "2", time: T, cars: 8, delay: 186, cancelled: false },
-      expect.objectContaining({ cars: null, time: T + 660 }), expect.objectContaining({ cars: null }),
+      expect.objectContaining({ cars: null, time: T + 660 }), expect.objectContaining({ cars: null, delay: null }),
     ]);
     for (const bad of ["<html>", "{}", '{"root":{"date":"12/31/2026","time":"10:30:03 PM PST","message":{"error":"x"}}}']) expect(() => departuresOf(bad)).toThrow();
   });
@@ -46,29 +46,37 @@ describe("BART's older API", () => {
     expect(elevatorsOf(elevators(OUT), stations)).toEqual({ time: T, text: OUT, stations: ["MCAR"] });
     expect(elevatorsOf(elevators("2 elevators: EMBR: Street, NOTE: see 16TH: Platform"), stations).stations).toEqual(["EMBR", "16TH"]);
     expect(elevatorsOf(elevators("All elevators are in service."), stations).stations).toEqual([]);
+    for (const bsa of [[], null, "", [{ station: "BART" }], [{ description: { "#cdata-section": "" } }]]) {
+      expect(() => elevatorsOf(JSON.stringify({ root: { date: "12/31/2026", time: "10:30:03 PM PST", bsa } }), stations)).toThrow();
+    }
   });
 });
 
 describe("which train is which", () => {
+  /** In the schedule, to Antioch and to Daly City. */
+  const to = (end: string) => Object.entries(index.bart.trips).find(([, [r]]) => index.bart.routes[r]!.stations.at(-1) === end)![0];
+  const A = to("ANTC");
   it("gives a train its length when only it leaves that platform then", () => {
-    expect(join([trip("a", ["M16-2", 680]), trip("b", ["M16-1", 680]), trip("c", ["M16-2", 1900])], [{ delay: "120" }])).toEqual({ a: { cars: 9, delay: 120 } });
+    expect(join([trip(A, ["M16-2", 680]), trip("b", ["M16-1", 680]), trip("c", ["M16-2", 1900])], [{ delay: "120" }])).toEqual({ [A]: { cars: 9, delay: 120 } });
   });
   it("gives none when two trains, or two departures, could be it", () => {
     expect(join([trip("a", ["M16-2", 640]), trip("b", ["M16-2", 700])], [{}])).toEqual({});
     expect(join([trip("a", ["M16-2", 680])], [{}, { minutes: "12", to: "DUBL", length: "6" }])).toEqual({});
   });
-  it("gives no length when stations disagree about it", () => {
-    expect(join([trip("a", ["M16-2", 680], ["M10-2", 1100])], [{}, { at: "WOAK", minutes: "18", length: "6" }])).toEqual({ a: { delay: 0 } });
+  it("gives nothing when stations disagree about the train, and needs two of them for a trip outside the schedule", () => {
+    for (const other of [{ length: "6" }, { to: "RICH" }]) {
+      expect(join([trip("a", ["M16-2", 680], ["M10-2", 1100])], [{ delay: "387", ...other }, { at: "WOAK", minutes: "18" }])).toEqual({});
+    }
+    expect(join([trip("a", ["M16-2", 680])], [{ delay: "387", to: "RICH" }])).toEqual({});
     expect(join([trip("a", ["M16-2", 680], ["M10-2", 1100])], [{}, { at: "WOAK", minutes: "18" }])).toEqual({ a: { cars: 9, delay: 0 } });
   });
   it("goes by the train's destination, and takes the airport and Millbrae for one", () => {
-    const to = (end: string) => Object.entries(index.bart.trips).find(([, [r]]) => index.bart.routes[r]!.stations.at(-1) === end)![0];
     const airport = to("SFIA"), daly = to("DALY");
     const trains = [trip(airport, ["M16-1", 640]), trip(daly, ["M16-1", 700])];
     expect(join(trains, [{ platform: "1", to: "MLBR" }, { platform: "1", to: "DALY", length: "6" }])).toEqual({ [airport]: { cars: 9, delay: 0 }, [daly]: { cars: 6, delay: 0 } });
   });
   it("leaves out cancelled trains", () => {
-    expect(join([trip("a", ["M16-2", 680])], [{ cancelflag: "1" }])).toEqual({});
+    expect(join([trip(A, ["M16-2", 680])], [{ cancelflag: "1" }])).toEqual({});
     expect(join([{ ...trip("a", ["M16-2", 680]), trip: { tripId: "a", relationship: 3 } }], [{}])).toEqual({});
   });
 });
@@ -110,6 +118,23 @@ describe("asking BART", () => {
     expect(logs[1]).toEqual({ event: "feed_error", feed: "bartElevators", error: "TypeError" });
     expect(JSON.stringify(logs)).not.toContain(KEY);
   });
+  it("has an answer for the first rider after a quiet spell", async () => {
+    const d = make();
+    await d.trains(T);
+    answer = (url) => new Response(url.includes("etd") ? etd([{}], "11:30:03 PM PST") : elevators(OUT, "11:30:03 PM PST"));
+    expect(await d.trains(T + 3600)).toMatchObject({ known: true, time: T + 3600 });
+    expect(await d.elevators(T + 3600)).toMatchObject({ known: true });
+  });
+  it("holds nobody up for long when BART hangs, and not at all with a recent answer", async () => {
+    const d = make();
+    await d.trains(T);
+    answer = () => new Promise(() => {});
+    const began = Date.now();
+    expect(await d.trains(T + 30)).toMatchObject({ known: true });
+    expect(Date.now() - began).toBeLessThan(500);
+    expect(await d.elevators(T)).toMatchObject({ known: false });
+    expect(Date.now() - began).toBeLessThan(3000);
+  });
   it("asks nothing without a key", async () => {
     expect(await make("").elevators(T)).toMatchObject({ known: false });
     expect(asked).toEqual([]);
@@ -122,9 +147,9 @@ describe("the answers", () => {
     token: "tok", bartKey: "k", staticData, index, store: memoryStore(), log: () => {},
     fetch: async (url) => {
       calls.push(url);
-      if (url.includes("etd.aspx")) return new Response(etd([{}, { minutes: "30", cancelflag: "1" }]));
+      if (url.includes("etd.aspx")) return new Response(etd([{}, { at: "WOAK", minutes: "18" }, { minutes: "30", cancelflag: "1" }]));
       if (url.includes("bsa.aspx")) return new Response(elevators(OUT));
-      if (url.includes("tripupdate.aspx")) return new Response(encodeFeed(T - feedAge, { tripUpdates: [trip("a", ["M16-2", 680])] }).slice());
+      if (url.includes("tripupdate.aspx")) return new Response(encodeFeed(T - feedAge, { tripUpdates: [trip("a", ["M16-2", 680], ["M10-2", 1100])] }).slice());
       return new Response("no", { status: 503 });
     },
   });
@@ -134,7 +159,7 @@ describe("the answers", () => {
     expect(await make().bartTrains(T)).toEqual({ generatedAt: T, time: T, known: true, trains: { a: { cars: 9, delay: 0 } }, cancelled: [{ station: "EMBR", destination: "ANTC", platform: "2", time: T + 1800 }] });
   });
   it("joins nothing to live trains from minutes earlier", async () => {
-    expect(await make(200).bartTrains(T)).toMatchObject({ known: true, trains: {} });
+    expect(await make(200).bartTrains(T)).toMatchObject({ known: false, trains: {}, cancelled: [{ station: "EMBR" }] });
   });
   it("puts elevators in the public answer, and lengths and times nowhere in it", async () => {
     const service = await make().service(T);

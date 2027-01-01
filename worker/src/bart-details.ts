@@ -11,7 +11,7 @@ const SOURCES = {
 } as const;
 type Source = keyof typeof SOURCES;
 const TIMEOUT_MS = 10_000;
-/** How long a rider waits for the first answer. */
+/** How long a rider waits when there is no recent answer. */
 const WAIT_MS = 2_000;
 const MOST_BYTES = 1_000_000;
 /** Seconds between a departure here and in the live trip updates that can still be the same train. These are in whole minutes. */
@@ -28,8 +28,8 @@ export interface Departure {
   /** Unix seconds, to the minute. */
   time: number;
   cars: number | null;
-  /** Seconds late. */
-  delay: number;
+  /** Seconds late, or null when BART doesn't say. */
+  delay: number | null;
   cancelled: boolean;
 }
 
@@ -47,9 +47,10 @@ export interface Elevators {
 export interface BartTrains {
   generatedAt: number;
   time: number | null;
+  /** False when BART couldn't be read, the answer is old, or there is no live feed from about the same time to match it with. */
   known: boolean;
   /** By the live feed's trip id. A train that can't be told from another is left out. */
-  trains: Record<string, { cars?: number; delay: number }>;
+  trains: Record<string, { cars?: number; delay?: number }>;
   cancelled: Omit<Departure, "cars" | "delay" | "cancelled">[];
 }
 
@@ -82,7 +83,7 @@ export function departuresOf(body: string): { time: number; items: Departure[] }
     return [{
       station: text(s.abbr), destination: text(e.abbreviation), platform: text(t.platform), time: time + minutes * 60,
       cars: Number.isInteger(cars) && cars >= FEWEST_CARS && cars <= MOST_CARS ? cars : null,
-      delay: Number(t.delay) || 0, cancelled: t.cancelflag === "1",
+      delay: /^\d+$/.test(text(t.delay)) ? Number(t.delay) : null, cancelled: t.cancelflag === "1",
     }];
   })));
   return { time, items };
@@ -92,6 +93,8 @@ export function elevatorsOf(body: string, stations: ReadonlySet<string>): { time
   const { json, time } = root(body);
   if (!("bsa" in json)) throw new Error("no notices");
   const said = list(json.bsa).map((b) => text(b.description)).filter(Boolean).join("\n").slice(0, 4_000);
+  // Said or not, "none out" has to be BART's word, never our guess.
+  if (!said) throw new Error("no text");
   return { time, text: said, stations: [...new Set(said.match(/\b[A-Z0-9]{4}(?=:)/g) ?? [])].filter((s) => stations.has(s)) };
 }
 
@@ -101,7 +104,8 @@ const end = (station: string) => (station === "SFIA" ? "MLBR" : station);
 /**
  * Which live trip each departure is. The departures have no trip id, so one counts only when a single trip
  * leaves that platform around then for that destination, and it is the only departure for that trip there.
- * A train whose stations disagree about its length gets none.
+ * Where a train goes is only known for trips in the schedule. Any other needs two stations at least. And if a
+ * train's stations disagree about its destination or its length, one of them is another train, so it gets nothing.
  */
 export function joinTrains(feed: RtFeed, departures: Departure[], index: TripIndex): BartTrains["trains"] {
   const { platforms, routes, trips } = index.bart;
@@ -117,6 +121,7 @@ export function joinTrains(feed: RtFeed, departures: Departure[], index: TripInd
       leaving.set(key, [...(leaving.get(key) ?? []), { tripId, time, ends }]);
     }
   }
+  const at = Map.groupBy(departures, (d) => `${d.station}-${d.platform}`);
   const found = new Map<string, Departure[]>();
   for (const d of departures) {
     if (d.cancelled) continue;
@@ -125,13 +130,13 @@ export function joinTrains(feed: RtFeed, departures: Departure[], index: TripInd
     const near = (leaving.get(key) ?? []).filter((at) => fits(at, d));
     const [only] = near;
     if (!only || near.length > 1) continue;
-    if (departures.some((o) => o !== d && o.station === d.station && o.platform === d.platform && fits(only, o))) continue;
+    if (at.get(key)!.some((o) => o !== d && fits(only, o))) continue;
     found.set(only.tripId, [...(found.get(only.tripId) ?? []), d]);
   }
-  return Object.fromEntries([...found].map(([tripId, at]) => {
-    const cars = new Set(at.map((d) => d.cars));
-    const next = at.reduce((a, b) => (b.time < a.time ? b : a));
-    return [tripId, { ...(cars.size === 1 && next.cars !== null && { cars: next.cars }), delay: next.delay }];
+  return Object.fromEntries([...found].flatMap(([tripId, seen]) => {
+    if (seen.length < (trips[tripId] ? 1 : 2) || new Set(seen.map((d) => `${end(d.destination)} ${d.cars}`)).size > 1) return [];
+    const { cars, delay } = seen.reduce((a, b) => (b.time < a.time ? b : a));
+    return cars === null && delay === null ? [] : [[tripId, { ...(cars !== null && { cars }), ...(delay !== null && { delay }) }]];
   }));
 }
 
@@ -151,28 +156,29 @@ export class BartDetails {
   constructor(private readonly deps: BartDetailsDeps) {}
 
   async trains(now: number): Promise<{ time: number | null; known: boolean; items: Departure[] }> {
-    await this.refresh("bartDepartures", now, !this.departures);
+    await this.refresh("bartDepartures", now, this.departures);
     const known = this.recent("bartDepartures", this.departures, now);
     return { time: this.departures?.time ?? null, known, items: known ? this.departures!.items : [] };
   }
 
   /** The last list goes on being shown when it is old, marked as not known: an elevator that was out may still be. */
   async elevators(now: number): Promise<Elevators> {
-    await this.refresh("bartElevators", now, !this.lifts);
+    await this.refresh("bartElevators", now, this.lifts);
     const { time = null, text = "", stations = [] } = this.lifts ?? {};
     return { time, known: this.recent("bartElevators", this.lifts, now), text, stations };
   }
 
   private recent = (source: Source, got: { time: number } | null, now: number) => got !== null && now - got.time < SOURCES[source].lasts;
 
-  private async refresh(source: Source, now: number, wait: boolean): Promise<void> {
+  private async refresh(source: Source, now: number, held: { time: number } | null): Promise<void> {
     let running = this.inflight.get(source);
     if (!running && this.deps.key && now - (this.tried[source] ?? -Infinity) >= SOURCES[source].every) {
       this.tried[source] = now;
       running = this.get(source).finally(() => this.inflight.delete(source));
       this.inflight.set(source, running);
     }
-    if (!running || !wait) return;
+    // Nobody is held up for a newer answer while the one we have will do.
+    if (!running || this.recent(source, held, now)) return;
     let timer!: ReturnType<typeof setTimeout>;
     await Promise.race([running, new Promise<void>((done) => (timer = setTimeout(done, WAIT_MS)))]);
     clearTimeout(timer);
