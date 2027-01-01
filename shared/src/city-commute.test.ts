@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { commuteEnd, commuteNow, type CommuteNow, locate, search, type Vehicle } from "./city-planner";
+import { readFileSync } from "node:fs";
+import { beforeAll, describe, expect, it } from "vitest";
+import { commuteEnd, commuteNow, type CommuteNow, locate, search, setBuses, setTimetable, type Vehicle } from "./city-planner";
 import { network, point, project, unproject } from "./city-places";
 import type { Commute } from "./commutes";
 
@@ -15,6 +16,60 @@ const going = (c: CommuteNow) => {
   return c as Going;
 };
 const vehicle = (w?: { trip: Going["trip"] }) => w?.trip.legs.find(l => l.kind === "ride")?.vehicleId;
+
+const json = (path: string) => JSON.parse(readFileSync(new URL(`../../${path}`, import.meta.url), "utf8"));
+const demo = json("web/public/demo/sf.json"), morning: number = demo.recordedAt;
+const fleet: Vehicle[] = demo.frames[0].changed.concat(demo.frames[0].upcoming);
+const known = { muni: true, bart: true };
+const names = ["Powell", "Church", "Glen Park", "Balboa Park", "22nd Street", "Ferry Building", "Chase Center", "Golden Gate Park", "Pier 39", "West Portal"];
+const vista = { ...locate(37.759, -122.453)!, name: "Cole Valley" };
+const pairs: Commute[] = names.flatMap(a => names.filter(b => b !== a).map(b => ({
+  id: "a", name: b, from: commuteEnd(search(a)[0]!), to: commuteEnd(search(b)[0]!) as Exclude<Commute["from"], "here">, avoid: [],
+}))).concat({ id: "a", name: "Caltrain", from: commuteEnd(vista), to: commuteEnd(search("22nd Street")[0]!) as Exclude<Commute["from"], "here">, avoid: [] });
+const ridden = (trip: Going["trip"]) => trip.legs.filter(l => l.kind === "ride");
+
+describe.each([false, true])("commutes across a recorded morning, with buses: %s", buses => {
+  let all: Going[];
+  beforeAll(() => {
+    setBuses(json("web/public/sf/bus.json").routes);
+    setTimetable(json("shared/data/city-timetable.json"));
+    all = pairs.map(c => commuteNow(c, null, fleet, morning, { known, buses })).filter((c): c is Going => c.state === "trip");
+  });
+
+  it("is no surer of when it arrives than of any ride on the way", () => {
+    const changes = all.filter(c => ridden(c.trip).length > 1);
+    expect(changes.length).toBeGreaterThan(5);
+    for (const c of all) {
+      const arrive = c.confidence?.arrive;
+      if (ridden(c.trip).some(r => !r.vehicleId && !r.scheduled)) expect(arrive).toBe("guess");
+      else if (ridden(c.trip).some(r => !r.predicted || r.mode === "bart")) expect(arrive).toBe("estimated");
+    }
+    expect(changes.some(c => c.confidence!.leave === "live" && c.confidence!.arrive !== "live")).toBe(true);
+  });
+
+  it("offers a next option on another vehicle that leaves later", () => {
+    const answers = all.filter(c => c.next && c.leaveAt !== undefined);
+    expect(answers.length).toBeGreaterThan(20);
+    for (const { trip, leaveAt, next } of answers) {
+      expect(next!.leaveAt! - leaveAt!).toBeGreaterThanOrEqual(60);
+      const own = ridden(trip)[0]!.vehicleId;
+      if (own) expect(ridden(next!.trip)[0]!.vehicleId).not.toBe(own);
+      next!.trip.legs.forEach((l, i, legs) => i && expect(l.startAt).toBeGreaterThanOrEqual(legs[i - 1]!.endAt! - 1));
+    }
+  });
+
+  it("keeps every time through an outage, timetable buses included", () => {
+    const soon = morning + 20, held = all.filter(c => (c.leaveAt ?? 0) >= soon);
+    expect(held.length).toBeGreaterThan(20);
+    if (buses) expect(held.some(c => ridden(c.trip)[0]!.scheduled)).toBe(true);
+    for (const c of held) {
+      const now = going(commuteNow(c.commute, null, [], soon, { known, buses, down: true, before: c }));
+      expect([now.leaveAt, now.arriveAt, now.next?.leaveAt, now.next?.arriveAt, now.updated])
+        .toEqual([c.leaveAt, c.arriveAt, c.next?.leaveAt, c.next?.arriveAt, c.updated]);
+      expect([now.confidence!.leave, now.confidence!.arrive]).not.toContain("live");
+    }
+  });
+});
 
 describe("a commute's ends", () => {
   it("come back to the same point of the map, wherever they are in the city", () => {
@@ -41,7 +96,7 @@ describe("a commute now", () => {
     const [walk, ride] = c.trip.legs;
     expect(c.leaveAt).toBe(walk!.startAt);
     expect(c.leaveAt).toBe(Math.max(now, ride!.startAt! - (walk!.minutes + (ride!.platform ?? 0)) * 60));
-    expect(c).toMatchObject({ confidence: "estimated", updated: now });
+    expect(c).toMatchObject({ confidence: { leave: "estimated", arrive: "estimated" }, updated: now });
     expect(vehicle(c.next)).toBe("second");
     expect(c.next!.leaveAt).toBeGreaterThan(c.leaveAt!);
     expect(c.next!.arriveAt).toBeGreaterThan(c.arriveAt);
@@ -68,7 +123,7 @@ describe("a commute now", () => {
 
   it("calls a vehicle nobody can see a guess, with no time to leave", () => {
     const c = going(commuteNow(work, here, [], now));
-    expect(c.confidence).toBe("guess");
+    expect(c.confidence).toEqual({ leave: "guess", arrive: "guess" });
     expect(c.leaveAt).toBeUndefined();
     expect(c.updated).toBeUndefined();
   });
@@ -77,7 +132,7 @@ describe("a commute now", () => {
     const before = going(commuteNow(work, here, [first, second], now));
     const soon = going(commuteNow(work, here, [first, second], now + 30, { down: true, before }));
     expect(vehicle(soon)).toBe("first");
-    expect(soon).toMatchObject({ confidence: "estimated", updated: now, arriveAt: before.arriveAt });
+    expect(soon).toMatchObject({ confidence: { leave: "estimated" }, updated: now, arriveAt: before.arriveAt });
     // Too late to walk to the first, so the one after it takes its place.
     const missed = before.leaveAt! + 1;
     const then = going(commuteNow(work, here, [first, second], missed, { down: true, before: soon }));
@@ -85,16 +140,31 @@ describe("a commute now", () => {
     // Another day there is nothing of it left.
     const tomorrow = going(commuteNow(work, here, [first, second], now + 86_400, { down: true, before: then }));
     expect(vehicle(tomorrow)).toBe("");
-    // Nor once the commute is another one.
+    // Losing the phone's place, as in a station, doesn't lose it.
+    expect(vehicle(going(commuteNow(work, null, [], now + 30, { down: true, before })))).toBe("first");
+    // It is gone once the commute is another one.
     const edited = { ...work, avoid: ["bart"] };
-    expect(going(commuteNow(edited, here, [], now + 30, { down: true, before })).confidence).toBe("guess");
+    expect(going(commuteNow(edited, here, [], now + 30, { down: true, before })).confidence!.leave).toBe("guess");
+  });
+
+  it("is as old as the report of the train it takes, not the newest of any", () => {
+    const bus = { ...first, id: "other", line: "5", time: now };
+    expect(going(commuteNow(work, here, [{ ...second, time: now - 60 }, bus], now)).updated).toBe(now - 60);
+  });
+
+  it("measures the walk again while the reports are gone", () => {
+    const before = going(commuteNow(work, here, [first, second], now)), church = search("Church")[0]!;
+    const closer = { ...here, x: (here.x + church.x) / 2, y: (here.y + church.y) / 2 };
+    const c = going(commuteNow(work, closer, [], now + 30, { down: true, before }));
+    expect(c.leaveAt).toBeGreaterThan(before.leaveAt!);
+    expect(c.arriveAt).toBe(before.arriveAt);
   });
 
   it("calls only Muni's own predictions live, and only while reports come in", () => {
     const stops = { Castro: now + 400, Church: now + 500, "Van Ness": now + 620, "Civic Center": now + 700, Powell: now + 800, Montgomery: now + 900, Embarcadero: now + 1000 };
     const predicted = { ...first, direction: 1, destination: "Embarcadero", stops };
     const c = going(commuteNow(work, here, [predicted], now));
-    expect(c).toMatchObject({ confidence: "live" });
-    expect(going(commuteNow(work, here, [predicted], now, { down: true })).confidence).toBe("estimated");
+    expect(c).toMatchObject({ confidence: { leave: "live", arrive: "live" } });
+    expect(going(commuteNow(work, here, [predicted], now, { down: true })).confidence).toEqual({ leave: "estimated", arrive: "estimated" });
   });
 });

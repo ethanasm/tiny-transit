@@ -1,11 +1,11 @@
 // A saved commute as it stands now: which vehicle to take, when to leave for it and what comes after it. Planned
 // afresh from the latest reports each time, so that nothing of an earlier day is ever shown.
-import { type Place, type Trip, type Vehicle, type Working, trips } from "./city-planner";
+import { type Leg, type Place, type Trip, type Vehicle, type Working, trips } from "./city-planner";
 import { journeys } from "./city-journeys";
 import { follow } from "./city-trip";
 import { project, unproject } from "./city-places";
 import { metres } from "./city-walk";
-import type { Commute, CommuteEnd } from "./commutes";
+import { APART, type Commute, type CommuteEnd } from "./commutes";
 
 /** `live` is the agency's own prediction, `estimated` is worked out or from the timetable, and a `guess` has no vehicle in sight. */
 export type Confidence = "live" | "estimated" | "guess";
@@ -14,8 +14,10 @@ export type Way = {
   /** Unix seconds: when to set off, or to board where the trip starts at the stop. Not on foot all the way, or without a vehicle. */
   leaveAt?: number;
   arriveAt: number;
-  /** Not for a trip that is all on foot. */
-  confidence?: Confidence;
+  /** How sure `leaveAt` is, and `arriveAt`, which every ride has a part in. Not for a trip that is all on foot. */
+  confidence?: { leave: Confidence; arrive: Confidence };
+  /** Unix seconds of the oldest report among the vehicles that the trip takes. */
+  updated?: number;
 };
 export type CommuteNow =
   /** Where the rider is isn't known, or isn't on the map. */
@@ -25,12 +27,10 @@ export type CommuteNow =
   | { state: "none" }
   | Way & { state: "trip"; commute: Commute;
     /** What to take instead for a later start: of the ways that leave after this one, the first to get there. */
-    next?: Way;
-    /** Unix seconds of the newest report that this is from. */
-    updated?: number };
+    next?: Way };
 
-/** Metres from the end of a commute at which the rider is there. */
-const THERE = 40;
+/** Seconds later that the next option has to leave, to be of use to someone who can't make the first. */
+const LATER = 60;
 /** The services that call at a station change with the map's filters, so they aren't kept. */
 const SERVICES = /^(Muni|BART|Caltrain)( · (Muni|BART|Caltrain))*$/;
 
@@ -40,15 +40,19 @@ export function commuteEnd({ name, detail, x, y }: Place): CommuteEnd | "here" {
 }
 
 const placeOf = ({ name, detail, lat, lon }: CommuteEnd): Place => ({ name, detail, ...project(lat, lon) });
-const firstRide = (trip: Trip) => trip.legs.find(l => l.kind === "ride");
+const rides = (trip: Trip) => trip.legs.filter(l => l.kind === "ride");
+const seen = (ride: Leg) => !!ride.vehicleId || !!ride.scheduled;
+// BART's times are estimates on every screen.
+const sure = (ride: Leg): Confidence => !seen(ride) ? "guess" : ride.vehicleId && ride.predicted && !ride.scheduled && ride.mode !== "bart" ? "live" : "estimated";
 
-function way(trip: Trip, down: boolean): Way {
-  const ride = firstRide(trip), last = trip.legs.at(-1)!;
-  if (!ride) return { trip, arriveAt: last.endAt! };
-  const seen = !!ride.vehicleId || !!ride.scheduled;
-  // BART's times are estimates on every screen.
-  const live = !down && !!ride.vehicleId && !!ride.predicted && ride.mode !== "bart" && !ride.scheduled;
-  return { trip, ...(seen && { leaveAt: trip.legs[0]!.startAt! }), arriveAt: last.endAt!, confidence: live ? "live" : seen ? "estimated" : "guess" };
+function way(trip: Trip, updated?: number): Way {
+  const all = rides(trip).map(sure), arriveAt = trip.legs.at(-1)!.endAt!;
+  if (!all.length) return { trip, arriveAt };
+  const arrive = (["guess", "estimated", "live"] as const).find(c => all.includes(c))!;
+  return {
+    trip, ...(all[0] !== "guess" && { leaveAt: trip.legs[0]!.startAt! }), arriveAt, confidence: { leave: all[0]!, arrive },
+    ...(updated !== undefined && { updated }),
+  };
 }
 
 /** Before the rider sets off, the first walk has no times of its own. Left on, they say that it has begun. */
@@ -56,11 +60,35 @@ const waiting = (trip: Trip): Trip => ({
   ...trip, legs: trip.legs.map((l, i) => i === 0 && l.kind === "walk" ? { ...l, startAt: undefined, endAt: undefined } : l),
 });
 
-/** Whether the rider can still be there for the first vehicle. */
-function catchable(trip: Trip, now: number) {
-  const ride = firstRide(trip), walk = trip.legs[0]!;
-  return !!ride && (!!ride.vehicleId || !!ride.scheduled) &&
-    ride.startAt! >= now + (walk === ride ? 0 : walk.minutes + (ride.platform ?? 0)) * 60;
+/** With no reports coming in, nothing that was predicted still is. */
+const unconfirmed = (trip: Trip): Trip => ({ ...trip, legs: trip.legs.map(l => l.kind === "ride" ? { ...l, predicted: false } : l) });
+
+/**
+ * The same way on a later vehicle, with the rest of the trip after it. Only on vehicles that are all in sight: `follow`
+ * doesn't know which feeds can be trusted to list every train, so its guess at a wait can beat what `trips` knows.
+ */
+function onLater(trip: Trip, vehicles: Vehicle[], now: number): Trip[] {
+  const [ride] = rides(trip);
+  return (ride?.later ?? []).flatMap((boarding, i, all) => {
+    if (!boarding.vehicleId) return [];
+    const next = follow(waiting({
+      ...trip, legs: trip.legs.map(l => l === ride ? { ...l, ...boarding, scheduled: undefined, later: all.slice(i + 1) } : l),
+    }), 0, false, vehicles, now);
+    return rides(next).every(seen) && rides(next)[0]!.vehicleId === boarding.vehicleId ? [next] : [];
+  });
+}
+
+/** An earlier answer's trip with the walk to it as it is now, or null once its first vehicle can't be caught. */
+function held(trip: Trip, here: Place | null, now: number): Trip | null {
+  const [ride] = rides(trip), first = trip.legs[0]!;
+  if (!ride || !seen(ride)) return null;
+  if (first === ride) return ride.startAt! >= now ? trip : null;
+  const walk = here ? follow(waiting(trip), 0, false, [], now, here).legs[0]! : first;
+  const startAt = ride.startAt! - (walk.minutes + (ride.platform ?? 0)) * 60;
+  return startAt < now ? null : {
+    ...trip, minutes: Math.max(0, Math.round((trip.legs.at(-1)!.endAt! - now) / 60)), walking: trip.walking - first.minutes + walk.minutes,
+    legs: trip.legs.map((l, i) => i ? l : { ...walk, startAt, endAt: startAt + walk.minutes * 60 }),
+  };
 }
 
 /**
@@ -70,27 +98,30 @@ function catchable(trip: Trip, now: number) {
 export function commuteNow(commute: Commute, here: Place | null, vehicles: Vehicle[], now: number,
   { known, down = false, before, buses = false }: { known?: Working; down?: boolean; before?: CommuteNow; buses?: boolean } = {}): CommuteNow {
   const from = commute.from === "here" ? here : placeOf(commute.from), to = placeOf(commute.to);
-  if (!from) return { state: "locate" };
-  if (metres([from, to]) <= THERE) return { state: "there" };
-  const answer = (ways: Way[], updated: number | undefined): CommuteNow => {
+  if (from && metres([from, to]) <= APART) return { state: "there" };
+  const answer = (ways: Way[]): CommuteNow => {
     const [first, ...others] = ways;
     if (!first) return { state: "none" };
-    const next = others.filter(w => w.leaveAt !== undefined && w.leaveAt > (first.leaveAt ?? now - 1)).sort((a, b) => a.arriveAt - b.arriveAt)[0];
-    return { state: "trip", commute, ...first, ...(next && { next }), ...(updated !== undefined && { updated }) };
+    const own = rides(first.trip)[0]?.vehicleId, after = first.leaveAt === undefined ? now : first.leaveAt + LATER;
+    const next = others.filter(w => w.leaveAt !== undefined && w.leaveAt >= after && (!own || rides(w.trip)[0]!.vehicleId !== own))
+      .sort((a, b) => a.arriveAt - b.arriveAt)[0];
+    return { state: "trip", commute, ...first, ...(next && { next }) };
   };
 
   if (down && before?.state === "trip" && JSON.stringify(before.commute) === JSON.stringify(commute)) {
-    const still = [before.trip, ...(before.next ? [before.next.trip] : [])]
-      .map(trip => follow(waiting(trip), 0, false, [], now, commute.from === "here" ? here : null)).filter(trip => catchable(trip, now));
-    if (still.length) return answer(still.map(trip => way(trip, true)), before.updated);
+    const still = [before, ...(before.next ? [before.next] : [])].flatMap(({ trip, updated }) => {
+      const kept = held(trip, commute.from === "here" ? here : null, now);
+      return kept ? [way(unconfirmed(kept), updated)] : [];
+    });
+    if (still.length) return answer(still);
   }
+  if (!from) return { state: "locate" };
 
   const found = (buses ? journeys : trips)(from, to, vehicles, now, commute.avoid, known);
-  const ride = found[0] && firstRide(found[0]);
-  // The same way on the next vehicles, with the rest of the trip after each.
-  const later = (ride?.later ?? []).map((boarding, i, all) => follow(waiting({
-    ...found[0]!, legs: found[0]!.legs.map(l => l === ride ? { ...l, ...boarding, scheduled: undefined, later: all.slice(i + 1) } : l),
-  }), 0, false, vehicles, now));
-  const reports = vehicles.map(v => v.time).filter(t => t <= now);
-  return answer([...found, ...later].map(trip => way(trip, down)), reports.length ? reports.reduce((a, b) => Math.max(a, b)) : undefined);
+  const reported = new Map<string, number>();
+  for (const v of vehicles) reported.set(v.id, Math.max(v.time, reported.get(v.id) ?? 0));
+  return answer([...found, ...(found[0] ? onLater(found[0], vehicles, now) : [])].map(trip => {
+    const times = rides(trip).flatMap(l => reported.get(l.vehicleId) ?? []);
+    return way(down ? unconfirmed(trip) : trip, times.length ? Math.min(...times) : undefined);
+  }));
 }

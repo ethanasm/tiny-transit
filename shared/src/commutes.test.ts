@@ -22,7 +22,7 @@ describe("saved commutes", () => {
     expect(putCommute([], commute({ name: "x".repeat(LONGEST_NAME + 1) }))).toEqual({ problem: "name" });
     expect(putCommute([], commute({ to: { ...work, lat: 1e9 } }))).toEqual({ problem: "place" });
     expect(putCommute([], commute({ to: "here" as never }))).toEqual({ problem: "place" });
-    expect(putCommute([], commute({ to: { ...home, name: "Next door", lat: home.lat + 0.0001 } }))).toEqual({ problem: "same" });
+    expect(putCommute([], commute({ to: { ...home, name: "Next door", lat: home.lat + 0.0003 } }))).toEqual({ problem: "same" });
     const full = Array.from({ length: MOST_COMMUTES }, (_, i) => commute({ id: `${i}` }));
     expect(putCommute(full, commute({ id: "one more" }))).toEqual({ problem: "full" });
     expect(list(putCommute(full, commute({ id: "3", name: "Edited" })))).toHaveLength(MOST_COMMUTES);

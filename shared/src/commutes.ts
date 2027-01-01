@@ -19,8 +19,8 @@ export type Saved = { commutes: Commute[] } | { problem: CommuteProblem };
 export const MOST_COMMUTES = 20;
 export const LONGEST_NAME = 40;
 const MODES = ["metro", "bart", "train", "cable", "f", "bus"];
-/** Metres. Ends closer than this are one place. */
-const APART = 25;
+/** Metres. Places closer than this are one: a rider this near the end of a commute is there. */
+export const APART = 40;
 
 const text = (x: unknown, longest: number): x is string => typeof x === "string" && x.trim() !== "" && x.length <= longest;
 
