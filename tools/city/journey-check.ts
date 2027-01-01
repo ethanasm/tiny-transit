@@ -1,6 +1,6 @@
 // Whether a trip can be made, worked out without the planner: each ride against its own vehicle's times.
 import { type BusRoute, type Place, type Timetable, type Trip, type Vehicle } from "../../shared/src/city-planner";
-import { stopsKey, unpackTimes } from "../../shared/src/city-bus-times";
+import { goesOn, stopsKey, unpackTimes } from "../../shared/src/city-bus-times";
 import { metres, PACE } from "../../shared/src/city-walk";
 
 const DIGIT = (c: string) => c.charCodeAt(0) - (c > "\\" ? 36 : 35);
@@ -38,6 +38,19 @@ function inTimetable(timetable: Timetable, route: BusRoute, from: string, to: st
   return false;
 }
 
+/** Muni's times for a trip with the stops after them, once for each way that the timetable has of going on to the same place. */
+function pace(timetable: Timetable, line: string, destination: string, told: { index: number; at: number }[]): { index: number; at: number; told?: boolean }[][] {
+  const last = told.at(-1), plain = (name: string) => name.replace(/[`’]/g, "'");
+  if (!last) return [];
+  return (timetable.lines[line]?.runs ?? []).filter(([, name]) => plain(name) === plain(destination)).flatMap(([, , stops, profiles]) => {
+    const from = stops.indexOf(last.index);
+    return from < 0 ? [] : profiles.map(packed => {
+      let at = last.at;
+      return [...told.map(t => ({ ...t, told: true })), ...numbers(packed).slice(from).map((step, i) => ({ index: stops[from + 1 + i]!, at: at += step * 10 }))];
+    });
+  });
+}
+
 export function problems(from: Place, to: Place, trips: Trip[], vehicles: Vehicle[], now: number, routes: BusRoute[], timetable: Timetable): string[] {
   const out: string[] = [];
   for (const trip of trips) {
@@ -72,13 +85,18 @@ export function problems(from: Place, to: Place, trips: Trip[], vehicles: Vehicl
       }
       const fix = vehicles.find(v => v.id === ride.vehicleId && v.line === ride.line);
       if (!fix) say("no such vehicle");
-      else if (!ride.predicted) say("nobody predicts that bus, so it may turn back early");
       else {
-        const times = [fix.due, fix.later?.due].map(due => due && unpackTimes(stopsKey(route.stops!), due) || []);
+        const key = stopsKey(route.stops!), times = [fix.due, fix.later?.due].map((due, i) => {
+          const told = due && unpackTimes(key, due) || [], name = i ? fix.later?.destination : fix.destination;
+          // Where Muni's times stop and the trip doesn't, the timetable has the rest.
+          const ways: { index: number; at: number; told?: boolean }[][] = !ride.predicted && due && goesOn(due) ? pace(timetable, ride.line, name ?? "", told) : [told];
+          return ways;
+        }).flat();
         const calls = (due: typeof times[number], name: string, at: number) => due.findIndex(t => route.stops![t.index]!.name === name && Math.abs(t.at - at) < 1);
         const ok = times.some(due => {
           const a = calls(due, ride.from, ride.startAt!), b = calls(due, ride.to, ride.endAt!);
           // Each stop on the way has Muni's own time, so none is one that it skips.
+          if (!ride.predicted && a >= 0 && b >= 0 && due[b]!.told) return false;
           return a >= 0 && b > a && ride.calls!.length === b - a && ride.calls!.every((c, i) => route.stops![due[a + 1 + i]!.index]!.name === c.name);
         });
         if (!ok) say(`Muni doesn't have ${ride.vehicleId} at ${ride.from} and ${ride.to} then`);

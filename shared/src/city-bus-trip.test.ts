@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import bus from "../../web/public/sf/bus.json";
 import demo from "../../web/public/demo/sf.json";
 import packed from "../data/city-timetable.json";
-import { packTimes, stopsKey, unpackTimes } from "./city-bus-times";
+import { goesOn, packTimes, stopsKey, unpackTimes } from "./city-bus-times";
 import { runs } from "./city-lines";
 import { type BusRoute, follow, journeys, locate, type Place, setBuses, setCancelled, setTimetable, type Timetable, type Trip, type Vehicle } from "./city-planner";
 import { scheduledTrips } from "./city-timetable";
@@ -216,6 +216,15 @@ describe("a started trip on two buses", () => {
     });
   });
 
+  it("says that a stop between two with times is skipped, and not that the bus has been there", () => {
+    const direct = journeys({ ...stop("49", corner, 0).at, name: "Home" }, to, [due("v", "49", 0, [[corner, 1600], ["Van Ness Ave & Eddy St", 1700], ["Mission St & 16th St", 2200], [work, 2500]])], now).find(t => lines(t) === "49")!;
+    const on = follow(direct, at(direct, "49"), true, [due("v", "49", 0, [[corner, 1630], ["Mission St & 16th St", 2230], [work, 2530]], 1610)], now + 1610);
+    expect(rides(on)[0]!.calls!.map(c => c.at - now)).toEqual([1700, 2230, 2530]);
+    // With times from after it only, it has been there.
+    const past = follow(on, at(on, "49"), true, [due("v", "49", 0, [["Mission St & 16th St", 2230], [work, 2530]], 1690)], now + 1690);
+    expect(rides(past)[0]!.calls!.map(c => c.at - now)).toEqual([1689, 2230, 2530]);
+  });
+
   it.each([["39", 1, 25, 32, 28], ["23", 1, 100, 118, 105], ["36", 0, 8, 20, 11]])("keeps the order of stops on the %s, which passes some names twice, where its times stop", (line, direction, start, end, last) => {
     const stops = routes.find(r => r.line === line)!.stops!, key = stopsKey(stops), between = Array.from({ length: end - start + 1 }, (_, i) => start + i);
     const name = (i: number) => stops[i]!.name, spot = (i: number) => ({ x: stops[i]!.x, y: stops[i]!.y });
@@ -404,7 +413,9 @@ describe("trips followed through the recorded morning", () => {
               continue;
             }
             checked++;
-            expect(times.some(t => stops![t.index]!.name === ride.from && t.at === ride.startAt), `${ride.line} at ${ride.from}`).toBe(true);
+            // After the last of Muni's times, the timetable has the rest.
+            const beyond = !ride.predicted && [fix.due, fix.later?.due].some(d => d && goesOn(d) && unpackTimes(stopsKey(stops!), d)!.at(-1)!.at < ride.startAt!);
+            expect(beyond || times.some(t => stops![t.index]!.name === ride.from && t.at === ride.startAt), `${ride.line} at ${ride.from}`).toBe(true);
           }
         }
       }

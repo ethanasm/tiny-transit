@@ -118,10 +118,13 @@ export function busesOf(trip: Trip, vehicles: Vehicle[], now: number) {
     // It may have times past the rider's stop, which it skips.
     const last = (short ? indexes.filter(i => i < end) : indexes).at(-1)!;
     const cut = at.filter(i => i <= last).length;
-    const calls = was.slice(0, cut).map((call, i) => {
-      const k = indexes.indexOf(at[i]!);
-      return { name: call.name, at: k >= 0 ? Math.round(sailing.at[k]!) : Math.min(call.at, Math.round(now) - 1) };
-    });
+    const calls: NonNullable<Leg["calls"]> = [];
+    for (const [i, { name, at: known }] of was.slice(0, cut).entries()) {
+      // The first that it has a time for from here on. One without a time before all of those has gone by, and one between two of them is skipped.
+      const k = indexes.findIndex(index => index >= at[i]!), due = Math.round(sailing.at[k]!);
+      const before = Math.max(calls.at(-1)?.at ?? -Infinity, k > 0 ? Math.round(sailing.at[k - 1]!) : -Infinity);
+      calls.push({ name, at: indexes[k] === at[i] ? due : k > 0 ? Math.max(before, Math.min(due, known)) : Math.min(known, Math.round(now) - 1) });
+    }
     const rest = was.slice(cut), until = Math.round(sailing.at[indexes.indexOf(last)]!);
     // Nobody knows about the stops after the one where it turns back, so those keep their times, if that isn't before it.
     calls.push(...onward(rest, unsure && at[cut - 1] === last ? until - was[cut - 1]!.at : 0, until));
