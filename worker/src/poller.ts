@@ -7,6 +7,7 @@ import type { CancelledBuses } from "../../shared/src/city-bus-times";
 import type { TripIndex } from "../../shared/src/lines";
 import { corridorVehicles, markOnTrip, muniTrips, muniVehicles, overdueStops } from "../../shared/src/muni";
 import { ALERT_INTERVALS, callsInHour, type Feed, type FetchState, INTERVALS, type PositionBudget, type RequestFeed, reserve, type Scope } from "./budget";
+import type { WeatherHealth } from "./context";
 import { publicCity, type PublicService, publicSnapshot, publicVehicle, type PublicView } from "./public-data";
 import { callsOf, namedCalls, type Sighting } from "./ride";
 import { BartDetails, type BartTrains, type Departure, joinTrains } from "./bart-details";
@@ -71,6 +72,8 @@ export interface Health {
   spacing: { time: number | null; known: boolean; most: Record<Kind, number> };
   /** The most Muni trips at once that it said were cancelled or skip stops, and of the first how many its schedule doesn't have or were over. */
   changes: { time: number | null; most: MostChanges };
+  /** Not part of `status` either. Idle until someone asks for the weather. */
+  weather?: WeatherHealth;
 }
 
 type OtherFeed = Exclude<RequestFeed, Feed>;

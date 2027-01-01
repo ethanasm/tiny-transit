@@ -17,7 +17,16 @@ The Worker and one Durable Object share upstream requests across visitors. The a
 | `/api/public/service` | Muni's and BART's service notices, BART's elevators that are out, and the Muni trips that are cancelled or skip stops. `known: false` means the list couldn't be read, is too old or was too long to keep whole, which isn't the same as no notices |
 | `/api/bart-trains` | Needs a pass. How many cars each BART train has and how late it is, by trip id, and the departures BART has cancelled. A train that can't be told from another is left out. `known: false` means that BART couldn't be read, or that its two lists were made too far apart to match |
 | `/api/muni-spacing` | Needs a pass, and no screen uses it yet. Muni vehicles that are late, bunched or followed by a gap, by trip id, from Muni's own predictions held against its schedule. Each has a `time`, when Muni last heard from its vehicle (of two, the one heard from longer ago), and `expires`, ten minutes later, when to stop showing it. The `time` and `expires` outside the lists are for `known`, and `known: false` means that too little of the service was in the feed or the schedule has ended, so empty lists say nothing. Even with `known: true`, something that is gone from a list may have ended or may only have gone without news, so a screen mustn't show it as over |
+| `/api/city-context` | Needs a pass, and no screen uses it yet. The forecast for twelve neighborhoods, this hour and the next five. See [below](#neighborhood-weather) |
 | `/api/ride` | Doesn't exist until `RIDE_LINKS` is `"on"`. A link to watch one vehicle on one trip. See [below](#ride-links) |
+
+### Neighborhood weather
+
+[`worker/src/context.ts`](src/context.ts) reads the National Weather Service's forecast grid, which is free and needs no key. Each neighborhood is a square about 2.5 km wide with a forecast of its own. They are forecasts, not readings, and a screen has to say so. Each has °F, wind, cloud, humidity, visibility and whether any fog is forecast, by the hour. `null` means that the forecast doesn't say.
+
+The Weather Service is asked only while someone asks here, every 15 minutes at most, and sends the whole forecast only when it has changed. So an app needs to ask no more often than that. If it can't be reached, the last forecast stays until `expires`: three hours after we last checked it or a day after it was made, whichever is sooner. After that `hours` is empty. An app stops showing one at `expires` by itself, and [`shared/src/city-weather.ts`](../shared/src/city-weather.ts) does that and finds the neighborhood of a place. In `/api/health`, `weather` says how many neighborhoods have a forecast, and doesn't change `status`.
+
+If the log has `feed_error` for `weather` with `square moved`, the grid was redrawn: look each neighborhood up again at `api.weather.gov/points/{lat},{lon}`.
 
 ### Late and bunched Muni vehicles
 
