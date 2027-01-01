@@ -68,6 +68,19 @@ function busTimes(line: string, direction: number | null, updates: NonNullable<R
   return { times: out, goesOn };
 }
 
+/** A trip's stops as the map has them, with null for one that it doesn't. They have to be all of them, in order. */
+export function namedStops(line: string, direction: number | null, stopIds: readonly string[]): ({ name: string; index?: number } | null)[] {
+  if (lines.has(line)) return stopIds.map((id) => (names.has(id) ? { name: names.get(id)! } : null));
+  const at = places.get(`${line}:${direction}`), stops = routes.find((r) => r.line === line)?.stops ?? [];
+  let last = -1;
+  return stopIds.map((id) => {
+    const index = at?.get(id)?.find((i) => i > last);
+    if (index === undefined) return null;
+    last = index;
+    return { name: stops[index]!.name, index };
+  });
+}
+
 export function cityTrips(feed: RtFeed): CityTrip[] {
   const out: CityTrip[] = [];
   for (const { tripUpdate } of feed.entities) {

@@ -146,6 +146,14 @@ export class MuniSchedule {
     return null;
   }
 
+  /** The stops of a trip, in order, when its stop number `sequence` is this one, or it just calls there if that isn't said. */
+  stopsOf(line: string, tripId: string, stopId: string, sequence?: number): string[] | null {
+    for (const { pattern: { stops } } of this.line(line)?.byId.get(Number(number(tripId))) ?? []) {
+      if (sequence === undefined ? stops.includes(stopId) : stops[sequence - 1] === stopId) return stops;
+    }
+    return null;
+  }
+
   names(): string[] {
     return Object.keys(this.data.lines);
   }

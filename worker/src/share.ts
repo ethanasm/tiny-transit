@@ -137,11 +137,13 @@ function readAsked({ vehicle, line, direction, stop, stopIndex }: Record<string,
 }
 
 async function make(asked: Asked, maker: string, links: Links, data: RideData, deps: ShareDeps, now: number): Promise<Response> {
-  const { trip, line, direction, calls } = await data.ride(asked.vehicle);
+  const sighting = await data.ride(asked.vehicle), { trip, line, direction, calls } = sighting;
   const call = calls && callAt(calls, asked.stop, asked.stopIndex);
   // The app's picture can be a little old: the vehicle may have turned around, or passed the stop.
   if (!trip || !call || line !== asked.line || (asked.direction !== undefined && direction !== asked.direction)) return json({ error: "not on its way there" }, 409);
   const ride: Ride = { vehicle: asked.vehicle, trip, line, stop: call.name, stopIndex: call.index ?? null, arrives: call.at };
+  // The vehicle can say that it has been there before Muni takes the stop off its list.
+  if (progress(ride, sighting, now).over) return json({ error: "not on its way there" }, 409);
 
   await links.clear(now);
   const link = secret(), key = secret(), keyHash = await sha256(key), expiresAt = now + LINK_SECONDS;

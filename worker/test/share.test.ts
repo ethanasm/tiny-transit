@@ -7,6 +7,7 @@ import { encodeFeed, type EncTripUpdate } from "../../shared/src/testing/rt-enco
 import { AccountStore } from "../src/accounts/store";
 import { makePass } from "../src/billing/pass";
 import { callsInHour } from "../src/budget";
+import { MuniSchedule } from "../src/muni-schedule";
 import { memoryStore, Poller } from "../src/poller";
 import { progress, type Ride } from "../src/ride";
 import { serve, type ServeEnv } from "../src/serve";
@@ -39,6 +40,8 @@ let d1: ReturnType<typeof testD1>;
 let poller: Poller;
 let state: ReturnType<typeof memoryStore>;
 let token: string, userId: string;
+/** What the N says of itself: the stop, its number on the trip, and 1 if it has stopped there or 2 if it is on its way. */
+let report: { stopId: string; sequence: number; status: number } | null, unnamed: boolean;
 let appleRoot: string | undefined;
 let asked: (string | undefined)[][];
 /** Runs while the agencies are being asked. */
@@ -58,8 +61,12 @@ beforeEach(async () => {
   d1 = testD1();
   env = { BILLING_MODE: "test", TEST_PEOPLE: "*", RIDE_LINKS: "on", ACCOUNTS: d1.db, ACCOUNTS_SECRET: SECRET, ASSETS: { fetch: async () => new Response("page") } };
   state = memoryStore();
+  report = null;
+  unnamed = false;
+  const schedule = new MuniSchedule({ version: "", days: [], sets: [], lines: {} });
+  schedule.stopsOf = (_line, id, stopId, at) => (id === "n1" && CALLS[at! - 1]?.[0] === stopId ? CALLS.map(([stop]) => stop) : null);
   poller = new Poller({
-    token: "tok", staticData, index, store: state, log: (line) => lines.push(line),
+    token: "tok", staticData, index, schedule, store: state, log: (line) => lines.push(line),
     fetch: async (url) => {
       const { hostname, pathname, searchParams } = new URL(url);
       if (hostname === "api.511.org") calls511++;
@@ -70,7 +77,7 @@ beforeEach(async () => {
         ? encodeFeed(now, { tripUpdates: [...(stops.length ? [{ trip: { tripId: "n1", routeId: "N", directionId: 1 }, vehicleId: "2004", stops }] : []),
           { trip: { tripId: "b1", routeId: "14", directionId: 0 }, vehicleId: "7201", stops: stopsAt([["15579", 60], ["15528", 180], ["15529", 300]]) }, ...extra] })
         : encodeFeed(now, { vehicles: [
-          { vehicleId: "2004", trip: { tripId: trip, routeId: "N", directionId: 1 }, lat: 37.7692, lon: -122.4293, timestamp: now - 10, bearing: 45 },
+          { vehicleId: "2004", ...(!unnamed && { trip: { tripId: trip, routeId: "N", directionId: 1 } }), lat: 37.7692, lon: -122.4293, timestamp: now - 10, bearing: 45, ...report },
           { vehicleId: "7201", trip: { tripId: "b1", routeId: "14", directionId: 0 }, lat: 37.7925, lon: -122.3945, timestamp: now - 10, bearing: 225 },
         ] })).slice());
     },
@@ -398,6 +405,56 @@ describe("the end of a link", () => {
     expect((await watch(link)).status).toBe(410);
   });
 
+  it("waits while the vehicle says that it hasn't come there, whatever becomes of the predictions", async () => {
+    const { link } = await made();
+    // Held at the end of the line: Muni stops predicting the trip until it leaves.
+    report = { stopId: CHURCH, sequence: 1, status: 1 };
+    stops = [];
+    now = T + 480 + 900;
+    expect(await seen(link)).toMatchObject({ state: "live", vehicle: { id: N.vehicle } });
+    // Muni leaves out the stop, while the vehicle is still on its way there.
+    report = { stopId: POWELL, sequence: 4, status: 2 };
+    stops = stopsAt(CALLS.slice(4), now);
+    now += 241;
+    expect((await seen(link)).state).toBe("live");
+  });
+
+  it("comes as soon as the vehicle says that it is there, though Muni still lists the stop", async () => {
+    const { link } = await made();
+    report = { stopId: POWELL, sequence: 4, status: 1 };
+    now = T + 91;
+    expect((await watch(link)).status).toBe(410);
+    report = { stopId: MONTGOMERY, sequence: 5, status: 2 };
+    now += 91;
+    expect((await create()).status).toBe(409);
+  });
+
+  it("waits longer for a vehicle that drops its trip for a while", async () => {
+    const { link } = await made();
+    report = { stopId: VAN_NESS, sequence: 2, status: 2 };
+    now = T + 241;
+    stops = [];
+    expect((await seen(link)).state).toBe("live");
+    unnamed = true;
+    now = T + 480 + 899;
+    expect((await seen(link)).state).toBe("unavailable");
+    // It takes the trip up again, late.
+    unnamed = false;
+    now += 91;
+    expect((await seen(link)).state).toBe("live");
+    unnamed = true;
+    now += 91;
+    expect((await watch(link)).status).toBe(410);
+  });
+
+  it("goes by the predictions when the vehicle says what the schedule doesn't have", async () => {
+    const { link } = await made();
+    report = { stopId: CIVIC, sequence: 9, status: 2 };
+    stops = stopsAt(CALLS.slice(4));
+    now = T + 241;
+    expect((await watch(link)).status).toBe(410);
+  });
+
   it("comes after two hours at the latest", async () => {
     const { link, key } = await made();
     stops = stopsAt([[POWELL, LINK_SECONDS + 600]]);
@@ -494,7 +551,7 @@ describe("a BART feed that stops", () => {
 
 describe("whether it has been at the stop", () => {
   const ride: Ride = { vehicle: "muni:1", trip: "t", line: "14", stop: "B", stopIndex: 5, arrives: T + 600 };
-  const over = (calls: { name: string; at: number; index?: number }[] | null, at = T, r = ride) => progress(r, { calls, known: true }, at).over;
+  const over = (calls: { name: string; at: number; index?: number }[] | null, at = T, r = ride) => progress(r, { calls, known: true, along: null, unnamed: false }, at).over;
   it("doesn't take a skipped stop for one that was made", () => {
     expect(over([{ name: "A", at: T + 60, index: 4 }, { name: "C", at: T + 700, index: 6 }])).toBe(false);
     expect(over([{ name: "C", at: T + 60, index: 6 }])).toBe(true);
@@ -509,7 +566,7 @@ describe("whether it has been at the stop", () => {
   it("waits for a stop that is still listed, and five minutes with no word of the trip", () => {
     expect(over([{ name: "B", at: T + 600, index: 5 }], T + 1_500)).toBe(false);
     expect([899, 900].map((s) => over(null, T + s))).toEqual([false, true]);
-    expect(progress(ride, { calls: null, known: false }, T + 900)).toMatchObject({ over: false, due: true });
+    expect(progress(ride, { calls: null, known: false, along: null, unnamed: false }, T + 900)).toMatchObject({ over: false, due: true });
   });
 });
 
