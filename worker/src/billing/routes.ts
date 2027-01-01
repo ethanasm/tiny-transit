@@ -21,7 +21,13 @@ const MAX_WEBHOOK = 1_048_576;
 /** Passes a day for one App Store subscription: every hour on two devices, and some to spare. */
 const APPLE_PASSES_A_DAY = 60;
 const REFRESH_SECONDS = 5;
-const LIVE = new Set(["/api/snapshot", "/api/sf-vehicles"]);
+/** The free map's data. Until PUBLIC_MAP is "on" it needs a pass too. */
+const PUBLIC = new Set(["/api/public/snapshot", "/api/public/sf-vehicles", "/api/public/service"]);
+/**
+ * These keep asking for a pass when the free map opens. Installed iPhone apps and open pages only ask for one
+ * after a 402, so an answer without times here would leave their subscribers without times.
+ */
+const LIVE = new Set(["/api/snapshot", "/api/sf-vehicles", ...PUBLIC]);
 
 export interface BillingDeps {
   fetch: typeof fetch;
@@ -111,6 +117,7 @@ export async function mayEnter(request: Request, env: BillingEnv, accounts: Acco
 export async function handleBilling(request: Request, env: BillingEnv, overrides: Partial<BillingDeps> = {}): Promise<Response | null> {
   const url = new URL(request.url);
   const live = LIVE.has(url.pathname);
+  if (PUBLIC.has(url.pathname) && env.PUBLIC_MAP === "on") return null;
   if (!live && url.pathname !== "/api/pass" && !url.pathname.startsWith("/api/billing/")) return null;
   const deps = { ...defaults, ...overrides };
   try {

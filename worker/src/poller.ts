@@ -5,12 +5,15 @@ import type { Snapshot, StaticData, TripPrediction, Vehicle } from "../../shared
 import { decodeFeed, type RtFeed } from "../../shared/src/gtfsrt";
 import type { TripIndex } from "../../shared/src/lines";
 import { corridorVehicles, markOnTrip, muniTrips, muniVehicles, overdueStops } from "../../shared/src/muni";
-import { type Feed, type FetchState, INTERVALS, type PositionBudget, type RequestFeed, reserve, type Scope } from "./budget";
+import { ALERT_INTERVALS, callsInHour, type Feed, type FetchState, INTERVALS, type PositionBudget, type RequestFeed, reserve, type Scope } from "./budget";
+import { publicCity, type PublicService, publicSnapshot, type PublicView } from "./public-data";
+import { type Changes, inForce, muniChanges, type NoticeAgency, type Notices, noticesOf } from "./service-facts";
 import { type CityTrip, cityTrips, PREDICTIONS_LAST, withPredictions } from "./sf-predictions";
 import { cityBart, cityPositions, muniSign, regionalPositions, type CityVehicle, type UpcomingTrain } from "./sf-vehicles";
 
 const BART_URL = "https://api.bart.gov/gtfsrt/tripupdate.aspx";
-const TRANSIT_URL = { regional: "vehiclepositions", muniPositions: "vehiclepositions", muniTrips: "tripupdates" } as const;
+const BART_ALERTS_URL = "https://api.bart.gov/gtfsrt/alerts.aspx";
+const TRANSIT_URL = { muniAlerts: "servicealerts", regional: "vehiclepositions", muniPositions: "vehiclepositions", muniTrips: "tripupdates" } as const;
 const MAX_FEED_BYTES = 10 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 15_000;
 /** How long a visitor waits for a refresh when there is recent data to show instead. */
@@ -38,11 +41,28 @@ const FAILING_AFTER = 900;
 const IDLE_AFTER = 1800;
 
 export type FeedHealth = "ok" | "failing" | "idle";
+interface FeedState {
+  status: FeedHealth;
+  /** How the last fetch went, however long ago, so a feed that broke and then went idle doesn't pass for a quiet one. */
+  lastTry: "ok" | "failed" | null;
+  lastGood: number | null;
+  /** When the agency made what we have, where that is kept. */
+  sourceTime?: number | null;
+}
 export interface Health {
   /** down: no feed works, so there is nothing live to show. degraded: one or two are failing. */
   status: "ok" | "degraded" | "down";
-  feeds: Record<Feed, { status: FeedHealth; lastGood: number | null }>;
+  feeds: Record<Feed, FeedState>;
+  /** Nobody has used the map for half an hour, so `status` only says that nothing was failing then. */
+  idle: boolean;
+  /** Calls to 511 in the past hour, of the 60 it allows. */
+  calls511: number;
+  /** Not part of `status`: the map is live without them. Notices are idle until someone asks for them. */
+  others: Record<"regional" | "muniAlerts" | "bartAlerts", FeedState>;
 }
+
+type OtherFeed = Exclude<RequestFeed, Feed>;
+const isMain = (feed: RequestFeed): feed is Feed => feed in INTERVALS;
 
 interface Refresh {
   feed: RequestFeed;
@@ -77,6 +97,13 @@ export interface PollerState {
   cityTrips: CityTrip[];
   /** When Muni made them, which can be long before they were fetched. */
   cityTripsTime: number | null;
+  /** From the same feed as `cityTrips`, with a time of its own: a version from before this fetches the one without the other. */
+  changes: Changes;
+  /** Each agency's last good list of notices. */
+  notices: Record<NoticeAgency, Notices>;
+  /** The same as `ok` and `failures`, for the feeds that the map can do without. */
+  otherOk: Partial<Record<OtherFeed, number>>;
+  otherFailures: Partial<Record<OtherFeed, { first: number; last: number } | null>>;
   /** Last good BART trip updates, base64. Positions are estimated afresh for every snapshot. */
   bartFeed: string | null;
 }
@@ -115,6 +142,10 @@ export function initialState(): PollerState {
     muniTrips: [],
     cityTrips: [],
     cityTripsTime: null,
+    changes: { time: null, cancelled: [], skipping: [] },
+    notices: { muni: { time: null, items: [] }, bart: { time: null, items: [] } },
+    otherOk: {},
+    otherFailures: {},
     bartFeed: null,
   };
 }
@@ -134,6 +165,9 @@ export function memoryStore(): PollerStore & { peek(): PollerState | null } {
     },
   };
 }
+
+/** Seconds after which an agency's list of notices is too old to be called complete. */
+const NOTICES_LAST = 3600;
 
 /**
  * When a feed was made: its own time, or its newest vehicle's if that is older, for a server that puts a
@@ -243,19 +277,55 @@ export class Poller {
   /** What the last fetches found. It never fetches, so an uptime check spends none of the 511 limit. */
   async health(now: number): Promise<Health> {
     const state = await this.load();
-    const feed = (name: Feed) => {
-      const tried = state.attempts[name];
-      const lastGood = state.ok[name];
-      const failures = state.failures[name];
+    const feed = (tried: number | null, lastGood: number | null, failures: { first: number; last: number } | null, sourceTime?: number | null): FeedState => {
       // Failures from before a quiet spell say nothing about the fetch under way now.
       const failing = failures !== null && failures.last - failures.first >= FAILING_AFTER && now - failures.last <= IDLE_AFTER;
       const status: FeedHealth = tried === null || now - tried > IDLE_AFTER ? "idle" : failing ? "failing" : "ok";
-      return { status, lastGood };
+      const lastTry = tried === null ? null : failures ? "failed" : "ok";
+      return { status, lastTry, lastGood, ...(sourceTime !== undefined && { sourceTime }) };
     };
-    const feeds = { muniPositions: feed("muniPositions"), muniTrips: feed("muniTrips"), bart: feed("bart") };
+    const main = (name: Feed, time: number | null) => feed(state.attempts[name], state.ok[name], state.failures[name], time);
+    const other = (name: OtherFeed, tried: number | null, time?: number | null) => feed(tried, state.otherOk[name] ?? null, state.otherFailures[name] ?? null, time);
+    const { caltrain, tried } = state.positionBudget;
+    const feeds = { muniPositions: main("muniPositions", state.muniTime), muniTrips: main("muniTrips", state.cityTripsTime), bart: main("bart", state.bartTime) };
+    const others = {
+      regional: other("regional", caltrain),
+      muniAlerts: other("muniAlerts", tried?.muniAlerts ?? null, state.notices.muni.time),
+      bartAlerts: other("bartAlerts", tried?.bartAlerts ?? null, state.notices.bart.time),
+    };
     const all = Object.values(feeds);
     const failing = all.filter((f) => f.status === "failing").length;
-    return { status: failing === 0 ? "ok" : failing === all.length ? "down" : "degraded", feeds };
+    return { status: failing === 0 ? "ok" : failing === all.length ? "down" : "degraded", idle: all.every((f) => f.status === "idle"), calls511: callsInHour(state.positionBudget, now), feeds, others };
+  }
+
+  /** The free map's answers, as JSON: one fewer copy on the way out of the Durable Object. */
+  async publicJson(now: number, view: PublicView): Promise<string> {
+    if (view === "service") return JSON.stringify(await this.service(now));
+    if (view === "snapshot") return JSON.stringify(publicSnapshot(await this.snapshot(now)));
+    return JSON.stringify(publicCity(await this.sfVehicles(now, view === "regional" ? view : view === "buses"), now));
+  }
+
+  /** What the agencies say about service now. Asking is what starts fetching their notices. */
+  async service(now: number): Promise<PublicService> {
+    const before = await this.load();
+    before.positionBudget.wanted = now;
+    const state = await this.update(now, "corridor");
+    // Notices hold for hours, so nobody is held up for a newer list, only for the first.
+    const first = [...this.inflight.values()].filter((r) => (r.feed === "muniAlerts" && state.notices.muni.time === null) || (r.feed === "bartAlerts" && state.notices.bart.time === null));
+    await this.wait(first.map((r) => ({ ...r, needed: false, slow: true })));
+    const notices = (agency: NoticeAgency) => {
+      const feed = `${agency}Alerts` as const, got = state.otherOk[feed];
+      const { time, items, cut } = state.notices[agency];
+      // A list goes on being shown when it is old: a closed station stays closed. It just can't be called complete.
+      const fresh = got !== undefined && now - got <= 2 * ALERT_INTERVALS[feed] && time !== null && now - time < NOTICES_LAST;
+      return { time, known: fresh && !cut, items: inForce(items, now) };
+    };
+    const { time, cancelled, skipping, cut } = state.changes, recent = time !== null && now - time < PREDICTIONS_LAST;
+    return {
+      generatedAt: now,
+      notices: { muni: notices("muni"), bart: notices("bart") },
+      trips: { time, known: recent && !cut, cancelled: recent ? cancelled : [], skipping: recent ? skipping : [] },
+    };
   }
 
   private behind(state: PollerState, feed: Feed, now: number): boolean {
@@ -264,7 +334,7 @@ export class Poller {
 
   private async update(now: number, scope: Scope): Promise<PollerState> {
     const state = await this.load();
-    const last = { ...state.attempts, regional: state.positionBudget.caltrain };
+    const last: Record<RequestFeed, number | null> = { ...state.attempts, regional: state.positionBudget.caltrain, muniAlerts: null, bartAlerts: null };
     const feeds = reserve(state.attempts, state.positionBudget, now, scope, this.inflight);
     if (feeds.length) {
       // Publish every promise before yielding, but spend no request until
@@ -274,8 +344,9 @@ export class Poller {
     }
     // Share BART and Muni positions. All SF can estimate until Muni's predictions land, so it never
     // waits for them, and the corridor never waits for the regional feed.
-    const skip = scope === "city" ? "muniTrips" : "regional";
-    await this.wait([...this.inflight.values()].filter((r) => r.feed !== skip));
+    // Nobody here waits for notices.
+    const skip = new Set<RequestFeed>([scope === "city" ? "muniTrips" : "regional", "muniAlerts", "bartAlerts"]);
+    await this.wait([...this.inflight.values()].filter((r) => !skip.has(r.feed)));
     return state;
   }
 
@@ -297,9 +368,10 @@ export class Poller {
 
   /** Failures either side of a quiet spell don't add up: nobody knows what happened between them. */
   private count(state: PollerState, feed: RequestFeed, ok: boolean, now: number): void {
-    if (feed === "regional") return;
-    const before = state.failures[feed];
-    state.failures[feed] = ok ? null : { first: before && now - before.last <= IDLE_AFTER ? before.first : now, last: now };
+    const before = isMain(feed) ? state.failures[feed] : state.otherFailures[feed];
+    const failures = ok ? null : { first: before && now - before.last <= IDLE_AFTER ? before.first : now, last: now };
+    if (isMain(feed)) state.failures[feed] = failures;
+    else state.otherFailures[feed] = failures;
   }
 
   // A slow feed must not hold up visitors who can be shown the last good data. It carries on in the
@@ -355,6 +427,10 @@ export class Poller {
           state.tripOfVehicle = v.tripOfVehicle;
           state.muniTime = madeAt(decoded, now);
           state.cityMuni = cityPositions(decoded, "muni", now, state.cityMuni);
+        } else if (feed === "muniAlerts" || feed === "bartAlerts") {
+          // An empty list is good news, not a fault.
+          const agency = feed === "muniAlerts" ? "muni" : "bart";
+          state.notices[agency] = { time: madeAt(decoded, now), ...noticesOf(decoded, agency, now) };
         } else if (feed === "regional") {
           if (direct) {
             state.caltrain = cityPositions(decoded, "caltrain", now, state.caltrain);
@@ -368,6 +444,7 @@ export class Poller {
           state.muniTrips = muniTrips(decoded, this.deps.staticData, now, this.deps.index);
           state.cityTrips = cityTrips(decoded);
           state.cityTripsTime = madeAt(decoded, now);
+          state.changes = { time: state.cityTripsTime, ...muniChanges(decoded) };
         } else {
           state.bartFeed = toBase64(bytes);
           state.bartTime = madeAt(decoded, now);
@@ -379,17 +456,19 @@ export class Poller {
     }
     if (feed === "regional") {
       if (direct || !ok) state.directCaltrain = !direct;
-    } else {
-      state.failed[feed] = !ok;
-      this.count(state, feed, ok, now);
-      if (ok) state.ok[feed] = now;
     }
+    this.count(state, feed, ok, now);
+    if (isMain(feed)) {
+      state.failed[feed] = !ok;
+      if (ok) state.ok[feed] = now;
+    } else if (ok) state.otherOk[feed] = now;
     await this.save(state);
   }
 
   private async fetchFeed(feed: RequestFeed, direct: boolean): Promise<Uint8Array | null> {
     let url: string;
     if (feed === "bart") url = BART_URL;
+    else if (feed === "bartAlerts") url = BART_ALERTS_URL;
     else {
       if (!this.deps.token) {
         this.log({ event: "feed_error", feed, error: "API_511_TOKEN is not set" });
@@ -418,7 +497,7 @@ export class Poller {
         this.log({ event: "feed_error", feed, error: `too large: ${bytes.length} bytes` });
         return null;
       }
-      if (feed !== "bart") this.log({ event: "feed_ok", feed, bytes: bytes.length, remaining: res.headers.get("ratelimit-remaining") });
+      if (feed !== "bart" && feed !== "bartAlerts") this.log({ event: "feed_ok", feed, bytes: bytes.length, remaining: res.headers.get("ratelimit-remaining") });
       return bytes;
     } catch (err) {
       // A network exception can include the entire request URL.

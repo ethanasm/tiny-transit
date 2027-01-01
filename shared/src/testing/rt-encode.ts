@@ -42,12 +42,17 @@ export interface EncTrip {
   tripId: string;
   routeId?: string;
   directionId?: number;
+  startDate?: string;
+  startTime?: string;
+  /** 3 is canceled. */
+  relationship?: number;
 }
 
 export interface EncTripUpdate {
   trip: EncTrip;
   vehicleId?: string;
-  stops: { stopId: string; arrival?: number; departure?: number }[];
+  /** Relationship 1 is skipped. */
+  stops: { stopId: string; arrival?: number; departure?: number; relationship?: number; sequence?: number }[];
 }
 
 export interface EncVehicle {
@@ -60,23 +65,74 @@ export interface EncVehicle {
   timestamp: number;
 }
 
+export interface EncAlert {
+  id?: string;
+  /** By language, "" for none. */
+  header?: Record<string, string>;
+  description?: Record<string, string>;
+  url?: string;
+  effect?: number;
+  periods?: { start?: number; end?: number }[];
+  informed?: { agencyId?: string; routeId?: string; routeType?: number; stopId?: string; directionId?: number; trip?: EncTrip }[];
+}
+
+const texts = (by: Record<string, string>) => {
+  const w = new Writer();
+  for (const [language, text] of Object.entries(by)) {
+    const t = new Writer().string(1, text);
+    if (language) t.string(2, language);
+    w.msg(1, t);
+  }
+  return w;
+};
+
+function alert(a: EncAlert): Writer {
+  const w = new Writer();
+  for (const { start, end } of a.periods ?? []) {
+    const p = new Writer();
+    if (start !== undefined) p.uint(1, start);
+    if (end !== undefined) p.uint(2, end);
+    w.msg(1, p);
+  }
+  for (const e of a.informed ?? []) {
+    const i = new Writer();
+    if (e.agencyId) i.string(1, e.agencyId);
+    if (e.routeId) i.string(2, e.routeId);
+    if (e.routeType !== undefined) i.uint(3, e.routeType);
+    if (e.trip) i.msg(4, trip(e.trip));
+    if (e.stopId) i.string(5, e.stopId);
+    if (e.directionId !== undefined) i.uint(6, e.directionId);
+    w.msg(5, i);
+  }
+  if (a.effect !== undefined) w.uint(7, a.effect);
+  if (a.url) w.msg(8, texts({ "": a.url }));
+  if (a.header) w.msg(10, texts(a.header));
+  if (a.description) w.msg(11, texts(a.description));
+  return w;
+}
+
 function trip(t: EncTrip): Writer {
   const w = new Writer().string(1, t.tripId);
+  if (t.startTime) w.string(2, t.startTime);
+  if (t.startDate) w.string(3, t.startDate);
+  if (t.relationship !== undefined) w.uint(4, t.relationship);
   if (t.routeId) w.string(5, t.routeId);
   if (t.directionId !== undefined) w.uint(6, t.directionId);
   return w;
 }
 
-export function encodeFeed(timestamp: number, opts: { tripUpdates?: EncTripUpdate[]; vehicles?: EncVehicle[] }): Uint8Array {
+export function encodeFeed(timestamp: number, opts: { tripUpdates?: EncTripUpdate[]; vehicles?: EncVehicle[]; alerts?: EncAlert[] }): Uint8Array {
   const feed = new Writer().msg(1, new Writer().string(1, "2.0").uint(3, timestamp));
   let n = 0;
   for (const tu of opts.tripUpdates ?? []) {
     const u = new Writer().msg(1, trip(tu.trip));
     for (const s of tu.stops) {
       const stu = new Writer();
+      if (s.sequence !== undefined) stu.uint(1, s.sequence);
       if (s.arrival !== undefined) stu.msg(2, new Writer().uint(2, s.arrival));
       if (s.departure !== undefined) stu.msg(3, new Writer().uint(2, s.departure));
       stu.string(4, s.stopId);
+      if (s.relationship !== undefined) stu.uint(5, s.relationship);
       u.msg(2, stu);
     }
     if (tu.vehicleId) u.msg(3, new Writer().string(1, tu.vehicleId));
@@ -91,5 +147,6 @@ export function encodeFeed(timestamp: number, opts: { tripUpdates?: EncTripUpdat
     vp.msg(8, new Writer().string(1, v.vehicleId).string(2, v.label ?? v.vehicleId));
     feed.msg(2, new Writer().string(1, `e${n++}`).msg(4, vp));
   }
+  for (const a of opts.alerts ?? []) feed.msg(2, new Writer().string(1, a.id ?? `e${n++}`).msg(5, alert(a)));
   return new Uint8Array(feed.bytes);
 }

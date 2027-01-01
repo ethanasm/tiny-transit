@@ -42,3 +42,7 @@ declare module "*/sf-muni-stops.json" {
   const names: Record<string, string>;
   export default names;
 }
+declare module "*/tools/gtfs/feeds.json" {
+  const feeds: Record<"SF" | "BA" | "CT" | "GG" | "SM", { through: string }>;
+  export default feeds;
+}

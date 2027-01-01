@@ -11,6 +11,13 @@ export const isOurProduct = (id: string) => (Object.values(PRODUCTS) as string[]
 export const APP = "tinytransit";
 
 export interface BillingEnv extends AccountsEnv {
+  /** The commit that is running, short. deploy.yml sets it. */
+  REVISION?: string;
+  /**
+   * "on" gives the free map's data (/api/public/…, which has no arrival times) to anyone. Anything else
+   * keeps it for people with access. It opens nothing else: the page itself goes by SITE_OPEN.
+   */
+  PUBLIC_MAP?: string;
   /**
    * A restricted key for this app: rk_test_… or rk_live_…, matching BILLING_MODE.
    */
