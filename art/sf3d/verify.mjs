@@ -55,6 +55,12 @@ async function crossing(width, height) {
   await ready(page);
   await page.waitForFunction(() => document.querySelectorAll(".train:not([hidden])").length === 4);
   await capture(page, width + "-market");
+  if (width === 390) {
+    await page.touchscreen.tap(width / 2, height / 2);
+    await page.waitForSelector("#pick[open]");
+    assert.equal((await state(page)).selection, undefined);
+    await page.locator("#pick form button").tap();
+  }
   const ids = ["F-outbound", "N-outbound", "Yellow-outbound", "T-outbound"];
   assert.deepEqual(await page.evaluate(() => lab.fleet.map((v) => v.level)), [
     "street",

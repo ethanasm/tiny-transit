@@ -308,7 +308,15 @@ async function start() {
   canvas.addEventListener("pointerdown", (e) => {
     tap = e.isPrimary ? [e.clientX, e.clientY] : null;
   });
-  canvas.addEventListener("pointerup", (e) => {
+  canvas.addEventListener("pointermove", (e) => {
+    if (tap && Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) >= 4) tap = null;
+  });
+  canvas.addEventListener("pointercancel", () => {
+    tap = null;
+  });
+  // Opening on pointerup lets the subsequent touch click activate the
+  // newly displayed choice underneath the finger.
+  canvas.addEventListener("click", (e) => {
     if (
       tap &&
       stacked() &&
