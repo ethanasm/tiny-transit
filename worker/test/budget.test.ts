@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { initialState } from "../src/poller";
-import { type RequestFeed, type Scope, type FetchState, nextFetches, reserve } from "../src/budget";
+import { callsInHour, type RequestFeed, type Scope, type FetchState, nextFetches, reserve } from "../src/budget";
 
 const T = 1_797_128_000;
 const at = (ago: Partial<Record<keyof FetchState, number>>): FetchState => ({
@@ -118,6 +118,28 @@ describe("shared 511 budget", () => {
       expect(last.filter((c) => c.feed === "muniAlerts")).toHaveLength(3);
       expect(last.filter((c) => c.feed === "muniTrips").length).toBeGreaterThanOrEqual(13);
       expect(last.filter((c) => c.feed === "muniPositions").length).toBeGreaterThanOrEqual(23);
+    });
+
+    it("stays inside it when someone on Market Street opens All SF every four minutes", () => {
+      // The Coordinator's case, which reached 64 on a slower regional feed with nothing counting the total.
+      const calls: number[] = [], state = initialState();
+      for (let s = 0; s < 4 * 3600; s += 15) {
+        state.positionBudget.wanted = T + s;
+        for (const feed of reserve(state.attempts, state.positionBudget, T + s, s % 255 === 0 ? "city" : "corridor")) if (!feed.startsWith("bart")) calls.push(T + s);
+      }
+      expect(Math.max(...calls.map((t) => calls.filter((c) => c > t - 3600 && c <= t).length))).toBeLessThanOrEqual(60);
+    });
+
+    it("counts what an older version, put back for a while, leaves uncounted", () => {
+      const state = initialState();
+      hours(state, T, T + 1800, T, () => "city");
+      // Notices are among the requests that it does count.
+      expect(state.positionBudget.requests.length + state.positionBudget.trips!.length).toBe(callsInHour(state.positionBudget, T + 1800));
+      state.attempts.muniTrips = T + 3000;
+      const before = state.positionBudget.trips!.length;
+      reserve(state.attempts, state.positionBudget, T + 3010, "corridor");
+      expect(state.positionBudget.trips!.length).toBeGreaterThanOrEqual(before + 4);
+      expect([...state.positionBudget.trips!]).toEqual([...state.positionBudget.trips!].sort((a, b) => a - b));
     });
 
     it("goes back to the usual pace an hour after the last person asked", () => {

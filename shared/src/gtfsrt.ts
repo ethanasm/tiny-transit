@@ -49,6 +49,8 @@ export interface RtVehiclePosition {
 export interface RtInformed {
   agencyId: string;
   routeId: string;
+  /** As in GTFS: 0 is light rail, 3 a bus. */
+  routeType: number | null;
   stopId: string;
   directionId: number | null;
   trip: RtTrip | null;
@@ -306,11 +308,12 @@ function readAlert(r: Reader): RtAlert {
     } else if (f === 5) {
       need(w, 2);
       const e = r.sub();
-      const about: RtInformed = { agencyId: "", routeId: "", stopId: "", directionId: null, trip: null };
+      const about: RtInformed = { agencyId: "", routeId: "", routeType: null, stopId: "", directionId: null, trip: null };
       while (!e.done()) {
         const [g, x] = e.key();
         if (g === 1) (need(x, 2), (about.agencyId = e.string()));
         else if (g === 2) (need(x, 2), (about.routeId = e.string()));
+        else if (g === 3) (need(x, 0), (about.routeType = e.varint()));
         else if (g === 4) (need(x, 2), (about.trip = readTrip(e.sub())));
         else if (g === 5) (need(x, 2), (about.stopId = e.string()));
         else if (g === 6) (need(x, 0), (about.directionId = e.varint()));

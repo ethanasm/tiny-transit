@@ -73,7 +73,7 @@ export interface EncAlert {
   url?: string;
   effect?: number;
   periods?: { start?: number; end?: number }[];
-  informed?: { agencyId?: string; routeId?: string; stopId?: string; directionId?: number; trip?: EncTrip }[];
+  informed?: { agencyId?: string; routeId?: string; routeType?: number; stopId?: string; directionId?: number; trip?: EncTrip }[];
 }
 
 const texts = (by: Record<string, string>) => {
@@ -98,6 +98,7 @@ function alert(a: EncAlert): Writer {
     const i = new Writer();
     if (e.agencyId) i.string(1, e.agencyId);
     if (e.routeId) i.string(2, e.routeId);
+    if (e.routeType !== undefined) i.uint(3, e.routeType);
     if (e.trip) i.msg(4, trip(e.trip));
     if (e.stopId) i.string(5, e.stopId);
     if (e.directionId !== undefined) i.uint(6, e.directionId);

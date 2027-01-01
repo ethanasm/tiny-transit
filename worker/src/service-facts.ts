@@ -8,6 +8,8 @@ export type NoticeAgency = "muni" | "bart";
 /** What a notice is about. Every part that is there narrows it, so none at all means the whole agency. */
 export interface NoticeScope {
   line?: string;
+  /** All of the agency's lines of one kind, as GTFS numbers them: 0 is light rail, 3 a bus. */
+  routeType?: number;
   direction?: 0 | 1;
   stopId?: string;
   /** The stop's name on the city map, for a Muni train's stop. */
@@ -45,13 +47,32 @@ export interface Notices {
   /** When the agency made the list, or null before the first. */
   time: number | null;
   items: Notice[];
+  /** There were more than we keep, so the list isn't complete. */
+  cut?: boolean;
 }
 
-/** All of this is kept in one row with the rest of the poller's state, which has to stay under 2 MB. */
-const MOST_NOTICES = 200;
-const MOST_RUNS = 500;
+/**
+ * All of this is kept in one row with the rest of the poller's state, about 700 KB, and a row over 2 MB can't be
+ * saved, which would stop the live map too. So each agency's notices get this many bytes of JSON, and the changes
+ * to Muni's trips as many.
+ */
+const MOST_BYTES = 250_000;
 const MOST_TEXT = 1_500;
 const MOST_ABOUT = 100;
+const MOST_PERIODS = 50;
+const MOST_LINK = 500;
+
+const utf8 = new TextEncoder();
+/** Whether there is room for one more. What doesn't fit is left out whole. */
+function room(): (entry: object) => boolean {
+  let left = MOST_BYTES;
+  return (entry) => {
+    const bytes = utf8.encode(JSON.stringify(entry)).length + 1;
+    if (bytes > left) return false;
+    left -= bytes;
+    return true;
+  };
+}
 
 const names = new Map(Object.entries(stopNames as Record<string, string>));
 const EFFECTS = ["", "NO_SERVICE", "REDUCED_SERVICE", "SIGNIFICANT_DELAYS", "DETOUR", "ADDITIONAL_SERVICE", "MODIFIED_SERVICE", "OTHER_EFFECT", "", "STOP_MOVED", "NO_EFFECT", "ACCESSIBILITY_ISSUE"];
@@ -61,22 +82,25 @@ const cut = (text: string) => (text.length > MOST_TEXT ? `${text.slice(0, MOST_T
 /** 511 puts an operator's code before an id in some feeds. */
 const local = (id: string) => id.replace(/^SF:/, "");
 const OTHERS = /^(?!SF:)[A-Z0-9]{2}:/;
-const link = (url: string) => (/^https?:\/\//i.test(url) && URL.canParse(url) ? url : undefined);
+/** 511's codes for operators are two characters. */
+const OTHER_AGENCY = /^(?!SF$)[A-Z0-9]{2}$/;
+const link = (url: string) => (url.length <= MOST_LINK && /^https?:\/\//i.test(url) && URL.canParse(url) ? url : undefined);
 
-export function noticesOf(feed: RtFeed, agency: NoticeAgency): Notice[] {
-  const out: Notice[] = [];
+export function noticesOf(feed: RtFeed, agency: NoticeAgency): Omit<Notices, "time"> {
+  const items: Notice[] = [], fits = room();
+  let cutShort = false;
   for (const { id, alert } of feed.entities) {
     if (!alert || !(alert.header || alert.description)) continue;
-    const ours = agency === "bart" ? alert.informed : alert.informed.filter((e) => ![e.routeId, e.stopId, e.trip?.routeId ?? "", e.trip?.tripId ?? ""].some((x) => OTHERS.test(x)));
+    const ours = agency === "bart" ? alert.informed : alert.informed.filter((e) => !OTHER_AGENCY.test(e.agencyId) && ![e.routeId, e.stopId, e.trip?.routeId ?? "", e.trip?.tripId ?? ""].some((x) => OTHERS.test(x)));
     // All of it is about other agencies.
     if (alert.informed.length && !ours.length) continue;
     const about = ours.slice(0, MOST_ABOUT).map((e): NoticeScope => {
       const line = local(e.routeId || e.trip?.routeId || ""), stopId = local(e.stopId), tripId = local(e.trip?.tripId ?? "");
       const direction = way(e.directionId ?? e.trip?.directionId ?? null), stop = agency === "muni" ? names.get(stopId) : undefined;
-      return { ...(line && { line }), ...(direction !== null && { direction }), ...(stopId && { stopId }), ...(stop && { stop }), ...(tripId && { tripId }) };
+      return { ...(line && { line }), ...(e.routeType !== null && { routeType: e.routeType }), ...(direction !== null && { direction }), ...(stopId && { stopId }), ...(stop && { stop }), ...(tripId && { tripId }) };
     });
     const effect = EFFECTS[alert.effect ?? 0], url = link(alert.url);
-    out.push({
+    const notice: Notice = {
       id: `${agency}:${id}`,
       header: cut(alert.header || alert.description),
       ...(alert.header && alert.description && { description: cut(alert.description) }),
@@ -84,11 +108,13 @@ export function noticesOf(feed: RtFeed, agency: NoticeAgency): Notice[] {
       ...(effect && { effect }),
       // One about the whole agency already covers the rest.
       about: about.some((a) => !Object.keys(a).length) ? [] : about,
-      periods: alert.periods.map((p) => [p.start, p.end]),
-    });
-    if (out.length === MOST_NOTICES) break;
+      periods: alert.periods.slice(0, MOST_PERIODS).map((p) => [p.start, p.end]),
+    };
+    const fit = fits(notice);
+    if (fit) items.push(notice);
+    if (!fit || ours.length > MOST_ABOUT || alert.periods.length > MOST_PERIODS) cutShort = true;
   }
-  return out;
+  return cutShort ? { items, cut: true } : { items };
 }
 
 /** Those that hold now. */
@@ -97,20 +123,32 @@ export const inForce = (notices: Notice[], now: number) => notices.filter(({ per
 
 const run = (trip: RtTrip): Run => ({ tripId: trip.tripId, line: trip.routeId, direction: way(trip.directionId), serviceDay: trip.startDate });
 
+/** What Muni's trip updates say is cancelled or skipped. */
+export interface Changes {
+  /** When Muni made the update, or null before the first. */
+  time: number | null;
+  cancelled: Cancelled[];
+  skipping: Skipping[];
+  /** There were more than we keep. */
+  cut?: boolean;
+}
+
 /** Trips with no vehicle count too: a cancelled one never has any. */
-export function muniChanges(feed: RtFeed): { cancelled: Cancelled[]; skipping: Skipping[] } {
-  const cancelled: Cancelled[] = [], skipping: Skipping[] = [];
+export function muniChanges(feed: RtFeed): Omit<Changes, "time"> {
+  const cancelled: Cancelled[] = [], skipping: Skipping[] = [], fits = room();
+  let cutShort = false;
+  const keep = <T extends object>(list: T[], entry: T) => void (fits(entry) ? list.push(entry) : (cutShort = true));
   for (const { tripUpdate } of feed.entities) {
     if (!tripUpdate?.trip.tripId) continue;
     if (tripUpdate.trip.scheduleRelationship === 3) {
-      if (cancelled.length < MOST_RUNS) cancelled.push(run(tripUpdate.trip));
+      keep(cancelled, run(tripUpdate.trip));
       continue;
     }
     const stops = tripUpdate.stopTimeUpdates.filter((u) => u.scheduleRelationship === 1).map((u) => {
       const stop = names.get(u.stopId);
       return { stopId: u.stopId, ...(stop && { stop }), ...(u.stopSequence !== null && { sequence: u.stopSequence }) };
     });
-    if (stops.length && skipping.length < MOST_RUNS) skipping.push({ ...run(tripUpdate.trip), stops });
+    if (stops.length) keep(skipping, { ...run(tripUpdate.trip), stops });
   }
-  return { cancelled, skipping };
+  return cutShort ? { cancelled, skipping, cut: true } : { cancelled, skipping };
 }

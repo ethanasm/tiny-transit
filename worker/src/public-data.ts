@@ -22,7 +22,7 @@ export interface PublicService {
   generatedAt: number;
   /** By agency. `time` is when the agency made its list. With `known` false, no notices doesn't mean that all is well. */
   notices: Record<"muni" | "bart", { time: number | null; known: boolean; items: Notice[] }>;
-  /** Muni trips. With `known` false nothing recent says which are cancelled, so both lists are empty. */
+  /** Muni trips. With `known` false others may be cancelled too. Both lists are empty when nothing recent says. */
   trips: { time: number | null; known: boolean; cancelled: Cancelled[]; skipping: Skipping[] };
 }
 

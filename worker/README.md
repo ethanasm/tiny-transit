@@ -14,7 +14,7 @@ The Worker and one Durable Object share upstream requests across visitors. The a
 | `/api/sf-vehicles?buses=1` | Citywide rail and bus reports with headings and destinations. Omit the query for rail only. `upcoming` has BART trains with times to list but no place on the map yet. `stale` says when Muni or BART data is behind. |
 | `/api/sf-vehicles?buses=regional` | Golden Gate Transit and SamTrans positions with GPS coordinates and compass bearings for Market Street |
 | `/api/public/snapshot`, `/api/public/sf-vehicles` | The same vehicles for the free map, with no arrival times at all. BART trains are marked `estimated`, since BART reports no positions |
-| `/api/public/service` | Muni's and BART's service notices, and the Muni trips that are cancelled or skip stops. `known: false` means the list couldn't be read or is too old, which isn't the same as no notices |
+| `/api/public/service` | Muni's and BART's service notices, and the Muni trips that are cancelled or skip stops. `known: false` means the list couldn't be read, is too old or was too long to keep whole, which isn't the same as no notices |
 
 ### The free map's data
 

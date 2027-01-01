@@ -7,7 +7,7 @@ import type { TripIndex } from "../../shared/src/lines";
 import { corridorVehicles, markOnTrip, muniTrips, muniVehicles, overdueStops } from "../../shared/src/muni";
 import { ALERT_INTERVALS, callsInHour, type Feed, type FetchState, INTERVALS, type PositionBudget, type RequestFeed, reserve, type Scope } from "./budget";
 import { publicCity, type PublicService, publicSnapshot, type PublicView } from "./public-data";
-import { type Cancelled, inForce, muniChanges, type NoticeAgency, type Notices, noticesOf, type Skipping } from "./service-facts";
+import { type Changes, inForce, muniChanges, type NoticeAgency, type Notices, noticesOf } from "./service-facts";
 import { type CityTrip, cityTrips, PREDICTIONS_LAST, withPredictions } from "./sf-predictions";
 import { cityBart, cityPositions, muniSign, regionalPositions, type CityVehicle, type UpcomingTrain } from "./sf-vehicles";
 
@@ -97,9 +97,8 @@ export interface PollerState {
   cityTrips: CityTrip[];
   /** When Muni made them, which can be long before they were fetched. */
   cityTripsTime: number | null;
-  /** What Muni's trip updates say is cancelled or skipped, from the same feed as `cityTrips`. */
-  cancelled: Cancelled[];
-  skipping: Skipping[];
+  /** From the same feed as `cityTrips`, with a time of its own: a version from before this fetches the one without the other. */
+  changes: Changes;
   /** Each agency's last good list of notices. */
   notices: Record<NoticeAgency, Notices>;
   /** The same as `ok` and `failures`, for the feeds that the map can do without. */
@@ -143,8 +142,7 @@ export function initialState(): PollerState {
     muniTrips: [],
     cityTrips: [],
     cityTripsTime: null,
-    cancelled: [],
-    skipping: [],
+    changes: { time: null, cancelled: [], skipping: [] },
     notices: { muni: { time: null, items: [] }, bart: { time: null, items: [] } },
     otherOk: {},
     otherFailures: {},
@@ -167,6 +165,9 @@ export function memoryStore(): PollerStore & { peek(): PollerState | null } {
     },
   };
 }
+
+/** Seconds after which an agency's list of notices is too old to be called complete. */
+const NOTICES_LAST = 3600;
 
 /**
  * When a feed was made: its own time, or its newest vehicle's if that is older, for a server that puts a
@@ -314,15 +315,16 @@ export class Poller {
     await this.wait(first.map((r) => ({ ...r, needed: false, slow: true })));
     const notices = (agency: NoticeAgency) => {
       const feed = `${agency}Alerts` as const, got = state.otherOk[feed];
-      const { time, items } = state.notices[agency];
+      const { time, items, cut } = state.notices[agency];
       // A list goes on being shown when it is old: a closed station stays closed. It just can't be called complete.
-      return { time, known: got !== undefined && now - got <= 2 * ALERT_INTERVALS[feed], items: inForce(items, now) };
+      const fresh = got !== undefined && now - got <= 2 * ALERT_INTERVALS[feed] && time !== null && now - time < NOTICES_LAST;
+      return { time, known: fresh && !cut, items: inForce(items, now) };
     };
-    const time = state.cityTripsTime, known = time !== null && now - time < PREDICTIONS_LAST;
+    const { time, cancelled, skipping, cut } = state.changes, recent = time !== null && now - time < PREDICTIONS_LAST;
     return {
       generatedAt: now,
       notices: { muni: notices("muni"), bart: notices("bart") },
-      trips: { time, known, cancelled: known ? state.cancelled : [], skipping: known ? state.skipping : [] },
+      trips: { time, known: recent && !cut, cancelled: recent ? cancelled : [], skipping: recent ? skipping : [] },
     };
   }
 
@@ -428,7 +430,7 @@ export class Poller {
         } else if (feed === "muniAlerts" || feed === "bartAlerts") {
           // An empty list is good news, not a fault.
           const agency = feed === "muniAlerts" ? "muni" : "bart";
-          state.notices[agency] = { time: madeAt(decoded, now), items: noticesOf(decoded, agency) };
+          state.notices[agency] = { time: madeAt(decoded, now), ...noticesOf(decoded, agency) };
         } else if (feed === "regional") {
           if (direct) {
             state.caltrain = cityPositions(decoded, "caltrain", now, state.caltrain);
@@ -442,7 +444,7 @@ export class Poller {
           state.muniTrips = muniTrips(decoded, this.deps.staticData, now, this.deps.index);
           state.cityTrips = cityTrips(decoded);
           state.cityTripsTime = madeAt(decoded, now);
-          Object.assign(state, muniChanges(decoded));
+          state.changes = { time: state.cityTripsTime, ...muniChanges(decoded) };
         } else {
           state.bartFeed = toBase64(bytes);
           state.bartTime = madeAt(decoded, now);

@@ -4,7 +4,7 @@ import type { StaticData } from "../../shared/src/contract";
 import { decodeFeed } from "../../shared/src/gtfsrt";
 import type { TripIndex } from "../../shared/src/lines";
 import { type EncAlert, encodeFeed, type EncTripUpdate } from "../../shared/src/testing/rt-encode";
-import { memoryStore, Poller } from "../src/poller";
+import { initialState, memoryStore, Poller } from "../src/poller";
 import { type ApiDeps, handleApi } from "../src/router";
 import { inForce, muniChanges, noticesOf } from "../src/service-facts";
 import { dailyLine, scheduleDays } from "../src/upkeep";
@@ -22,7 +22,7 @@ const CHANGES: EncTripUpdate[] = [
 ];
 const join = (...feeds: Uint8Array[]) => new Uint8Array(feeds.flatMap((f) => [...f]));
 
-let muniAlerts: EncAlert[];
+let muniAlerts: EncAlert[], bartAlerts: EncAlert[], changes: EncTripUpdate[], alertsMade: number;
 let down: Set<string>;
 let calls: string[];
 let store: ReturnType<typeof memoryStore>;
@@ -33,8 +33,8 @@ const make = () => new Poller({
     calls.push(kind);
     if (down.has(kind)) return new Response("no", { status: 503 });
     const regional = url.includes("agency=RG");
-    return new Response((kind === "bart" ? BART : kind === "bartAlerts" ? encodeFeed(T, { alerts: [{ id: "b", header: { en: "Elevator out at Powell" }, effect: 11 }] })
-      : kind === "servicealerts" ? encodeFeed(T - 60, { alerts: muniAlerts }) : kind === "tripupdates" ? join(TU, encodeFeed(T - 5, { tripUpdates: CHANGES }))
+    return new Response((kind === "bart" ? BART : kind === "bartAlerts" ? encodeFeed(T, { alerts: bartAlerts })
+      : kind === "servicealerts" ? encodeFeed(alertsMade, { alerts: muniAlerts }) : kind === "tripupdates" ? join(TU, encodeFeed(T - 5, { tripUpdates: changes }))
       : regional ? encodeFeed(T, { vehicles: [{ vehicleId: "CT:101", trip: { routeId: "CT:Local Weekday", tripId: "CT:101" }, lat: 37.77639, lon: -122.394992, timestamp: T - 5, bearing: 10 },
         { vehicleId: "GG:101", bearing: 117, lat: 37.785626, lon: -122.42121, timestamp: T - 3, trip: { routeId: "GG:101", tripId: "GG:1" } }] }) : VP).slice());
   },
@@ -42,6 +42,9 @@ const make = () => new Poller({
 
 beforeEach(() => {
   muniAlerts = [{ id: "a", header: { en: "N Judah detour" }, effect: 4, informed: [{ agencyId: "SF", routeId: "N" }] }];
+  bartAlerts = [{ id: "b", header: { en: "Elevator out at Powell" }, effect: 11 }];
+  changes = CHANGES;
+  alertsMade = T - 60;
   down = new Set();
   calls = [];
   store = memoryStore();
@@ -125,6 +128,41 @@ describe("the free map's data", () => {
     expect((await p.service(T + 601)).trips).toMatchObject({ known: false, cancelled: [], skipping: [] });
   });
 
+  it("says an old list isn't complete, however lately it was fetched", async () => {
+    const p = make();
+    expect((await p.service(T)).notices.muni.known).toBe(true);
+    alertsMade = T - 3 * 86_400;
+    muniAlerts = [];
+    expect((await make().service(T + 1)).notices.muni.known).toBe(true);
+    const fresh = memoryStore();
+    store = fresh;
+    expect((await make().service(T)).notices.muni).toEqual({ time: alertsMade, known: false, items: [] });
+  });
+
+  it("claims nothing about cancellations from a row whose trip updates an older version read", async () => {
+    await make().service(T);
+    // As index.ts loads it: over the defaults.
+    const { changes: _, ...row } = (await store.load())!;
+    await store.save({ ...initialState(), ...row });
+    expect((await make().service(T + 30)).trips).toMatchObject({ known: false, cancelled: [] });
+  });
+
+  it("keeps the whole row small enough to save when both agencies and Muni's trips are at their most", async () => {
+    const text = { en: "é".repeat(1_500) };
+    const most: EncAlert[] = Array.from({ length: 300 }, () => ({ header: text, description: text, informed: [{ agencyId: "SF", routeId: "N" }] }));
+    muniAlerts = most;
+    bartAlerts = most;
+    const stops = Array.from({ length: 60 }, (_, i) => ({ stopId: "16994", relationship: 1, sequence: i }));
+    changes = Array.from({ length: 500 }, (_, i) => ({ trip: { tripId: `t${i}`, routeId: "N" }, stops }));
+    const p = make();
+    expect(await p.service(T)).toMatchObject({ trips: { known: false }, notices: { muni: { known: false }, bart: { known: false } } });
+    await p.sfVehicles(T, true);
+    await new Promise((done) => setTimeout(done, 0));
+    const bytes = Buffer.byteLength(JSON.stringify(await store.load()));
+    expect(bytes).toBeGreaterThan(900_000);
+    expect(bytes).toBeLessThan(1_600_000);
+  });
+
   it("keeps the notices over a restart", async () => {
     await make().service(T);
     expect((await make().service(T + 30)).notices.muni.items).toHaveLength(1);
@@ -133,7 +171,7 @@ describe("the free map's data", () => {
 });
 
 describe("notices", () => {
-  const of = (...alerts: EncAlert[]) => noticesOf(decodeFeed(encodeFeed(T, { alerts })), "muni");
+  const of = (...alerts: EncAlert[]) => noticesOf(decodeFeed(encodeFeed(T, { alerts })), "muni").items;
 
   it("takes the English text, or the one without a language", () => {
     expect(of({ header: { es: "Desvío", en: "Detour" } })[0]!.header).toBe("Detour");
@@ -165,17 +203,36 @@ describe("notices", () => {
   });
 
   it("keeps the stored row small however much an agency sends", () => {
-    const text = { en: "é".repeat(20_000) };
-    const many = of(...Array.from({ length: 300 }, () => ({ header: { en: "x" }, description: text })));
-    expect(many).toHaveLength(200);
-    expect(many[0]!.description).toHaveLength(1500);
-    const trips = Array.from({ length: 700 }, (_, i) => ({ trip: { tripId: `t${i}`, relationship: 3 }, stops: [] }));
-    expect(muniChanges(decodeFeed(encodeFeed(T, { tripUpdates: trips }))).cancelled).toHaveLength(500);
+    const long = { en: "é".repeat(5_000) };
+    const alerts: EncAlert[] = Array.from({ length: 400 }, (_, i) => ({ id: `${i}`, header: long, description: long, url: `https://x.y/${"a".repeat(2_000)}`, effect: 2,
+      periods: Array.from({ length: 80 }, () => ({ start: T - 9, end: T + 9 })), informed: Array.from({ length: 150 }, () => ({ agencyId: "SF", routeId: "N", stopId: "16994", directionId: 1 })) }));
+    const feed = decodeFeed(encodeFeed(T, { alerts }));
+    for (const agency of ["muni", "bart"] as const) {
+      const got = noticesOf(feed, agency);
+      expect(got.cut).toBe(true);
+      expect(Buffer.byteLength(JSON.stringify(got.items))).toBeLessThanOrEqual(250_010);
+      expect(got.items.length).toBeGreaterThan(5);
+      expect(got.items[0]!.description).toHaveLength(1500);
+      expect(got.items[0]).not.toHaveProperty("url");
+      expect(got.items[0]!.about).toHaveLength(100);
+    }
+    const stops = Array.from({ length: 60 }, (_, i) => ({ stopId: "16994", relationship: 1, sequence: i }));
+    const trips = Array.from({ length: 5_000 }, (_, i) => ({ trip: { tripId: `t${i}`, routeId: "N", relationship: i % 2 ? 3 : 0 }, stops: i % 2 ? [] : stops }));
+    const changes = muniChanges(decodeFeed(encodeFeed(T, { tripUpdates: trips })));
+    expect(changes.cut).toBe(true);
+    expect(changes.cancelled.length).toBeGreaterThan(10);
+    expect(Buffer.byteLength(JSON.stringify(changes))).toBeLessThan(250_100);
   });
 
   it("doesn't take a stop without data, or a trip without a vehicle, for a change", () => {
     const feed = encodeFeed(T, { tripUpdates: [{ trip: { tripId: "a", routeId: "N" }, stops: [{ stopId: "16994", relationship: 2 }, { stopId: "16995" }] }] });
     expect(muniChanges(decodeFeed(feed))).toEqual({ cancelled: [], skipping: [] });
+  });
+
+  it("drops another operator named on its own, and keeps one kind of vehicle apart from all of Muni", () => {
+    expect(of({ header: { en: "x" }, informed: [{ agencyId: "AC" }] })).toEqual([]);
+    expect(of({ header: { en: "x" }, informed: [{ agencyId: "SF" }, { agencyId: "AC" }] })[0]!.about).toEqual([]);
+    expect(of({ header: { en: "x" }, informed: [{ agencyId: "SF", routeType: 0 }] })[0]!.about).toEqual([{ routeType: 0 }]);
   });
 });
 
