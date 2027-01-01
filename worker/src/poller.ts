@@ -359,24 +359,27 @@ export class Poller {
   /** One vehicle on `trip`, or on whichever trip it is making. Another trip's times or place are never given for it. */
   async ride(now: number, id: string, trip?: string): Promise<Sighting> {
     const bart = id.startsWith("bart:");
-    // All SF doesn't wait for the predictions, but old ones could say that a late vehicle has arrived.
-    const state = await this.update(now, "city", bart ? ["bart"] : ["muniPositions", "muniTrips"]);
+    // Not "city", which also fetches the buses of other agencies.
+    const state = await this.update(now, "corridor", bart ? ["bart"] : ["muniPositions", "muniTrips"]);
     const recent = (time: number | null) => time !== null && now - time < PREDICTIONS_LAST;
     if (bart) {
       const own = id.slice("bart:".length), time = state.bartTime ?? state.ok.bart;
-      const none: Sighting = { trip: own, line: null, direction: null, calls: null, vehicle: null, stale: this.behind(state, "bart", now) };
+      const none: Sighting = { trip: own, line: null, direction: null, calls: null, known: false, vehicle: null, stale: this.behind(state, "bart", now) };
       if (!state.bartFeed || !recent(time)) return none;
       const { vehicles, upcoming } = cityBart(fromBase64(state.bartFeed), this.deps.index, now, time!);
       const vehicle = vehicles.find((v) => v.id === id), found = vehicle ?? upcoming.find((v) => v.id === id);
-      return { ...none, line: found?.line ?? null, calls: found?.stops ? namedCalls(found.stops) : null, vehicle: vehicle ? publicVehicle(vehicle) : null };
+      // One that has made its last stop in the city is still drawn for a while, with no stops.
+      return { ...none, line: found?.line ?? null, known: true, calls: found ? namedCalls(found.stops ?? {}) : null, vehicle: vehicle ? publicVehicle(vehicle) : null };
     }
     const reported = Object.hasOwn(state.tripOfVehicle, id) ? state.tripOfVehicle[id]! : null;
     const asked = trip ?? reported;
-    const planned = recent(state.cityTripsTime) ? state.cityTrips.find((t) => t.vehicleId === id && t.tripId === asked) : undefined;
+    const known = recent(state.cityTripsTime);
+    const planned = known ? state.cityTrips.find((t) => t.vehicleId === id && t.tripId === asked) : undefined;
     const seen = asked === reported ? state.cityMuni.find((v) => v.id === id && recent(v.time)) : undefined;
+    const calls = planned ? callsOf(planned) : null;
     return {
       trip: asked, line: seen?.line ?? planned?.line ?? null, direction: seen?.direction ?? planned?.direction ?? null,
-      calls: planned ? callsOf(planned) : null, vehicle: seen ? publicVehicle(seen) : null, stale: this.behind(state, "muniPositions", now),
+      calls, known: known && !(planned && !calls), vehicle: seen ? publicVehicle(seen) : null, stale: this.behind(state, "muniPositions", now),
     };
   }
 

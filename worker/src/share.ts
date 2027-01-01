@@ -1,7 +1,8 @@
 // A link that lets anyone watch one vehicle on one trip, until it gets to the rider's stop. Making one
 // needs a pass. Watching needs only the link, and shows what the free map would: no arrival times, and
 // nothing about who made it. The link and its key travel in headers and bodies, never in an address,
-// because Cloudflare keeps the addresses of some requests, and they are never logged.
+// because Cloudflare keeps the addresses of some requests, and they are never logged. The headers have
+// "token" and "key" in their names, which makes Cloudflare leave them out of its live log as well.
 import { accountsConfig } from "./accounts/config";
 import { base64url, sha256 } from "./accounts/crypto";
 import type { Database } from "./accounts/d1";
@@ -38,6 +39,8 @@ const WORTH_SAVING = 120;
 const LINK = /^[\w-]{22}$/;
 /** The agencies that say which trip a vehicle is on and when it will be at each stop. */
 const VEHICLE = /^(?:muni|bart):[\w.:-]{1,64}$/;
+
+const usage = (used: number) => ({ limit: "ride_links", used, cap: MOST, pct: Math.round(used / MOST * 100), window: "open now", scope: "app" });
 
 /** 128 random bits. */
 const secret = () => base64url(crypto.getRandomValues(new Uint8Array(16)));
@@ -109,14 +112,13 @@ async function make(request: Request, pass: string, links: Links, data: RideData
   await links.clear(now);
   const { all, own } = await links.count(passHash);
   if (own >= MOST_PER_PASS) return json({ error: "too many links" }, 429);
-  const limit = { limit: "ride_links", used: all + 1, cap: MOST, pct: Math.round((all + 1) / MOST * 100), window: "open now", scope: "app" };
   if (all >= MOST) {
-    deps.log(JSON.stringify({ event: "ride_links_full", ...limit, used: all, pct: 100, alert: "action" }));
+    deps.log(JSON.stringify({ event: "ride_links_full", ...usage(all), alert: "action" }));
     return json({ error: "ride links unavailable" }, 503);
   }
   const link = secret(), key = secret(), expiresAt = now + LINK_SECONDS;
   await links.add(await sha256(link), await sha256(key), passHash, ride, expiresAt);
-  if (all + 1 === MOST * WARN_AT) deps.log(JSON.stringify({ event: "limit.warning", ...limit, threshold: WARN_AT * 100 }));
+  if (all + 1 === MOST * WARN_AT) deps.log(JSON.stringify({ event: "limit.warning", ...usage(all + 1), threshold: WARN_AT * 100 }));
   return json({ link, key, expiresAt }, 201);
 }
 
@@ -124,21 +126,22 @@ async function make(request: Request, pass: string, links: Links, data: RideData
 const gone = () => json({ error: "ended" }, 410);
 
 async function watch(request: Request, links: Links, data: RideData, now: number): Promise<Response> {
-  const link = request.headers.get("ride-link") ?? "";
+  const link = request.headers.get("ride-token") ?? "";
   if (!LINK.test(link)) return json({ error: "bad request" }, 400);
   const hash = await sha256(link);
   // Before anything is asked of the agencies, so that a made-up link costs them nothing.
   const found = await links.find(hash, now);
   if (!found) return gone();
   const sighting = await data.ride(found.vehicle, found.trip);
-  const { over, arrives } = progress(found, sighting, now);
+  const { over, due, arrives } = progress(found, sighting, now);
   if (over) {
     await links.remove("link_hash", hash);
     return gone();
   }
   if (Math.abs(arrives - found.arrives) >= WORTH_SAVING) await links.expect(hash, arrives);
   // The line is checked too, as the vehicle could be seen on the trip with another.
-  const vehicle = sighting.vehicle?.line === found.line ? sighting.vehicle : null;
+  // And with no predictions, nobody can say that it hasn't been at the stop, so it is no longer shown.
+  const vehicle = !due && sighting.vehicle?.line === found.line ? sighting.vehicle : null;
   // It may have been ended while the agencies were asked.
   if (!(await links.find(hash, now))) return gone();
   return json({ generatedAt: now, expiresAt: found.expiresAt, state: vehicle ? "live" : "unavailable", line: found.line, stop: found.stop, stale: sighting.stale, vehicle });
@@ -164,7 +167,8 @@ export async function clearRides(env: BillingEnv, overrides: Partial<ShareDeps> 
     const links = new Links(accounts.db);
     await links.clear(now());
     const { all } = await links.count("");
-    log(JSON.stringify({ event: "limit.usage", limit: "ride_links", used: all, cap: MOST, pct: Math.round(all / MOST * 100), window: "open now", scope: "app" }));
+    log(JSON.stringify({ event: "limit.usage", ...usage(all) }));
+    if (all >= MOST * WARN_AT) log(JSON.stringify({ event: "limit.warning", ...usage(all), threshold: WARN_AT * 100 }));
   } catch (err) {
     log(JSON.stringify({ event: "ride_links_clear_failed", error: reason(err) }));
   }
