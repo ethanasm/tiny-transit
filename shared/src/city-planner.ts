@@ -116,7 +116,7 @@ export { type Commute, type CommuteEnd, type CommuteProblem, putCommute, readCom
 import { type Call, type Run, type Train, arrivesAt, duration, eta, metroDirection, runs, vehiclesOnLines } from "./city-lines";
 import { doors } from "./city-doors";
 import { distance } from "./city-places";
-import { atStop, boardings, ESTIMATED_WAIT, laterFor, listed, ridePath, sighting, type Segment, schedule, timed, trainOf, TRANSFER } from "./city-trip";
+import { atStop, ESTIMATED_WAIT, laterFor, listed, ridePath, sighting, type Segment, firstBoarding, schedule, timed, trainOf, TRANSFER } from "./city-trip";
 import { walksFrom } from "./city-walk";
 
 type Part = Leg | Segment;
@@ -249,7 +249,8 @@ export function railOptions(from: Place, to: Place, access: ReturnType<typeof wa
   const keepKey = keep && routeKey(keep), keepLines = keep?.legs.filter(l => l.kind === "ride").map(l => l.line).join("/");
   let kept: Option | undefined;
   function consider(parts: Part[]) {
-    const legs: Leg[] = [];
+    // The legs of most ways are never needed.
+    const taken: (() => Leg)[] = [];
     let minutes = 0, walking = 0, live = false, changes = 0;
     // When the rider is free for the next leg, to the second, as `follow` will have it.
     let clock = now;
@@ -257,7 +258,7 @@ export function railOptions(from: Place, to: Place, access: ReturnType<typeof wa
     for (const part of parts) {
       if ("kind" in part) {
         if (part.metres < 12) continue;
-        legs.push(part);
+        taken.push(() => part);
         walking += part.minutes;
         minutes += part.minutes;
         clock += part.minutes * 60;
@@ -272,7 +273,7 @@ export function railOptions(from: Place, to: Place, access: ReturnType<typeof wa
       services.push(run.line);
       // On arriving at a station the platform is still a walk away. Changing trains takes longer.
       const buffer = change ? TRANSFER : walking ? atStop(run, a) : 0;
-      const [boarding] = boardings(run, fleet.get(run) ?? [], start, end, now, clock + buffer * 60, 1);
+      const boarding = firstBoarding(run, fleet.get(run) ?? [], start, end, now, clock + buffer * 60);
       // BART's feed has all its trains for the next hour, so with none there is nothing to board. A
       // rider who gets there late in that hour can take one from after it, but none sooner.
       if (!boarding && run.mode === "bart" && bartListed && clock - now < 1800) return;
@@ -283,20 +284,20 @@ export function railOptions(from: Place, to: Place, access: ReturnType<typeof wa
       if (boarding) live = true;
       minutes += riding + wait;
       clock = boarding?.endAt ?? clock + (wait + ride) * 60;
-      legs.push({
-        kind: "ride", line: run.line, mode: run.mode, destination: boarding?.destination ?? run.destination,
-        vehicleId: boarding?.vehicleId ?? "", wait, stops,
+      const platform = !change && walking > 0;
+      taken.push(() => ({
+        kind: "ride", line: run.line, mode: run.mode, destination: boarding?.train.fix.destination || run.destination,
+        vehicleId: boarding?.train.fix.id ?? "", wait, stops,
         from: a.name, to: b.name, path: [], minutes: riding, metres: Math.round((b.s - a.s) * 12),
-        ...(!change && walking && { platform: buffer }),
-        ...(boarding && {
-          startAt: boarding.startAt, endAt: boarding.endAt, predicted: boarding.predicted, calls: boarding.calls,
-        }),
-      });
+        ...(platform && { platform: buffer }), ...(boarding && timed(run, boarding.train, start, end, now)),
+      }));
     }
-    if (!legs.length) return;
+    if (!taken.length) return;
     const score = minutes + walking * COST.walking + changes * COST.change + (services.length && !live ? COST.unseen : 0);
     const key = services.join("/");
     const best = score < (options.get(key)?.score ?? Infinity);
+    if (!best && key !== keepLines) return;
+    const legs = taken.map(leg => leg());
     const keeping = key === keepLines && score < (kept?.score ?? Infinity) && routeKey({ legs }) === keepKey;
     if (!best && !keeping) return;
     const rides = parts.filter((p): p is Segment => !("kind" in p));
@@ -308,11 +309,11 @@ export function railOptions(from: Place, to: Place, access: ReturnType<typeof wa
     if (best) options.set(key, option);
     if (keeping) kept = option;
   }
-  const soonest = new Map<Call, number>();
+  const firsts = new Map<Call, number>();
   /** When the first of the trains in sight gets to a stop. */
   function firstAt(run: Run, call: Call) {
-    let at = soonest.get(call);
-    if (at === undefined) soonest.set(call, at = Math.min(Infinity, ...(fleet.get(run) ?? []).map(t => arrivesAt(run, t, call, now)?.at ?? Infinity)));
+    let at = firsts.get(call);
+    if (at === undefined) firsts.set(call, at = Math.min(Infinity, ...(fleet.get(run) ?? []).map(t => arrivesAt(run, t, call, now)?.at ?? Infinity)));
     return at;
   }
   /**
@@ -336,16 +337,26 @@ export function railOptions(from: Place, to: Place, access: ReturnType<typeof wa
     if (excludedModes.includes(run.mode) || !running(run)) continue;
     const first = run.calls.map(c => access(c, false, doors(run, c)));
     const last = run.calls.map(c => egress(c, true, doors(run, c)));
-    for (let start = 0; start < run.calls.length - 1; start++) {
-      for (let end = start + 1; end < run.calls.length; end++) {
-        const walkIn = first[start], walkOut = last[end];
-        if (!walkIn && !walkOut) continue;
-        const a = run.calls[start]!, b = run.calls[end]!;
+    const most = run.calls.length - 1;
+    for (let start = 0; start < most; start++) {
+      const walkIn = first[start];
+      for (let end = start + 1; walkIn && end <= most; end++) {
+        const walkOut = last[end];
+        if (!walkOut) continue;
         const leg = { run, start, end };
-        if (walkIn && walkOut && !hopeless(run.line, leg, walkIn.minutes + walkOut.minutes, walkOut.minutes, 0)) consider([walkIn, leg, walkOut]);
-        if (walkIn && (!starts.has(b) || walkIn.minutes < starts.get(b)![0].minutes)) starts.set(b, [walkIn, leg]);
-        if (walkOut && (!ends.has(a) || walkOut.minutes < ends.get(a)![1].minutes)) ends.set(a, [leg, walkOut]);
+        if (!hopeless(run.line, leg, walkIn.minutes + walkOut.minutes, walkOut.minutes, 0)) consider([walkIn, leg, walkOut]);
       }
+    }
+    // The shortest walk to a stop before each one, the first of them if several are, and from one after it.
+    for (let end = 1, start = -1; end <= most; end++) {
+      const walkIn = first[end - 1];
+      if (walkIn && (start < 0 || walkIn.minutes < first[start]!.minutes)) start = end - 1;
+      if (start >= 0) starts.set(run.calls[end]!, [first[start]!, { run, start, end }]);
+    }
+    for (let start = most - 1, end = -1; start >= 0; start--) {
+      const walkOut = last[start + 1];
+      if (walkOut && (end < 0 || walkOut.minutes <= last[end]!.minutes)) end = start + 1;
+      if (end >= 0) ends.set(run.calls[start]!, [{ run, start, end }, last[end]!]);
     }
   }
   for (const [a, first] of starts) {

@@ -1,6 +1,6 @@
 // Muni's buses at their stops. The routes come from web/public/sf/bus.json, which each app hands over
 // once with `setBuses`, because it is too big to send with every question.
-import { type BusTimes, goesOn, stopsKey, unpackTimes } from "./city-bus-times";
+import { type BusTimes, goesOn, type StopTime, stopsKey, unpackTimes } from "./city-bus-times";
 import { locate } from "./city-followers";
 import { fresh, type Time } from "./city-lines";
 import { distance } from "./city-places";
@@ -102,48 +102,69 @@ function nearest(path: readonly number[][], stop: Point, after?: { i: number; t:
   return best;
 }
 
-function predicted(route: BusRoute, due: BusTimes | undefined, now: number) {
-  // As at a station: a short wait at the stop, then it has gone.
-  return due && unpackTimes(stopsKey(route.stops ?? []), due)?.filter(t => t.at - now >= -30)
-    .map(({ index, at }) => ({ index, time: { at, predicted: true } }));
+/** A trip's stops by their places in the route's list, and when the bus is there. */
+type Ahead = { indexes: number[]; at: number[]; predicted: boolean };
+const unpacked = new WeakMap<BusTimes, { key: number; times?: StopTime[] }>();
+
+function predicted(route: BusRoute, due: BusTimes | undefined, now: number): Ahead | undefined {
+  if (!due) return;
+  const key = stopsKey(route.stops ?? []);
+  let known = unpacked.get(due);
+  if (known?.key !== key) unpacked.set(due, known = { key, times: unpackTimes(key, due) });
+  if (!known.times) return;
+  const indexes: number[] = [], ahead: number[] = [];
+  for (const { index, at } of known.times) {
+    // As at a station: a short wait at the stop, then it has gone.
+    if (at - now < -30) continue;
+    indexes.push(index);
+    ahead.push(at);
+  }
+  return { indexes, at: ahead, predicted: true };
 }
 
 /** Where a bus will be and when: Muni's predictions, or its route's usual pace from where it was last seen. */
 export function busTimes(route: BusRoute, fix: Vehicle, now: number): { index: number; time: Time }[] {
-  if (!fresh(fix, now) || (fix.direction !== 0 && fix.direction !== 1)) return [];
+  const { indexes, at, predicted } = timesAhead(route, fix, now);
+  return indexes.map((index, i) => ({ index, time: { at: at[i]!, predicted } }));
+}
+
+function timesAhead(route: BusRoute, fix: Vehicle, now: number): Ahead {
+  const out: Ahead = { indexes: [], at: [], predicted: false };
+  if (!fresh(fix, now) || (fix.direction !== 0 && fix.direction !== 1)) return out;
   const due = predicted(route, fix.due, now);
   if (due) return due;
   const calls = (route.stops ?? []).flatMap((s, index) => s.direction === fix.direction && !s.variant ? [{ ...s, index }] : []);
   const where = locate(calls, fix, fix.angle);
-  if (!where || where.score > REACH) return [];
-  const out: { index: number; time: Time }[] = [];
+  if (!where || where.score > REACH) return out;
   let along = 0;
   calls.forEach((call, i) => {
     if (i) along += distance(call, calls[i - 1]!);
     const at = fix.time + (along - where.distance) / (route.pace ?? PACE) * 60;
-    if (along >= where.distance - 0.35 && at - now >= -30) out.push({ index: call.index, time: { at, predicted: false } });
+    if (along < where.distance - 0.35 || at - now < -30) return;
+    out.indexes.push(call.index);
+    out.at.push(at);
   });
   return out;
 }
 
 /** A bus on one trip: the one that it is on, or the one it makes next. */
-export type BusTrip = { run: BusRun; fix: Vehicle; destination: string; times: { index: number; time: Time }[];
-  /** It sets everyone down at the last of `times`. */
+export type BusTrip = Ahead & { run: BusRun; fix: Vehicle; destination: string;
+  /** It sets everyone down at the last of its stops. */
   ends: boolean };
 
 /** Every bus's trips with the stops ahead of it, in order. One that Muni gives no time for is left out, as it may be skipped. */
 export function busTrips(vehicles: readonly Vehicle[], now: number, wanted: (run: BusRun) => boolean = () => true): BusTrip[] {
   const byKey = new Map(runs.filter(wanted).map(r => [`${r.line}:${r.direction}`, r]));
   const out: BusTrip[] = [];
-  const add = (run: BusRun | undefined, fix: Vehicle, destination: string | undefined, times: { index: number; time: Time }[], due?: BusTimes) => {
-    const ends = !!due && !!times.at(-1)?.time.predicted && !goesOn(due);
-    if (run && times.length) out.push({ run, fix, destination: destination ?? "", times, ends });
+  const add = (run: BusRun | undefined, fix: Vehicle, destination: string | undefined, ahead: Ahead | undefined, due?: BusTimes) => {
+    if (!run || !ahead?.at.length) return;
+    out.push({ run, fix, destination: destination ?? "", ...ahead, ends: !!due && ahead.predicted && !goesOn(due) });
   };
   for (const fix of vehicles) {
     const run = byKey.get(`${fix.line}:${fix.direction}`);
-    if (run) add(run, fix, fix.destination, busTimes(run.route, fix, now), fix.due);
+    if (run) add(run, fix, fix.destination, timesAhead(run.route, fix, now), fix.due);
     const next = fix.later && byKey.get(`${fix.line}:${fix.later.direction}`);
-    if (next && fresh(fix, now)) add(next, fix, fix.later!.destination, predicted(next.route, fix.later!.due, now) ?? [], fix.later!.due);
+    if (next && fresh(fix, now)) add(next, fix, fix.later!.destination, predicted(next.route, fix.later!.due, now), fix.later!.due);
   }
   return out;
 }
@@ -154,8 +175,8 @@ export function busTrips(vehicles: readonly Vehicle[], now: number, wanted: (run
  */
 export function busesOnRuns(vehicles: readonly Vehicle[], now: number): Map<BusRun, Bus[]> {
   const out = new Map<BusRun, Bus[]>();
-  for (const { run, fix, destination, times, ends } of busTrips(vehicles, now)) {
-    const board = new Map((ends ? times.slice(0, -1) : times).map(t => [t.index, t.time]));
+  for (const { run, fix, destination, indexes, at, predicted, ends } of busTrips(vehicles, now)) {
+    const board = new Map((ends ? indexes.slice(0, -1) : indexes).map((index, i) => [index, { at: at[i]!, predicted }]));
     if (board.size) out.set(run, [...out.get(run) ?? [], { fix, destination, times: board }]);
   }
   return out;
