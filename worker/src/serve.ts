@@ -21,7 +21,7 @@ export async function serve(request: Request, env: ServeEnv, data: TransitData, 
   // Switched on, the second also turns away live data requests without a pass.
   return (await handleAccounts(request, env, { log, ...accountHooks(env, { log, waitUntil }) }))
     ?? (await handleBilling(request, env, { log, waitUntil }))
-    ?? (await handleShare(request, env, data, { log }))
+    ?? (await handleShare(request, env, data, { log, waitUntil }))
     ?? (await handleApi(request, { ...data, staticJson: STATIC_JSON, log, waitUntil, revision: env.REVISION }))
     ?? (await frontDoor(request, env, log, { waitUntil }))
     ?? env.ASSETS.fetch(request);
