@@ -447,10 +447,11 @@ test("deleting an account takes a second step and says what is lost", async ({ p
   await dialog(page).getByRole("button", { name: "Keep my account" }).click();
   await expect(dialog(page).getByRole("heading", { name: "Your account" })).toBeVisible();
   await dialog(page).getByRole("button", { name: "Delete account" }).click();
-  await page.evaluate((key) => localStorage.setItem(key, "[\"powell\"]"), "tiny-transit:recent-places");
+  await page.evaluate(() => ["tiny-transit:recent-places", "tiny-transit:commutes"].forEach((key) => localStorage.setItem(key, "[\"powell\"]")));
   await dialog(page).getByRole("button", { name: "Delete account" }).click();
   await expect.poll(() => calls).toContain("DELETE /api/account");
   await expect.poll(() => kept(page).catch(() => "loading")).toBeNull();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("tiny-transit:commutes")).catch(() => "loading")).toBeNull();
 });
 
 test("someone who pays elsewhere gets the live map on coming back", async ({ page }) => {

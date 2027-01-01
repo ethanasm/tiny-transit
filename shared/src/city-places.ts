@@ -21,17 +21,38 @@ function inside(ring: Pair[], lat: number, lon: number) {
   return hit;
 }
 
+/** Metres of relief at a point of the map before it is displaced. */
+function height(x: number, y: number) {
+  const u = x * (grid.cols - 1) / 1500, v = y * (grid.rows - 1) / 1080;
+  const i = Math.max(0, Math.min(Math.floor(u), grid.cols - 2)), j = Math.max(0, Math.min(Math.floor(v), grid.rows - 2));
+  const k = j * grid.cols + i;
+  const row = (a: number) => grid.values[a]! * (1 - u + i) + grid.values[a + 1]! * (u - i);
+  return row(k) * (1 - v + j) + row(k + grid.cols) * (v - j);
+}
+
+/** Where a coordinate is on the map, or would be past its edges. */
+export function project(lat: number, lon: number): Point {
+  const x = (lon + 122.526) * 1500 / 0.186, y = (37.84 - lat) * 1080 / 0.141;
+  return { x, y: y - height(x, y) * 0.125 };
+}
+
+const HIGHEST = grid.values.reduce((a, b) => Math.max(a, b), 0);
+
+/** The coordinate at a point of the map. Relief can put two on one point, where a slope is steep, and this is either. */
+export function unproject({ x, y }: Point): { lat: number; lon: number } {
+  let low = y, high = y + HIGHEST * 0.125;
+  for (let i = 0; i < 40; i++) {
+    const mid = (low + high) / 2;
+    if (mid - height(x, mid) * 0.125 < y) low = mid;
+    else high = mid;
+  }
+  return { lat: 37.84 - high * 0.141 / 1080, lon: x * 0.186 / 1500 - 122.526 };
+}
+
 export function locate(lat: number, lon: number): Place | null {
   if (!(lon >= -122.526 && lon <= -122.34 && lat >= 37.7075 && lat <= 37.84)) return null;
   if (!network.land.some(ring => inside(ring, lat, lon))) return null;
-  const x = (lon + 122.526) * 1500 / 0.186;
-  const y = (37.84 - lat) * 1080 / 0.141;
-  const u = x * (grid.cols - 1) / 1500, v = y * (grid.rows - 1) / 1080;
-  const i = Math.min(Math.floor(u), grid.cols - 2), j = Math.min(Math.floor(v), grid.rows - 2);
-  const k = j * grid.cols + i;
-  const row = (a: number) => grid.values[a]! * (1 - u + i) + grid.values[a + 1]! * (u - i);
-  const height = row(k) * (1 - v + j) + row(k + grid.cols) * (v - j);
-  return { name: "My location", detail: "San Francisco", x, y: y - height * 0.125 };
+  return { name: "My location", detail: "San Francisco", ...project(lat, lon) };
 }
 
 const ordinals = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth"];
