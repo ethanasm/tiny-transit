@@ -2,10 +2,8 @@
 // (worker/src/trip-push.ts). Not available yet, so nothing here runs and nothing leaves the phone.
 //
 // To make them available:
-// 1. Turn on Push Notifications for the App ID and add `aps-environment` to TinyTransit.entitlements.
-//    Check the exported entitlements with a dry run of testflight.yml.
-// 2. Switch the Worker on (worker/README.md, "Trip updates").
-// 3. Give riders a switch for `ActivityPush.key`, and set `available` to true.
+// 1. Switch the Worker on (worker/README.md, "Trip updates").
+// 2. Give riders a switch for `ActivityPush.key`, and set `available` to true.
 import ActivityKit
 import Foundation
 import UIKit

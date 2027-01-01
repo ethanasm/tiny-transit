@@ -97,7 +97,7 @@ To undo it, take out `METRO_BOARD`: every screen stops at its next read. `DELETE
 
 ### Trip updates
 
-[`worker/src/trip-push.ts`](src/trip-push.ts) sends updates to the Live Activity of an All SF trip that a subscriber started, while the iPhone is locked. It is off until `TRIP_UPDATES` is `"on"` and `APNS_KEY_ID` is set in [`wrangler.jsonc`](wrangler.jsonc), and the `APNS_PRIVATE_KEY` secret holds the key's `.p8` file, from Apple's developer account. Switching it on needs the maintainer's yes and the privacy policy to say what is kept. The iPhone app doesn't ask for updates yet.
+[`worker/src/trip-push.ts`](src/trip-push.ts) sends updates to the Live Activity of an All SF trip that a subscriber started, while the iPhone is locked. It is off until `TRIP_UPDATES` is `"on"` in [`wrangler.jsonc`](wrangler.jsonc). Apple's push key is in place: its ID is `APNS_KEY_ID` there, and the `APNS_PRIVATE_KEY` secret holds its `.p8` file. Switching it on needs the maintainer's yes and the privacy policy to say what is kept. The iPhone app doesn't ask for updates yet.
 
 | Request | Answer |
 | --- | --- |

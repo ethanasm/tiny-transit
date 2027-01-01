@@ -366,5 +366,6 @@ Worker the activity's token and the trip: its stations, lines and times, never w
 then sends the same card that `CityActivity` makes ([Trip updates](../worker/README.md#trip-updates)). The card fills in
 the destination by itself, and it stays right when no update arrives. All SF trips by train only.
 
-To switch it on: turn on Push Notifications for the App ID, add `aps-environment` (`production`) to
-`TinyTransit.entitlements`, check it with a dry run of `testflight.yml`, and give riders a switch.
+The App ID allows Push Notifications, and `TinyTransit.entitlements` asks for them with `aps-environment`. It says
+`development`, for Apple's test server and builds from Xcode; the App Store export changes that to `production`, which a dry run
+of `testflight.yml` checks. What is left is to switch the Worker on and give riders a switch.
