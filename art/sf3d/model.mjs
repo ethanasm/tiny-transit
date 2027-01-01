@@ -42,8 +42,9 @@ class Batch {
   }
 }
 
-export function blocks(scene, data, texture) {
-  const batch = new Batch();
+export function blocks(scene, data) {
+  const batch = new Batch(),
+    walls = new Batch();
   for (const { rings, base, top, id } of data) {
     const tone = new T.Color(["#d5c7b8", "#d2d5cd", "#e3d1bc", "#bfcacf", "#dfd8c6"][parseInt(id) % 5]);
     const loops = rings.map((r) => r.map((p) => new T.Vector2(...p)));
@@ -55,12 +56,16 @@ export function blocks(scene, data, texture) {
     for (const ring of rings) {
       ring.forEach(([x, y], i) => {
         const [u, v] = ring[(i + 1) % ring.length];
-        batch.triangle([x, y, base], [u, v, base], [u, v, top], tone);
-        batch.triangle([x, y, base], [u, v, top], [x, y, top], tone);
+        walls.triangle([x, y, base], [u, v, base], [u, v, top], tone);
+        walls.triangle([x, y, base], [u, v, top], [x, y, top], tone);
       });
     }
   }
-  return batch.add(scene, texture);
+  const roofCount = batch.vertices.length / 3;
+  for (const key of ["vertices", "colors", "uv"]) batch[key] = batch[key].concat(walls[key]);
+  const mesh = batch.add(scene);
+  mesh.userData.roofCount = roofCount;
+  return mesh;
 }
 
 export function proxyTexture() {
@@ -77,7 +82,8 @@ export function proxyTexture() {
   return texture;
 }
 
-function ribbon(batch, points, width, color, lift, dashed = false) {
+function ribbon(batch, points, width, color, lift, dashed = false, join = false) {
+  let previous;
   for (let i = 1; i < points.length; i++) {
     const a = vector(points[i - 1]),
       b = vector(points[i]);
@@ -86,6 +92,13 @@ function ribbon(batch, points, width, color, lift, dashed = false) {
     a.z += lift;
     b.z += lift;
     const corners = [a, b].flatMap((p) => [p.clone().add(side).toArray(), p.clone().sub(side).toArray()]);
+    // Close the outside wedge between adjacent F segments on the bend.
+    if (join && previous) {
+      const turn = side.x * previous.side.y - side.y * previous.side.x;
+      const k = turn > 0 ? 0 : 1;
+      if (turn) batch.triangle(previous.corners[2 + k], a.toArray(), corners[k], color);
+    }
+    if (join) previous = { corners, side };
     batch.triangle(corners[0], corners[1], corners[2], color);
     batch.triangle(corners[2], corners[1], corners[3], color);
   }
@@ -104,7 +117,15 @@ export function ground(scene, data) {
   const routes = new Batch();
   for (const { line, direction, points } of data.routes) {
     if (direction !== "outbound" || line === "Red") continue;
-    ribbon(routes, points, line === "F" ? 6 : 4, new T.Color(colors[line]), 1.2, line === "Yellow");
+    ribbon(
+      routes,
+      points,
+      line === "F" ? 6 : 4,
+      new T.Color(colors[line]),
+      1.2,
+      line === "Yellow",
+      line === "F",
+    );
   }
   batch.add(scene);
   routes.add(scene);
@@ -194,6 +215,7 @@ export function canopies(scene, points) {
   );
   const matrix = new T.Matrix4();
   points.forEach(([x, y, z], i) => mesh.setMatrixAt(i, matrix.makeTranslation(x, y, z + 6)));
+  mesh.computeBoundingSphere();
   scene.add(mesh);
   return mesh;
 }

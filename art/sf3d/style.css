@@ -266,3 +266,11 @@ dialog::backdrop {
   display: block;
   transform: rotate(-45deg);
 }
+
+.local {
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.local a {
+  color: #035f58;
+}

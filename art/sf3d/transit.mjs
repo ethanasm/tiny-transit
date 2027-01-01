@@ -9,10 +9,16 @@ export function prepare(route) {
   return route;
 }
 
-export function position(route, distance) {
+function sample(route, distance) {
   const { points, distances, length } = route;
   const d = Math.max(0, Math.min(length, distance));
-  const i = distances.findIndex((s, i) => i && s >= d);
+  let i = 1,
+    end = distances.length - 1;
+  while (i < end) {
+    const mid = (i + end) >> 1;
+    if (distances[mid] < d) i = mid + 1;
+    else end = mid;
+  }
   const [x, y, z, level] = points[i - 1],
     [a, b, c] = points[i];
   const t = (d - distances[i - 1]) / (distances[i] - distances[i - 1]);
@@ -21,6 +27,19 @@ export function position(route, distance) {
     level,
     heading: (360 + (Math.atan2(a - x, b - y) * 180) / Math.PI) % 360,
   };
+}
+
+// Keep the center on the track. The rigid F car faces along the chord
+// between its two quarter-length points, even at a polyline vertex.
+export function position(route, distance) {
+  const here = sample(route, distance);
+  if (route.line === "F") {
+    const d = Math.min(route.length, Math.max(0, distance));
+    const [x, y] = sample(route, d - 4.25).at;
+    const [a, b] = sample(route, d + 4.25).at;
+    here.heading = (360 + (Math.atan2(a - x, b - y) * 180) / Math.PI) % 360;
+  }
+  return here;
 }
 
 function match(route, x, y) {
@@ -45,7 +64,7 @@ function match(route, x, y) {
 // extrapolate beyond a fix. Old observations cannot advance the clock.
 export function ingest(scene, snapshot, previous = new Map(), now = snapshot.generatedAt) {
   const fleet = new Map();
-  const rejected = { outside: 0, unmatched: 0, older: 0, stale: 0 };
+  const rejected = { outside: 0, unmatched: 0, older: 0, conflicts: 0, stale: 0 };
   const [west, south, east, north] = scene.bounds;
   for (const v of snapshot.vehicles) {
     const x = (v.lon - scene.origin[1]) * scene.scale[0],
@@ -66,7 +85,13 @@ export function ingest(scene, snapshot, previous = new Map(), now = snapshot.gen
     }
     const old = fleet.get(v.id) ?? previous.get(v.id);
     const stale = !!snapshot.stale?.[v.agency] || now - v.fixTime > 90;
-    if (stale) rejected.stale++;
+    // First valid fix at a timestamp wins, including across responses.
+    // A repeated fix cannot clear a stale flag after signal loss.
+    if (old && old.time === v.fixTime) {
+      if (old.route !== route || Math.abs(old.distance - distance) > 1e-6) rejected.conflicts++;
+      fleet.set(v.id, stale && !old.stale ? { ...old, stale: true } : old);
+      continue;
+    }
     if (old && (old.time > v.fixTime || (old.route === route && old.distance > distance))) {
       rejected.older++;
       fleet.set(v.id, { ...old, stale: old.stale || stale || now - old.time > 90 });
@@ -82,6 +107,7 @@ export function ingest(scene, snapshot, previous = new Map(), now = snapshot.gen
       source: v.agency === "bart" ? "estimated" : v.source,
     });
   }
+  for (const fix of fleet.values()) if (fix.stale) rejected.stale++;
   return { fleet, rejected };
 }
 

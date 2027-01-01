@@ -1,5 +1,6 @@
 import * as T from "./node_modules/three/build/three.module.min.js";
-import { ground, landmarks, blocks, colors, vehicles, proxyTexture, canopies } from "./model.mjs";
+import { overview, detailLayers } from "./lod.mjs";
+import { ground, landmarks, colors, vehicles } from "./model.mjs";
 import { ingest, prepare, position, simulated, crossing, describe } from "./transit.mjs";
 import { View, gestures } from "./camera.mjs";
 
@@ -7,7 +8,23 @@ import { overlay } from "./trace.mjs";
 const $ = (key) => document.getElementById(key);
 const canvas = document.querySelector("canvas");
 const params = new URLSearchParams(location.search);
-const mode = params.get("mode") || "study";
+const bundled = globalThis.localStudy;
+const mode = bundled && params.get("mode") === "snapshot" ? "study" : params.get("mode") || "study";
+if (bundled) {
+  const note = document.createElement("div");
+  note.className = "local";
+  const link = document.createElement("a");
+  link.href = "http://127.0.0.1:5174/";
+  link.textContent = "Open localhost";
+  function network() {
+    note.replaceChildren(navigator.onLine ? "Local copy · " : "Offline · Local copy");
+    if (navigator.onLine) note.append(link);
+  }
+  addEventListener("online", network);
+  addEventListener("offline", network);
+  network();
+  document.querySelector("section").prepend(note);
+}
 const bare = mode === "bare";
 const dense = ["dense", "incoming", "soak"].includes(mode);
 const view = new View();
@@ -18,6 +35,7 @@ const clean = params.has("clean");
 if (clean) document.querySelectorAll("header,nav,section").forEach((el) => (el.hidden = true));
 
 async function load(file) {
+  if (bundled) return bundled[file];
   const response = await fetch("data/" + file + ".json", { signal: AbortSignal.timeout(10000) });
   if (!response.ok) throw Error(file + " " + response.status);
   return response.json();
@@ -47,12 +65,16 @@ async function start() {
   const sun = new T.DirectionalLight("#fff4dd", 2.15);
   sun.position.set(0.674, -0.314, 0.669);
   scene.add(sun, new T.AmbientLight("#f4f7ff", 1.85));
-  const water = ground(scene, data);
-  landmarks(scene, data.landmarks);
-  const drawFleet = vehicles(scene);
+  const map = new T.Group(),
+    bodies = new T.Group();
+  scene.add(map, bodies);
+  const water = ground(map, data);
+  landmarks(map, data.landmarks);
+  const drawFleet = vehicles(bodies);
+  const plan = overview(scene, map, renderer);
+  const settings = { blocks: true, texture: dense, canopies: dense };
   const trace = overlay();
-  let trees,
-    traces = true;
+  let traces = true;
   const stacked = () => $("source").value === "Crossing";
   function chooseLevel() {
     const panel = $("choices");
@@ -70,7 +92,6 @@ async function start() {
   }
   let dirty = true;
   let layer,
-    texture,
     lost = false;
   const resize = () => {
     dirty = true;
@@ -87,6 +108,7 @@ async function start() {
     status.textContent = "Graphics interrupted. Waiting for recovery…";
   });
   canvas.addEventListener("webglcontextrestored", () => {
+    plan.invalidate();
     lost = false;
     dirty = true;
     status.textContent = "";
@@ -99,6 +121,7 @@ async function start() {
   let elapsed = 0,
     last = clock(),
     incomingAt = 0,
+    ingestions = 0,
     recording,
     observed = new Map();
   const stops = data.stops.filter((s, i, list) => list.findIndex((other) => other.name === s.name) === i);
@@ -146,8 +169,13 @@ async function start() {
     $("selection").hidden = !item;
     search.value = item?.id ?? "";
     if (!item) return;
-    $("name").textContent = describe(item);
-    $("follow").hidden = !item.route || !!item.stale || view.motion.matches;
+    updateSelection();
+  }
+  function updateSelection() {
+    if (!selected) return;
+    if (selected.stale || view.motion.matches) stopFollow();
+    $("name").textContent = describe(selected) + (selected.stale ? " · stale" : "");
+    $("follow").hidden = !selected.route || !!selected.stale || view.motion.matches;
   }
   function follow() {
     leavePreset();
@@ -300,7 +328,7 @@ async function start() {
         view.update();
       }
     }
-    $("follow").hidden = !selected?.route || view.motion.matches;
+    updateSelection();
   };
   // A stationary tap on the crossing linework offers the same choices
   // as a badge. Never intercept a drag, pinch or keyboard navigation.
@@ -326,11 +354,16 @@ async function start() {
       chooseLevel();
     tap = null;
   });
-  let showLabels = !clean;
+  let showLabels = !clean,
+    traceVersion = -1;
   function labels() {
-    trace.clear();
+    // At wide zoom moving badges have no stems. Preserve unchanged paths
+    // instead of rasterizing every track again on each animation frame.
+    const redraw = traceVersion !== view.revision || stacked() || view.zoom > 6;
+    if (redraw) trace.clear();
+    traceVersion = view.revision;
     const projectTrace = (route, selected) => trace.path(view, route, scene.scale.z, selected);
-    if (!clean && traces && !bare) {
+    if (redraw && !clean && traces && !bare) {
       if (selected?.route) projectTrace(selected.route, true);
       else
         for (const r of data.routes) {
@@ -371,7 +404,7 @@ async function start() {
         (left + width > innerWidth - 76 && top < 340);
       if (button.hidden !== hidden) button.hidden = hidden;
       if (hidden) continue;
-      if (dx || dy) trace.stem(ax, ay, dx, dy, colors[item.route.line]);
+      if (redraw && (dx || dy)) trace.stem(ax, ay, dx, dy, colors[item.route.line]);
       occupied.push([left, top, width]);
       button.classList.toggle("dim", !!selected?.route && item !== selected && !!item.route);
 
@@ -416,11 +449,12 @@ async function start() {
       advance();
       rebuild();
       if (oldId) {
-        selected = observed.get(oldId);
+        const next = observed.get(oldId);
+        if (next?.route !== selected.route) stopFollow();
+        selected = next;
         if (!selected) select();
-        else if (selected.stale) stopFollow();
       }
-      $("follow").hidden = !selected?.route || !!selected.stale || view.motion.matches;
+      updateSelection();
       search.value = selected?.id ?? "";
       status.textContent =
         "Snapshot " +
@@ -428,7 +462,7 @@ async function start() {
         " · " +
         fleet.length +
         " matched · " +
-        result.rejected.stale +
+        fleet.filter((v) => v.stale).length +
         " stale";
       failures = 0;
     } catch (error) {
@@ -437,6 +471,8 @@ async function start() {
         item.stale = true;
         nodes.get(item).classList.add("stale");
       }
+      updateSelection();
+      dirty = true;
       status.textContent = "Snapshot unavailable (" + error.message + "). Last positions stale.";
       failures++;
       if (/HTTP (401|402|403|404)/.test(error.message)) nextPoll = Infinity;
@@ -461,13 +497,26 @@ async function start() {
       dt = Math.min(now - last, 0.25);
     last = now;
     if (lost || document.hidden) return;
-    if (connected && !loading && now >= nextPoll) void receive();
+    if (connected) {
+      if (!loading && now >= nextPoll) void receive();
+      const utc = Date.now() / 1000;
+      for (const item of fleet)
+        if (!item.stale && utc - item.time > 90) {
+          item.stale = true;
+          nodes.get(item).classList.add("stale");
+          updateSelection();
+          status.textContent = "No recent fix. Older positions marked stale.";
+          dirty = true;
+        }
+    }
     if (recording && now >= incomingAt) {
       observed = ingest(data, recording, observed).fleet;
+      ingestions++;
       incomingAt = now + 15;
     }
     // A still map only needs a redraw when content or camera state changes.
     const moving = playing && fleet.length && ($("source").value === "Simulation" || stacked());
+    if (dirty) traceVersion = -1;
     if (!dirty && !moving && !following && renderedView === view.revision) return;
     dirty = false;
     if ($("source").value === "Simulation" || stacked()) {
@@ -487,7 +536,17 @@ async function start() {
     // not shift across the streets while riders are navigating flat.
     scene.scale.z = 0.04 + 0.96 * Math.min(1, view.tilt / 24);
     renderedView = view.revision;
-    drawFleet(fleet);
+    const flat = view.tilt === 0 && view.zoom < 4 && (bare || !!layer);
+    layer?.(view, settings);
+    plan.show(flat, bodies);
+    drawFleet(
+      fleet.filter((item) => {
+        if (flat && item.level !== "street") return false;
+        const [x, y, z] = view.project([item.at[0], item.at[1], item.at[2] * scene.scale.z]);
+        const pad = 18 * view.zoom;
+        return z >= -1 && z <= 1 && x >= -pad && x <= innerWidth + pad && y >= -pad && y <= innerHeight + pad;
+      }),
+    );
     renderer.render(scene, view.camera);
     labels();
     setText(document.querySelector("output"), Math.round(view.tilt) + "°");
@@ -525,20 +584,17 @@ async function start() {
       calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
       matched: observed.size,
+      ingestions,
     }),
-    layers(settings) {
+    layers(next) {
       dirty = true;
-      if (layer) layer.visible = settings.blocks;
-      if (trees) trees.visible = !!settings.canopies;
-      traces = settings.traces !== false;
-      if (layer && texture) {
-        layer.material.map = settings.texture ? texture : null;
-        layer.material.needsUpdate = true;
-      }
-      water.visible = settings.water;
-      showLabels = settings.labels;
-      if (settings.fleet && !fleet.length) simulation();
-      if (!settings.fleet) replaceFleet([]);
+      Object.assign(settings, next);
+      traces = next.traces !== false;
+      water.visible = next.water;
+      showLabels = next.labels;
+      if (next.fleet && !fleet.length) simulation();
+      if (!next.fleet) replaceFleet([]);
+      plan.invalidate();
     },
   };
   if (params.has("reference")) {
@@ -552,20 +608,13 @@ async function start() {
   async function detail() {
     try {
       const rows = await load("blocks");
-      texture = dense ? proxyTexture() : null;
-      layer = blocks(scene, rows, texture);
-      if (dense && !trees) trees = canopies(scene, await load("canopies"));
+      const trees = dense ? await load("canopies") : [];
+      layer = detailLayers(map, rows, trees);
+      plan.invalidate();
       dirty = true;
       if (!connected && !lost && !stacked()) status.textContent = "";
       document.body.dataset.ready = "detail";
     } catch {
-      if (layer) {
-        scene.remove(layer);
-        layer.geometry.dispose();
-        layer.material.dispose();
-        texture?.dispose();
-        layer = null;
-      }
       failure("Detail unavailable. Routes still work.", detail);
     }
   }

@@ -12,7 +12,9 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+TRACKS = "tools/osm/cache/routes.json"
 SOURCES = {
+    TRACKS: ("2026-12-13", "4aa2e0a2944aba92e421ed66ca5c913c04089781c1d307f9e1c5226404c7b0e4"),
     "art/pilot/corridor.json.gz": ("2026-12-29", "ac32d24fd4821b2692180e333c9083e6ca37277ce1eed7cbe24161dc51698723"),
     "shared/data/static.json": ("2026-12-29", "ea81f064d93ecaf904ec5917635f91a705a8ceac2cbd521e72bf37d367ba3e3c"),
     "worker/src/sf-elevation.json": ("2026-12-15", "dbd329b6f12a2c6335edf54368e86b8f255a2e3732cc32d3c12bcd55007963db"),
@@ -130,7 +132,44 @@ def buildings(solids, height):
                            top=round(max(ground)+rise, 2), rings=rings(p))
 
 
-def routes(static, height):
+def streetcar_tracks(osm):
+    """Select the two directed Muni F ways, excluding the nearby switch."""
+    nodes = {e["id"]: local(e["lat"], e["lon"]) for e in osm["elements"] if e["type"] == "node"}
+    ways = {e["id"]: e for e in osm["elements"] if e["type"] == "way"}
+    tracks = {}
+    for direction, way, start, end in [
+        ("outbound", 160305461, (2016, 1843), (1881, 1871)),
+        ("inbound", 331003151, (1883, 1865), (2018, 1839)),
+    ]:
+        source = ways[way]
+        coords = [nodes[i] for i in source["nodes"]]
+        i, j = [min(range(len(coords)), key=lambda k: math.dist(coords[k], pt)) for pt in (start, end)]
+        if source["tags"].get("name") != "Muni F" or i >= j or max(
+                math.dist(coords[i], start), math.dist(coords[j], end)) > 1:
+            raise ValueError(f"Check alignment and direction of way {way}")
+        tracks[direction] = coords[i:j+1]
+    return tracks
+
+
+def steuart(points, track, height):
+    # Retain GTFS on either side. Join on straight track, away from both
+    # curves. Subdivision inserts only collinear points on the mapped ways.
+    def tie(pt):
+        return min(range(len(points)), key=lambda i: math.dist(points[i][:2], pt))
+
+    before, after = tie(track[0]), tie(track[-1])
+    if before >= after:
+        raise ValueError("Reversed F track")
+    while math.dist(points[before][:2], track[0]) < 22:
+        before -= 1
+    while math.dist(points[after][:2], track[-1]) < 22:
+        after += 1
+    bend = LineString([points[before][:2], *track, points[after][:2]]).segmentize(8)
+    replacement = [[round(x, 2), round(y, 2), height(x, y), "street"] for x, y in bend.coords]
+    return points[:before] + replacement + points[after+1:]
+
+
+def routes(static, height, tracks):
     # Preserve shape direction and join only contiguous pieces, including
     # the N's surface/metro split and the Transbay Tube.
     groups = defaultdict(list)
@@ -152,6 +191,8 @@ def routes(static, height):
                     points.append([round(x, 2), round(y, 2), height(x, y), s["level"]])
         if not points:
             continue
+        if line == "F":
+            points = steuart(points, tracks[direction], height)
         # Relative display planes only. Layer tags describe ordering, not
         # surveyed depths. Do not follow surface hills beneath the street.
         portal = next((i for i in range(1, len(points)) if points[i-1][3] != points[i][3]), None)
@@ -169,11 +210,11 @@ def routes(static, height):
 
 
 def build(output):
-    survey, static, grid, recording = map(read, SOURCES)
+    survey, static, grid, recording = (read(name) for name in SOURCES if name != TRACKS)
     city = survey["city"]
     assert city["origin"] == dict(lat=LAT, lon=LON)
     height = elevation(grid)
-    route_list = list(routes(static, height))
+    route_list = list(routes(static, height, streetcar_tracks(read(TRACKS))))
     stops = []
     for place in static["places"]:
         for stop in place["stops"]:
@@ -189,7 +230,23 @@ def build(output):
     # A bounded sample of survey trees for the density comparison only.
     canopies = [[x, y, height(x, y)] for x, y, _ in city["trees"]
                 if 720 < x < 2400 and 760 < y < 2440][::4]
-    blocks = list(buildings(survey["solids"]["solids"], height))
+    # Roof returns alone do not establish an over-water foundation.
+    # Use the actual rounded triangle boundaries and omit entire unsupported
+    # proxies. Never stretch the coast to fit a lidar footprint.
+    mesh = scene["terrain"]
+    indices = mesh["indices"]
+    supported = geo.union_all([
+        Polygon([mesh["vertices"][j][:2] for j in indices[i:i+3]])
+        for i in range(0, len(indices), 3)
+    ])
+    geo.prepare(supported)
+    blocks, omitted = [], []
+    for block in buildings(survey["solids"]["solids"], height):
+        outer, *holes = block["rings"]
+        if supported.covers(Polygon(outer, holes)):
+            blocks.append(block)
+        else:
+            omitted.append(block["id"])
     sample = dict(generatedAt=recording["generatedAt"], stale=recording["stale"],
                   vehicles=[{k: v[k] for k in ("id", "line", "agency", "lat", "lon", "direction", "source", "fixTime")}
                             for v in recording["vehicles"] if BOUNDS.covers(Point(local(v["lat"], v["lon"])))])
@@ -202,7 +259,7 @@ def build(output):
 
     files = {name: write(name, obj) for name, obj in
              [("scene.json", scene), ("blocks.json", blocks), ("canopies.json", canopies), ("recorded.json", sample)]}
-    manifest = dict(version=1, sources=SOURCES, feeds=static["generatedFrom"], bounds=BOUNDS.bounds,
+    manifest = dict(version=2, omittedUnsupported=omitted, sources=SOURCES, feeds=static["generatedFrom"], bounds=BOUNDS.bounds,
                     counts={k: len(scene[k]) for k in ("routes", "roads", "stops", "landmarks")} |
                     dict(buildings=len(blocks), canopies=len(canopies), triangles=len(scene["terrain"]["indices"])//3),
                     files=files)

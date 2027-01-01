@@ -1,6 +1,6 @@
 // Start the loopback viewer separately. No browser request leaves localhost.
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import sample from "./data/recorded.json" with { type: "json" };
 
@@ -260,7 +260,101 @@ async function refresh() {
   await page.close();
 }
 
+async function outage(reduced) {
+  const page = await open(390, 844);
+  if (reduced) await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    const original = performance.now.bind(performance);
+    window.extra = 0;
+    performance.now = () => original() + window.extra;
+  });
+  let calls = 0;
+  const vehicle = sample.vehicles.find((v) => v.line === "F" && v.direction === "outbound");
+  const time = Math.floor(Date.now() / 1000) - 5;
+  await page.route("**/api/snapshot", (r) => {
+    calls++;
+    if (calls === 2) return r.abort("internetdisconnected");
+    if (calls === 4) return r.fulfill({ status: 402, body: "" });
+    return r.fulfill({
+      json: { generatedAt: time + calls, vehicles: [{ ...vehicle, fixTime: time + calls }] },
+    });
+  });
+  await page.goto(url + "?mode=snapshot");
+  await ready(page);
+  await page.waitForFunction(() => lab.fleet.length === 1);
+  await page.selectOption("#search", vehicle.id);
+  if (!reduced) await page.click("#follow");
+  assert.equal((await state(page)).following, !reduced);
+  const tick = async (ms) => page.evaluate((v) => (window.extra += v), ms);
+  for (const [ms, word, stale] of [
+    [17000, "unavailable", true],
+    [32000, "1 matched", false],
+    [17000, "402", true],
+  ]) {
+    await tick(ms);
+    await page.waitForFunction((word) => document.querySelector("#status").textContent.includes(word), word);
+    const s = await state(page);
+    assert.equal(s.selection, vehicle.id);
+    assert.equal(s.following, false);
+    assert.equal(await page.locator("#follow").isHidden(), stale || reduced);
+    assert.equal((await page.innerText("#name")).includes("stale"), stale);
+    await capture(page, "signal-" + (reduced ? "reduced" : "normal") + "-" + calls);
+  }
+  await tick(240000);
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
+  assert.equal(calls, 4);
+  console.log("outage, reconnect, 402 and no automatic follow or retries passed", { reduced, calls });
+  await page.close();
+}
+
+async function offline() {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const context = page.context();
+  const requested = [];
+  page.on("request", (r) => {
+    if (!r.url().startsWith("file:")) requested.push(r.url());
+  });
+  await context.setOffline(true);
+  // A browser with no prior install cannot obtain even the HTTP shell.
+  const cold = await browser.newPage();
+  await cold.context().setOffline(true);
+  await assert.rejects(cold.goto(url), /ERR_INTERNET_DISCONNECTED/);
+  await cold.close();
+  // Load the real bytes into a blank page, including where browser policy
+  // disables file: navigation. Nothing is served, intercepted or pre-cached.
+  await page.setContent(await readFile(new URL("data/offline.html", import.meta.url), "utf8"));
+  await ready(page);
+
+  assert.match(await page.innerText(".local"), /Offline/);
+  await page.selectOption("#search", "F-outbound-0");
+  await page.click("#home");
+  assert.equal((await state(page)).selection, "F-outbound-0");
+  assert.deepEqual(requested, []);
+  await capture(page, "offline-file");
+  await context.setOffline(false);
+  await page.waitForSelector(".local a");
+  assert.equal(await page.getAttribute(".local a", "href"), "http://127.0.0.1:5174/");
+  if (url === "http://127.0.0.1:5174/") await page.click(".local a");
+  else await page.goto(url);
+  await ready(page);
+  assert.equal(page.url(), url);
+  assert.equal((await state(page)).tilt, 0);
+  assert.ok(requested.every((u) => u.startsWith(url) && !u.includes("/api/")));
+  await capture(page, "online-again");
+  console.log("cold HTTP unavailable, embedded document, no network, explicit localhost return passed");
+  await page.close();
+}
+
 try {
+  await offline();
+  await outage(false);
+  await outage(true);
   await crossing(390, 844);
   await crossing(1366, 768);
   await recovery();

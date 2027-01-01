@@ -1,12 +1,13 @@
 import json
 import math
 import statistics
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
 from pyproj import Geod
-from shapely import LineString, Point, Polygon, union_all
+from shapely import STRtree, LineString, Point, Polygon, union_all
 
 from compile import BOUNDS, HERE, LANDMARKS, LAT, LON, ROOT, SOURCES, digest, geographic, local, read
 
@@ -114,12 +115,53 @@ class Slice(unittest.TestCase):
                 path = LineString(surface)
                 self.assertFalse(any(p.intersects(path) for p in polygons))
 
+    def test_body_clearance(self):
+        # Sample the actual renderer poses, including the F chord heading.
+        # Test every street segment in either direction at <=0.5 m intervals.
+        script = """
+          import {prepare, position} from './transit.mjs';
+          import scene from './data/scene.json' with {type:'json'};
+          for(const route of scene.routes) {
+            const {distances,points}=prepare(route);
+            const poses=[];
+            for(let i=1;i<points.length;i++) {
+              if(points[i-1][3]!=='street') continue;
+              const start=distances[i-1], n=Math.ceil((distances[i]-start)*2);
+              for(let k=0;k<=n;k++) {
+                const d=start+(distances[i]-start)*k/n;
+                const {at,heading}=position(route,d);
+                poses.push([d,...at,heading]);
+              }
+            }
+            if(poses.length) console.log(JSON.stringify([route.id,poses]));
+          }
+        """
+        rows = subprocess.check_output(["node", "--input-type=module", "-e", script],
+                                       cwd=HERE, text=True).splitlines()
+        self.assertEqual(len(rows), 6)
+        tree = STRtree([Polygon(b["rings"][0], b["rings"][1:]) for b in self.blocks])
+        for name, poses in map(json.loads, rows):
+            half = 6 if name.startswith("14-") else 8.5
+            for distance, x, y, z, angle in poses:
+                u, v = math.sin(math.radians(angle)), math.cos(math.radians(angle))
+                body = Polygon([(x+a*u-b*v, y+a*v+b*u) for a, b in
+                                [(half, 1.35), (-half, 1.35), (-half, -1.35), (half, -1.35)]])
+                for i in tree.query(body, predicate="intersects"):
+                    block = self.blocks[i]
+                    self.assertTrue(block["top"] < z+1.3 or block["base"] > z+4.625,
+                                    f"{name} at {distance:.1f} m intersects {block['id']}")
+            print(name, len(poses), "body poses clear")
+
     def test_water_and_seams(self):
         mesh = self.data["terrain"]
         vertices, indices = mesh["vertices"], mesh["indices"]
         tris = [Polygon([vertices[j][:2] for j in indices[i:i+3]]) for i in range(0, len(indices), 3)]
         land = union_all(tris)
         self.assertAlmostEqual(land.area, sum(t.area for t in tris), delta=1)
+        for b in self.blocks:
+            self.assertTrue(land.covers(Polygon(b["rings"][0], b["rings"][1:])), b["id"])
+        manifest = json.loads((HERE / "data/manifest.json").read_text())
+        self.assertCountEqual(manifest["omittedUnsupported"], ["53603-0-0", "53732-0-0"])
         self.assertFalse(land.contains(Point(2360, 2300)))
         self.assertTrue(land.contains(Point(1898, 1877)))
         self.assertTrue(land.contains(Point(2000, 1983)))

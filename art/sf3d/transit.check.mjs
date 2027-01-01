@@ -156,3 +156,57 @@ test("an overlap keeps its segment, level and selection key through refresh", as
     }
   }
 });
+
+test("equal-time fixes never move a vehicle, switch tracks or revive stale data", () => {
+  function fix(line, distance, fixTime, direction = "outbound") {
+    const [x, y] = position(route(line + "-" + direction), distance).at;
+    return {
+      id: "one",
+      agency: "muni",
+      line,
+      direction,
+      fixTime,
+      source: "gps",
+      lon: scene.origin[1] + x / scene.scale[0],
+      lat: scene.origin[0] + y / scene.scale[1],
+    };
+  }
+  const read = (previous, ...vehicles) => ingest(scene, { generatedAt: 1001, vehicles }, previous);
+  const first = fix("F", 800, 1000);
+  const state = read(undefined, first).fleet;
+  const same = read(state, first, first);
+  assert.equal(same.rejected.conflicts, 0);
+  assert.deepEqual(same.fleet, state);
+  for (const other of [fix("F", 900, 1000), fix("F", 800, 1000, "inbound"), fix("N", 780, 1000)]) {
+    for (const check of [read(state, other), read(undefined, first, other)]) {
+      assert.deepEqual(check.fleet, state);
+      assert.equal(check.rejected.conflicts, 1);
+    }
+  }
+  assert.deepEqual(read(state, fix("F", 900, 999)).fleet, state);
+  const stale = ingest(scene, { generatedAt: 1100, vehicles: [first] }, state).fleet;
+  assert.equal(read(stale, first).fleet.get("one").stale, true);
+  close(read(state, fix("F", 900, 1001)).fleet.get("one").distance, 900);
+  const next = read(state, fix("N", 165, 1001)).fleet;
+  const level = (f) => position(f.route, f.distance).level;
+  assert.equal(level(next.get("one")), "street");
+  assert.equal(level(read(next, fix("N", 780, 1001)).fleet.get("one")), "street");
+  assert.equal(level(read(next, fix("N", 780, 1002)).fleet.get("one")), "metro");
+});
+
+test("the Steuart bends turn continuously through the former collision sites", () => {
+  for (const [direction, distance] of [
+    ["outbound", 821.5],
+    ["inbound", 1698.6],
+  ]) {
+    const r = route("F-" + direction);
+    let last = position(r, distance - 60).heading,
+      peak = 0;
+    for (let i = -599; i <= 600; i++) {
+      const angle = position(r, distance + i / 10).heading;
+      peak = Math.max(peak, Math.abs(((angle - last + 540) % 360) - 180));
+      last = angle;
+    }
+    assert.ok(peak < 2, direction + " changed by " + peak + " degrees in 10 cm");
+  }
+});

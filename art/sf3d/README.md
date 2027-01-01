@@ -12,6 +12,7 @@ python3 -m venv .venv.local
 . .venv.local/bin/activate
 python -m pip install -r requirements.txt
 python compile.py
+npm run offline
 python -m unittest -v
 npm test
 npm start
@@ -23,6 +24,22 @@ second shell in this directory with Playwright Chromium installed. Set
 output directory outside the checkout for screenshots. These checks
 only use loopback. Stop the local server to roll back. The regular
 `npm run dev` from the repository root still serves the original map.
+
+## Offline entry
+
+Build the private `data/offline.html` on this machine before disconnecting.
+The offline command uses esbuild from the root install and checks generated
+files against their manifest. Open the file in a WebGL 2 browser that allows
+local HTML. It includes the simulation and recording and disables snapshot
+requests. When back online with the study server running, choose **Open
+localhost** to start a new session. The indicator reflects browser network
+state, which cannot guarantee server availability. Rebuild after editing
+the viewer or recompiling the data. Keep the file local.
+
+A brand-new HTTP visit with no connection to the server still fails in the
+browser. The study installs no service worker or persistent cache. The
+automated test checks this failure, loads the bundled bytes into an empty
+offline page, checks for zero requests and exercises the return link.
 
 ## Controls
 
@@ -59,7 +76,10 @@ slice. Reset after inspecting it.
 - `?mode=snapshot` reads the existing same-origin corridor snapshot
   only when explicitly selected. It requires a separately authorized
   development host serving that endpoint. The default Python server
-  has no API and returns 404. Permission failures stop polling. There
+  has no API and returns 404. Permission failures stop polling. The first
+  matched fix per vehicle and timestamp wins. Duplicate fixes cannot
+  recover a stale position. Contact loss stops follow until a fresh fix
+  arrives and the rider opts back in. There
   is no credentials UI, proxy, production connection or fixture fallback.
 - `?mode=bare` omits background buildings and fleet.
   `?mode=dense` adds 48 simulated bodies, 975 instanced canopy proxies
@@ -69,6 +89,14 @@ slice. Reset after inspecting it.
   `?mode=soak` uses that load for repeated tests. Append `&economy` to
   compare 60% drawing-buffer resolution with full-resolution controls.
   No production artwork, shadows, fog or citywide streaming is included.
+
+Below 4× at zero tilt, one 1536 × 1536 texture holds the static overview.
+Layer changes, new detail and graphics recovery invalidate it. Moving
+vehicles and labels render separately. At 4× and above, the study draws
+nearby canopy instances and adds the test texture on tilted views. It
+groups static meshes into 210 m cells for frustum culling and limits
+texture and tree detail to cells near the camera focus (420 m radius).
+The switch is discrete. Compare both sides of 4× when checking quality.
 
 ## Coordinate and data contract
 
@@ -89,7 +117,19 @@ The overhead view reduces vertical relief for readability.
 
 The compiler clips the ground survey against a 40 m grid and combines
 street widths, lidar footprints and the original corridor GTFS shapes.
-It retains simplified podium and tower masses, replacing three survey
+At Steuart the F uses the directed tracks from the repository's
+[OpenStreetMap cache](../../tools/osm/cache/routes.json), ways
+[160305461](https://www.openstreetmap.org/way/160305461) outbound and
+[331003151](https://www.openstreetmap.org/way/331003151) inbound, joined
+back to the GTFS shapes. The rigid 17 m car faces along an 8.5 m chord.
+The clearance test checks the modeled body at intervals up to 0.5 m.
+Map accuracy and real track clearance remain unverified.
+
+The compiler drops whole lidar proxies without full terrain support,
+including groups 53603 and 53732 at the waterfront. Their footprints
+extend beyond the input shoreline. The sources do not establish pier
+support there. The manifest lists each omission. The compiler otherwise
+retains simplified podium and tower masses, replacing three survey
 groups with landmark proxies. Base geometry loads first. Buildings and optional
 canopies load separately. A missing building file leaves routes usable.
 To check reproducibility use `python compile.py --out /path/to/empty-directory`
