@@ -117,6 +117,26 @@ describe("sharing a ride", () => {
       }
     });
 
+    it("keeps nothing when there was no room to tell whose it is", async () => {
+      const store = memory(), set = store.setItem;
+      store.setItem = () => { throw new Error("quota"); };
+      answer = () => {
+        leave(store);
+        store.values[ACCOUNT_KEY] = "1";
+        store.setItem = set;
+        return made();
+      };
+      expect(await shareRide(N, store, T)).toMatchObject({ key: KEY });
+      expect(sharedRides(store, T)).toEqual([]);
+    });
+
+    it("lets go of rides whose time is up", async () => {
+      const { store } = await slow(() => {});
+      gives(409);
+      await shareRide(N, store, T + 7200);
+      expect(store.values[RIDES_KEY]).toBe("[]");
+    });
+
     it("leaves the next one's own rides alone", async () => {
       const key = "c".repeat(22);
       const { store, got } = await slow(async (s) => {
@@ -175,29 +195,39 @@ describe("watching one", () => {
     expect(offline(old, T + 7200)).toEqual({ state: "ended" });
   });
 
-  it("counts an answer from when it was asked for, and asks again after a slow one", async () => {
-    const after = (ms: number, body: object) => () => {
-      vi.setSystemTime(Date.now() + ms);
-      return Response.json(body);
-    };
+  /** An answer that comes some seconds after it was asked for. */
+  const after = (wait: number, body: object) => () => {
+    vi.setSystemTime(Date.now() + wait * 1000);
+    return Response.json(body);
+  };
+
+  it("counts an answer from when it was asked for, and never takes a slow one for live", async () => {
     // A second left when the server wrote it, and two on the way.
-    answer = after(2_000, { ...answered, expiresAt: T + 1 });
+    answer = after(2, { ...answered, expiresAt: T + 1 });
     expect(await look(LINK, first)).toEqual({ state: "ended" });
-    // The device slept: the link has ended since, or goes on, or the server can't be reached any more.
-    for (const [then, state] of [[() => new Response(null, { status: 410 }), "ended"], [after(1_000, answered), "live"], [() => Promise.reject(new TypeError("offline")), "offline"], [after(65_000, answered), "offline"]] as const) {
-      calls = [];
-      answer = () => {
-        answer = then;
-        return after(65_000, answered)();
-      };
-      expect((await look(LINK, first)).state).toBe(state);
-      expect(calls).toHaveLength(2);
-    }
+    vi.setSystemTime(T * 1000);
+    answer = after(65, answered);
+    expect(await look(LINK, first)).toEqual({ state: "offline", known: { ...known, vehicle } });
+    // Its time may be up, or the server may only just have written it.
+    vi.setSystemTime(T * 1000);
+    answer = after(65, { ...answered, expiresAt: T + 60 });
+    expect(await look(LINK, first)).toEqual({ state: "offline" });
+  });
+
+  it("doesn't take an odd answer for the end", async () => {
+    gives(200, { ...answered, expiresAt: undefined });
+    expect(await look(LINK, live)).toEqual({ state: "offline", known: { ...known, vehicle } });
+  });
+
+  it("asks again at once after a slow answer", async () => {
+    const seen: string[] = [];
     answer = () => {
-      answer = () => Promise.reject(new TypeError("offline"));
-      return after(65_000, { ...answered, expiresAt: T + 60 })();
+      gives(410);
+      return after(65, answered)();
     };
-    expect(await look(LINK, first)).toEqual({ state: "ended" });
+    watchRide(LINK, (w) => seen.push(w.state), { hidden: false, addEventListener() {}, removeEventListener() {} } as unknown as Document);
+    await vi.advanceTimersByTimeAsync(1);
+    expect([seen[0], seen.at(-1), calls.length]).toEqual(["offline", "ended", 2]);
   });
 
   it("ends for good", async () => {

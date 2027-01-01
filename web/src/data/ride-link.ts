@@ -93,7 +93,8 @@ export async function shareRide(ride: Ride, store: KeyValue | null, now: number)
       return "signed out";
     }
     // One that can't be kept still works, and ends by itself. The screen has its key for as long as it is open.
-    keep(store, [...read(store), shared]);
+    // Without a mark it can't be told who is here by now, though there may be room again.
+    if (mark) keep(store, [...read(store), shared]);
     return shared;
   } finally {
     if (mark && holds(store, mark)) keep(store, read(store).filter((r) => !("mark" in r && r.mark === mark)));
@@ -129,11 +130,11 @@ function signedIn(store: KeyValue | null): boolean {
   }
 }
 
-/** Null in a browser that keeps nothing, which has nothing to show the next person either. */
+/** Null in a browser that keeps nothing, or has no room. */
 function hold(store: KeyValue | null, now: number): string | null {
   const mark = crypto.randomUUID();
-  // One from a page that was closed while it asked is no use to anyone.
-  keep(store, [...read(store).filter((r) => !("mark" in r) || now - r.at < 60), { mark, at: now }]);
+  // A page that is closed while it asks leaves its mark. A phone can sleep for long while it asks, though.
+  keep(store, [...read(store).filter((r) => ("mark" in r ? now - r.at < 3600 : r.expiresAt > now)), { mark, at: now }]);
   return holds(store, mark) ? mark : null;
 }
 
@@ -196,26 +197,27 @@ const seconds = () => Math.floor(Date.now() / 1000);
 /** Seconds after asking for which an answer still says how things are now. */
 const PROMPT = 10;
 
-/** Asks where the vehicle is once, or twice when the first answer was long in coming, as when the device slept meanwhile. */
+/** Asks where the vehicle is once. An answer that was long in coming, as when the device slept meanwhile, isn't live. */
 export async function look(link: string, before: Watching): Promise<Watching> {
   if (before.state === "ended") return before;
-  let last = before;
-  for (let tries = 0; tries < 2; tries++) {
-    const asked = seconds();
-    try {
-      const res = await fetch(PATH, { headers: { "ride-token": link }, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT) });
-      // 400 is for what can't be a link, and 404 for when sharing is switched off.
-      if ([400, 404, 410].includes(res.status)) return { state: "ended" };
-      if (!res.ok) throw new Error(`ride: HTTP ${res.status}`);
-      const { state, line, stop, stale, expiresAt, generatedAt, vehicle } = await res.json();
-      const known = { line, stop, stale, heard: asked, until: asked + expiresAt - generatedAt };
-      last = state === "live" && vehicle ? { state, known: { ...known, vehicle } } : { state: "unavailable", known };
-      if (seconds() - asked <= PROMPT) return seconds() < known.until ? last : { state: "ended" };
-    } catch {
-      break;
-    }
+  const asked = seconds();
+  try {
+    const res = await fetch(PATH, { headers: { "ride-token": link }, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT) });
+    // 400 is for what can't be a link, and 404 for when sharing is switched off.
+    if ([400, 404, 410].includes(res.status)) return { state: "ended" };
+    if (!res.ok) throw new Error(`ride: HTTP ${res.status}`);
+    const { state, line, stop, stale, expiresAt, generatedAt, vehicle } = await res.json();
+    const until = asked + expiresAt - generatedAt, now = seconds();
+    if (!Number.isFinite(until)) throw new Error("ride: no end");
+    const known = { line, stop, stale, heard: asked, until };
+    const seen: Watching = state === "live" && vehicle ? { state, known: { ...known, vehicle } } : { state: "unavailable", known };
+    if (now - asked <= PROMPT) return now < until ? seen : { state: "ended" };
+    // It can't be told how long ago the server wrote it, so neither that the time is up. The next answer says.
+    const old = offline(seen, now);
+    return old.state === "ended" ? { state: "offline" } : old;
+  } catch {
+    return offline(before, seconds());
   }
-  return offline(last, seconds());
 }
 
 /** Seconds between looks, as on the map. */
@@ -234,11 +236,11 @@ export function watchRide(link: string, show: (watching: Watching) => void, page
     if ("known" in last && last.known && seconds() - last.known.heard > 3 * EVERY) tell(offline(last, seconds()));
     if (looking || stopped) return;
     looking = true;
-    const seen = await look(link, last);
+    const asked = seconds(), seen = await look(link, last);
     looking = false;
     // `stopped` can have changed meanwhile.
     if (stopped) return;
-    if (seen.state !== "ended") timer = setTimeout(next, EVERY * 1000);
+    if (seen.state !== "ended") timer = setTimeout(next, seconds() - asked > PROMPT ? 0 : EVERY * 1000);
     tell(seen);
   };
   const tell = (seen: Watching) => {
