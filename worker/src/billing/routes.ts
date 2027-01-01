@@ -27,7 +27,7 @@ const PUBLIC = new Set(["/api/public/snapshot", "/api/public/sf-vehicles", "/api
  * These keep asking for a pass when the free map opens. Installed iPhone apps and open pages only ask for one
  * after a 402, so an answer without times here would leave their subscribers without times.
  */
-const LIVE = new Set(["/api/snapshot", "/api/sf-vehicles", "/api/bart-trains", ...PUBLIC]);
+const LIVE = new Set(["/api/snapshot", "/api/sf-vehicles", "/api/bart-trains", "/api/muni-spacing", ...PUBLIC]);
 
 export interface BillingDeps {
   fetch: typeof fetch;

@@ -1,0 +1,229 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { decodeFeed } from "../../shared/src/gtfsrt";
+import { encodeFeed, type EncTripUpdate } from "../../shared/src/testing/rt-encode";
+import { memoryStore, Poller } from "../src/poller";
+import { handleApi } from "../src/router";
+import { dailyLine } from "../src/upkeep";
+import { at, MuniSchedule, type ScheduleData } from "../src/muni-schedule";
+import { follow, nothingObserved, observe, type Observed, told } from "../src/muni-spacing";
+
+const read = <T>(path: string): T => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+const real = read<ScheduleData>("../src/muni-schedule.json");
+
+/** As timetable.py packs them. */
+const pack = (numbers: number[]) => numbers.map((n) => {
+  let out = "";
+  const digit = (d: number) => String.fromCharCode(d + (d + 35 >= 92 ? 36 : 35));
+  for (; n >= 45; n = Math.floor(n / 45)) out += digit(45 + (n % 45));
+  return out + digit(n);
+}).join("");
+
+const DAY = 1_797_062_400, MIN = 60;
+const STOPS = [..."abcdefghij"];
+/** A line that leaves every `every` minutes from 8:00, from trip 100, with ten stops five minutes apart. */
+const line = (every: number, count = 24, extra: number[] = []): ScheduleData => ({
+  version: "v", days: [[DAY, [0]], [DAY + 86_400, [1]]], sets: [[0], [1]],
+  lines: { "9": { stops: STOPS, runs: [[0, pack(STOPS.map((_, i) => i)), [pack(Array(9).fill(30))],
+    pack([...Array.from({ length: count }, (_, i) => i * every), ...extra].sort((a, b) => a - b).flatMap((m, i) => [i ? 1 : 100, (480 + m) * 6, 0, 0]))]] } },
+});
+const START = DAY + 480 * MIN;
+/** Trip 100 + n, `late` minutes behind, as predicted at `now`. */
+const trip = (n: number, now: number, { every = 10, late = 0, vehicleId = `v${n}`, skip = "", id = `${100 + n}_M1`, hide = "" } = {}): EncTripUpdate => ({
+  trip: { tripId: id, routeId: "9", directionId: 0 }, vehicleId,
+  stops: STOPS.flatMap((stopId, i) => {
+    const arrival = START + (n * every + late + i * 5) * MIN;
+    return arrival < now || stopId === hide ? [] : [{ stopId, sequence: i + 1, ...(stopId === skip ? { relationship: 1 } : { arrival }) }];
+  }),
+});
+/** 8:52: trips 1 to 5 are out and 6 to 9 are to come. */
+const T = START + 52 * MIN;
+const schedule = new MuniSchedule(line(10));
+const feed = (trips: EncTripUpdate[], now = T) => decodeFeed(encodeFeed(now, { tripUpdates: trips }));
+type Change = Parameters<typeof trip>[2];
+const service = (now: number, changes: Record<number, Change | null> = {}) =>
+  [1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((n) => (changes[n] === null ? [] : [trip(n, now, changes[n])])).filter((t) => t.stops.length);
+const see = (trips: EncTripUpdate[], with_ = schedule) => observe(feed(trips), T, with_)!;
+const ids = (list: { first: { tripId: string }; second: { tripId: string } }[]) => list.map((x) => `${parseInt(x.first.tripId)} ${parseInt(x.second.tripId)}`);
+
+describe("Muni's schedule by trip", () => {
+  it("finds a trip with or without the service's ending, on the day whose times are nearest", () => {
+    for (const id of ["104", "104_M1", "104_M77"]) expect(schedule.find("9", id, "c", 3, START + 55 * MIN)!.start).toBe(START + 40 * MIN);
+    expect(schedule.find("9", "999", "c", 3, T)).toBeNull();
+    expect(schedule.find("9", "x104", "c", 3, T)).toBeNull();
+    expect(schedule.find("10", "104", "c", 3, T)).toBeNull();
+    expect(schedule.find("constructor", "104", "c", 3, T)).toBeNull();
+    // It doesn't run the day after, nor three hours later.
+    expect(schedule.find("9", "104", "c", 3, T + 86_400)).toBeNull();
+    expect(schedule.find("9", "104", "c", 3, T + 3 * 3600)).toBeNull();
+  });
+
+  it("counts a trip after midnight with the day before", () => {
+    const night = new MuniSchedule(line(10, 120));
+    // Trip 100 + 98 leaves at 24:20.
+    expect(night.find("9", "198", "a", 1, DAY + 86_400 + 20 * MIN)!.start).toBe(DAY + 86_400 + 20 * MIN);
+  });
+
+  it("knows every trip that Muni predicted one Saturday evening", () => {
+    const all = new MuniSchedule(real);
+    const trips = decodeFeed(new Uint8Array(readFileSync(new URL("./fixtures/muni_tu.pb", import.meta.url)))).entities.flatMap(({ tripUpdate: t }) => (t?.stopTimeUpdates.length ? [t] : []));
+    expect(trips.length).toBeGreaterThan(1000);
+    const waiting: number[] = [];
+    for (const t of trips) {
+      const u = t.stopTimeUpdates[0]!, time = (u.departure ?? u.arrival)!, run = all.find(t.trip.routeId, t.trip.tripId, u.stopId, u.stopSequence, time);
+      expect(run, t.trip.tripId).not.toBeNull();
+      if (u.stopSequence === 1) waiting.push(time - at(run!, u.stopId)!);
+    }
+    // Muni predicts a trip that is an hour off to leave when it is due, so the times line up to the second.
+    expect(waiting.filter((s) => s === 0).length).toBeGreaterThan(waiting.length / 2);
+  });
+
+  it("is from the same file as the trip planner's timetable", () => {
+    expect(real.version).toBe(read<{ version: string }>("../../shared/data/city-timetable.json").version);
+  });
+});
+
+describe("one feed", () => {
+  it("says nothing of a service that runs as it should", () => {
+    expect(see(service(T))).toEqual({ late: [], bunches: [], gaps: [] });
+    // Two minutes either way is usual.
+    expect(see(service(T, { 4: { late: 2 }, 5: { late: -1 } }))).toEqual({ late: [], bunches: [], gaps: [] });
+  });
+
+  it("finds two that run together and the gap ahead of them", () => {
+    const { late, bunches, gaps } = see(service(T, { 4: { late: 8 } }));
+    expect(bunches).toEqual([{ line: "9", direction: 0, stopId: "b", first: { tripId: "104_M1", vehicleId: "muni:v4" }, second: { tripId: "105_M1", vehicleId: "muni:v5" }, seconds: 120, usual: 600, starts: true }]);
+    expect(ids(gaps)).toEqual(["103 104"]);
+    expect(gaps[0]).toMatchObject({ seconds: 1080, usual: 600, starts: true });
+    expect(late).toMatchObject([{ tripId: "104_M1", seconds: 480, starts: true }]);
+  });
+
+  it("finds them when the one behind has overtaken", () => {
+    const { bunches } = see(service(T, { 4: { late: 11 } }));
+    expect(ids(bunches)).toEqual(["105 104"]);
+  });
+
+  it("leaves a gap unsaid when a trip that should be in it isn't reported", () => {
+    expect(see(service(T, { 5: null })).gaps).toEqual([]);
+    expect(see([...service(T, { 5: null }), { trip: { tripId: "105", routeId: "9", directionId: 0, relationship: 3 }, stops: [] }]).gaps).toMatchObject([{ seconds: 1200 }]);
+    // Reported without a time there is no better, unless it says that it skips the stop.
+    expect(see(service(T, { 5: { hide: "c" } })).gaps).toEqual([]);
+  });
+
+  it("leaves vehicles that wait at the end of a line together out of the bunches", () => {
+    expect(see(service(T, { 6: { late: 9 } })).bunches).toEqual([]);
+  });
+
+  it("says nothing of two that are scheduled as a pair, or of a line that runs every two hours", () => {
+    const paired = new MuniSchedule(line(20, 12, [41]));
+    const t = (n: number, m: number): EncTripUpdate => ({ ...trip(0, T, { late: m, id: `${100 + n}`, vehicleId: `p${n}` }) });
+    const { bunches, gaps } = see([t(1, 20), t(2, 40), t(3, 41), t(4, 60), t(5, 80)].filter((x) => x.stops.length), paired);
+    expect([bunches, gaps]).toEqual([[], []]);
+    expect(see([trip(0, T, { every: 120, late: 40 }), trip(1, T, { every: 120 })], new MuniSchedule(line(120, 4)))?.gaps ?? []).toEqual([]);
+  });
+
+  it("stays silent when little of the service is in the feed, and after the schedule ends", () => {
+    expect(observe(feed([trip(4, T, { late: 8 })]), T, schedule)).toBeNull();
+    expect(observe(feed([]), T, schedule)).toBeNull();
+    const later = T + 90 * 86_400;
+    expect(observe(feed(service(T), later), later, schedule)).toBeNull();
+  });
+});
+
+describe("feed after feed", () => {
+  const run = (steps: [number, Record<number, Change | null>][]) => {
+    let state: Observed = nothingObserved();
+    for (const [now, changes] of steps) state = follow(JSON.parse(JSON.stringify(state)), feed(service(now, changes), now), now, schedule);
+    return state;
+  };
+  const LATE = { 4: { late: 8 } };
+
+  it("tells only what two different feeds have shown, and since when", () => {
+    expect(told(run([[T, LATE]]), T, 600)).toMatchObject({ known: true, late: [], bunches: [], gaps: [] });
+    // The same one again is no second opinion.
+    expect(told(run([[T, LATE], [T + 10, LATE]]), T + 10, 600).bunches).toEqual([]);
+    const got = told(run([[T, LATE], [T + 240, LATE]]), T + 250, 600);
+    expect(got).toMatchObject({ generatedAt: T + 250, time: T + 240, expires: T + 840, known: true });
+    expect(got.bunches).toMatchObject([{ since: T, seconds: 120 }]);
+    expect(got.bunches[0]).not.toHaveProperty("sure");
+    expect(got.late).toMatchObject([{ tripId: "104_M1", since: T }]);
+  });
+
+  it("starts again after a silence", () => {
+    expect(told(run([[T, LATE], [T + 1000, LATE]]), T + 1000, 600).late).toEqual([]);
+  });
+
+  it("holds on until it is clearly over", () => {
+    const eased = { 4: { late: 5.5 } }, over = { 4: { late: 3 } };
+    expect(run([[T, eased], [T + 240, eased]]).bunches).toEqual([]);
+    expect(run([[T, LATE], [T + 240, LATE], [T + 480, eased]]).bunches).toMatchObject([{ sure: true, since: T, seconds: 270 }]);
+    expect(run([[T, LATE], [T + 240, LATE], [T + 480, over]])).toMatchObject({ bunches: [], late: [] });
+  });
+
+  it("expires", () => {
+    const state = run([[T, LATE], [T + 240, LATE]]);
+    expect(told(state, T + 839, 600).late).toHaveLength(1);
+    expect(told(state, T + 840, 600)).toMatchObject({ known: false, late: [], bunches: [], gaps: [] });
+  });
+
+  it("drops everything when the feed breaks, and keeps the day's count", () => {
+    const state = run([[T, LATE], [T + 240, LATE]]);
+    expect(state.most).toEqual({ late: 1, bunches: 1, gaps: 1 });
+    const broken = follow(state, feed([trip(9, T + 480)], T + 480), T + 480, schedule);
+    expect(broken).toEqual({ ...nothingObserved(), time: T + 480, most: state.most });
+    expect(told(broken, T + 480, 600).known).toBe(false);
+    expect(follow(state, feed(service(T)), T + 86_400, schedule).most).toEqual({ late: 0, bunches: 0, gaps: 0 });
+  });
+});
+
+describe("on the server", () => {
+  const make = (store = memoryStore(), using: MuniSchedule = schedule) => {
+    let now = T;
+    const logs: Record<string, unknown>[] = [], calls: string[] = [];
+    const poller = new Poller({
+      token: "tok", staticData: read("../../shared/data/static.json"), index: read("../../shared/data/trip-index.json"), store, schedule: using,
+      log: (l) => void logs.push(JSON.parse(l)),
+      fetch: async (url) => {
+        calls.push(url);
+        return new Response((url.includes("tripupdates") ? encodeFeed(now, { tripUpdates: service(now, { 4: { late: 8 } }) })
+          : encodeFeed(now, { vehicles: [{ vehicleId: "v4", lat: 37.77, lon: -122.42, timestamp: now, trip: { tripId: "104_M1", routeId: "9", directionId: 0 } }] })).slice());
+      },
+    });
+    return { poller, logs, calls, store, go: (to: number) => void (now = to) };
+  };
+
+  it("answers from the predictions that it has anyway, and goes on after a restart", async () => {
+    const first = make();
+    expect(await first.poller.muniSpacing(T)).toMatchObject({ known: true, bunches: [] });
+    const { poller, calls, go } = make(first.store);
+    go(T + 240);
+    const response = await handleApi(new Request("https://x/api/muni-spacing"), { muniSpacing: () => poller.muniSpacing(T + 240), staticJson: "{}", log: () => {} } as never);
+    expect(await response!.json()).toMatchObject({ known: true, time: T + 240, bunches: [{ since: T }], gaps: [{ since: T }], late: [{ tripId: "104_M1" }] });
+    expect(calls.filter((c) => c.includes("tripupdates"))).toHaveLength(1);
+    expect((await poller.health(T + 241)).spacing).toEqual({ time: T + 240, known: true, most: { late: 1, bunches: 1, gaps: 1 } });
+  });
+
+  it("puts the day's highest counts on the daily line, and nothing older", async () => {
+    const { poller, go } = make(), lines: Record<string, unknown>[] = [];
+    await poller.muniSpacing(T);
+    go(T + 240);
+    await poller.muniSpacing(T + 240);
+    const daily = (now: number) => dailyLine(now, () => poller.health(now), (l) => void lines.push(JSON.parse(l)));
+    const next = Math.ceil((T + 240 - 16 * 3600) / 86_400) * 86_400 + 16 * 3600 + 17 * MIN;
+    await daily(next);
+    await daily(next + 86_400);
+    expect(lines[0]).toMatchObject({ event: "feeds.daily", muni_spacing: { late: 1, bunches: 1, gaps: 1 } });
+    expect(lines[1]).not.toHaveProperty("muni_spacing");
+  });
+
+  it("never stops the map", async () => {
+    const broken = new MuniSchedule(line(10));
+    broken.names = () => { throw new TypeError("x"); };
+    const { poller, logs } = make(undefined, broken);
+    expect(await poller.muniSpacing(T)).toMatchObject({ known: false, bunches: [] });
+    expect((await poller.health(T)).feeds.muniTrips).toMatchObject({ status: "ok", lastTry: "ok" });
+    expect(logs).toContainEqual({ event: "muni_spacing_error", error: "TypeError" });
+    const failed = await handleApi(new Request("https://x/api/muni-spacing"), { muniSpacing: async () => { throw new Error("down"); }, staticJson: "{}", log: () => {} } as never);
+    expect(failed!.status).toBe(503);
+  });
+});

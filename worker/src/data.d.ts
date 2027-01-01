@@ -34,6 +34,10 @@ declare module "*/caltrain-departures.json" {
   const data: { feed: string; until: string; trains: Record<string, [number, number]> };
   export default data;
 }
+declare module "*/muni-schedule.json" {
+  const data: import("./muni-schedule").ScheduleData;
+  export default data;
+}
 declare module "*/sf-bus-stops.json" {
   const codes: Record<string, string[]>;
   export default codes;

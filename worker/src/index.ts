@@ -6,6 +6,8 @@ import tripIndex from "../../shared/data/trip-index.json";
 import type { Snapshot } from "../../shared/src/contract";
 import type { BillingEnv } from "./billing/config";
 import { runJobs } from "./billing/jobs";
+import muniSchedule from "./muni-schedule.json";
+import { MuniSchedule } from "./muni-schedule";
 import { initialState, Poller, type PollerState, type PollerStore } from "./poller";
 import type { PublicView } from "./public-data";
 import { serve } from "./serve";
@@ -45,6 +47,7 @@ export class TransitHub extends DurableObject<Env> {
       bartKey: (env as Env & BartEnv).BART_API_KEY || (env as Env & BartEnv).BART_PUBLIC_KEY,
       staticData,
       index: tripIndex,
+      schedule: new MuniSchedule(muniSchedule),
       store: sqlStore(ctx.storage),
       log: logTo(env),
     });
@@ -66,6 +69,10 @@ export class TransitHub extends DurableObject<Env> {
     return this.poller.bartTrains(Math.floor(Date.now() / 1000));
   }
 
+  async muniSpacing() {
+    return this.poller.muniSpacing(Math.floor(Date.now() / 1000));
+  }
+
   async snapshot(): Promise<Snapshot> {
     return this.poller.snapshot(Math.floor(Date.now() / 1000));
   }
@@ -79,6 +86,7 @@ export default {
       snapshot: () => hub.snapshot(),
       health: () => hub.health(),
       bartTrains: () => hub.bartTrains(),
+      muniSpacing: () => hub.muniSpacing(),
       publicJson: (view) => hub.publicJson(view),
       cache: caches.default,
     }, logTo(env), waitUntil);

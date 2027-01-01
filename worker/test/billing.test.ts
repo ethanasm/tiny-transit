@@ -456,7 +456,7 @@ describe("live data", () => {
     expect((await send("/api/snapshot", {}, cookie)).status).toBe(402);
   });
   it("keeps the free map's data behind the pass until it is switched on, and then opens that alone", async () => {
-    const free = ["/api/public/snapshot", "/api/public/sf-vehicles?buses=1", "/api/public/service"], paid = ["/api/snapshot", "/api/sf-vehicles?buses=1", "/api/bart-trains"];
+    const free = ["/api/public/snapshot", "/api/public/sf-vehicles?buses=1", "/api/public/service"], paid = ["/api/snapshot", "/api/sf-vehicles?buses=1", "/api/bart-trains", "/api/muni-spacing"];
     for (const value of [undefined, "off", "true", "ON"]) {
       env.PUBLIC_MAP = value;
       for (const path of [...free, ...paid]) expect((await send(path)).status, `${path} ${value}`).toBe(402);
