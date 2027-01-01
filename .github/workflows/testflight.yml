@@ -183,6 +183,7 @@ jobs:
             shared/data/market-streets.json \
             shared/data/static.json \
             shared/data/city-planner.js \
+            shared/data/stop-departures.js \
             shared/data/city-network.json \
             shared/fixtures/snapshot.recorded.json \
             shared/fixtures/static.sample.json \
