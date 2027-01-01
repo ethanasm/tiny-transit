@@ -222,6 +222,21 @@ describe("asking the Weather Service", () => {
       saved = null;
     }
   });
+  it("goes by the longer of two pauses, and doesn't pass one off as nobody asking", async () => {
+    const w = make();
+    answer = () => new Response("no", asked.length === 1 ? { status: 429, headers: { "retry-after": "3600" } } : { status: 503 });
+    await at(w, T);
+    expect(asked).toHaveLength(2);
+    await at(w, T + HOUR - 1);
+    expect(asked).toHaveLength(2);
+    expect(w.health(T + HOUR - 1)).toMatchObject({ status: "failing", known: 0 });
+  });
+  it("reads a stored state from before a part of it was added", async () => {
+    await at(make(), T);
+    const { moved: _, ...before } = JSON.parse(saved!) as WeatherState;
+    saved = JSON.stringify(before);
+    expect(make().health(T)).toMatchObject({ status: "ok", known: N });
+  });
   it("doesn't ask again after a restart, or fail when nothing can be stored", async () => {
     await at(make(), T);
     expect(saved!.length).toBeLessThan(100_000);

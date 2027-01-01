@@ -72,7 +72,7 @@ export interface WeatherStore {
   save(state: WeatherState): void;
 }
 export interface WeatherHealth {
-  /** failing: at least one neighborhood has had no good answer for about 15 minutes. */
+  /** failing: at least one neighborhood has had no good answer for about 15 minutes, or has no forecast while we are told to stay away. */
   status: "ok" | "failing" | "idle";
   lastGood: number | null;
   /** How many neighborhoods have a forecast to show, of `of`. */
@@ -208,10 +208,13 @@ export class CityWeather {
     const state = this.load();
     const idle = state.tried === null || now - state.tried > IDLE_AFTER;
     const checked = Object.values(state.held).map((h) => h.checked);
+    const known = NEIGHBORHOODS.filter((n) => this.usable(state, n, now)).length;
+    // While we are told to stay away nothing is tried, however many people ask.
+    const shutOut = now < state.paused && known < NEIGHBORHOODS.length;
     return {
-      status: idle ? "idle" : Object.values(state.fails).some((n) => n >= FAILING) ? "failing" : "ok",
+      status: shutOut ? "failing" : idle ? "idle" : Object.values(state.fails).some((n) => n >= FAILING) ? "failing" : "ok",
       lastGood: checked.length ? Math.max(...checked) : null,
-      known: NEIGHBORHOODS.filter((n) => this.usable(state, n, now)).length,
+      known,
       of: NEIGHBORHOODS.length,
     };
   }
@@ -230,9 +233,8 @@ export class CityWeather {
       this.failed("weather_load_failed", err);
     }
     // Of a neighborhood whose square was changed, only the new one counts.
-    return (this.state = saved
-      ? { ...saved, held: inUse(saved.held), due: inUse(saved.due), fails: inUse(saved.fails), moved: inUse(saved.moved) }
-      : { held: {}, due: {}, fails: {}, moved: {}, paused: 0, tried: null });
+    const state: WeatherState = { held: {}, due: {}, fails: {}, moved: {}, paused: 0, tried: null, ...saved };
+    return (this.state = { ...state, held: inUse(state.held), due: inUse(state.due), fails: inUse(state.fails), moved: inUse(state.moved) });
   }
 
   /** Never fails: whatever goes wrong is logged, and the last good forecasts stay until they expire. */
@@ -251,7 +253,8 @@ export class CityWeather {
           const fails = (state.fails[keyOf(n)] = (state.fails[keyOf(n)] ?? 0) + 1);
           // After one, two, four and eight minutes, and then at the usual pace.
           state.due[keyOf(n)] = now + Math.min(EVERY, 60 * 2 ** (fails - 1));
-          if (err instanceof Busy) state.paused = now + Math.min(LONGEST_PAUSE, Math.max(60, err.after));
+          // Of two that come at once, the longer one counts.
+          if (err instanceof Busy) state.paused = Math.max(state.paused, now + Math.min(LONGEST_PAUSE, Math.max(60, err.after)));
           const why = err instanceof Unusable ? err.message : err instanceof Error ? err.name : "unknown";
           reasons.push(why);
           if (why === "square moved" && !state.moved[keyOf(n)]) {
