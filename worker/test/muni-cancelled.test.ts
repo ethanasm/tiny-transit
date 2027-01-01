@@ -68,7 +68,7 @@ describe("the live map's answer", () => {
   const make = (given: MuniSchedule | undefined = schedule) => new Poller({
     token: "tok", staticData: read<StaticData>("../../shared/data/static.json"), index: read<TripIndex>("../../shared/data/trip-index.json"), schedule: given, store,
     log: (l) => void calls.push(l),
-    fetch: async (url) => new Response((url.includes("bart.gov") ? BART : url.includes("tripupdates") ? new Uint8Array([...TU, ...encodeFeed(T - 5, { tripUpdates: updates })]) : VP).slice()),
+    fetch: async (url) => new Response((new URL(url).hostname === "api.bart.gov" ? BART : url.includes("tripupdates") ? new Uint8Array([...TU, ...encodeFeed(T - 5, { tripUpdates: updates })]) : VP).slice()),
   });
 
   it("has them with the buses only, also after a restart, and not in the free one", async () => {
@@ -106,7 +106,7 @@ describe("the live map's answer", () => {
     const quiet = { trip: { tripId: "x", routeId: "N" }, vehicleId: "v", stops: [] };
     const p = new Poller({
       token: "tok", staticData: read<StaticData>("../../shared/data/static.json"), index: read<TripIndex>("../../shared/data/trip-index.json"), schedule, store: memoryStore(), log: () => {},
-      fetch: async (url) => new Response((url.includes("bart.gov") ? BART : url.includes("tripupdates") ? encodeFeed(made, { tripUpdates: [quiet, ...updates] }) : VP).slice()),
+      fetch: async (url) => new Response((new URL(url).hostname === "api.bart.gov" ? BART : url.includes("tripupdates") ? encodeFeed(made, { tripUpdates: [quiet, ...updates] }) : VP).slice()),
     });
     const most = async (at: number, trips: EncTripUpdate[]) => {
       [made, updates] = [at, trips];
