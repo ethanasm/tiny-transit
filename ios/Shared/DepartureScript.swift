@@ -18,16 +18,18 @@ enum DepartureScript {
   }
 
   static func read(_ feed: String, _ stops: [WidgetStop], _ now: Double, script: URL) throws -> [[StopLine]] {
-    guard let context = JSContext() else { throw Failure.unavailable }
-    context.evaluateScript(try String(contentsOf: script, encoding: .utf8))
-    guard context.exception == nil, let module = context.objectForKeyedSubscript("StopDepartures") else { throw Failure.unavailable }
-    return try stops.map { stop in
-      var asked: [String: Any] = ["name": stop.name, "x": stop.x, "y": stop.y]
-      asked["lines"] = stop.lines
-      asked["toward"] = stop.toward
-      guard let answer = module.invokeMethod("stopDepartures", withArguments: [feed, asked, now]),
-            context.exception == nil, let lines = answer.toArray() else { throw Failure.unavailable }
-      return try JSONDecoder().decode([StopLine].self, from: JSONSerialization.data(withJSONObject: lines))
+    try autoreleasepool {
+      guard let context = JSContext() else { throw Failure.unavailable }
+      context.evaluateScript(try String(contentsOf: script, encoding: .utf8))
+      guard context.exception == nil, let module = context.objectForKeyedSubscript("StopDepartures") else { throw Failure.unavailable }
+      return try stops.map { stop in
+        var asked: [String: Any] = ["name": stop.name, "x": stop.x, "y": stop.y]
+        asked["lines"] = stop.lines
+        asked["toward"] = stop.toward
+        guard let answer = module.invokeMethod("stopDepartures", withArguments: [feed, asked, now]),
+              context.exception == nil, let lines = answer.toArray() else { throw Failure.unavailable }
+        return try JSONDecoder().decode([StopLine].self, from: JSONSerialization.data(withJSONObject: lines))
+      }
     }
   }
 }

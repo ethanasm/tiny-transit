@@ -92,7 +92,9 @@ extension StopBoard {
       let left = line.times.filter { $0.at >= date.timeIntervalSince1970 }
       guard !left.isEmpty else { return nil }
       return StopMoment.Line(line: line.line, mode: line.mode, destination: line.destination, toward: line.toward, service: line.service, departures: left.map {
-        let minutes = age == .current && !line.behind ? Int(($0.at - date.timeIntervalSince1970) / 60) : nil
+        // As on the app's boards, where only an estimate is rounded to the nearest minute.
+        let left = ($0.at - date.timeIntervalSince1970) / 60
+        let minutes = age == .current && !line.behind ? Int($0.live || $0.scheduled == true ? left : left.rounded()) : nil
         return .init(at: Date(timeIntervalSince1970: $0.at), minutes: minutes, live: $0.live && minutes != nil, scheduled: $0.scheduled == true)
       })
     }
@@ -116,7 +118,7 @@ extension StopBoard {
 }
 
 /// When the widget asks again. Every request counts toward the server's 100,000 a day: a widget takes about 60 of
-/// them, with its passes, as much as eight minutes of the open app.
+/// them with its passes, or 100 when nobody else is using the app and it has to ask twice for Muni's predictions.
 enum WidgetPace {
   static let usual = 30 * 60.0
   /// After a failure, and when the last departure has left sooner.

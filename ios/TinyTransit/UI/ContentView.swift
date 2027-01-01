@@ -71,6 +71,7 @@ struct ContentView: View {
     // From the widget. A trip under way stays, as its stop is what matters now.
     .onOpenURL { url in
       guard let stop = model.access.widgets.stop(for: url), journey.phase != .active, model.followed == nil else { return }
+      (showMenu, showAccount, showCredits, journey.picker) = (false, false, false, nil)
       city.requested = .init(name: stop.name, detail: "", x: stop.x, y: stop.y)
       allSF = true
     }

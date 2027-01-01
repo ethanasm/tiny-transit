@@ -44,17 +44,25 @@ actor WidgetFeed {
     guard let stop = store.stops.first(where: { $0.id == id }) else { return .noStop }
     guard store.key != nil else { return .locked }
     if let kept = kept(stop), (0..<Self.reuse).contains(now().timeIntervalSince(kept.updated)) { return .board(kept, reached: true) }
+    let joined = asking != nil
+    var result = await asked()
+    // The one that was under way may not have had this stop yet.
+    if joined, result == .done, store.key != nil, kept(stop) == nil { result = await asked() }
+    // They may have signed out meanwhile.
+    guard result != .locked, store.key != nil else { return .locked }
+    guard let board = kept(stop) else { return .unreachable }
+    return .board(board, reached: result == .done)
+  }
+
+  /// The request under way, or a new one.
+  private func asked() async -> Result {
     let task = asking ?? Task {
       let result = await ask()
       asking = nil
       return result
     }
     asking = task
-    let result = await task.value
-    // They may have signed out meanwhile.
-    guard result != .locked, store.key != nil else { return .locked }
-    guard let board = kept(stop) else { return .unreachable }
-    return .board(board, reached: result == .done)
+    return await task.value
   }
 
   /// What was kept for this stop as it is now, not as it was before it was changed.
@@ -85,9 +93,10 @@ actor WidgetFeed {
 
   private struct Locked: Error {}
 
-  /// Muni's times at these stops are all estimates, though its feed works.
+  /// Muni's times at these stops are all estimates, though its feed works. Lines that only have their timetable left,
+  /// as late at night, have no predictions to wait for.
   static func awaitsPredictions(_ boards: [StopBoard]) -> Bool {
-    let muni = boards.flatMap(\.lines).filter { !["bart", "train"].contains($0.mode) && !$0.behind }
+    let muni = boards.flatMap(\.lines).filter { !["bart", "train"].contains($0.mode) && !$0.behind && $0.times.contains { $0.scheduled != true } }
     return !muni.isEmpty && !muni.contains { $0.times.contains(where: \.live) }
   }
 
@@ -118,6 +127,11 @@ actor WidgetFeed {
     let pass = try await newPass(key)
     guard store.key == key else { throw Locked() }
     store.pass = pass
+    // They may have signed out between the two, and a pass opens the live map for an hour.
+    guard store.key == key else {
+      if store.pass == pass { store.pass = nil }
+      throw Locked()
+    }
     do { return try await get(url, pass) } catch let status as Status where status.code == 402 { throw Locked() }
   }
 

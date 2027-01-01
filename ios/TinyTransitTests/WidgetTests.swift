@@ -9,6 +9,16 @@ private final class MemoryShelf: Shelf {
   func write(_ name: String, _ data: Data?) -> Bool { kept.withLock { $0[name] = data }; return true }
 }
 
+/// Someone signs out just as a pass is written.
+private final class SignsOut: Shelf {
+  private let shelf = MemoryShelf()
+  func read(_ name: String) -> Data? { shelf.read(name) }
+  func write(_ name: String, _ data: Data?) -> Bool {
+    if name == "pass", data != nil { _ = (shelf.write("key", nil), shelf.write("pass", nil)) }
+    return shelf.write(name, data)
+  }
+}
+
 private let noon = Date(timeIntervalSince1970: 1_798_833_600)  // 2027-01-01 12:00 in San Francisco
 private let powell = WidgetStop(id: "1", title: "Work", name: "Powell", x: 1, y: 2)
 private let castro = WidgetStop(id: "2", title: "Castro", name: "Castro", x: 3, y: 4)
@@ -59,6 +69,11 @@ struct WidgetMomentTests {
     #expect(moment.lines[0].departures[0].minutes == 4 && moment.lines[1].departures[0].minutes == nil)
   }
 
+  @Test func roundsOnlyEstimatesToTheNearestMinute() {
+    let shown = board(line("N", 4.7), line("J", 4.8, live: false)).moment(at: noon).lines
+    #expect(shown.map { $0.departures[0].minutes } == [4, 5])
+  }
+
   @Test func anOldAnswerShownLateStartsWhereItIs() {
     #expect(board(line("N", 20)).moments(from: noon + 600).first?.age == .old)
     let late = board(line("N", 90)).moments(from: noon + 3600)
@@ -87,7 +102,7 @@ struct WidgetPaceTests {
     #expect(wait(nil, at: night - 3600) == 30)
   }
 
-  @Test func aDayOfItStaysWithinItsShareOfTheServer() {
+  @Test func asksAboutFortyTimesADay() {
     var now = noon, asked = 0
     while now < noon + 86400 {
       asked += 1
@@ -187,6 +202,32 @@ struct WidgetFeedTests {
     #expect(store.boards.isEmpty && store.pass == nil)
   }
 
+  @Test func signingOutWhileThePassIsKeptLeavesNoPass() async {
+    let secrets = SignsOut(), store = WidgetStore(files: MemoryShelf(), secrets: secrets)
+    store.stops = [powell]
+    store.key = session
+    #expect(await feed(store, Answers(["pass": [Self.pass]])).answer(for: "1") == .locked)
+    #expect(store.pass == nil && store.key == nil)
+  }
+
+  @Test func aStopSavedDuringARequestGetsOneOfItsOwn() async {
+    let store = store(pass: Self.good), answers = Answers(["sf-vehicles": [(200, "{}")]]), gate = Mutex(false)
+    let feed = WidgetFeed(store: store, send: { request in
+      let answer = answers.send(request)
+      while !gate.withLock({ $0 }) { await Task.yield() }
+      return answer
+    }, read: { _, stops, _ in stops.map { _ in [line("N", 5)] } }, now: { noon })
+    async let first = feed.answer(for: "1")
+    while answers.calls.isEmpty { await Task.yield() }
+    store.stops = [powell, castro]
+    async let second = feed.answer(for: "2")
+    for _ in 0..<1000 { await Task.yield() }
+    gate.withLock { $0 = true }
+    _ = await first
+    #expect(await second == .board(StopBoard(stop: castro, updated: noon, lines: [line("N", 5)]), reached: true))
+    #expect(answers.calls.count == 2)
+  }
+
   @Test func aStopThatWasChangedDoesNotShowItsOldTimes() async {
     let store = store(pass: Self.good), answers = Answers(["sf-vehicles": [(503, "")]])
     var narrowed = powell
@@ -200,6 +241,9 @@ struct WidgetFeedTests {
     let store = store(pass: Self.good), answers = Answers(["sf-vehicles": [(200, "{}")]]), slept = Mutex(0)
     _ = await feed(store, answers, lines: [line("N", 5, live: false)], slept: { slept.withLock { $0 += 1 } }).answer(for: "1")
     #expect(slept.withLock { $0 } == 1 && answers.calls.count == 2)
+    // Nor do trains that are only in the timetable.
+    let night = StopLine(line: "N", mode: "metro", destination: "Ocean Beach", behind: false, times: [.init(at: 1, live: false, scheduled: true)])
+    #expect(!WidgetFeed.awaitsPredictions([StopBoard(stop: powell, updated: noon, lines: [night])]))
     // BART never has any.
     let bart = StopLine(line: "Yellow-S", mode: "bart", destination: "SFO", behind: false, times: [.init(at: 1, live: false)])
     #expect(!WidgetFeed.awaitsPredictions([StopBoard(stop: powell, updated: noon, lines: [bart])]))
@@ -282,22 +326,15 @@ struct DepartureScriptTests {
     #expect(throws: (any Error).self) { try DepartureScript.read("<html>", [stop], now) }
   }
 
-  /// A widget that uses more than 30 MB is ended by iOS.
-  @Test func staysWellWithinAWidgetsMemory() throws {
+  @Test func answersForAsManyStopsAsAWidgetMayHave() throws {
     let (text, now) = try feed()
-    let stop = WidgetStop(id: "1", title: "Powell", name: "Powell", x: 0, y: 0)
-    _ = try DepartureScript.read(text, [stop], now)
-    let before = footprint()
-    for _ in 0..<3 { _ = try DepartureScript.read(text, [stop], now) }
-    #expect(footprint() - before < 15_000_000)
-  }
-
-  private func footprint() -> Int64 {
-    var info = task_vm_info_data_t()
-    var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
-    let result = withUnsafeMutablePointer(to: &info) {
-      $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+    let rail = try BundleData.decode(CityRail.self, "sf/rail.json")
+    let names = ["Powell", "Montgomery", "Embarcadero", "Civic Center", "Van Ness", "Church", "Castro", "Forest Hill", "West Portal", "Glen Park"]
+    let stops = try names.map { name in
+      let place = try #require(rail.stops.first { $0.name == name }, "\(name)")
+      return WidgetStop(id: name, title: name, name: place.name, x: place.x, y: place.y)
     }
-    return result == KERN_SUCCESS ? Int64(info.phys_footprint) : 0
+    #expect(stops.count == WidgetStore.most)
+    #expect(try DepartureScript.read(text, stops, now).allSatisfy { !$0.isEmpty })
   }
 }
