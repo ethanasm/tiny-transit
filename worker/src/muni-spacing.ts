@@ -21,13 +21,15 @@ const SOON = 1800;
 const LOOK = 2700;
 /** Seconds without news of a vehicle after which its predictions say nothing. */
 const SILENT = 600;
-/** Two feeds have to be made this many seconds apart to be two observations, and at most this many to follow on. */
+/** Seconds that a vehicle's own time can be ahead of the feed's. Further ahead, it is no time to go by. */
+const AHEAD = 30;
+/** A vehicle has to be heard from this many seconds apart for two observations, and at most this many to follow on. */
 const APART = { least: 60, most: 900 };
 /** Less than this share of the scheduled vehicles in the feed is a fault in the feed, not in the service. */
 const ENOUGH = 0.5;
 /**
  * How many are kept of each kind, as they share a row with the rest of the poller's state, which can't pass 2 MB. At
- * most about 230 KB. The fullest feed so far had 244 late and 66 bunched.
+ * most about 270 KB. The fullest feed so far had 244 late and 66 bunched.
  */
 const MOST: Record<Kind, number> = { late: 600, bunches: 300, gaps: 300 };
 
@@ -46,7 +48,12 @@ export interface Late extends Base, Who { seconds: number }
 /** Two vehicles in a row, `seconds` apart instead of `usual`. `second` is the one behind. */
 export interface Spacing extends Base { first: Who; second: Who; /** When the first is predicted at the stop. */ at: number; seconds: number; usual: number }
 
-type Seen<T> = T & { /** Seen in two feeds, so it can be told. */ sure: boolean };
+type Seen<T> = T & {
+  /** Seen twice, with news of every vehicle in it between the two, so it can be told. */
+  sure: boolean;
+  /** When Muni last heard from each vehicle in it. It is only as new as the oldest. */
+  heard: number[];
+};
 export interface Observed {
   /** When Muni made the predictions, or null before the first. */
   time: number | null;
@@ -60,17 +67,20 @@ export interface Observed {
 }
 export type Kind = "late" | "bunches" | "gaps";
 
+/** When Muni last heard from the vehicle, or from the one of the two that it heard from longer ago, and when this is no longer to be shown. */
+type Told<T> = T & { time: number; expires: number };
+
 /** What the app gets. */
 export interface MuniSpacing {
   generatedAt: number;
   time: number | null;
-  /** When it is no longer to be shown, unless there is a newer one. */
+  /** When `known` no longer holds, unless there is a newer one. Everything in the lists has its own. */
   expires: number | null;
   /** With this false, empty lists don't mean that all is well. */
   known: boolean;
-  late: Late[];
-  bunches: Spacing[];
-  gaps: Spacing[];
+  late: Told<Late>[];
+  bunches: Told<Spacing>[];
+  gaps: Told<Spacing>[];
 }
 
 export const nothingObserved = (): Observed => ({ time: null, known: false, late: [], bunches: [], gaps: [], most: { late: 0, bunches: 0, gaps: 0 } });
@@ -84,11 +94,14 @@ interface Live {
   skips: Set<string>;
   next: string;
   underway: boolean;
+  /** When Muni last heard from it. */
+  heard: number;
+  /** Not heard from lately, or nobody can say when. */
   silent: boolean;
 }
 type Cancelled = { tripId: string; date: string };
 type Passage = { live: Live; time: number };
-type Found<T> = Omit<T, "since"> & { starts: boolean };
+type Found<T> = Omit<T, "since"> & { starts: boolean; heard: number[] };
 
 const runKey = ({ trip, start }: Run) => `${start}:${trip.pattern.stops[0]}:${trip.pattern.stops.length}:${trip.offsets.at(-1)}`;
 
@@ -110,7 +123,7 @@ function liveTrip(t: RtTripUpdate, made: number, schedule: MuniSchedule): Live |
   return {
     who: { tripId: t.trip.tripId, vehicleId: `muni:${t.vehicleId}` }, run, times, skips, next: next.stopId,
     underway: next.stopSequence !== null ? next.stopSequence > 1 : !!run && run.trip.pattern.stops[0] !== next.stopId,
-    silent: t.timestamp !== null && made - t.timestamp > SILENT,
+    heard: Math.min(t.timestamp ?? 0, made), silent: t.timestamp === null || made - t.timestamp >= SILENT || t.timestamp - made > AHEAD,
   };
 }
 
@@ -142,7 +155,7 @@ export function observe(feed: RtFeed, made: number, schedule: MuniSchedule): { l
     }
   }
   for (const [key, runs] of planned) {
-    const seen = new Set(ways.get(key)?.live.flatMap((l) => (l.run ? [runKey(l.run)] : [])));
+    const seen = new Set(ways.get(key)?.live.flatMap((l) => (l.run && !l.silent ? [runKey(l.run)] : [])));
     for (const run of runs) {
       // Those well into their trips by the schedule.
       if (run.start + 300 > made || run.start + run.trip.offsets.at(-1)! - 300 < made) continue;
@@ -158,7 +171,7 @@ export function observe(feed: RtFeed, made: number, schedule: MuniSchedule): { l
       const time = l.times.get(l.next)!, scheduled = l.run?.due;
       if (scheduled == null || l.silent || time > made + SOON) continue;
       const seconds = time - scheduled;
-      if (seconds >= LATE.end) out.late.push({ ...l.who, line, direction, stopId: l.next, seconds, starts: seconds >= LATE.start });
+      if (seconds >= LATE.end) out.late.push({ ...l.who, line, direction, stopId: l.next, seconds, starts: seconds >= LATE.start, heard: [l.heard] });
     }
     spacings(line, direction, live, runs, cancelled, made, schedule, out);
   }
@@ -205,7 +218,7 @@ function spacings(line: string, direction: 0 | 1, live: Live[], runs: Run[], can
     if (usual < USUAL.least || usual > USUAL.most) continue;
     /** At the first stop that they share, and at most of the others. */
     const holds = (test: (apart: number) => boolean) => test(apart) && places.filter((p) => test(p.apart)).length * 2 >= places.length;
-    const found = (starts: boolean, normal = usual): Found<Spacing> => ({ line, direction, stopId: stop, first: a.who, second: b.who, at: time, seconds: apart, usual: normal, starts });
+    const found = (starts: boolean, normal = usual): Found<Spacing> => ({ line, direction, stopId: stop, first: a.who, second: b.who, at: time, seconds: apart, usual: normal, starts, heard: [a.heard, b.heard] });
     // Two that are scheduled close together haven't bunched, whichever of them comes first.
     const due0 = a.run && at(a.run, stop), together = due0 === null ? usual : Math.min(usual, Math.abs(due - due0));
     const close = (share: number) => together >= USUAL.least && holds((s) => s < share * together);
@@ -234,26 +247,37 @@ function spacings(line: string, direction: 0 | 1, live: Live[], runs: Run[], can
   }
 }
 
+/** What a version from before `heard` stored can't say how old it is, so it has to be seen twice again. */
+export function restored(stored: Observed): Observed {
+  const dated = <T extends Base>(list: Seen<T>[]) => list.filter((x) => Array.isArray(x.heard));
+  return { ...stored, late: dated(stored.late), bunches: dated(stored.bunches), gaps: dated(stored.gaps) };
+}
+
 /** The log line goes out at 16:17 UTC (upkeep.ts). */
 const logDay = (time: number) => Math.floor((time - 16.3 * 3600) / 86_400);
 
-/** Adds a feed to what the last ones showed. Something is told once two in a row have shown it. */
+/**
+ * Adds a feed to what the last ones showed. Something is told once it has been seen twice, with news of each of its
+ * vehicles in between. News of any other vehicle doesn't make it surer or newer.
+ */
 export function follow(before: Observed, feed: RtFeed, made: number, schedule: MuniSchedule): Observed {
+  // An older feed shows nothing new.
+  if (before.time !== null && made < before.time) return before;
   // An agency's server can put a new time on old predictions, so the newest of them says how old they are.
   const newest = feed.entities.reduce((t, e) => Math.max(t, e.tripUpdate?.timestamp ?? 0), 0);
-  if (newest) made = Math.min(made, newest);
-  // The same feed again, or an older one, shows nothing new.
-  if (before.time !== null && made - before.time < APART.least) return before;
+  if (newest) made = Math.max(Math.min(made, newest), before.time ?? 0);
   const now = observe(feed, made, schedule);
   const most = before.time !== null && logDay(before.time) === logDay(made) ? before.most : nothingObserved().most;
   if (!now) return { ...nothingObserved(), time: made, most };
-  const recent = before.time !== null && made - before.time <= APART.most;
   function next<T extends Base>(found: Found<T>[], past: Seen<T>[], key: (x: Found<T> | T) => string): Seen<T>[] {
-    const known = new Map(recent ? past.map((p) => [key(p), p]) : []);
+    const known = new Map(past.map((p) => [key(p), p]));
     return found.flatMap(({ starts, ...rest }) => {
-      const was = known.get(key(rest as unknown as T));
-      if (!starts && !was?.sure) return [];
-      return [{ ...rest, since: was?.since ?? made, sure: !!was } as unknown as Seen<T>];
+      const was = known.get(key(rest as unknown as T)), since = rest.heard.map((t, i) => t - (was?.heard[i] ?? -Infinity));
+      const follows = was && since.every((s) => s <= APART.most);
+      if (!starts && !(follows && was.sure)) return [];
+      // Without news of its vehicles it stays as it was, and as old.
+      if (follows && (since.some((s) => s < (was.sure ? 0 : APART.least)) || since.every((s) => s === 0))) return [was];
+      return [{ ...rest, since: follows ? was.since : Math.min(...rest.heard), sure: !!follows } as unknown as Seen<T>];
     });
   }
   const pair = (x: Found<Spacing> | Spacing) => `${x.first.tripId}|${x.second.tripId}`;
@@ -263,9 +287,11 @@ export function follow(before: Observed, feed: RtFeed, made: number, schedule: M
   return { time: made, known, late: late.slice(0, MOST.late), bunches: bunches.slice(0, MOST.bunches), gaps: gaps.slice(0, MOST.gaps), most: { late: count("late", late), bunches: count("bunches", bunches), gaps: count("gaps", gaps) } };
 }
 
-/** What can be told now. `lasts`: seconds that a set of predictions can be used. */
+/** What can be told now. `lasts`: seconds that a prediction can be used after Muni heard from its vehicle. */
 export function told({ time, known, late, bunches, gaps }: Observed, now: number, lasts: number): MuniSpacing {
-  const fresh = time !== null && now - time < lasts;
-  const sure = <T extends Base>(list: Seen<T>[]): T[] => (fresh ? list.filter((x) => x.sure).map(({ sure: _, ...rest }) => rest as unknown as T) : []);
-  return { generatedAt: now, time, expires: time === null ? null : time + lasts, known: fresh && known, late: sure(late), bunches: sure(bunches), gaps: sure(gaps) };
+  const sure = <T extends Base>(list: Seen<T>[]): Told<T>[] => list.flatMap(({ sure, heard, ...rest }) => {
+    const time = Math.min(...heard);
+    return sure && now - time < lasts ? [{ ...(rest as unknown as T), time, expires: time + lasts }] : [];
+  });
+  return { generatedAt: now, time, expires: time === null ? null : time + lasts, known: known && time !== null && now - time < lasts, late: sure(late), bunches: sure(bunches), gaps: sure(gaps) };
 }
