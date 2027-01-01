@@ -61,22 +61,62 @@ export function retainDetail(active, distance, defer) {
   return active ? distance < 510 : !defer && distance < 420;
 }
 
+// Keep the original roof and wall order, material and depth tests. Only
+// rewrite the tile's index buffer when a whole building enters or leaves
+// the frustum. The overview camera always needs the complete roof list.
+function buildingDrawList({ mesh, spans }) {
+  const geometry = mesh.geometry;
+  const count = geometry.attributes.position.count;
+  const indices = count > 65535 ? new Uint32Array(count) : new Uint16Array(count);
+  const index = new T.BufferAttribute(indices, 1).setUsage(T.DynamicDrawUsage);
+  geometry.setIndex(index);
+  let overhead;
+  return function filter(frustum) {
+    const flat = frustum === null;
+    let changed = overhead !== flat;
+    overhead = flat;
+    for (const span of spans) {
+      const visible = overhead || frustum.intersectsBox(span.bounds);
+      if (visible !== span.visible) changed = true;
+      span.visible = visible;
+    }
+    if (!changed) return;
+    let n = 0;
+    for (const span of spans) {
+      if (!span.visible) continue;
+      for (let i = span.firstRoof; i < span.endRoof; i++) indices[n++] = i;
+    }
+    if (!overhead) {
+      for (const span of spans) {
+        if (!span.visible) continue;
+        for (let i = span.firstWall; i < span.endWall; i++) indices[n++] = i;
+      }
+    }
+    mesh.visible = n > 0;
+    geometry.setDrawRange(0, n);
+    index.needsUpdate = true;
+  };
+}
+
 export function detailLayers(map, rows, trees) {
   const tiles = [];
   const roofs = new T.Group();
   map.add(roofs);
   for (const group of cells(rows, (b) => b.rings[0][0])) {
-    const mesh = blocks(roofs, group);
+    const batch = blocks(roofs, group);
+    const { mesh } = batch;
     mesh.geometry.computeBoundingBox();
     const { min, max } = mesh.geometry.boundingBox;
-    tiles.push({ mesh, plain: mesh.material, bounds: new T.Box2(min, max) });
+    tiles.push({ mesh, plain: mesh.material, bounds: new T.Box2(min, max), filter: buildingDrawList(batch) });
   }
   const treeGroups = [...cells(trees, (p) => p)].map((points) => ({
     points,
     bounds: new T.Box2().setFromPoints(points.map(([x, y]) => new T.Vector2(x, y))),
   }));
   const focus = new T.Vector2();
-  let texture;
+  const frustum = new T.Frustum();
+  const projection = new T.Matrix4();
+  let texture, revision;
   return function update(view, settings, near, defer) {
     const state = { deferred: false, crowns: 0, facades: 0 };
     focus.set(view.center.x, view.center.y);
@@ -87,6 +127,13 @@ export function detailLayers(map, rows, trees) {
       return cell.active;
     }
     roofs.visible = settings.blocks;
+    const moved = revision !== view.revision;
+    revision = view.revision;
+    if (moved && view.tilt !== 0) {
+      // Transform the frustum into survey coordinates including scene Z scale.
+      projection.makeScale(1, 1, view.heightScale).premultiply(view.projection);
+      frustum.setFromProjectionMatrix(projection);
+    }
     for (const tile of tiles) {
       const { mesh, plain } = tile;
       const textured = visible(tile, settings.blocks && settings.texture && view.tilt > 0);
@@ -96,7 +143,7 @@ export function detailLayers(map, rows, trees) {
       }
       if (textured) state.facades++;
       mesh.material = textured ? texture : plain;
-      mesh.geometry.setDrawRange(0, view.tilt === 0 ? mesh.userData.roofCount : Infinity);
+      if (moved) tile.filter(view.tilt === 0 ? null : frustum);
     }
     for (const group of treeGroups) {
       if (visible(group, settings.canopies)) {

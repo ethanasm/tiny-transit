@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import scene from "./data/scene.json" with { type: "json" };
 import sample from "./data/recorded.json" with { type: "json" };
 import { prepare, position, ingest, simulated } from "./transit.mjs";
-import { closeRange, retainDetail } from "./lod.mjs";
+import * as T from "./node_modules/three/build/three.module.min.js";
+import { closeRange, detailLayers, retainDetail } from "./lod.mjs";
 import { View, pitch, terrainPicker } from "./camera.mjs";
 
 scene.routes.forEach(prepare);
@@ -303,4 +304,56 @@ test("zoom and orbit retain real survey points through flattening, grade changes
       }
     }
   }
+});
+
+test("a partial tile keeps complete buildings and restores every roof for the overview", () => {
+  const map = new T.Group();
+  const rows = [0, 40].map((x, i) => ({
+    id: String(i),
+    rings: [
+      [
+        [x, 0],
+        [x + 20, 0],
+        [x + 20, 20],
+        [x, 20],
+      ],
+    ],
+    base: 10,
+    top: 80,
+  }));
+  const update = detailLayers(map, rows, []);
+  const mesh = map.children[0].children[0];
+  const { geometry } = mesh;
+  const view = { center: new T.Vector3(), revision: 0, tilt: 20, heightScale: 1 };
+  function draw(x, z = 100) {
+    // Look down into a 10 m wide strip, with the far plane 95 m below.
+    view.projection = new T.Matrix4()
+      .makeOrthographic(x, x + 10, 15, 5, 1, 95)
+      .multiply(new T.Matrix4().makeTranslation(0, 0, -z));
+    view.revision++;
+    update(view, { blocks: true }, true, false);
+    return Array.from(geometry.index.array.slice(0, geometry.drawRange.count));
+  }
+  const left = draw(19);
+  assert.equal(left.length, 30); // two roof triangles, eight walls
+  assert.ok(left.every((i) => geometry.attributes.position.getX(i) <= 20));
+  const version = geometry.index.version;
+  assert.deepEqual(draw(18), left);
+  assert.equal(geometry.index.version, version);
+  const right = draw(38);
+  assert.equal(right.length, 30);
+  assert.ok(right.every((i) => geometry.attributes.position.getX(i) >= 40));
+  assert.deepEqual(draw(61), []);
+  assert.equal(mesh.visible, false);
+  assert.deepEqual(draw(19, 150), left); // roof still in view
+  view.heightScale = 0.5;
+  assert.deepEqual(draw(19, 150), []);
+  view.tilt = 0;
+  assert.deepEqual(
+    draw(61),
+    Array.from({ length: 12 }, (_, i) => i),
+  );
+  assert.equal(mesh.visible, true);
+  view.tilt = 20;
+  assert.deepEqual(draw(19), left);
 });

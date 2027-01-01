@@ -118,7 +118,15 @@ texture holds the static overview. Layer changes and graphics recovery
 invalidate it. Vehicles and labels render separately.
 
 Ground and road triangles use 420 m cells. Buildings and trees use 210 m
-cells. In close range, canopy instances and tilted facade textures load
+cells. A tilted camera also checks each building's three-dimensional bounds
+in survey coordinates, accounting for the current height scale. If the
+whole building is outside the view, its triangles are omitted from that
+cell's draw list. The list changes only when visibility changes. The same
+test applies during gestures, Follow and rest. A flat camera restores all
+roofs for the overview cache. This leaves route resolution, foreground
+occlusion and the shape of visible buildings unchanged.
+
+In close range, canopy instances and tilted facade textures load
 within 420 m of focus and stay active to 510 m. During manipulation only
 new admissions wait until 200 ms after the last input. Follow alone does
 not extend the wait. The camera

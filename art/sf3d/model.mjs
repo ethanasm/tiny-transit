@@ -45,7 +45,10 @@ class Batch {
 export function blocks(scene, data) {
   const batch = new Batch(),
     walls = new Batch();
+  const spans = [];
   for (const { rings, base, top, id } of data) {
+    const firstRoof = batch.vertices.length / 3;
+    const firstWall = walls.vertices.length / 3;
     const tone = new T.Color(["#d5c7b8", "#d2d5cd", "#e3d1bc", "#bfcacf", "#dfd8c6"][parseInt(id) % 5]);
     const loops = rings.map((r) => r.map((p) => new T.Vector2(...p)));
     const roof = rings.flat().map(([x, y]) => [x, y, top]);
@@ -60,12 +63,25 @@ export function blocks(scene, data) {
         walls.triangle([x, y, base], [u, v, top], [x, y, top], tone);
       });
     }
+    spans.push({
+      firstRoof,
+      endRoof: batch.vertices.length / 3,
+      firstWall,
+      endWall: walls.vertices.length / 3,
+    });
   }
   const roofCount = batch.vertices.length / 3;
   for (const key of ["vertices", "colors", "uv"]) batch[key] = batch[key].concat(walls[key]);
   const mesh = batch.add(scene);
-  mesh.userData.roofCount = roofCount;
-  return mesh;
+  // Each wall spans the full height, including courtyard and roof edges.
+  // Bound the actual float vertices so rounding cannot trim a silhouette.
+  const positions = mesh.geometry.attributes.position.array;
+  for (const span of spans) {
+    span.firstWall += roofCount;
+    span.endWall += roofCount;
+    span.bounds = new T.Box3().setFromArray(positions.subarray(span.firstWall * 3, span.endWall * 3));
+  }
+  return { mesh, spans };
 }
 
 export function proxyTexture() {
