@@ -6,8 +6,10 @@ import type { TripIndex } from "../../shared/src/lines";
 
 const API = "https://api.bart.gov/api";
 const SOURCES = {
-  bartDepartures: { url: `${API}/etd.aspx?cmd=etd&orig=ALL`, every: 30, lasts: 90 },
-  bartElevators: { url: `${API}/bsa.aspx?cmd=elev`, every: 60, lasts: 300 },
+  // Departures only match a live feed from within a minute of them, and BART's list is already up to half a minute
+  // old when it comes. So a rider waits for a new one sooner than the held one is too old to show.
+  bartDepartures: { url: `${API}/etd.aspx?cmd=etd&orig=ALL`, every: 30, lasts: 90, waitAfter: 30 },
+  bartElevators: { url: `${API}/bsa.aspx?cmd=elev`, every: 60, lasts: 300, waitAfter: 300 },
 } as const;
 type Source = keyof typeof SOURCES;
 const TIMEOUT_MS = 10_000;
@@ -149,6 +151,8 @@ export interface BartDetailsDeps {
 
 export class BartDetails {
   private readonly tried: Partial<Record<Source, number>> = {};
+  /** When the answers we hold were asked for. */
+  private readonly got: Partial<Record<Source, number>> = {};
   private readonly inflight = new Map<Source, Promise<void>>();
   private departures: ReturnType<typeof departuresOf> | null = null;
   private lifts: ReturnType<typeof elevatorsOf> | null = null;
@@ -174,17 +178,17 @@ export class BartDetails {
     let running = this.inflight.get(source);
     if (!running && this.deps.key && now - (this.tried[source] ?? -Infinity) >= SOURCES[source].every) {
       this.tried[source] = now;
-      running = this.get(source).finally(() => this.inflight.delete(source));
+      running = this.get(source, now).finally(() => this.inflight.delete(source));
       this.inflight.set(source, running);
     }
     // Nobody is held up for a newer answer while the one we have will do.
-    if (!running || this.recent(source, held, now)) return;
+    if (!running || (this.recent(source, held, now) && now - (this.got[source] ?? 0) <= SOURCES[source].waitAfter)) return;
     let timer!: ReturnType<typeof setTimeout>;
     await Promise.race([running, new Promise<void>((done) => (timer = setTimeout(done, WAIT_MS)))]);
     clearTimeout(timer);
   }
 
-  private async get(source: Source): Promise<void> {
+  private async get(source: Source, now: number): Promise<void> {
     try {
       const res = await this.deps.fetch(`${SOURCES[source].url}&json=y&key=${encodeURIComponent(this.deps.key)}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(TIMEOUT_MS) });
       if (!res.ok) {
@@ -197,6 +201,7 @@ export class BartDetails {
       if (body.length > MOST_BYTES) throw new Error("too large");
       if (source === "bartDepartures") this.departures = departuresOf(body);
       else this.lifts = elevatorsOf(body, this.deps.stations);
+      this.got[source] = now;
     } catch (err) {
       // Never the message: a network error's can hold the address, and the key is in it.
       this.deps.log({ event: "feed_error", feed: source, error: err instanceof Error ? err.name : "unknown" });

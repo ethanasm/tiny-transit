@@ -161,6 +161,24 @@ describe("the answers", () => {
   it("joins nothing to live trains from minutes earlier", async () => {
     expect(await make(200).bartTrains(T)).toMatchObject({ known: false, trains: {}, cancelled: [{ station: "EMBR" }] });
   });
+  it.each([15, 20, 30, 45, 60, 90])("matches every time for a rider who asks every %i seconds, though BART's list is 23 seconds old when it comes", async (every) => {
+    let now = T;
+    const clock = (at: number) => new Date((at - 8 * 3600) * 1000).toISOString().slice(11, 19);
+    const p = new Poller({
+      token: "tok", bartKey: "k", staticData, index, store: memoryStore(), log: () => {},
+      fetch: async (url) => {
+        const at = now;
+        await new Promise((done) => setTimeout(done, 5));
+        if (url.includes("etd.aspx")) return new Response(etd([{ minutes: "40" }, { at: "WOAK", minutes: "47" }], `${clock(at - 23)} PM PST`));
+        if (url.includes("tripupdate.aspx")) return new Response(encodeFeed(at - 2, { tripUpdates: [trip("a", ["M16-2", at - T + 2400], ["M10-2", at - T + 2820])] }).slice());
+        return new Response("no", { status: 503 });
+      },
+    });
+    for (let i = 0; i < 12; i++, now += every) {
+      expect(await p.bartTrains(now), `request ${i + 1}`).toMatchObject({ known: true, trains: { a: { cars: 9 } } });
+      await new Promise((done) => setTimeout(done, 10));
+    }
+  });
   it("puts elevators in the public answer, and lengths and times nowhere in it", async () => {
     const service = await make().service(T);
     expect(service.elevators).toEqual({ time: T, known: true, text: OUT, stations: ["MCAR"] });
