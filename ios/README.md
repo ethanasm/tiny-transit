@@ -269,8 +269,8 @@ The project is signed by Ethan's team (`DEVELOPMENT_TEAM = RWT3WVHZ4F`) with aut
 
 Someone without access to that team picks their own team in each target's Signing &
 Capabilities and changes the `me.ethanasm.tinytransit` bundle id prefix in every target. A free
-Apple account can't use Sign in with Apple, associated domains or Push Notifications, so with one, also clear the
-app target's `CODE_SIGN_ENTITLEMENTS`; sign-in then doesn't work.
+Apple account can't use Sign in with Apple, associated domains or Push Notifications, so with one, also take
+their three keys out of `TinyTransit.entitlements`; sign-in then doesn't work.
 
 The App Group needs a name of its own too: change it in both entitlements files and in
 `Shared/WidgetStore.swift`.
