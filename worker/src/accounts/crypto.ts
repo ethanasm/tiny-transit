@@ -42,25 +42,19 @@ export async function unseal(secret: string, sealed: string): Promise<string> {
   return new TextDecoder().decode(opened);
 }
 
-/** The short-lived ES256 token Apple takes as a client secret. */
-export async function appleClientSecret(
-  apple: { teamId: string; keyId: string; privateKey: string },
-  clientId: string,
-  now: number,
-): Promise<string> {
-  const pem = apple.privateKey.replaceAll("\\n", "\n").replace(/-----[A-Z ]+-----/g, "").replace(/\s/g, "");
+/** An ES256 token signed with one of the keys from Apple's developer account (the .p8 file, with real or escaped line breaks). */
+export async function appleToken({ keyId, privateKey }: { keyId: string; privateKey: string }, claims: object): Promise<string> {
+  const pem = privateKey.replaceAll("\\n", "\n").replace(/-----[A-Z ]+-----/g, "").replace(/\s/g, "");
   const key = await crypto.subtle.importKey("pkcs8", fromBase64(pem), { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
   const part = (value: object) => base64url(encoder.encode(JSON.stringify(value)));
-  const body = `${part({ alg: "ES256", kid: apple.keyId })}.${part({
-    iss: apple.teamId,
-    iat: now,
-    exp: now + 600,
-    aud: "https://appleid.apple.com",
-    sub: clientId,
-  })}`;
+  const body = `${part({ alg: "ES256", kid: keyId })}.${part(claims)}`;
   const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, encoder.encode(body));
   return `${body}.${base64url(signature)}`;
 }
+
+/** The short-lived token Apple takes as a client secret. */
+export const appleClientSecret = (apple: { teamId: string; keyId: string; privateKey: string }, clientId: string, now: number): Promise<string> =>
+  appleToken(apple, { iss: apple.teamId, iat: now, exp: now + 600, aud: "https://appleid.apple.com", sub: clientId });
 
 const hmacKey = (secret: string) => crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 

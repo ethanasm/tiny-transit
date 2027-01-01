@@ -358,9 +358,13 @@ and the back button from the options to departures, end the ride and take it off
 boarded or not. A ride of another trip stays there. Test both flows with Live Activities allowed
 and denied on a signed device.
 
-### Push updates later
+### Updates while the phone is locked
 
-The Live Activity is updated by the app while it refreshes. To update it from a server via
-APNs: add the Push Notifications capability to the app target, set `ActivityPush.enabled` to
-true, implement an `ActivityPushRegistrar` that sends the push token to the Worker, and have
-the Worker send `liveactivity` pushes with the same `ContentState` JSON.
+Built and switched off: `ActivityPush.available` is false, so the app asks for no push token and sends nothing.
+With it on, and with the rider's yes (`ActivityPush.key` in the defaults, which no screen sets yet), `TripUpdates` gives the
+Worker the activity's token and the trip: its stations, lines and times, never where it starts or ends. The Worker
+then sends the same card that `CityActivity` makes ([Trip updates](../worker/README.md#trip-updates)). The card fills in
+the destination by itself, and it stays right when no update arrives. All SF trips by train only.
+
+To switch it on: turn on Push Notifications for the App ID, add `aps-environment` (`production`) to
+`TinyTransit.entitlements`, check it with a dry run of `testflight.yml`, and give riders a switch.

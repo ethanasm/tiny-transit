@@ -580,9 +580,15 @@ struct AllSFView: View {
       activities.end()
     } else if let trip = cityActivity {
       activities.update(trip.state)
+      sendTrip()
     } else {
       activities.endExpiredJourney()
     }
+  }
+
+  private func sendTrip() {
+    guard let updates = activities.updates, updates.enabled || updates.owes, let trip = journey.selected else { return }
+    updates.follow(!updates.enabled ? nil : UpdatedTrip(trip: trip, progress: journey.progress, clock: store.clock, styles: styles))
   }
 
   /// What the map is framed on. A trip in progress is framed at each leg, not as its walk shortens.
@@ -605,7 +611,10 @@ struct AllSFView: View {
       activities.problem = "The estimated arrival has passed. Choose a new trip to track."
       return
     }
-    if activities.start(attributes: trip.attributes, state: trip.state) { journey.phase = .active }
+    if activities.start(attributes: trip.attributes, state: trip.state) {
+      journey.phase = .active
+      sendTrip()
+    }
   }
 
   private func endTracking() {

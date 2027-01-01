@@ -3,20 +3,21 @@ import SwiftUI
 import WidgetKit
 
 /// The trip Live Activity: what to do next and a countdown to it, first of all to being at the
-/// station. The countdown runs on the phone; the app refreshes the prediction only while it is open.
+/// station. The countdown runs on the phone; the app refreshes the prediction while it is open,
+/// and the Worker can while the phone is locked (ActivityPush.swift).
 struct TripLiveActivity: Widget {
   // Match the transit clock in the app when the device uses another time zone.
   private static let transitZone = TimeZone(identifier: "America/Los_Angeles") ?? .current
 
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: TripActivityAttributes.self) { context in
-      LockScreenView(attributes: context.attributes, state: context.state, stale: context.isStale)
+      LockScreenView(attributes: context.attributes, state: context.state.ending(at: context.attributes.destinationName), stale: context.isStale)
         .environment(\.timeZone, Self.transitZone)
         .activityBackgroundTint(Color(red: 0.97, green: 0.97, blue: 0.98))
         .activitySystemActionForegroundColor(.black)
     } dynamicIsland: { context in
       let a = context.attributes
-      let s = context.state
+      let s = context.state.ending(at: a.destinationName)
       let stage = s.stage(stale: context.isStale)
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {

@@ -14,6 +14,7 @@ import { serve, type ServeEnv } from "../src/serve";
 import { clearRides, handleShare, LINK_SECONDS, MOST, MOST_EACH } from "../src/share";
 import { appStore } from "./apple-signing";
 import { testD1 } from "./d1";
+import { noTrips } from "./no-trips";
 
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
 const read = <T>(path: string): T => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
@@ -105,6 +106,7 @@ const send = (method: string, init: { headers?: Record<string, string>; body?: u
   // Only a test has an App Store of its own.
   if (appleRoot) return handleShare(request, env, { ride }, { log, appleRoot }).then((r) => r!);
   return serve(request, env, {
+    ...noTrips,
     ride,
     sfVehicles: (buses) => poller.sfVehicles(now, buses), snapshot: () => poller.snapshot(now), health: () => poller.health(now),
   }, log, () => {});
@@ -150,7 +152,7 @@ describe("switched off", () => {
     expect(asked).toEqual([]);
     // The rest of the app.
     for (const path of ["/api/health", "/api/sf-vehicles"]) {
-      const res = await serve(new Request(ORIGIN + path, { headers: { authorization: `Bearer ${(await makePass(SECRET, T + 86_400, T)).pass}` } }), env, { ride: () => Promise.reject(new Error()), sfVehicles: (b) => poller.sfVehicles(now, b), snapshot: () => poller.snapshot(now), health: () => poller.health(now) }, () => {}, () => {});
+      const res = await serve(new Request(ORIGIN + path, { headers: { authorization: `Bearer ${(await makePass(SECRET, T + 86_400, T)).pass}` } }), env, { ...noTrips, ride: () => Promise.reject(new Error()), sfVehicles: (b) => poller.sfVehicles(now, b), snapshot: () => poller.snapshot(now), health: () => poller.health(now) }, () => {}, () => {});
       expect(res.status, path).toBe(200);
     }
   });

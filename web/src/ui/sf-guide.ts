@@ -1,13 +1,9 @@
 // What the rider has to do next on an All SF trip they have started, and how long they have. The
 // iPhone's TripStage has the same steps (ios/TinyTransit/Logic/CityTrip.swift). Pure, no DOM.
 import type { Boarding, Leg, Trip } from "@tms/shared/city-planner";
+import { ahead, departs, GRACE } from "@tms/shared/city-progress";
 import { minutesUntil } from "./describe";
 import { clockTime, isLive } from "./format";
-
-/** Seconds after a train is due before it counts as gone. */
-const GRACE = 20;
-/** Seconds that a train can slip and still be the one the rider waits for, not back on its next trip. */
-const SLIP = 600;
 
 /** Where the rider is along their trip. Buttons change the leg. Trains leave with them by the clock. */
 export type Progress = {
@@ -30,8 +26,6 @@ export type Guide = {
   detail: string;
 };
 
-type Call = NonNullable<Leg["calls"]>[number];
-const passed = (c: Call) => Math.max(c.at, c.by ?? 0);
 const left = (at: number, now: number) => {
   const n = minutesUntil(at, now);
   return n ? `${n} min` : "Now";
@@ -58,24 +52,6 @@ export function trainNow(ride: Leg | undefined, aboard: boolean, now: number): {
   const is = aboard ? `You’re on the ${named(ride)}` : train.finishing ? `${named(ride)} is on another trip first` : train.waiting || n === undefined ? `Where the ${named(ride)} is` :
     n ? `${named(ride)} is ${n} stop${n === 1 ? "" : "s"} away` : `${named(ride)} is at your stop`;
   return { where: train.where, detail: age ? `${is} · ${age}` : is };
-}
-
-/** The stops still ahead on a ride. */
-export const ahead = (ride: Leg, now: number) => (ride.calls ?? []).filter(c => passed(c) > now);
-
-/** When a ride's train leaves: when it is due, or once it can have got there from where it was last seen. */
-const departs = (ride: Leg) => ride.vehicleId && ride.startAt !== undefined ? Math.max(ride.startAt, ride.boardBy ?? 0) : undefined;
-
-/** Whether the rider's train has left with them by now. */
-export function boarded(trip: Trip, step: number, now: number): boolean {
-  const leg = trip.legs[step];
-  return leg?.kind === "ride" && now > (departs(leg) ?? Infinity) + GRACE;
-}
-
-/** Whether a train that was thought to have left, as in `before`, is still on its way to the rider by the `latest` report. */
-export function slipped(before: Trip, latest: Trip, step: number, now: number): boolean {
-  const was = before.legs[step], is = latest.legs[step];
-  return is?.kind === "ride" && !boarded(latest, step, now) && (is.startAt ?? 0) - (was?.startAt ?? 0) < SLIP;
 }
 
 /** The next train that a rider can take whose own may have left without them. */

@@ -19,6 +19,7 @@ The Worker and one Durable Object share upstream requests across visitors. The a
 | `/api/muni-spacing` | Needs a pass, and no screen uses it yet. Muni vehicles that are late, bunched or followed by a gap, by trip id, from Muni's own predictions held against its schedule. Each has a `time`, when Muni last heard from its vehicle (of two, the one heard from longer ago), and `expires`, ten minutes later, when to stop showing it. The `time` and `expires` outside the lists are for `known`, and `known: false` means that too little of the service was in the feed or the schedule has ended, so empty lists say nothing. Even with `known: true`, something that is gone from a list may have ended or may only have gone without news, so a screen mustn't show it as over |
 | `/api/city-context` | Needs a pass, and no screen uses it yet. The forecast for twelve neighborhoods, this hour and the next five. See [below](#neighborhood-weather) |
 | `/api/ride` | Doesn't exist until `RIDE_LINKS` is `"on"`. A link to watch one vehicle on one trip. See [below](#ride-links) |
+| `/api/trip-updates` | Doesn't exist until `TRIP_UPDATES` is `"on"`. Updates for the Lock Screen of an iPhone with a trip under way. See [below](#trip-updates) |
 
 ### Neighborhood weather
 
@@ -93,6 +94,26 @@ To undo it, take out `RIDE_LINKS`: every link stops working at once. Rows left b
 - **It costs no extra 511 requests** beyond the usual limit, but a screen that is always on keeps the feeds running day and night.
 
 To undo it, take out `METRO_BOARD`: every screen stops at its next read. `DELETE FROM board_displays` also ends the sessions for good. Versions from before it work with the tables there.
+
+### Trip updates
+
+[`worker/src/trip-push.ts`](src/trip-push.ts) sends updates to the Live Activity of an All SF trip that a subscriber started, while the iPhone is locked. It is off until `TRIP_UPDATES` is `"on"` and `APNS_KEY_ID` is set in [`wrangler.jsonc`](wrangler.jsonc), and the `APNS_PRIVATE_KEY` secret holds the key's `.p8` file, from Apple's developer account. Switching it on needs the maintainer's yes and the privacy policy to say what is kept. The iPhone app doesn't ask for updates yet.
+
+| Request | Answer |
+| --- | --- |
+| `PUT /api/trip-updates` with the header `trip-key` (43 characters that the phone makes up for the trip) and the trip | 200 with `expiresAt`. Sent again with the same key when the token or the trip changes, it takes the place of the one before. 400 when it isn't a trip, 401 or 402 without a session or a subscription, 429 with three trips already, 503 when it is full |
+| `DELETE /api/trip-updates` with the same header | Ends the updates. It needs no session |
+
+The body has the activity's push `token` in lower-case hex, `sandbox` for a build that Xcode put on the phone, `skew` (the seconds that the phone's clock is ahead of the server's), `legs`, `step` and `aboard` from the planner's trip, `on` when riders said that they are on the train, `underway` once they have set off, and `badges`, how the app draws each line. Someone who never signed in sends `transaction`, as for a pass.
+
+- **The phone never depends on it.** The card counts down and turns to the next part by itself, with no signal. An update corrects it, and one that never arrives leaves it as it was.
+- **What is sent:** a different next step or a time that moved by a minute or more. Within 15 minutes of what it is about, or for a different step, it has Apple's high priority, which Apple limits. The rest go at low priority. After 40 updates a trip gets only what the rider acts on, all at low priority. Nothing is sent from data that is behind. The trip is over a minute after a train is known to have arrived, and otherwise ten minutes after its arrival. One whose train never comes into sight ends ten minutes after the arrival first guessed.
+- **What is kept,** in the Durable Object and not in D1: the token, hashes of the key and of the account, and the trip's stations, lines and times. Where the first walk starts, where the last one ends and every path are dropped as they come in. It is deleted when the trip ends, when the phone says so, when the card is gone, when the account is deleted, and after three hours or when the subscription runs out. Logs have counts and Apple's reasons only.
+- **The limits** are three trips for one subscriber and 200 in all, at 40 updates a look. It logs `limit.warning` at 160 and `trip_updates_full` when it is full.
+- **It looks every 30 seconds** while there is a trip, and keeps the feeds running for it, within the usual limit on requests to 511. With no trip it does nothing.
+- **All SF trips by train only.** Market Street rides and trips with a bus get none.
+
+[`worker/src/trip-card.ts`](src/trip-card.ts) writes the card, in the same words as `CityActivity.swift`. After changing either, run `npm run golden` and the iPhone tests. Before `TRIP_UPDATES` goes on for riders, send one update to a real iPhone from the deployed Worker: Apple's server takes HTTP/2 only, and nobody has seen the Worker reach it. To undo it, take out `TRIP_UPDATES`: what is kept is deleted within a minute.
 
 ## Accounts and subscriptions
 

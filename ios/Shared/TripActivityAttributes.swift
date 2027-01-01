@@ -32,7 +32,7 @@ struct TripActivityAttributes: ActivityAttributes {
     let legs: [Int]
     /// "Next M 9:55", or "".
     let later: String
-    let destination: String
+    var destination: String
   }
 
   struct ContentState: Codable, Hashable, Sendable {
@@ -56,6 +56,20 @@ struct TripActivityAttributes: ActivityAttributes {
     func stage(stale: Bool) -> CityStage? {
       guard let city else { return nil }
       return stale ? city.next ?? city.now : city.now
+    }
+
+    /// An update from the Worker leaves out where the trip ends, as only the phone knows.
+    func ending(at place: String) -> Self {
+      guard var city, city.destination.isEmpty else { return self }
+      func named(_ stage: CityStage) -> CityStage {
+        stage.title.isEmpty ? stage.titled("Walk to \(place.isEmpty ? "your destination" : place)") : stage
+      }
+      city.now = named(city.now)
+      city.next = city.next.map(named)
+      city.destination = place
+      var state = self
+      state.city = city
+      return state
     }
 
     /// The same but for a few seconds, which are not worth an update.
@@ -103,6 +117,11 @@ struct TripActivityAttributes: ActivityAttributes {
 
 extension TripActivityAttributes.CityStage {
   func at(_ until: Date) -> Self {
+    .init(badge: badge, background: background, foreground: foreground, kicker: kicker, title: title, detail: detail,
+          until: until, unit: unit, leg: leg)
+  }
+
+  func titled(_ title: String) -> Self {
     .init(badge: badge, background: background, foreground: foreground, kicker: kicker, title: title, detail: detail,
           until: until, unit: unit, leg: leg)
   }

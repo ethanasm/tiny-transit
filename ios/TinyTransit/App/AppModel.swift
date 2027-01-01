@@ -159,6 +159,7 @@ final class AppModel {
     self.launch = launch ?? ["from", "to"].reduce(into: [:]) { out, k in
       if let v = args[k] as? String { out[k] = v }
     }
+    activities.updates = TripUpdates(access: access, defaults: defaults)
     access.ended = { [weak self] in self?.forgetPlaces() }
   }
 

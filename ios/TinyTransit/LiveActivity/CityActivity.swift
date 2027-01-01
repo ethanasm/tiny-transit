@@ -2,7 +2,8 @@ import Foundation
 
 /// An All SF trip on the Lock Screen: the stage the rider is at and the one after it, each with
 /// what its countdown runs to. The phone counts by itself, so it needs no signal; the train's time
-/// is the one from when the app was last open.
+/// is the one from when the app was last open. The Worker sends the same card (worker/src/trip-card.ts)
+/// to riders who want updates, and shared/fixtures/golden/trip-cards.json holds the two together.
 struct CityActivity {
   typealias Stage = TripActivityAttributes.CityStage
   let attributes: TripActivityAttributes
@@ -67,16 +68,18 @@ struct CityActivity {
       }
     }
     let ride = leg.walking ? (trip.legs.indices.contains(progress.step + 1) ? trip.legs[progress.step + 1] : nil) : leg
+    // The Worker's card waits for a train that can't be there yet, which this one doesn't know of.
     // The time to be there is before the train leaves, and only then is the next stage due.
     let turn = progress.aboard || ride?.tracked != true ? current.until : ride?.startAt.map(date) ?? current.until
     let later = progress.aboard ? nil : ride?.later?.first
+    let destination = trip.legs.last.map { $0.to == "My location" ? "" : $0.to } ?? ""
     let city = TripActivityAttributes.CityTrip(
       now: current, next: next, turn: turn, legs: trip.legs.map { max(1, $0.minutes) },
       later: later.map { "Next \(CityBadge(line: $0.line ?? ride?.line ?? "", styles: styles).text) \(clockTime($0.startAt))" } ?? "",
-      destination: trip.legs.last.map { $0.to == "My location" ? "" : $0.to } ?? "")
+      destination: destination)
     attributes = TripActivityAttributes(
       tripId: id, badge: "", lineName: "All SF", badgeColor: .neutral, badgeTextColor: .white,
-      headsign: "", originId: "", originName: "", destinationId: "", destinationName: "", vehicleKind: "")
+      headsign: "", originId: "", originName: "", destinationId: "", destinationName: destination, vehicleKind: "")
     state = .init(boardAt: current.until, arriveAt: date(arrive), vehicleLabel: "", status: "estimated", whereText: "", city: city)
   }
 }
