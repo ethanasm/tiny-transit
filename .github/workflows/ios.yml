@@ -40,6 +40,14 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
+        # copy-release-map.py bundles z0–z3 and detail.json. The app fetches
+        # larger WebP tiles on demand. Keep all directories and other files.
+        with: &simulator-checkout
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/web/public/sf/z[4-6]/[0-9]*_[0-9]*.webp
+            */
       - name: Select Xcode 27.2
         run: |
           xcode=/Applications/Xcode_27.2.app
@@ -103,6 +111,7 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
+        with: *simulator-checkout
       - name: Select Xcode 26.6
         run: |
           sudo xcode-select -s /Applications/Xcode_26.6.app
