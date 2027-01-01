@@ -4,7 +4,7 @@
 // link for every stop due in 3 to 20 minutes, from every third pair. "Without positions" goes by the predictions
 // alone, as the first version did. A link ends too soon when the vehicle says afterwards that the stop is still
 // ahead, or when Muni's predictions do and the vehicle hasn't said that it came. (They go on for a vehicle that waits
-// at the end of the line.)
+// at the end of the line.) With positions, "still open though it had come" is 0 by design: one report says both.
 import { readdirSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { decodeFeed } from "../../shared/src/gtfsrt";
