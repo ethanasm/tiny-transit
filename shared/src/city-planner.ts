@@ -48,8 +48,19 @@ export type Leg = {
    */
   startAt?: number;
   endAt?: number;
-  /** On a ride after a change: seconds to spare once the rider is at the stop, with an allowance for times that are a little off. */
+  /**
+   * On a ride after a change: seconds to spare once the rider is at the stop, with an allowance for times that
+   * are a little off. Below zero it eats into the allowance and can still be made. Once the rider is off the
+   * first ride, there is no allowance.
+   */
   margin?: number;
+  /** On a ride after a change, or from the timetable: when the one that it takes the place of was to leave, which can't be made or isn't coming. */
+  missed?: number;
+  /**
+   * Once started, for the rider's own bus: it no longer stops at `to`, and this is the last stop of its trip before
+   * there. Its times after that are the last ones known, and the rest of the trip needs planning again.
+   */
+  short?: string;
   /** The times come from the timetable, as its bus is too far ahead to be predicted. */
   scheduled?: true;
   /** Where its train was last seen, a ride can't board before this. Only while waiting for it, and only when later than `startAt`. */

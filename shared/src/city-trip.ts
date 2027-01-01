@@ -2,6 +2,8 @@
 // and keeps up to date from Start until the rider gets there.
 import type { Boarding, Leg, Place, Point, Sighting, Trip, Vehicle } from "./city-planner";
 import { type Call, type Run, type Train, arrivesAt, duration, fresh, runs, vehiclesOnLines } from "./city-lines";
+import { ALLOWANCE } from "./city-journeys";
+import { busesOf, SHIFT, type Times } from "./city-bus-trip";
 import { doors } from "./city-doors";
 import { interpolate } from "./city-places";
 import { metres, PACE, PLATFORM, walksFrom } from "./city-walk";
@@ -214,6 +216,10 @@ function onRun(leg: Pick<Leg, "line" | "from" | "to">): Segment | undefined {
   }
 }
 
+/** Seconds that a walk takes. After a ride on a trip with a bus they are exact, as the seconds to spare at a change are. */
+const onFoot = (legs: Leg[], i: number) => legs.some(l => l.mode === "bus") && legs.slice(0, i).some(l => l.kind === "ride")
+  ? Math.round(legs[i]!.metres / PACE * 60) : legs[i]!.minutes * 60;
+
 /**
  * Give every leg its start and end. The first walk starts at the last moment that still makes the
  * train, or now if that has passed; everything after the first train follows straight on. A walk
@@ -235,7 +241,8 @@ export function schedule(legs: Leg[], now: number, from = 0, walking = false): L
       if (i === 0 && next?.vehicleId && next.startAt !== undefined) {
         startAt = Math.max(now, next.startAt - (leg.minutes + (next.platform ?? 0)) * 60);
       }
-      out.push({ ...leg, startAt, endAt: startAt + leg.minutes * 60 });
+      const length = onFoot(legs, i);
+      out.push({ ...leg, startAt, endAt: startAt + length });
     }
     clock = Math.max(clock, out[i]!.endAt!);
   }
@@ -282,6 +289,62 @@ export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehi
   // When the rider is free to take the next leg.
   let clock = now;
   let boarded = false, walking = false;
+  const buses = trip.legs.some(l => l.mode === "bus") ? busesOf(trip, vehicles, now) : undefined;
+  /** The ride that the rider changes from, while it is still to come or under way. */
+  let before: Leg | undefined;
+  const stairs = (leg: Leg, call: "start" | "end") => {
+    const on = onRun(leg);
+    return on ? atStop(on.run, on.run.calls[on[call]]!) * 60 : 0;
+  };
+  /** Seconds from the end of the walk to when the rider can board, and what to allow for the times of both rides. */
+  const needs = (leg: Leg) => (before ? stairs(before, "end") : 0) + stairs(leg, "start");
+  const allowance = (predicted?: boolean) => !before ? 0 : before.predicted && predicted ? ALLOWANCE.predicted : ALLOWANCE.other;
+  const spare = (leg: Leg, at: number) => leg.startAt === undefined || before?.short ? undefined : Math.floor(leg.startAt - at - needs(leg) - allowance(leg.predicted));
+
+  /**
+   * A ride on a bus, or the second ride of a trip with one. The rider keeps the vehicle they have for as long as it
+   * can be caught, and once they are at its stop (`theirs`, as is the trip's first) until they say otherwise.
+   */
+  function withBus(leg: Leg, on: boolean, at: number, theirs: boolean): Leg {
+    const bus = leg.mode === "bus" ? buses! : undefined;
+    const later = (ride: Leg, from: number) => ({ ...ride, later: bus ? bus.later(ride, from) : laterFor(ride, fleet, now, from) });
+    // One that nobody predicts any more keeps its last times, but they are no longer predictions.
+    const last = { ...leg, predicted: false };
+    if (on) return later({ ...last, ...bus!.aboard(leg) }, now);
+    const own = bus ? bus.own(leg) : trainTimes(leg);
+    const mine: Leg = { ...last, ...own };
+    const ready = at + needs(leg);
+    // Out of the reports, a live one keeps its last times. One from the timetable has to be there still.
+    const coming = own ? !own.short : !!leg.vehicleId;
+    if ((theirs && leg.vehicleId) || (coming && mine.startAt! >= ready)) return later(mine, Math.max(now, mine.startAt! + 1));
+    const next = (bus ? bus.next(leg, ready) : trainsFrom(leg, ready)).find(t => t.startAt >= ready + allowance(t.predicted));
+    // A time that was only an estimate can't be missed.
+    const was = leg.vehicleId || leg.scheduled ? leg.startAt : undefined;
+    const missed = was !== undefined && (!next || next.startAt > was + 60) ? was : leg.missed;
+    if (next) {
+      const taken: Leg = { ...leg, ...next, missed, short: undefined, wait: Math.max(0, Math.floor((next.startAt - at) / 60)), minutes: Math.max(1, Math.round((next.endAt - next.startAt) / 60)) };
+      return later(taken, next.startAt + 1);
+    }
+    const { startAt: _a, endAt: _b, calls: _c, later: _d, train: _e, scheduled: _f, short: _g, ...rest } = leg;
+    return { ...rest, vehicleId: "", predicted: false, missed, wait: Math.ceil(needs(leg) / 60) + (ESTIMATED_WAIT[leg.mode] ?? 6) };
+  }
+  /** The ride's own train. One that is past the stop, or that turns back before the rider's, counts as just gone. */
+  function trainTimes(leg: Leg): Partial<Leg> | undefined {
+    const { run, start, end } = onRun(leg)!, a = run.calls[start]!, b = run.calls[end]!;
+    const own = leg.vehicleId ? (fleet.get(run) ?? []).filter(t => t.fix.id === leg.vehicleId) : [];
+    const [mine] = own.flatMap(train => {
+      const at = train.end < b.s ? undefined : arrivesAt(run, train, a, now)?.at;
+      const off = Math.abs((at ?? Infinity) - (leg.startAt ?? now));
+      return off < SHIFT ? [{ train, off }] : [];
+    }).sort((x, y) => x.off - y.off);
+    if (mine) return timed(run, mine.train, start, end, now);
+    return own.some(t => t.s > a.s + 0.35 || t.end < b.s || (!arrivesAt(run, t, a, now) && arrivesAt(run, t, b, now))) ? { startAt: Math.min(leg.startAt!, Math.round(now) - 1) } : undefined;
+  }
+  function trainsFrom(leg: Leg, ready: number): Times[] {
+    const { run, start, end } = onRun(leg)!;
+    return boardings(run, fleet.get(run) ?? [], start, end, now, ready);
+  }
+
   for (let i = step; i < legs.length; i++) {
     const leg = legs[i]!;
     if (leg.kind === "walk") {
@@ -291,14 +354,21 @@ export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehi
       // Once under way a walk runs on the clock, set right by where the phone is when that is known.
       if (i === step) walking = leg.startAt !== undefined && leg.endAt !== undefined && leg.startAt <= now;
       if (left) {
-        legs[i] = { ...leg, minutes: left.minutes, metres: left.metres, path: left.path,
-          ...(walking && { endAt: Math.round(now) + left.minutes * 60 }) };
+        legs[i] = { ...leg, minutes: left.minutes, metres: left.metres, path: left.path };
+        if (walking) legs[i] = { ...legs[i]!, endAt: Math.round(now) + onFoot(legs, i) };
       }
-      clock = walking ? Math.max(clock, legs[i]!.endAt!) : clock + legs[i]!.minutes * 60;
+      const off = buses && i === step ? legs.slice(0, i).filter(l => l.kind === "ride").at(-1) : undefined;
+      // Off a train, the way up to the street comes first. Out there already, it is behind the rider.
+      const up = off && !(here && metres([here, off.path.at(-1)!]) > PLATFORM) ? stairs(off, "end") : 0;
+      // On a trip with a bus, the times of a later walk are from before this report.
+      clock = walking && (!buses || i === step) ? Math.max(clock, legs[i]!.endAt! + up) : clock + onFoot(legs, i) + up;
       continue;
     }
     const on = onRun(leg);
-    if (on) {
+    const change = buses && legs.slice(0, i).some(l => l.kind === "ride");
+    if (buses && (leg.mode === "bus" || (change && on && i > step))) {
+      legs[i] = withBus(leg, i === step && aboard, clock, i === step || !change);
+    } else if (on) {
       const { run, start, end } = on;
       const trains = fleet.get(run) ?? [];
       const mine = ownTrain(on, leg, fleet, now, i === step && aboard);
@@ -337,10 +407,14 @@ export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehi
         }
       }
     }
-    if (legs[i]!.vehicleId) legs[i] = { ...legs[i]!, train: trainOf(legs[i]!, fleet, now, i === step && aboard) };
+    if (change) legs[i] = { ...legs[i]!, margin: i === step ? undefined : spare(legs[i]!, clock) };
+    if (legs[i]!.vehicleId && leg.mode !== "bus") legs[i] = { ...legs[i]!, train: trainOf(legs[i]!, fleet, now, i === step && aboard) };
     boarded = true;
+    before = legs[i];
     const at = legs[i]!;
     clock = at.endAt ?? clock + (at.wait + at.minutes) * 60;
+    // Nobody gets off in the past, whatever the last report said.
+    if (buses) clock = Math.max(clock, now);
     // On a late train, a connection has to leave after the rider can be there.
     if (i === step && aboard) clock = Math.max(clock, at.calls?.at(-1)?.by ?? clock);
   }
