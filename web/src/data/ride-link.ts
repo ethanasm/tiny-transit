@@ -67,7 +67,10 @@ export interface Known {
   vehicle?: Watched;
   /** The agency's positions are behind. */
   stale: boolean;
-  /** When the server said so and when the link's time is up, both by this device's clock, in Unix seconds. */
+  /**
+   * When the server was asked and when the link's time is up, both by this device's clock, in Unix seconds. An answer
+   * can be held up, or the device can sleep before it is read, so neither counts from when it came.
+   */
   heard: number;
   until: number;
 }
@@ -79,22 +82,43 @@ export const linkIn = (hash: string): string | null => (LINK.test(hash.slice(1))
 const problems: Record<number, RideProblem> = { 401: "signed out", 402: "no subscription", 409: "passed", 429: "too many" };
 
 export async function shareRide(ride: Ride, store: KeyValue | null, now: number): Promise<Shared | RideProblem> {
-  let made: { link: string; key: string; expiresAt: number };
+  const mark = hold(store, now), known = signedIn(store);
   try {
-    const { vehicle, line, stop, direction, stopIndex } = ride;
+    const made = await ask(ride);
+    if (typeof made === "string") return made;
+    const shared = { ...made, line: ride.line, stop: ride.stop };
+    // Made for someone who has left since. Whoever is here now can't be shown it, and nobody else could end it.
+    if (isAway() || (mark && !holds(store, mark)) || (known && !signedIn(store))) {
+      void endRide(made.key, null, now);
+      return "signed out";
+    }
+    // One that can't be kept still works, and ends by itself. The screen has its key for as long as it is open.
+    keep(store, [...read(store), shared]);
+    return shared;
+  } finally {
+    if (mark && holds(store, mark)) keep(store, read(store).filter((r) => !("mark" in r && r.mark === mark)));
+  }
+}
+
+async function ask({ vehicle, line, stop, direction, stopIndex }: Ride): Promise<Pick<Shared, "link" | "key" | "expiresAt"> | RideProblem> {
+  try {
     const res = await fetch(PATH, { method: "POST", body: JSON.stringify({ vehicle, line, stop, direction, stopIndex }), signal: AbortSignal.timeout(TIMEOUT) });
     // A server in trouble may have made one first.
     if (!res.ok) return problems[res.status] ?? (res.status < 500 ? "unavailable" : "unsure");
-    made = Object(await res.json());
-    if (!LINK.test(made.link) || !LINK.test(made.key) || !Number.isFinite(made.expiresAt)) return "unsure";
+    const { link, key, expiresAt } = Object(await res.json());
+    return LINK.test(link) && LINK.test(key) && Number.isFinite(expiresAt) ? { link, key, expiresAt } : "unsure";
   } catch {
     return "unsure";
   }
-  const shared = { link: made.link, key: made.key, expiresAt: made.expiresAt, line: ride.line, stop: ride.stop };
-  // One that can't be kept still works, and ends by itself. The screen has its key for as long as it is open.
-  // Nor is it kept for the next person here, if the rider has signed out meanwhile.
-  if (signedIn(store)) keep(store, [...sharedRides(store, now), shared]);
-  return shared;
+}
+
+/**
+ * Stands among the rider's links while one is being made. Everything kept for a rider goes when they sign out or
+ * change, in this tab or another, so a mark that is gone means that the link isn't for whoever is here by now.
+ */
+interface Mark {
+  mark: string;
+  at: number;
 }
 
 function signedIn(store: KeyValue | null): boolean {
@@ -105,22 +129,37 @@ function signedIn(store: KeyValue | null): boolean {
   }
 }
 
+/** Null in a browser that keeps nothing, which has nothing to show the next person either. */
+function hold(store: KeyValue | null, now: number): string | null {
+  const mark = crypto.randomUUID();
+  // One from a page that was closed while it asked is no use to anyone.
+  keep(store, [...read(store).filter((r) => !("mark" in r) || now - r.at < 60), { mark, at: now }]);
+  return holds(store, mark) ? mark : null;
+}
+
+const holds = (store: KeyValue | null, mark: string) => read(store).some((r) => "mark" in r && r.mark === mark);
+
 /** The links made here whose time isn't up, oldest first. They may have ended sooner, by arriving. */
-export function sharedRides(store: KeyValue | null, now: number): Shared[] {
+export const sharedRides = (store: KeyValue | null, now: number): Shared[] => read(store).filter((r): r is Shared => !("mark" in r) && r.expiresAt > now);
+
+function read(store: KeyValue | null): (Shared | Mark)[] {
   try {
     const kept: unknown = JSON.parse(store?.getItem(RIDES_KEY) ?? "[]");
-    return (Array.isArray(kept) ? kept : []).filter((r): r is Shared => {
-      const { link, key, expiresAt, line, stop } = Object(r) as Partial<Record<keyof Shared, unknown>>;
-      return [link, key].every((s) => typeof s === "string" && LINK.test(s)) && typeof expiresAt === "number" && expiresAt > now && typeof line === "string" && typeof stop === "string";
+    return (Array.isArray(kept) ? kept : []).filter((r): r is Shared | Mark => {
+      const { link, key, expiresAt, line, stop, mark, at } = Object(r) as Partial<Record<keyof Shared | keyof Mark, unknown>>;
+      if (typeof mark === "string" && typeof at === "number") return true;
+      return [link, key].every((x) => typeof x === "string" && LINK.test(x)) && typeof expiresAt === "number" && typeof line === "string" && typeof stop === "string";
     });
   } catch {
     return [];
   }
 }
 
-function keep(store: KeyValue | null, rides: Shared[]): void {
+function keep(store: KeyValue | null, rides: (Shared | Mark)[]): void {
+  // A page that is on its way out would leave the last rider's for the next.
+  if (isAway()) return;
   try {
-    if (!isAway()) store?.setItem(RIDES_KEY, JSON.stringify(rides.slice(-MOST_KEPT)));
+    store?.setItem(RIDES_KEY, JSON.stringify(rides.slice(-MOST_KEPT)));
   } catch {
     // Full, or the browser keeps nothing.
   }
@@ -129,13 +168,14 @@ function keep(store: KeyValue | null, rides: Shared[]): void {
 /** False when the server couldn't be told, so people with the link can still see the vehicle. */
 export async function endRide(key: string, store: KeyValue | null, now: number): Promise<boolean> {
   try {
-    const res = await fetch(PATH, { method: "DELETE", headers: { "ride-key": key }, signal: AbortSignal.timeout(TIMEOUT) });
+    const res = await fetch(PATH, { method: "DELETE", headers: { "ride-key": key }, keepalive: true, signal: AbortSignal.timeout(TIMEOUT) });
     // 410: it had ended already.
     if (!res.ok && res.status !== 410) return false;
   } catch {
     return false;
   }
-  keep(store, sharedRides(store, now).filter((r) => r.key !== key));
+  const left = read(store).filter((r) => "mark" in r || (r.key !== key && r.expiresAt > now));
+  if (left.length < read(store).length) keep(store, left);
   return true;
 }
 
@@ -153,20 +193,29 @@ export function offline(before: Watching, now: number): Watching {
 
 const seconds = () => Math.floor(Date.now() / 1000);
 
-/** Asks where the vehicle is once. */
+/** Seconds after asking for which an answer still says how things are now. */
+const PROMPT = 10;
+
+/** Asks where the vehicle is once, or twice when the first answer was long in coming, as when the device slept meanwhile. */
 export async function look(link: string, before: Watching): Promise<Watching> {
   if (before.state === "ended") return before;
-  try {
-    const res = await fetch(PATH, { headers: { "ride-token": link }, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT) });
-    // 400 is for what can't be a link, and 404 for when sharing is switched off.
-    if ([400, 404, 410].includes(res.status)) return { state: "ended" };
-    if (!res.ok) throw new Error(`ride: HTTP ${res.status}`);
-    const { state, line, stop, stale, expiresAt, generatedAt, vehicle } = await res.json();
-    const heard = seconds(), known = { line, stop, stale, heard, until: heard + expiresAt - generatedAt };
-    return state === "live" && vehicle ? { state, known: { ...known, vehicle } } : { state: "unavailable", known };
-  } catch {
-    return offline(before, seconds());
+  let last = before;
+  for (let tries = 0; tries < 2; tries++) {
+    const asked = seconds();
+    try {
+      const res = await fetch(PATH, { headers: { "ride-token": link }, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT) });
+      // 400 is for what can't be a link, and 404 for when sharing is switched off.
+      if ([400, 404, 410].includes(res.status)) return { state: "ended" };
+      if (!res.ok) throw new Error(`ride: HTTP ${res.status}`);
+      const { state, line, stop, stale, expiresAt, generatedAt, vehicle } = await res.json();
+      const known = { line, stop, stale, heard: asked, until: asked + expiresAt - generatedAt };
+      last = state === "live" && vehicle ? { state, known: { ...known, vehicle } } : { state: "unavailable", known };
+      if (seconds() - asked <= PROMPT) return seconds() < known.until ? last : { state: "ended" };
+    } catch {
+      break;
+    }
   }
+  return offline(last, seconds());
 }
 
 /** Seconds between looks, as on the map. */

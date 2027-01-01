@@ -87,14 +87,59 @@ describe("sharing a ride", () => {
     expect(await endRide(KEY, store, T)).toBe(true);
   });
 
-  it("keeps nothing for the next person when the rider signs out meanwhile", async () => {
-    const store = memory();
-    answer = () => {
-      delete store.values[ACCOUNT_KEY];
-      return Response.json({ link: LINK, key: KEY, expiresAt: T + 7200 }, { status: 201 });
+  describe("when the rider changes before the answer comes", () => {
+    const made = (key = KEY) => Response.json({ link: LINK, key, expiresAt: T + 7200 }, { status: 201 });
+    /** As signing out does, in this tab or in another. */
+    const leave = (store: ReturnType<typeof memory>) => {
+      for (const key of [...PLACE_KEYS, ACCOUNT_KEY]) delete store.values[key];
     };
-    expect(await shareRide(N, store, T)).toMatchObject({ key: KEY });
-    expect(store.values).toEqual({});
+    const slow = async (meanwhile: (store: ReturnType<typeof memory>) => void | Promise<void>) => {
+      const store = memory();
+      answer = async () => {
+        answer = () => Response.json({ ended: true });
+        await meanwhile(store);
+        return made();
+      };
+      return { store, got: await shareRide(N, store, T) };
+    };
+
+    it("keeps nothing for the next one, and ends the link", async () => {
+      for (const next of [false, true]) {
+        calls = [];
+        const { store, got } = await slow((s) => {
+          leave(s);
+          if (next) s.values[ACCOUNT_KEY] = "1";
+        });
+        expect(got).toBe("signed out");
+        expect(sharedRides(store, T)).toEqual([]);
+        expect(store.values[RIDES_KEY]).toBeUndefined();
+        expect(calls[1]![1]).toMatchObject({ method: "DELETE", headers: { "ride-key": KEY } });
+      }
+    });
+
+    it("leaves the next one's own rides alone", async () => {
+      const key = "c".repeat(22);
+      const { store, got } = await slow(async (s) => {
+        leave(s);
+        s.values[ACCOUNT_KEY] = "1";
+        answer = () => made(key);
+        await shareRide(N, s, T);
+      });
+      expect(got).toBe("signed out");
+      expect(sharedRides(store, T).map((r) => r.key)).toEqual([key]);
+    });
+
+    it("keeps both of two that the same rider asks for at once, and nothing of one that failed", async () => {
+      const key = "c".repeat(22);
+      const { store } = await slow(async (s) => {
+        answer = () => made(key);
+        await shareRide(N, s, T);
+        gives(409);
+        await shareRide(N, s, T);
+      });
+      expect(sharedRides(store, T).map((r) => r.key)).toEqual([key, KEY]);
+      expect(JSON.parse(store.values[RIDES_KEY]!)).toHaveLength(2);
+    });
   });
 
   it("is forgotten with the rider's places when they sign out", () => expect(PLACE_KEYS).toContain(RIDES_KEY));
@@ -128,6 +173,31 @@ describe("watching one", () => {
     expect(offline(old, T + 179)).toEqual(old);
     expect(offline(old, T + 180)).toEqual({ state: "offline", known });
     expect(offline(old, T + 7200)).toEqual({ state: "ended" });
+  });
+
+  it("counts an answer from when it was asked for, and asks again after a slow one", async () => {
+    const after = (ms: number, body: object) => () => {
+      vi.setSystemTime(Date.now() + ms);
+      return Response.json(body);
+    };
+    // A second left when the server wrote it, and two on the way.
+    answer = after(2_000, { ...answered, expiresAt: T + 1 });
+    expect(await look(LINK, first)).toEqual({ state: "ended" });
+    // The device slept: the link has ended since, or goes on, or the server can't be reached any more.
+    for (const [then, state] of [[() => new Response(null, { status: 410 }), "ended"], [after(1_000, answered), "live"], [() => Promise.reject(new TypeError("offline")), "offline"], [after(65_000, answered), "offline"]] as const) {
+      calls = [];
+      answer = () => {
+        answer = then;
+        return after(65_000, answered)();
+      };
+      expect((await look(LINK, first)).state).toBe(state);
+      expect(calls).toHaveLength(2);
+    }
+    answer = () => {
+      answer = () => Promise.reject(new TypeError("offline"));
+      return after(65_000, { ...answered, expiresAt: T + 60 })();
+    };
+    expect(await look(LINK, first)).toEqual({ state: "ended" });
   });
 
   it("ends for good", async () => {
