@@ -51,7 +51,6 @@ def lrv():
     b.append('<path d="M14 344.2H24.5L17.5 358H12.4V346Z" fill="#fff" opacity=".17"/><path d="M33 358L41 346.5" stroke="#0b0c0f" stroke-width="1"/>')
     b.append('<rect x="12" y="361.2" width="10.5" height="3.3" rx=".7" fill="#f5f7ff"/><rect x="37.5" y="361.2" width="10.5" height="3.3" rx=".7" fill="#f5f7ff"/>')
     b.append('<path d="M12 366H22.5M37.5 366H48" stroke="#ff5a3c" stroke-width=".9"/>')
-    b.append(f'<path d="M25.2 365V362.6A1.2 1.2 0 0 1 27.6 362.6V365M27.6 362.6A1.2 1.2 0 0 1 30 362.6V365M30 362.6A1.2 1.2 0 0 1 32.4 362.6V365M32.4 362.6A1.2 1.2 0 0 1 34.8 362.6V365" fill="none" stroke="{RED}" stroke-width="1"/>')
     b.append('<rect x="9.5" y="369.6" width="41" height="4.4" rx="1" fill="#2a2d34"/>')
     b.append(f'<rect x="23.5" y="372.5" width="13" height="7" rx="1.2" fill="#9ba0a8" stroke="{OUT}" stroke-width="1"/><circle cx="30" cy="376" r="1.9" fill="#3a3d44"/>')
     return svg(60, 382, "".join(b))
@@ -83,8 +82,6 @@ def bart_lead():
                  f'<circle cx="{cx}" cy="{y+40.2}" r="2" fill="#fff8dc" stroke="#b9a86a" stroke-width=".4"/><circle cx="{cx+.2*k}" cy="{y+35.8}" r="1.1" fill="#ffffff"/>')
     b.append(f'<path d="M27.6 {y+31}V{y+45}M42.4 {y+31}V{y+45}" stroke="#b5bbc3" stroke-width=".8"/>')         # centre door seams
     b.append(f'<rect x="20.5" y="{y+34}" width="3.2" height="3.2" rx=".5" fill="#eef0f3" stroke="#9aa0a8" stroke-width=".6"/>')
-    b.append(f'<path d="M31 {y+33.6}V{y+39.2}" stroke="#0a7abf" stroke-width="1.4" stroke-linecap="round"/><circle cx="33.1" cy="{y+37.3}" r="1.9" fill="none" stroke="#0a7abf" stroke-width="1.3"/>'
-             f'<circle cx="37.7" cy="{y+37.3}" r="1.9" fill="none" stroke="{BLK}" stroke-width="1.3"/><path d="M39.6 {y+35.4}V{y+39.2}" stroke="{BLK}" stroke-width="1.4" stroke-linecap="round"/>')   # ba logo
     b.append(f'<rect x="14" y="{y+44.2}" width="42" height="5" rx="1" fill="#3a3d44"/>')
     b.append(f'<rect x="28.5" y="{y+46.5}" width="13" height="8.5" rx="1.2" fill="#2a2d34" stroke="{OUT}" stroke-width="1"/><circle cx="35" cy="{y+50.6}" r="2" fill="#565a62"/><rect x="31.5" y="{y+54.4}" width="7" height="2.8" fill="#f08a1c"/>')
     return svg(70, y + 58, "".join(b))
