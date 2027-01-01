@@ -5,7 +5,7 @@ import packed from "../data/city-timetable.json";
 import { problems } from "../../tools/city/journey-check";
 import { packTimes, stopsKey } from "./city-bus-times";
 import { sailings } from "./city-journeys";
-import { type BusRoute, journeys, locate, type Place, setBuses, setCancelled, setTimetable, type Timetable, type Trip, trips, type Vehicle, working as feeds } from "./city-planner";
+import { type BusRoute, journeys, locate, type Place, prepare, setBuses, setCancelled, setTimetable, type Timetable, type Trip, trips, type Vehicle, working as feeds } from "./city-planner";
 import { doors } from "./city-doors";
 import { runs } from "./city-lines";
 import { scheduledTrips } from "./city-timetable";
@@ -61,6 +61,20 @@ describe("trips with buses on a recorded morning", () => {
     }
     const best = all.find(a => a.from.name === "Glen Park" && a.to.name === "Visitacion Valley")!.found[0]!;
     expect(lines(best)).toBe("Yellow/8BX");
+  });
+
+  it("are the same while and after an app gets ready for them, also if the routes come again", () => {
+    const { from, to, found } = all[0]!, steps = prepare(true);
+    for (let i = 0; i < 700; i++) steps.next();
+    setBuses(routes);
+    setTimetable(timetable);
+    expect(journeys(from, to, vehicles, now)).toEqual(found);
+    for (let i = 0; i < 700; i++) steps.next();
+    expect(journeys(from, to, vehicles, now)).toEqual(found);
+    expect([...steps].length).toBeGreaterThan(1000);
+    expect(journeys(from, to, vehicles, now)).toEqual(found);
+    // Without buses there is less to do.
+    expect([...prepare()].length).toBe(runs.reduce((n, run) => n + run.calls.length, 0));
   });
 
   it("are the train trips when buses are left out", () => {
