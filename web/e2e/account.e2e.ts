@@ -376,7 +376,7 @@ test("a session that ended by itself takes the recent places too, and someone ne
   expect(await kept(page)).not.toBeNull();
   await set("tt-account", "1");
   await page.goto("/?from=powell&to=castro");
-  await expect.poll(() => kept(page)).toBeNull();
+  await expect.poll(() => kept(page).catch(() => "loading")).toBeNull();
   await expect(recent(page)).toHaveCount(0);
   // Nor does signing in lead back to their trip.
   await bar(page).getByRole("button", { name: "Sign in" }).click();
@@ -403,8 +403,10 @@ test("a session found over while the search is open takes the places out of it, 
   await expect(search.getByRole("button", { name: /555 Market St/ })).toBeVisible();
   answer();
   // Neither the search nor the map behind it shows them.
+  await expect(search).toHaveCount(0);
   await expect(recent(page)).toHaveCount(0);
   expect(await kept(page)).toBeNull();
+  await page.getByRole("button", { name: "Where to?" }).click();
   for (const [field, name] of [["From", "Ferry Building"], ["To", "Castro"]] as const) {
     await search.getByLabel(field, { exact: true }).fill(name);
     await search.locator(".pk-place").first().click();
@@ -412,6 +414,73 @@ test("a session found over while the search is open takes the places out of it, 
   await expect(search).toHaveCount(0);
   expect(await kept(page)).not.toBeNull();
   expect(await kept(page)).not.toContain("555 Market St");
+});
+
+/** Plans Oracle Park to 555 Market St on All SF and leaves its options on screen. */
+async function openTrip(page: Page) {
+  await page.locator(".sf-where:visible").click();
+  const search = page.locator(".picker");
+  for (const [field, name] of [["To", "555 Market"], ["From", "Oracle Park"]] as const) {
+    await search.getByLabel(field, { exact: true }).fill(name);
+    await search.locator(".pk-sec.search .pk-place").first().click();
+  }
+  await expect(openedTrip(page)).toHaveAttribute("aria-label", /Oracle Park.*555 Market St/);
+}
+const openedTrip = (page: Page) => page.locator(".sf-from");
+/** All SF as it opens, with nobody's trip on it. */
+async function startsClean(page: Page) {
+  await expect(openedTrip(page)).toHaveCount(0);
+  await expect(page.locator(".sf-where:visible")).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(/555 Market|Oracle Park/);
+}
+
+for (const width of [390, 1280]) test(`an open trip goes when someone else signs in in another tab, ${width} wide`, async ({ page, context }) => {
+  await page.setViewportSize({ width, height: 844 });
+  await server(page, member);
+  await page.goto("/?signin=ok");
+  await expect(page.getByRole("button", { name: "Account", exact: true })).toBeVisible();
+  await openTrip(page);
+  // Not every trip leaves a recent place behind to take away.
+  await page.evaluate((key) => localStorage.removeItem(key), PLACES);
+  const other = await context.newPage();
+  await server(other, { ...member, identities: [{ provider: "google", email: "next@example.com" }] });
+  await other.goto("/");
+  // Another tab of the same rider leaves it alone.
+  await expect(other.getByRole("button", { name: "Account", exact: true })).toBeVisible();
+  await expect(openedTrip(page)).toBeVisible();
+  await other.goto("/?signin=ok");
+  await startsClean(page);
+});
+
+for (const width of [390, 1280]) test(`an open trip goes when the session turns out to be over, ${width} wide`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 });
+  await server(page, null);
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("tt-account", "1"));
+  let answer = () => {};
+  const asked = new Promise<void>((resolve) => answer = resolve);
+  await page.route("**/api/account", async (route) => {
+    await asked;
+    await route.fulfill({ json: signedOut });
+  });
+  await page.goto("/");
+  await openTrip(page);
+  answer();
+  await startsClean(page);
+  expect(await kept(page)).toBeNull();
+});
+
+test("a sign-in that failed after the session ran out is still explained once the page has started over", async ({ page }) => {
+  await server(page, signedOut);
+  await page.goto("/");
+  await page.evaluate(([key, value]) => {
+    localStorage.setItem(key!, value!);
+    localStorage.setItem("tt-account", "1");
+  }, [PLACES, JSON.stringify(visited)]);
+  await page.goto("/?signin=failed");
+  await expect.poll(() => kept(page).catch(() => "loading")).toBeNull();
+  await expect(dialog(page)).toContainText("We couldn’t sign you in.");
+  await expect(recent(page)).toHaveCount(0);
 });
 
 test("a session that ends while the map is open takes the places when the live map closes", async ({ page }) => {
@@ -429,7 +498,7 @@ test("a session that ends while the map is open takes the places when the live m
   // The next time it asks for live data.
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(bar(page)).toBeVisible();
-  await expect.poll(() => kept(page)).toBeNull();
+  await expect.poll(() => kept(page).catch(() => "loading")).toBeNull();
 });
 
 test("signing in where an earlier session had run out doesn't bring back the last person's places", async ({ page, context }) => {

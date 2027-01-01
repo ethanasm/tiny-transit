@@ -4,6 +4,16 @@ export const ACCOUNT_KEY = "tt-account";
 export const RECENTS_KEY = "tiny-transit:recent-places";
 /** Where a rider's commutes are kept, on this device alone. They go with the recent places. */
 export const COMMUTES_KEY = "tiny-transit:commutes";
-export const PLACE_KEYS = [RECENTS_KEY, COMMUTES_KEY];
-/** Sent on the page when its recent places are gone. */
-export const FORGOTTEN = "tt:places-forgotten";
+/** When a rider's places were last forgotten here. A page that started before then may still show their trip. */
+export const FORGOTTEN_KEY = "tt-forgotten";
+
+/** Where someone has been is not for whoever uses this browser next. Pages already open start again once they see it. */
+export function forgetPlaces(): void {
+  try {
+    localStorage.removeItem(RECENTS_KEY);
+    localStorage.removeItem(COMMUTES_KEY);
+    localStorage.setItem(FORGOTTEN_KEY, String(Date.now()));
+  } catch {
+    // The browser keeps nothing for us, or has no room: the places are gone either way.
+  }
+}
