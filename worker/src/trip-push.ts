@@ -29,11 +29,15 @@ export interface TrackedTrip {
   badges: Badges;
   /** When the phone last sent it. */
   at: number;
+  /** New each time that the phone sends it. */
+  revision: string;
   expiresAt: number;
   /** The card that the phone has. Left out until the first look at the trip, which works it out. */
   card?: Card;
   /** Updates sent so far. */
   sent: number;
+  /** When it ends if no train comes into sight. */
+  giveUp?: number;
 }
 
 export type Tracked = "ok" | "too many" | "full";
@@ -59,7 +63,7 @@ export const TICK = 30;
 export const MOST_PUSHES = 40;
 /** Six connections can be open at a time. */
 const AT_ONCE = 6;
-/** Updates for one trip after which only what the rider acts on is sent. */
+/** Updates for one trip after which only what the rider acts on is sent, and at the priority that Apple doesn't ration. */
 const PLENTY = 40;
 /** Apple refuses a key's token that is over an hour old, and a new one within 20 minutes. */
 const AUTH_SECONDS = 3_000;
@@ -110,7 +114,7 @@ async function route(request: Request, env: BillingEnv, data: TripData, deps: Bi
   const who = await subscriber(request, body, env, accounts, deps, now);
   if (who instanceof Response) return who;
   const expiresAt = Math.min(now + TRIP_SECONDS, who.until);
-  const kept = await data.trackTrip({ ...asked, key, maker: await makerOf(accounts.secret, who.id), at: now, expiresAt, sent: 0 });
+  const kept = await data.trackTrip({ ...asked, key, maker: await makerOf(accounts.secret, who.id), at: now, revision: crypto.randomUUID(), expiresAt, sent: 0 });
   if (kept === "too many") return json({ error: "too many trips" }, 429);
   return kept === "full" ? json({ error: "trip updates unavailable" }, 503) : json({ expiresAt });
 }
@@ -242,7 +246,7 @@ export class TripPushes {
     let why: string | undefined, waiting = false;
     try {
       const { vehicles, stale } = await this.deps.trains(now, trips.some((t) => t.trip.legs.some((l) => l.mode === "train")));
-      const { advance, cardOf, contentState, finished, worthTelling } = await import("./trip-card");
+      const { advance, cardOf, contentState, finished, giveUp, worthTelling } = await import("./trip-card");
       const due: { trip: TrackedTrip; urgent: boolean; over: boolean }[] = [];
       for (const was of trips) {
         try {
@@ -252,15 +256,17 @@ export class TripPushes {
           const { trip, progress } = advance(was.trip, was.progress, behind ? [] : vehicles, now);
           const card = cardOf(trip, progress, was.badges, now);
           if (!card || !has) {
-            store.remove(was.key);
+            if (store.get(was.key)?.revision === was.revision) store.remove(was.key);
             continue;
           }
           const next: TrackedTrip = { ...was, trip: behind ? was.trip : bare(trip), progress, card };
-          const over = finished(trip, progress, vehicles, now);
+          if (!card.guess) delete next.giveUp;
+          else if (!behind) next.giveUp ??= giveUp(card);
+          const over = finished(trip, progress, vehicles, now) || now >= (next.giveUp ?? Infinity);
           const tell = behind ? null : worthTelling(has, card, now);
-          if (over || tell === "now" || (tell && was.sent < PLENTY)) due.push({ trip: next, urgent: over || tell === "now", over });
+          if (over || tell === "now" || (tell && was.sent < PLENTY)) due.push({ trip: next, urgent: over || (tell === "now" && was.sent < PLENTY), over });
           // Without news for the phone, only what the next look needs. Most looks find nothing, and a day's writes are limited.
-          else if (!was.card || progress.step !== was.progress.step || progress.aboard !== was.progress.aboard) this.replace(was, { ...next, card: has });
+          else if (!was.card || progress.step !== was.progress.step || progress.aboard !== was.progress.aboard || next.giveUp !== was.giveUp) this.replace(was, { ...next, card: has });
         } catch (err) {
           // One trip's failure doesn't stop the rest.
           counts.failed++;
@@ -271,10 +277,12 @@ export class TripPushes {
       waiting = due.length > MOST_PUSHES;
       const auth = due.length ? await this.auth(sender, now) : "";
       const send = async ({ trip: t, urgent, over }: (typeof due)[number]) => {
+        // The phone has sent the trip again, or ended it, since this look began.
+        if (store.get(t.key)?.revision !== t.revision) return;
         const card = t.card!;
         const aps = {
           timestamp: now, event: over ? "end" : "update", "content-state": contentState(card, t.skew),
-          ...(over ? { "dismissal-date": now } : { "stale-date": card.turn + t.skew }),
+          ...(over ? { "dismissal-date": now + t.skew } : { "stale-date": card.turn + t.skew }),
         };
         const outcome = await this.push(t, { aps }, auth, urgent, over ? now + KEEP_END : Math.max(now + TICK, Math.min(t.expiresAt, card.arrive + 600)));
         if (outcome.kind === "failed") {
@@ -284,8 +292,12 @@ export class TripPushes {
           return;
         }
         const latest = store.get(t.key);
-        // The phone may have sent the trip again meanwhile, and that one wasn't told.
-        if (!latest || latest.at !== t.at || latest.token !== t.token) return;
+        if (!latest) return;
+        if (latest.revision !== t.revision) {
+          // Sent again meanwhile. The phone shows this card now, so the next look has to go by it.
+          if (latest.token === t.token && outcome.kind === "sent") store.put({ ...latest, card });
+          return;
+        }
         if (outcome.kind === "gone") counts.gone++;
         else if (over) counts.ended++;
         else counts.sent++;
@@ -306,7 +318,7 @@ export class TripPushes {
 
   /** Unless the phone has sent the trip again, or ended it, since `was` was read. */
   private replace(was: TrackedTrip, next: TrackedTrip): void {
-    if (this.deps.store.get(was.key)?.at === was.at) this.deps.store.put(next);
+    if (this.deps.store.get(was.key)?.revision === was.revision) this.deps.store.put(next);
   }
 
   private async auth(sender: Sender, now: number): Promise<string> {

@@ -66,10 +66,16 @@ struct UpdatedTrip: Encodable, Equatable, Sendable {
     skew = clock.date(forServerTime: 0).timeIntervalSince1970.rounded()
   }
 
+  /// Only the phone knows how the last walk goes.
+  private func lastWalkEnds(as other: Self) -> Bool {
+    guard step == legs.count - 1, let a = legs.last, let b = other.legs.last, a.kind == "walk" else { return true }
+    return abs((a.endAt ?? 0) - (b.endAt ?? 0)) < 60
+  }
+
   /// Whether it says the same as `other` but for times, which the Worker keeps up to date by itself.
   func sameRide(as other: Self) -> Bool {
     step == other.step && aboard == other.aboard && on == other.on && underway == other.underway && abs(skew - other.skew) < 5
-      && legs.map(\.line) == other.legs.map(\.line) && legs.map(\.vehicleId) == other.legs.map(\.vehicleId)
+      && lastWalkEnds(as: other) && legs.map(\.line) == other.legs.map(\.line) && legs.map(\.vehicleId) == other.legs.map(\.vehicleId)
   }
 }
 
@@ -97,16 +103,19 @@ final class TripUpdates {
 
   /// The key of the activity that the Worker has, so that it can still be ended after the app was closed.
   private static let keptKey = "tripUpdateKey"
+  /// The keys of trips that are over, until the Worker has heard.
+  private static let overKey = "tripUpdateKeysOver"
 
   init(access: Access, defaults: UserDefaults = .standard) {
     self.defaults = defaults
     available = ActivityPush.available
     let api = access.api
     put = { key, body in
+      let work = Task { try await access.asSubscriber { credential in try await api.updateTrip(key: key, body: body.by(credential), credential) } }
       // Riders start a trip and lock the phone. Its token comes a moment later.
-      let held = UIApplication.shared.beginBackgroundTask()
+      let held = UIApplication.shared.beginBackgroundTask { work.cancel() }
       defer { UIApplication.shared.endBackgroundTask(held) }
-      try await access.asSubscriber { credential in try await api.updateTrip(key: key, body: body.by(credential), credential) }
+      try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
     }
     drop = { try await api.endTripUpdates(key: $0) }
     wait = { try? await Task.sleep(for: .seconds(30)) }
@@ -129,10 +138,10 @@ final class TripUpdates {
     if let id, kept?["id"] == id, let key = kept?["key"] {
       self.key = key
     } else {
-      if let key = kept?["key"] { end(key) }
+      forget()
       key = Self.newKey()
-      defaults.removeObject(forKey: Self.keptKey)
     }
+    endOver()
     (activity, token, trip, sent, refused) = (id, nil, nil, nil, false)
   }
 
@@ -143,9 +152,20 @@ final class TripUpdates {
     send()
   }
 
+  /// The Worker has a trip.
+  var owes: Bool { available && defaults.dictionary(forKey: Self.keptKey) != nil }
+
+  /// nil when the rider wants no more updates, or for a trip that the Worker doesn't follow.
   func follow(_ trip: UpdatedTrip?) {
     guard activity != nil else { return }
     self.trip = trip
+    if trip == nil, owes {
+      sending?.cancel()
+      forget()
+      endOver()
+      // For when they want them again.
+      (key, sent) = (Self.newKey(), nil)
+    }
     send()
   }
 
@@ -173,12 +193,29 @@ final class TripUpdates {
     }
   }
 
-  private func end(_ key: String) {
-    let last = sending
+  private var over: [String] {
+    get { defaults.stringArray(forKey: Self.overKey) ?? [] }
+    set { defaults.set(newValue.isEmpty ? nil : newValue, forKey: Self.overKey) }
+  }
+
+  private func forget() {
+    if let key = (defaults.dictionary(forKey: Self.keptKey) as? [String: String])?["key"] { over.append(key) }
+    defaults.removeObject(forKey: Self.keptKey)
+  }
+
+  /// Without a signal, it is tried again with the next trip or launch.
+  private func endOver() {
+    let (keys, last) = (over, sending)
+    guard !keys.isEmpty else { return }
     Task {
       // After a trip that is still on its way there.
       await last?.value
-      try? await drop(key)
+      for key in keys {
+        do { try await drop(key) } catch let error as HTTPError where (400..<500).contains(error.status) && error.status != 429 {
+          // The Worker has no such thing.
+        } catch { continue }
+        over.removeAll { $0 == key }
+      }
     }
   }
 

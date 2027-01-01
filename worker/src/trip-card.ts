@@ -41,6 +41,8 @@ export interface Card {
   legs: number[];
   later: string;
   arrive: number;
+  /** A ride still to come has no train in sight, so the arrival moves on with the clock. Not sent. */
+  guess?: boolean;
 }
 
 const NEUTRAL: RGB = { r: 0x5b / 255, g: 0x62 / 255, b: 0x72 / 255 };
@@ -86,6 +88,9 @@ export function advance(trip: Trip, progress: Progress, vehicles: Vehicle[], now
 
 /** When a ride is over. One whose train runs late is not, even past its time. */
 const over = (leg: Leg) => Math.max(leg.endAt ?? 0, ...(leg.calls ?? []).slice(-1).map(passed));
+
+/** When to give up on a trip whose next train never came into sight, from the first arrival guessed. */
+export const giveUp = (card: Card) => card.arrive + LATE;
 
 /** Whether the trip has been over for long enough to take it off the phone. */
 export function finished(trip: Trip, { step, aboard }: Progress, vehicles: Vehicle[], now: number): boolean {
@@ -138,16 +143,19 @@ export function cardOf(trip: Trip, { step, aboard, underway }: Progress, badges:
   const later = aboard ? undefined : ride?.later?.[0];
   return {
     now: current, ...(next && { next }),
-    // A train that can't be there yet keeps the phone from turning to the ride too soon.
+    // Not as the iPhone has it, which goes by `startAt`: a train that can't be there yet keeps the phone from turning to the ride too soon.
     turn: Math.round(coming ? departs(coming)! : current.until),
     legs: legs.map((l) => Math.max(1, l.minutes)),
     later: later ? `Next ${badgeOf(later.line ?? ride!.line).text} ${clockTime(later.startAt)}` : "",
     arrive: Math.round(arrive),
+    ...(legs.slice(step).some((l, i) => l.kind === "ride" && !(i === 0 && aboard) && !tracked(l)) && { guess: true }),
   };
 }
 
 /** Seconds that a time has to move by before the phone is told. */
 const WORTH = 60;
+/** The same for an arrival that is only a guess. */
+const WORTH_GUESS = 600;
 /** A change this close to what it is about is sent at once. */
 const SOON = 900;
 
@@ -159,14 +167,17 @@ export function worthTelling(has: Card, card: Card, now: number): "now" | "soon"
   const shown = (c: Card) => now >= c.turn && c.next ? c.next : c.now;
   const a = shown(has), b = shown(card), turned = a === has.next;
   if (a.leg !== b.leg || a.unit !== b.unit || a.badge !== b.badge) return "now";
-  const moved = (x: number, y: number) => Math.abs(x - y) >= WORTH;
+  const moved = (x: number, y: number, worth = WORTH) => Math.abs(x - y) >= worth;
+  const arrival = has.guess && card.guess ? WORTH_GUESS : WORTH;
+  // Nothing to be on time for: it counts to a guess.
+  if (card.guess && b.unit === "to arrive") return moved(a.until, b.until, arrival) ? "soon" : null;
   if (moved(a.until, b.until) || (!turned && moved(has.turn, card.turn))) return b.until - now <= SOON ? "now" : "soon";
-  if (moved(has.arrive, card.arrive)) return "soon";
+  if (moved(has.arrive, card.arrive, arrival)) return "soon";
   if (b === card.next) return null;
   // It turned over by itself and has nothing after this, so give it that before the signal goes.
   if (turned) return card.next ? "soon" : null;
   const [c, d] = [has.next, card.next];
-  return c?.unit !== d?.unit || c?.badge !== d?.badge || (c && d && moved(c.until, d.until)) ? "soon" : null;
+  return c?.unit !== d?.unit || c?.badge !== d?.badge || (c && d && moved(c.until, d.until, d.unit === "to arrive" ? arrival : WORTH)) ? "soon" : null;
 }
 
 /** Seconds from 1970 to 2001, where Swift counts from. */

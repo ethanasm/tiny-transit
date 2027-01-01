@@ -80,7 +80,7 @@ async function person(subject = "google:1", pays = true) {
 }
 const put = (token: string, content: unknown = body(), key = KEY) => send("PUT", { authorization: `Bearer ${token}`, "trip-key": key }, content);
 /** A trip as the address would hand it over. */
-const tracked = (over: Partial<TrackedTrip> = {}, content: object = {}): TrackedTrip => ({ ...readTrip(body(content))!, key: "hash", maker: "me", at: now, expiresAt: now + TRIP_SECONDS, sent: 0, ...over });
+const tracked = (over: Partial<TrackedTrip> = {}, content: object = {}): TrackedTrip => ({ ...readTrip(body(content))!, key: "hash", maker: "me", at: now, revision: crypto.randomUUID(), expiresAt: now + TRIP_SECONDS, sent: 0, ...over });
 const tick = (at: number) => pushes.tick((now = at));
 const last = () => sent.at(-1)!;
 const SWIFT = 978_307_200;
@@ -257,9 +257,20 @@ describe("what the phone is told", () => {
     expect(t - T).toBeGreaterThanOrEqual(1680);
     expect(t - T).toBeLessThan(1740);
     expect(sent.map((s) => s.body.aps.event)).toEqual(["update", "end"]);
-    expect(last().body.aps).toMatchObject({ "dismissal-date": t });
+    expect(last().body.aps).toMatchObject({ "dismissal-date": t + 7 });
     expect(Number(last().headers["apns-expiration"])).toBeGreaterThan(t + 600);
     expect(rows.size).toBe(0);
+  });
+
+  it("is next to nothing while no train is in sight, and then that it is over", async () => {
+    vehicles = [];
+    pushes.track(tracked({}, { legs: [LEGS[0], { ...RIDE, vehicleId: "", startAt: undefined, endAt: undefined, calls: undefined }, LEGS[2]] }));
+    let t = T;
+    while (await tick(t)) t += TICK;
+    expect(t - T).toBeLessThan(2400);
+    expect(sent.length).toBeLessThan(6);
+    expect(sent.slice(0, -1).every((s) => s.headers["apns-priority"] === "5")).toBe(true);
+    expect(last().body.aps.event).toBe("end");
   });
 
   it("asks for Caltrain only for a trip with one", async () => {
@@ -313,13 +324,30 @@ describe("when something goes wrong", () => {
     };
     await tick(T + 60);
     expect(store.get("hash")).toMatchObject({ token: "cd".repeat(40), progress: { step: 1 } });
-    expect(store.get("hash")!.card).toBeUndefined();
     answer = () => {
       pushes.drop("hash");
       return new Response(null, { status: 200 });
     };
     await tick(T + 90);
     expect(rows.size).toBe(0);
+  });
+
+  it("doesn't put back what the phone has moved on from", async () => {
+    pushes = new TripPushes(env, {
+      store, log: () => {}, fetch: async () => { throw new Error("nothing to send"); },
+      // Sent again while the feeds are being asked.
+      trains: async () => (pushes.track(tracked({}, { step: 1 })), { vehicles }),
+    });
+    await tick(T + 60);
+    expect(store.get("hash")).toMatchObject({ progress: { step: 1 }, sent: 0 });
+    // Sent again while the old card is on its way: the phone shows that one now, and is put right.
+    pushes = make();
+    answer = () => (pushes.track(tracked({}, { step: 1 })), new Response());
+    pushes.track(tracked());
+    await tick(T + 90);
+    answer = () => new Response();
+    await tick(T + 120);
+    expect(sent.map((s) => s.body.aps["content-state"].city.now.leg)).toEqual([0, 1]);
   });
 
   it("lets go of every trip once switched off, run out or past its time", async () => {

@@ -68,6 +68,7 @@ struct CityActivity {
       }
     }
     let ride = leg.walking ? (trip.legs.indices.contains(progress.step + 1) ? trip.legs[progress.step + 1] : nil) : leg
+    // The Worker's card waits for a train that can't be there yet, which this one doesn't know of.
     // The time to be there is before the train leaves, and only then is the next stage due.
     let turn = progress.aboard || ride?.tracked != true ? current.until : ride?.startAt.map(date) ?? current.until
     let later = progress.aboard ? nil : ride?.later?.first

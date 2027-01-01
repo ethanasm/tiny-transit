@@ -11,6 +11,7 @@ struct TripUpdatesTests {
     var drops: [String] = []
     var errors: [any Error] = []
     var waits = 0
+    var offline = false
 
     func updates(_ defaults: UserDefaults) -> TripUpdates {
       TripUpdates(
@@ -20,7 +21,10 @@ struct TripUpdatesTests {
           self.puts.append((key, json ?? [:]))
           if !self.errors.isEmpty { throw self.errors.removeFirst() }
         },
-        drop: { self.drops.append($0) },
+        drop: {
+          self.drops.append($0)
+          if self.offline { throw URLError(.notConnectedToInternet) }
+        },
         wait: { await MainActor.run { self.waits += 1 } })
     }
 
@@ -34,7 +38,7 @@ struct TripUpdatesTests {
     return defaults
   }
 
-  private func trip(step: Int = 0, aboard: Bool = false, vehicle: String = "muni:1", mode: String = "metro", late: Double = 0) -> UpdatedTrip? {
+  private func trip(step: Int = 0, aboard: Bool = false, vehicle: String = "muni:1", mode: String = "metro", late: Double = 0, home: Double? = nil) -> UpdatedTrip? {
     let walk = CityPlanner.Leg(kind: "walk", from: "12 Secret Street", to: "Church", line: "", mode: "", destination: "", vehicleId: "",
                                path: [.init(x: 123.45, y: 6)], minutes: 3, stops: 0, wait: 0, metres: 230, startAt: 5060, endAt: 5240)
     let ride = CityPlanner.Leg(kind: "ride", from: "Church", to: "Powell", line: "K", mode: mode, destination: "Embarcadero", vehicleId: vehicle,
@@ -44,7 +48,9 @@ struct TripUpdatesTests {
     (progress.step, progress.aboard) = (step, aboard)
     var clock = ServerClock(monotonic: { 0 }, wall: { 5007 })
     clock.sync(5000)
-    return UpdatedTrip(trip: .init(legs: [walk, ride], minutes: 10, walking: 3, live: true), progress: progress, clock: clock, styles: [:])
+    var last = walk
+    last.endAt = home
+    return UpdatedTrip(trip: .init(legs: [walk, ride] + (home == nil ? [] : [last]), minutes: 10, walking: 3, live: true), progress: progress, clock: clock, styles: [:])
   }
 
   @Test func areNotAvailableYet() {
@@ -139,6 +145,41 @@ struct TripUpdatesTests {
     updates.track(nil)
     await worker.settle()
     #expect(worker.drops == [key])
+  }
+
+  @Test func sayWhenTheLastWalkTakesLonger() async {
+    let worker = Worker()
+    let updates = worker.updates(defaults())
+    updates.track("a")
+    updates.received(Data([1]), for: "a")
+    for home in [6000.0, 6030, 6100] {
+      updates.follow(trip(step: 2, home: home))
+      await worker.settle()
+    }
+    #expect(worker.puts.count == 2)
+  }
+
+  @Test func endWhenTheRiderWantsNoMoreAndOnceThereIsASignal() async {
+    let worker = Worker()
+    let defaults = defaults()
+    let updates = worker.updates(defaults)
+    updates.track("a")
+    updates.received(Data([1]), for: "a")
+    updates.follow(trip())
+    await worker.settle()
+    worker.offline = true
+    defaults.set(false, forKey: ActivityPush.key)
+    #expect(updates.owes)
+    updates.follow(nil)
+    await worker.settle()
+    let key = worker.puts[0].key
+    #expect(worker.drops == [key] && !updates.owes)
+    worker.offline = false
+    updates.track(nil)
+    await worker.settle()
+    updates.track(nil)
+    await worker.settle()
+    #expect(worker.drops == [key, key] && worker.puts.count == 1)
   }
 
   @Test func leaveOutTripsByBus() {
