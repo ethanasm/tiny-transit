@@ -29,7 +29,7 @@ let store: ReturnType<typeof memoryStore>;
 const make = () => new Poller({
   token: "tok", staticData, index, store, log: () => {},
   fetch: async (url) => {
-    const kind = url.includes("bart.gov") ? (url.includes("alerts") ? "bartAlerts" : "bart") : new URL(url).pathname.split("/").pop()!;
+    const kind = new URL(url).hostname === "api.bart.gov" ? (url.includes("alerts") ? "bartAlerts" : "bart") : new URL(url).pathname.split("/").pop()!;
     calls.push(kind);
     if (down.has(kind)) return new Response("no", { status: 503 });
     const regional = url.includes("agency=RG");
@@ -171,7 +171,7 @@ describe("the free map's data", () => {
 });
 
 describe("notices", () => {
-  const of = (...alerts: EncAlert[]) => noticesOf(decodeFeed(encodeFeed(T, { alerts })), "muni").items;
+  const of = (...alerts: EncAlert[]) => noticesOf(decodeFeed(encodeFeed(T, { alerts })), "muni", T).items;
 
   it("takes the English text, or the one without a language", () => {
     expect(of({ header: { es: "Desvío", en: "Detour" } })[0]!.header).toBe("Detour");
@@ -202,13 +202,26 @@ describe("notices", () => {
     expect(inForce(of({ header: { en: "x" } }), T)).toHaveLength(1);
   });
 
+  it("keeps the dates to come of a notice with many, and says what it shortened", () => {
+    const nights = Array.from({ length: 60 }, (_, i) => ({ start: T - 100 + (i - 59) * 86_400, end: T + 100 + (i - 59) * 86_400 }));
+    const got = of({ header: { en: "x" }, periods: nights });
+    expect(got[0]!.periods).toEqual([[T - 100, T + 100]]);
+    expect(inForce(got, T)).toHaveLength(1);
+    expect(got[0]).not.toHaveProperty("shortened");
+    expect(of({ header: { en: "x" }, periods: nights.slice(0, 59) })).toEqual([]);
+    const places = Array.from({ length: 101 }, () => ({ stopId: "16994" }));
+    const long = noticesOf(decodeFeed(encodeFeed(T, { alerts: [{ header: { en: "x" }, informed: places }] })), "muni", T);
+    expect(long.items[0]).toMatchObject({ shortened: true });
+    expect(long).not.toHaveProperty("cut");
+  });
+
   it("keeps the stored row small however much an agency sends", () => {
     const long = { en: "é".repeat(5_000) };
     const alerts: EncAlert[] = Array.from({ length: 400 }, (_, i) => ({ id: `${i}`, header: long, description: long, url: `https://x.y/${"a".repeat(2_000)}`, effect: 2,
       periods: Array.from({ length: 80 }, () => ({ start: T - 9, end: T + 9 })), informed: Array.from({ length: 150 }, () => ({ agencyId: "SF", routeId: "N", stopId: "16994", directionId: 1 })) }));
     const feed = decodeFeed(encodeFeed(T, { alerts }));
     for (const agency of ["muni", "bart"] as const) {
-      const got = noticesOf(feed, agency);
+      const got = noticesOf(feed, agency, T);
       expect(got.cut).toBe(true);
       expect(Buffer.byteLength(JSON.stringify(got.items))).toBeLessThanOrEqual(250_010);
       expect(got.items.length).toBeGreaterThan(5);

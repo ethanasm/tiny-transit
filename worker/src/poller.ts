@@ -430,7 +430,7 @@ export class Poller {
         } else if (feed === "muniAlerts" || feed === "bartAlerts") {
           // An empty list is good news, not a fault.
           const agency = feed === "muniAlerts" ? "muni" : "bart";
-          state.notices[agency] = { time: madeAt(decoded, now), ...noticesOf(decoded, agency) };
+          state.notices[agency] = { time: madeAt(decoded, now), ...noticesOf(decoded, agency, now) };
         } else if (feed === "regional") {
           if (direct) {
             state.caltrain = cityPositions(decoded, "caltrain", now, state.caltrain);

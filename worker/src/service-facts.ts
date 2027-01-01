@@ -27,6 +27,8 @@ export interface Notice {
   about: NoticeScope[];
   /** Unix seconds from and until when it holds, null for an open end. None at all: for as long as it is listed. */
   periods: [number | null, number | null][];
+  /** It names more places, or more dates far ahead, than we keep. */
+  shortened?: true;
 }
 
 /** One run of a Muni trip. A trip id comes back every day, so the day is part of which run it is. */
@@ -86,7 +88,7 @@ const OTHERS = /^(?!SF:)[A-Z0-9]{2}:/;
 const OTHER_AGENCY = /^(?!SF$)[A-Z0-9]{2}$/;
 const link = (url: string) => (url.length <= MOST_LINK && /^https?:\/\//i.test(url) && URL.canParse(url) ? url : undefined);
 
-export function noticesOf(feed: RtFeed, agency: NoticeAgency): Omit<Notices, "time"> {
+export function noticesOf(feed: RtFeed, agency: NoticeAgency, now: number): Omit<Notices, "time"> {
   const items: Notice[] = [], fits = room();
   let cutShort = false;
   for (const { id, alert } of feed.entities) {
@@ -94,6 +96,9 @@ export function noticesOf(feed: RtFeed, agency: NoticeAgency): Omit<Notices, "ti
     const ours = agency === "bart" ? alert.informed : alert.informed.filter((e) => !OTHER_AGENCY.test(e.agencyId) && ![e.routeId, e.stopId, e.trip?.routeId ?? "", e.trip?.tripId ?? ""].some((x) => OTHERS.test(x)));
     // All of it is about other agencies.
     if (alert.informed.length && !ours.length) continue;
+    // The next ones first, as only so many are kept. One whose dates are all past is over.
+    const periods = alert.periods.filter((p) => p.end === null || p.end > now).sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
+    if (alert.periods.length && !periods.length) continue;
     const about = ours.slice(0, MOST_ABOUT).map((e): NoticeScope => {
       const line = local(e.routeId || e.trip?.routeId || ""), stopId = local(e.stopId), tripId = local(e.trip?.tripId ?? "");
       const direction = way(e.directionId ?? e.trip?.directionId ?? null), stop = agency === "muni" ? names.get(stopId) : undefined;
@@ -108,11 +113,11 @@ export function noticesOf(feed: RtFeed, agency: NoticeAgency): Omit<Notices, "ti
       ...(effect && { effect }),
       // One about the whole agency already covers the rest.
       about: about.some((a) => !Object.keys(a).length) ? [] : about,
-      periods: alert.periods.slice(0, MOST_PERIODS).map((p) => [p.start, p.end]),
+      periods: periods.slice(0, MOST_PERIODS).map((p) => [p.start, p.end]),
+      ...((ours.length > MOST_ABOUT || periods.length > MOST_PERIODS) && { shortened: true }),
     };
-    const fit = fits(notice);
-    if (fit) items.push(notice);
-    if (!fit || ours.length > MOST_ABOUT || alert.periods.length > MOST_PERIODS) cutShort = true;
+    if (fits(notice)) items.push(notice);
+    else cutShort = true;
   }
   return cutShort ? { items, cut: true } : { items };
 }
