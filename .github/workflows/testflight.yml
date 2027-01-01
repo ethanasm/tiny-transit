@@ -53,7 +53,8 @@ run-name: >-
 # certificate limit and archives failed.
 #
 # Entitlements: an unsigned archive carries none, and the App Store profiles can't name our
-# domains. So a step after the archive signs the app ad hoc with ios/TinyTransit.entitlements,
+# domains. So a step after the archive signs the app ad hoc with ios/TinyTransit.entitlements
+# and its widget with ios/TinyTransitWidgets.entitlements,
 # and the export signs over that and adds its own (app ID, team, beta-reports-active). Apple
 # doesn't document that the export keeps ours, and an upload leaves nothing to check, so run
 # dry_run after adding a capability or changing Xcode. Even a dry run may change things at Apple:
@@ -452,10 +453,20 @@ jobs:
       - name: Give the archive its entitlements
         run: |
           app="$RUNNER_TEMP/TinyTransit.xcarchive/Products/Applications/TinyTransit.app"
+          widgets="$app/PlugIns/TinyTransitWidgets.appex"
           for part in "$app"/Frameworks/* "$app"/PlugIns/*.appex; do
-            if [ -e "$part" ]; then codesign --force --sign - "$part"; fi
+            if [ -e "$part" ] && [ "$part" != "$widgets" ]; then codesign --force --sign - "$part"; fi
           done
+          codesign --force --sign - --generate-entitlement-der --entitlements ios/TinyTransitWidgets.entitlements "$widgets"
           codesign --force --sign - --generate-entitlement-der --entitlements ios/TinyTransit.entitlements "$app"
+          # The two share files and a keychain through this group.
+          for bundle in "$app" "$widgets"; do
+            codesign -d --entitlements - --xml "$bundle" > "$RUNNER_TEMP/archived.plist"
+            if ! grep -F group.me.ethanasm.tinytransit "$RUNNER_TEMP/archived.plist" >/dev/null; then
+              echo "::error::The archived ${bundle##*/} lacks its App Group."
+              exit 1
+            fi
+          done
           codesign -d --entitlements - --xml "$app" > "$RUNNER_TEMP/archived.plist"
           for want in aps-environment com.apple.developer.applesignin webcredentials:tiny-transit.ethanasm.me; do
             if ! grep -F "$want" "$RUNNER_TEMP/archived.plist" >/dev/null; then
@@ -516,8 +527,9 @@ jobs:
               profile="$RUNNER_TEMP/profile.plist"
               codesign -d --entitlements - --xml "$bundle" > "$signed"
               security cms -D -i "$bundle/embedded.mobileprovision" > "$profile"
-              # What App Store Connect wants of both bundles, then what sign-in needs of the app.
-              wanted=("$signed application-identifier" "$signed beta-reports-active")
+              # What App Store Connect wants of both bundles and what they share, then what sign-in needs of the app.
+              wanted=("$signed application-identifier" "$signed beta-reports-active"
+                      "$signed group.me.ethanasm.tinytransit" "$profile group.me.ethanasm.tinytransit")
               case "$bundle" in
                 *.app) wanted+=("$signed com.apple.developer.applesignin" "$signed webcredentials:tiny-transit.ethanasm.me"
                                 "$profile com.apple.developer.applesignin" "$profile com.apple.developer.associated-domains") ;;
