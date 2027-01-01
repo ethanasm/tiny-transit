@@ -1,13 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PLACE_KEYS, RIDES_KEY } from "../ui/account-key";
-import { endRide, linkIn, look, rideAddress, sharedRides, shareRide, type Watching, watchRide } from "./ride-link";
+import { ACCOUNT_KEY, PLACE_KEYS, RIDES_KEY } from "../ui/account-key";
+import { endRide, linkIn, look, offline, rideAddress, sharedRides, shareRide, type Watching, watchRide } from "./ride-link";
 
 const LINK = "a".repeat(22), KEY = "b".repeat(22), T = 1_800_000_000;
 const N = { vehicle: "muni:2004", line: "N", direction: 1 as const, stop: "Powell" };
-const memory = (values: Record<string, string> = {}) => ({
+const memory = (values: Record<string, string> = { [ACCOUNT_KEY]: "1" }) => ({
   values, getItem: (k: string) => values[k] ?? null, setItem: (k: string, v: string) => void (values[k] = v),
 });
-const live = { state: "live", line: "N", stop: "Powell", stale: false, expiresAt: T + 7200, vehicle: { id: N.vehicle, line: "N", x: 1, y: 2, angle: 3, time: T } };
+const vehicle = { id: N.vehicle, line: "N", x: 1, y: 2, angle: 3, time: T };
+const answered = { generatedAt: T, state: "live", line: "N", stop: "Powell", stale: false, expiresAt: T + 7200, vehicle };
+const known = { line: "N", stop: "Powell", stale: false, heard: T, until: T + 7200 };
+const live: Watching = { state: "live", known: { ...known, vehicle } };
 
 let answer: () => Response | Promise<Response>;
 let calls: [string, RequestInit][];
@@ -51,13 +54,17 @@ describe("sharing a ride", () => {
   });
 
   it("says why there is none", async () => {
-    for (const [status, why] of [[401, "signed out"], [402, "no subscription"], [409, "passed"], [429, "too many"], [503, "unavailable"], [405, "unavailable"]] as const) {
+    for (const [status, why] of [[401, "signed out"], [402, "no subscription"], [409, "passed"], [429, "too many"], [503, "unsure"], [405, "unavailable"]] as const) {
       gives(status);
       expect(await shareRide(N, memory(), T)).toBe(why);
     }
     // The server may have made one before the answer was lost.
     fails();
     expect(await shareRide(N, memory(), T)).toBe("unsure");
+    for (const odd of [null, {}, { link: LINK, key: 4, expiresAt: T }]) {
+      gives(201, odd);
+      expect(await shareRide(N, memory(), T)).toBe("unsure");
+    }
   });
 
   it("works in a browser that keeps nothing, and passes over what it can't read", async () => {
@@ -80,43 +87,63 @@ describe("sharing a ride", () => {
     expect(await endRide(KEY, store, T)).toBe(true);
   });
 
+  it("keeps nothing for the next person when the rider signs out meanwhile", async () => {
+    const store = memory();
+    answer = () => {
+      delete store.values[ACCOUNT_KEY];
+      return Response.json({ link: LINK, key: KEY, expiresAt: T + 7200 }, { status: 201 });
+    };
+    expect(await shareRide(N, store, T)).toMatchObject({ key: KEY });
+    expect(store.values).toEqual({});
+  });
+
   it("is forgotten with the rider's places when they sign out", () => expect(PLACE_KEYS).toContain(RIDES_KEY));
 });
 
 describe("watching one", () => {
+  beforeEach(() => void vi.useFakeTimers({ now: T * 1000 }));
   const first: Watching = { state: "waiting" };
+
   it("shows the vehicle, and says so when nobody can say where it is", async () => {
-    gives(200, { ...live, generatedAt: T });
+    gives(200, answered);
     expect(await look(LINK, first)).toEqual(live);
     expect(calls[0]![1].headers).toEqual({ "ride-token": LINK });
-    gives(200, { ...live, state: "unavailable", vehicle: null });
-    expect(await look(LINK, live as Watching)).toEqual({ state: "unavailable", line: "N", stop: "Powell", stale: false, expiresAt: T + 7200 });
+    gives(200, { ...answered, state: "unavailable", vehicle: null });
+    expect(await look(LINK, live)).toEqual({ state: "unavailable", known });
   });
 
-  it("keeps the last it knew through an outage, but not as live", async () => {
+  it("goes by the time that is left, whatever this device's clock says", async () => {
+    vi.setSystemTime((T - 9_000) * 1000);
+    gives(200, answered);
+    expect(await look(LINK, first)).toMatchObject({ known: { heard: T - 9_000, until: T - 1_800 } });
+  });
+
+  it("says that it can't reach the server, and lets go of what it knew", async () => {
     fails();
-    expect(await look(LINK, first)).toEqual(first);
-    const offline = await look(LINK, live as Watching);
-    expect(offline).toEqual({ ...live, state: "offline" });
+    for (const before of [first, { state: "offline" } as const]) expect(await look(LINK, before)).toEqual({ state: "offline" });
+    expect(await look(LINK, { state: "unavailable", known })).toEqual({ state: "offline", known });
     gives(503);
-    expect(await look(LINK, offline)).toEqual(offline);
+    const old = await look(LINK, live);
+    expect(old).toEqual({ state: "offline", known: { ...known, vehicle } });
+    expect(offline(old, T + 179)).toEqual(old);
+    expect(offline(old, T + 180)).toEqual({ state: "offline", known });
+    expect(offline(old, T + 7200)).toEqual({ state: "ended" });
   });
 
   it("ends for good", async () => {
     for (const status of [410, 400, 404]) {
       gives(status);
-      expect(await look(LINK, live as Watching)).toEqual({ state: "ended" });
+      expect(await look(LINK, live)).toEqual({ state: "ended" });
     }
-    gives(200, live);
+    gives(200, answered);
     expect(await look(LINK, { state: "ended" })).toEqual({ state: "ended" });
   });
 
   it("looks every 15 seconds, rests while hidden, and stops at the end", async () => {
-    vi.useFakeTimers();
     let shown = () => {};
     const page = { hidden: false, addEventListener: (_: string, run: () => void) => void (shown = run), removeEventListener: vi.fn() };
     const seen: string[] = [];
-    gives(200, live);
+    gives(200, answered);
     watchRide(LINK, (w) => seen.push(w.state), page as unknown as Document);
     await vi.advanceTimersByTimeAsync(15_000);
     expect(seen).toEqual(["live", "live"]);
@@ -125,20 +152,22 @@ describe("watching one", () => {
     expect(calls).toHaveLength(2);
     page.hidden = false;
     shown();
+    // Until there is an answer.
+    expect(seen.at(-1)).toBe("offline");
     await vi.advanceTimersByTimeAsync(0);
     expect(calls).toHaveLength(3);
     gives(410);
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(seen).toEqual(["live", "live", "live", "ended"]);
+    expect(seen).toEqual(["live", "live", "offline", "live", "ended"]);
     expect(calls).toHaveLength(4);
     expect(page.removeEventListener).toHaveBeenCalled();
   });
 
   it("tells nothing more once it is stopped", async () => {
-    gives(200, live);
+    gives(200, answered);
     const show = vi.fn();
     watchRide(LINK, show, { hidden: false, addEventListener() {}, removeEventListener() {} } as unknown as Document)();
-    await new Promise((r) => setTimeout(r));
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(show).not.toHaveBeenCalled();
   });
 });

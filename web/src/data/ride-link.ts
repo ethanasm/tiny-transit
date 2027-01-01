@@ -1,13 +1,13 @@
 // Shared rides, as the page sees them: making a link, ending it, and watching the vehicle that one is for. The
 // server is in worker/src/share.ts, switched off, and no screen uses this yet. A link opens /r#<link>: what comes
 // after the # stays in the browser, so it is never in an address that the server or Cloudflare keeps.
-import { RIDES_KEY } from "../ui/account-key";
+import { ACCOUNT_KEY, RIDES_KEY } from "../ui/account-key";
 import type { KeyValue } from "../ui/places";
 
 const PATH = "/api/ride";
 const LINK = /^[\w-]{22}$/;
-/** Ten can be open at once. */
-const MOST_KEPT = 10;
+/** Ten can be open at once, and some of those kept have ended without this browser hearing of it. */
+const MOST_KEPT = 50;
 const TIMEOUT = 20_000;
 
 /** What to share: a vehicle on its way to a stop, as the map has them. `direction` is for Muni, `stopIndex` for buses. */
@@ -50,13 +50,26 @@ export interface Watched {
 
 /**
  * What to show someone with a link. `waiting`: nothing is known yet. `live` and `unavailable` are the server's word,
- * the second when the vehicle can't be told to be on that trip. `offline`: this browser can't reach the server, so
- * `vehicle` is the last that it heard of. `ended`: for good, and the same for a link that never was.
+ * the second when the vehicle can't be told to be on that trip. `offline`: this browser can't reach the server.
+ * `known` is then the last that it heard, without the vehicle once that is too old to show. `ended`: for good, and
+ * the same for a link that never was.
  */
 export type Watching =
   | { state: "waiting" | "ended" }
-  | { state: "live" | "offline"; line: string; stop: string; vehicle: Watched; stale: boolean; expiresAt: number }
-  | { state: "unavailable"; line: string; stop: string; stale: boolean; expiresAt: number };
+  | { state: "live"; known: Known & { vehicle: Watched } }
+  | { state: "unavailable"; known: Known }
+  | { state: "offline"; known?: Known };
+
+export interface Known {
+  line: string;
+  stop: string;
+  vehicle?: Watched;
+  /** The agency's positions are behind. */
+  stale: boolean;
+  /** When the server said so and when the link's time is up, both by this device's clock, in Unix seconds. */
+  heard: number;
+  until: number;
+}
 
 export const rideAddress = (origin: string, link: string) => `${origin}/r#${link}`;
 /** The link in an address, or null when there is none to ask the server for. */
@@ -69,15 +82,26 @@ export async function shareRide(ride: Ride, store: KeyValue | null, now: number)
   try {
     const { vehicle, line, stop, direction, stopIndex } = ride;
     const res = await fetch(PATH, { method: "POST", body: JSON.stringify({ vehicle, line, stop, direction, stopIndex }), signal: AbortSignal.timeout(TIMEOUT) });
-    if (!res.ok) return problems[res.status] ?? "unavailable";
-    made = await res.json();
+    // A server in trouble may have made one first.
+    if (!res.ok) return problems[res.status] ?? (res.status < 500 ? "unavailable" : "unsure");
+    made = Object(await res.json());
+    if (!LINK.test(made.link) || !LINK.test(made.key) || !Number.isFinite(made.expiresAt)) return "unsure";
   } catch {
     return "unsure";
   }
   const shared = { link: made.link, key: made.key, expiresAt: made.expiresAt, line: ride.line, stop: ride.stop };
   // One that can't be kept still works, and ends by itself. The screen has its key for as long as it is open.
-  keep(store, [...sharedRides(store, now), shared]);
+  // Nor is it kept for the next person here, if the rider has signed out meanwhile.
+  if (signedIn(store)) keep(store, [...sharedRides(store, now), shared]);
   return shared;
+}
+
+function signedIn(store: KeyValue | null): boolean {
+  try {
+    return store?.getItem(ACCOUNT_KEY) != null;
+  } catch {
+    return false;
+  }
 }
 
 /** The links made here whose time isn't up, oldest first. They may have ended sooner, by arriving. */
@@ -114,7 +138,21 @@ export async function endRide(key: string, store: KeyValue | null, now: number):
   return true;
 }
 
-/** Asks where the vehicle is once. What was known before is kept through an outage, though never as live. */
+/** Seconds for which a vehicle is still shown after the server was last heard. */
+const SHOWN_FOR = 180;
+
+/** What is left of what was known, when there is no word from the server. */
+export function offline(before: Watching, now: number): Watching {
+  if (before.state === "ended") return before;
+  if (before.state === "waiting" || !before.known) return { state: "offline" };
+  const { vehicle, ...known } = before.known;
+  if (now >= known.until) return { state: "ended" };
+  return { state: "offline", known: vehicle && now - known.heard < SHOWN_FOR ? { ...known, vehicle } : known };
+}
+
+const seconds = () => Math.floor(Date.now() / 1000);
+
+/** Asks where the vehicle is once. */
 export async function look(link: string, before: Watching): Promise<Watching> {
   if (before.state === "ended") return before;
   try {
@@ -122,10 +160,11 @@ export async function look(link: string, before: Watching): Promise<Watching> {
     // 400 is for what can't be a link, and 404 for when sharing is switched off.
     if ([400, 404, 410].includes(res.status)) return { state: "ended" };
     if (!res.ok) throw new Error(`ride: HTTP ${res.status}`);
-    const { state, line, stop, stale, expiresAt, vehicle } = await res.json();
-    return state === "live" && vehicle ? { state, line, stop, stale, expiresAt, vehicle } : { state: "unavailable", line, stop, stale, expiresAt };
+    const { state, line, stop, stale, expiresAt, generatedAt, vehicle } = await res.json();
+    const heard = seconds(), known = { line, stop, stale, heard, until: heard + expiresAt - generatedAt };
+    return state === "live" && vehicle ? { state, known: { ...known, vehicle } } : { state: "unavailable", known };
   } catch {
-    return before.state === "live" ? { ...before, state: "offline" } : before;
+    return offline(before, seconds());
   }
 }
 
@@ -133,22 +172,29 @@ export async function look(link: string, before: Watching): Promise<Watching> {
 const EVERY = 15;
 
 /**
- * Watches until the ride ends or the returned function is called, telling `show` of each change. It rests while the
+ * Watches until the ride ends or the returned function is called, telling `show` of each look. It rests while the
  * page is hidden, and looks at once when it is shown again.
  */
 export function watchRide(link: string, show: (watching: Watching) => void, page: Pick<Document, "hidden" | "addEventListener" | "removeEventListener"> = document): () => void {
-  let now: Watching = { state: "waiting" }, timer: ReturnType<typeof setTimeout> | undefined, looking = false, stopped = false;
+  let last: Watching = { state: "waiting" }, timer: ReturnType<typeof setTimeout> | undefined, looking = false, stopped = false;
   const next = async () => {
     clearTimeout(timer);
-    if (looking || stopped || page.hidden) return;
+    if (stopped || page.hidden) return;
+    // What was live before a long rest isn't any more, and the answer can take a while.
+    if (last.state === "live" && seconds() - last.known.heard > 3 * EVERY) tell(offline(last, seconds()));
+    if (looking || stopped) return;
     looking = true;
-    const seen = await look(link, now);
+    const seen = await look(link, last);
     looking = false;
     // `stopped` can have changed meanwhile.
     if (stopped) return;
-    show((now = seen));
+    if (seen.state !== "ended") timer = setTimeout(next, EVERY * 1000);
+    tell(seen);
+  };
+  const tell = (seen: Watching) => {
+    last = seen;
     if (seen.state === "ended") stop();
-    else timer = setTimeout(next, EVERY * 1000);
+    show(seen);
   };
   const stop = () => {
     stopped = true;
