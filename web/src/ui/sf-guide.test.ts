@@ -1,6 +1,7 @@
 import type { Leg, Trip } from "@tms/shared/city-planner";
 import { describe, expect, it } from "vitest";
-import { ahead, boarded, guide, nextRide, onNext, type Progress, slipped, trainNow } from "./sf-guide";
+import { ahead, boarded, slipped } from "@tms/shared/city-progress";
+import { guide, nextRide, onNext, type Progress, trainNow } from "./sf-guide";
 
 const now = 1_800_000_000;
 const leg = (over: Partial<Leg>): Leg => ({ kind: "walk", from: "Home", to: "Church", path: [], minutes: 4, metres: 300, line: "", mode: "",

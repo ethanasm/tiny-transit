@@ -14,7 +14,8 @@ import { badgeShape, clockTime, isLive } from "./format";
 import type { Located, SearchRequest, Step } from "./picker";
 import { type Endpoint, inCity, toCity } from "./places";
 import { button, el } from "./sf-elements";
-import { ahead, boarded, guide, named, nextRide, onNext, type Progress, rideOf, slipped, trainNow } from "./sf-guide";
+import { ahead, boarded, slipped } from "@tms/shared/city-progress";
+import { guide, named, nextRide, onNext, type Progress, rideOf, trainNow } from "./sf-guide";
 import { type NearbyView, nearbyPanel } from "./sf-nearby";
 import "./sf-trips.css";
 

@@ -271,8 +271,9 @@ export class Poller {
     return this.build(await this.update(now, "corridor"), now);
   }
 
-  async sfVehicles(now: number, buses: boolean | "regional" = false): Promise<CityFeed> {
-    const state = await this.update(now, "city");
+  /** `scope` "corridor" leaves the regional feed alone, and Caltrain with it. */
+  async sfVehicles(now: number, buses: boolean | "regional" = false, scope: Scope = "city"): Promise<CityFeed> {
+    const state = await this.update(now, scope);
     // Market already gets Muni and BART from its own snapshot. Reuse the
     // same regional poll as All SF without rebuilding the rail fleet.
     if (buses === "regional") {

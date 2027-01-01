@@ -1,0 +1,147 @@
+import Foundation
+import Testing
+@testable import TinyTransit
+
+@Suite("Trip updates")
+@MainActor
+struct TripUpdatesTests {
+  /// What the Worker was told, and how it answers.
+  @MainActor private final class Worker {
+    var puts: [(key: String, body: [String: Any])] = []
+    var drops: [String] = []
+    var errors: [any Error] = []
+    var waits = 0
+
+    func updates(_ defaults: UserDefaults) -> TripUpdates {
+      TripUpdates(
+        defaults: defaults,
+        put: { key, body in
+          let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(body)) as? [String: Any]
+          self.puts.append((key, json ?? [:]))
+          if !self.errors.isEmpty { throw self.errors.removeFirst() }
+        },
+        drop: { self.drops.append($0) },
+        wait: { await MainActor.run { self.waits += 1 } })
+    }
+
+    func settle() async { for _ in 0..<50 { await Task.yield() } }
+  }
+
+  private func defaults(on: Bool = true) -> UserDefaults {
+    let name = "TripUpdatesTests.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: name)!
+    defaults.set(on, forKey: ActivityPush.key)
+    return defaults
+  }
+
+  private func trip(step: Int = 0, aboard: Bool = false, vehicle: String = "muni:1", mode: String = "metro", late: Double = 0) -> UpdatedTrip? {
+    let walk = CityPlanner.Leg(kind: "walk", from: "12 Secret Street", to: "Church", line: "", mode: "", destination: "", vehicleId: "",
+                               path: [.init(x: 123.45, y: 6)], minutes: 3, stops: 0, wait: 0, metres: 230, startAt: 5060, endAt: 5240)
+    let ride = CityPlanner.Leg(kind: "ride", from: "Church", to: "Powell", line: "K", mode: mode, destination: "Embarcadero", vehicleId: vehicle,
+                               path: [.init(x: 123.45, y: 6)], minutes: 7, stops: 3, wait: -1, metres: 0, startAt: 5300 + late, endAt: 5720 + late,
+                               platform: 1, calls: [.init(name: "Powell", at: 5720 + late)])
+    var progress = TripProgress()
+    (progress.step, progress.aboard) = (step, aboard)
+    var clock = ServerClock(monotonic: { 0 }, wall: { 5007 })
+    clock.sync(5000)
+    return UpdatedTrip(trip: .init(legs: [walk, ride], minutes: 10, walking: 3, live: true), progress: progress, clock: clock, styles: [:])
+  }
+
+  @Test func areNotAvailableYet() {
+    #expect(!ActivityPush.available)
+    let updates = TripUpdates(access: Access(api: AccountAPI(baseURL: URL(string: "https://example.test")!), shop: SampleShop()), defaults: defaults())
+    #expect(!updates.enabled && updates.pushType == nil)
+  }
+
+  @Test func sendNothingUntilTheRiderWantsThem() async {
+    let worker = Worker()
+    let updates = worker.updates(defaults(on: false))
+    updates.track("a")
+    updates.received(Data([1]), for: "a")
+    updates.follow(trip())
+    await worker.settle()
+    #expect(worker.puts.isEmpty && updates.pushType == nil)
+  }
+
+  @Test func sayWhereTheTrainsAreAndNotWhereTheRiderLives() async throws {
+    let worker = Worker()
+    let updates = worker.updates(defaults())
+    updates.track("a")
+    updates.follow(trip())
+    await worker.settle()
+    #expect(worker.puts.isEmpty)
+    updates.received(Data([0xab, 0x01]), for: "a")
+    await worker.settle()
+    let (key, body) = try #require(worker.puts.first)
+    #expect(key.count == 43 && key.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") })
+    #expect(body["token"] as? String == "ab01" && body["skew"] as? Double == 7 && body["step"] as? Int == 0 && body["aboard"] as? Bool == false)
+    let text = String(decoding: try JSONSerialization.data(withJSONObject: body), as: UTF8.self)
+    #expect(text.contains("Powell") && text.contains("muni:1") && !text.contains("Secret") && !text.contains("123.45") && !text.contains("path"))
+    #expect(body["transaction"] == nil)
+  }
+
+  @Test func sendATripAgainOnlyWhenTheRideChanges() async {
+    let worker = Worker()
+    let updates = worker.updates(defaults())
+    updates.track("a")
+    updates.received(Data([1]), for: "a")
+    updates.follow(trip())
+    await worker.settle()
+    // The Worker sees a late train by itself.
+    updates.follow(trip(late: 120))
+    await worker.settle()
+    #expect(worker.puts.count == 1)
+    updates.follow(trip(vehicle: "muni:2"))
+    await worker.settle()
+    updates.follow(trip(step: 1, aboard: true, vehicle: "muni:2"))
+    await worker.settle()
+    updates.received(Data([2]), for: "a")
+    updates.received(Data([3]), for: "another")
+    await worker.settle()
+    #expect(worker.puts.count == 4 && Set(worker.puts.map(\.key)).count == 1 && worker.puts.last?.body["token"] as? String == "02")
+  }
+
+  @Test func tryAgainWithoutASignalButNotAfterANo() async {
+    let worker = Worker()
+    let updates = worker.updates(defaults())
+    worker.errors = [URLError(.notConnectedToInternet), HTTPError(status: 503), HTTPError(status: 402)]
+    updates.track("a")
+    updates.received(Data([1]), for: "a")
+    updates.follow(trip())
+    await worker.settle()
+    #expect(worker.puts.count == 3 && worker.waits == 2)
+    updates.follow(trip(step: 1))
+    await worker.settle()
+    #expect(worker.puts.count == 3)
+  }
+
+  @Test func endWithTheTripEvenIfTheAppWasClosedMeanwhile() async {
+    let worker = Worker()
+    let defaults = defaults()
+    var updates = worker.updates(defaults)
+    updates.track("a")
+    updates.received(Data([1]), for: "a")
+    updates.follow(trip())
+    await worker.settle()
+    let key = worker.puts[0].key
+    // Opened again with the trip still there: the same one to the Worker.
+    updates = worker.updates(defaults)
+    updates.track("a")
+    updates.received(Data([1]), for: "a")
+    updates.follow(trip())
+    await worker.settle()
+    #expect(worker.puts.map(\.key) == [key, key] && worker.drops.isEmpty)
+    // And again with it gone.
+    updates = worker.updates(defaults)
+    updates.track(nil)
+    await worker.settle()
+    #expect(worker.drops == [key])
+    updates.track(nil)
+    await worker.settle()
+    #expect(worker.drops == [key])
+  }
+
+  @Test func leaveOutTripsByBus() {
+    #expect(trip(mode: "bus") == nil && trip() != nil)
+  }
+}

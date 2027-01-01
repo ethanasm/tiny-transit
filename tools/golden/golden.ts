@@ -10,6 +10,7 @@ import { freshness } from "../../web/src/vehicles/freshness";
 import { placeVehicle } from "../../web/src/vehicles/place";
 import { motionGolden } from "./motion-golden";
 import { OneLine } from "./rows";
+import { tripCards } from "./trip-cards";
 import { uiGolden } from "./ui-golden";
 
 const root = new URL("../../", import.meta.url);
@@ -202,6 +203,7 @@ export function buildGolden(): Record<string, unknown> {
     "freshness.json": freshnessCases(fx),
     "placement.json": placementCases(fx, ms),
     "vehicle-info.json": vehicleInfoCases(fx),
+    "trip-cards.json": tripCards(),
     ...uiGolden(fx, ms),
     ...motionGolden(fx, ms),
   };

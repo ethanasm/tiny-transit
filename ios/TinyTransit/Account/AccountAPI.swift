@@ -39,6 +39,12 @@ struct AccountAPI: Sendable {
   private struct AccessAnswer: Decodable { let access: Bool }
   private struct Nothing: Decodable {}
 
+  /// Who is asking, where a pass isn't enough because it doesn't say.
+  enum Credential: Sendable {
+    case session(String)
+    case record(PurchaseRecord)
+  }
+
   let baseURL: URL
   private let send: Send
 
@@ -47,11 +53,12 @@ struct AccountAPI: Sendable {
     self.send = send
   }
 
-  private func call<T: Decodable>(_ method: String, _ path: String, token: String? = nil, body: [String: String]? = nil) async throws -> T {
+  private func call<T: Decodable>(_ method: String, _ path: String, token: String? = nil, headers: [String: String] = [:], body: (any Encodable)? = nil) async throws -> T {
     var request = URLRequest(url: baseURL.appending(path: "api").appending(path: path), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
     request.httpMethod = method
     request.httpShouldHandleCookies = false
     request.setValue("application/json", forHTTPHeaderField: "Accept")
+    for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
     if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
     if let body {
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -85,6 +92,13 @@ struct AccountAPI: Sendable {
 
   func signOut(token: String) async throws { let _: Nothing = try await call("POST", "auth/sign-out", token: token) }
   func deleteAccount(token: String) async throws { let _: Nothing = try await call("DELETE", "account", token: token) }
+
+  func updateTrip(key: String, body: UpdateRequest, _ credential: Credential) async throws {
+    let token: String? = if case .session(let token) = credential { token } else { nil }
+    let _: Nothing = try await call("PUT", "trip-updates", token: token, headers: ["trip-key": key], body: body)
+  }
+
+  func endTripUpdates(key: String) async throws { let _: Nothing = try await call("DELETE", "trip-updates", headers: ["trip-key": key]) }
 
   /// Google signs people in on a web page, which ends at `/signed-in`.
   func googlePage(challenge: String) -> URL {
