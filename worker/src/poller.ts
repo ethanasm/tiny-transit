@@ -274,9 +274,9 @@ export class Poller {
     return this.build(await this.update(now, "corridor"), now);
   }
 
-  /** `scope` "corridor" leaves the regional feed alone, and Caltrain with it. */
-  async sfVehicles(now: number, buses: boolean | "regional" = false, scope: Scope = "city"): Promise<CityFeed> {
-    const state = await this.update(now, scope);
+  /** `patient`: waits for Muni's predictions too, a second as for the others unless they are long out of date, for a screen that won't ask again soon (board.ts). `scope` "corridor" leaves the regional feed alone, and Caltrain with it. */
+  async sfVehicles(now: number, buses: boolean | "regional" = false, patient = false, scope: Scope = "city"): Promise<CityFeed> {
+    const state = await this.update(now, scope, patient ? ["muniPositions", "muniTrips", "bart", "regional"] : undefined);
     // Market already gets Muni and BART from its own snapshot. Reuse the
     // same regional poll as All SF without rebuilding the rail fleet.
     if (buses === "regional") {
@@ -417,7 +417,7 @@ export class Poller {
   }
 
   /** `only`: the feeds that this visitor has to wait for. */
-  private async update(now: number, scope: Scope, only?: readonly Feed[]): Promise<PollerState> {
+  private async update(now: number, scope: Scope, only?: readonly RequestFeed[]): Promise<PollerState> {
     const state = await this.load();
     const last: Record<RequestFeed, number | null> = { ...state.attempts, regional: state.positionBudget.caltrain, muniAlerts: null, bartAlerts: null };
     const feeds = reserve(state.attempts, state.positionBudget, now, scope, this.inflight);
@@ -431,7 +431,7 @@ export class Poller {
     // waits for them, and the corridor never waits for the regional feed.
     // Nobody here waits for notices.
     const skip = new Set<RequestFeed>([scope === "city" ? "muniTrips" : "regional", "muniAlerts", "bartAlerts"]);
-    await this.wait([...this.inflight.values()].filter((r) => (only ? isMain(r.feed) && only.includes(r.feed) : !skip.has(r.feed))));
+    await this.wait([...this.inflight.values()].filter((r) => (only ? only.includes(r.feed) : !skip.has(r.feed))));
     return state;
   }
 
