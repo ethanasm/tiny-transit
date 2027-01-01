@@ -207,7 +207,12 @@ describe("a started trip on two buses", () => {
       expect(slow([[sixteenth, 2900]], 1800)).toEqual([{ name: eddy, at: now + 1700 }, { name: work, at: now + 2900 }]);
       // Stuck before any of the stops ahead has a time.
       const stuck = follow(direct, step, true, [onward("v", "49", 0, [[corner, 2600]], 1700)], now + 1700);
-      expect(rides(stuck)[0]).toMatchObject({ endAt: now + 2600, predicted: false, short: undefined });
+      expect(rides(stuck)[0]).toMatchObject({ endAt: now + 2900, predicted: false, short: undefined });
+      expect(rides(stuck)[0]!.calls!.slice(-2)).toEqual([{ name: sixteenth, at: now + 2600 }, { name: work, at: now + 2900 }]);
+      // It passes the rider's stop by, and the rider isn't off it yet.
+      const skips = follow(direct, step, true, [onward("v", "49", 0, [[sixteenth, 2260], ["Mission St & 26th St", 2600]], 1700)], now + 1700);
+      expect(rides(skips)[0]).toMatchObject({ endAt: now + 2500, predicted: false, short: sixteenth });
+      expect(skips.minutes).toBeGreaterThan(10);
     });
   });
 

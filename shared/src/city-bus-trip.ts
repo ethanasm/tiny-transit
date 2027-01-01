@@ -105,22 +105,25 @@ export function busesOf(trip: Trip, vehicles: Vehicle[], now: number) {
    * were, and never before that one.
    */
   function onward(calls: NonNullable<Leg["calls"]>, by: number, until: number) {
-    return calls.map(({ name, at }) => ({ name, at: Math.max(at + by, until) }));
+    const shift = calls.length ? Math.max(by, until - calls[0]!.at) : by;
+    return calls.map(({ name, at }) => ({ name, at: at + shift }));
   }
 
   /** The ride's stops and their times once its bus has left. A stop that the bus has passed keeps the time it was last expected there. */
   function aboard(leg: Leg): Own | undefined {
     const mine = leg.calls && ownTrip(leg);
     if (!mine) return;
-    const { sailing, indexes, end, short, unsure } = mine, was = leg.calls!, at = placed(was, mine), last = indexes.at(-1)!;
+    const { sailing, indexes, end, short, unsure } = mine, was = leg.calls!, at = placed(was, mine);
+    // It may have times past the rider's stop, which it skips.
+    const last = (short ? indexes.filter(i => i < end) : indexes).at(-1)!;
     const cut = at.filter(i => i <= last).length;
     const calls = was.slice(0, cut).map((call, i) => {
       const k = indexes.indexOf(at[i]!);
       return { name: call.name, at: k >= 0 ? Math.round(sailing.at[k]!) : Math.min(call.at, Math.round(now) - 1) };
     });
-    const rest = was.slice(cut), until = Math.round(sailing.at.at(-1)!);
-    // Nobody knows about the stops after the one where it turns back.
-    calls.push(...unsure ? onward(rest, at[cut - 1] === last ? until - was[cut - 1]!.at : 0, until) : rest);
+    const rest = was.slice(cut), until = Math.round(sailing.at[indexes.indexOf(last)]!);
+    // Nobody knows about the stops after the one where it turns back, so those keep their times, if that isn't before it.
+    calls.push(...onward(rest, unsure && at[cut - 1] === last ? until - was[cut - 1]!.at : 0, until));
     const exit = indexes.indexOf(end);
     return { calls, endAt: calls.at(-1)!.at, predicted: exit >= 0 && sailing.predicted[exit]!, short };
   }
