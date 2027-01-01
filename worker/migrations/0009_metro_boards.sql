@@ -3,6 +3,7 @@
 -- Run it before METRO_BOARD is switched on. Until then nothing reads it.
 
 -- A code on a screen, waiting for a subscriber to type it in. Gone within the hour after its ten minutes.
+-- At most 50 at a time, so no more indexes: each would add a row written for every code.
 CREATE TABLE board_pairings (
   id TEXT PRIMARY KEY,
   -- Keyed with ACCOUNTS_SECRET, as a plain hash of six digits is no secret.
@@ -17,8 +18,6 @@ CREATE TABLE board_pairings (
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL
 );
-CREATE INDEX board_pairings_user ON board_pairings (user_id);
-CREATE INDEX board_pairings_expiry ON board_pairings (expires_at);
 
 CREATE TABLE board_displays (
   id TEXT PRIMARY KEY,

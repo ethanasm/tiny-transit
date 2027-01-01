@@ -14,6 +14,8 @@ const CITY: CityFeed = { vehicles: [], upcoming: [], stale: { muni: false, bart:
 
 let now: number, lines: string[], env: ServeEnv, d1: ReturnType<typeof testD1>, feeds: unknown[], down: boolean;
 let rider: string, riderId: string;
+/** Runs while the agencies are being asked. */
+let meanwhile: () => Promise<unknown>;
 
 const signIn = async (subject: string, free = true) => {
   const store = new AccountStore(d1.db);
@@ -28,6 +30,7 @@ beforeEach(async () => {
   lines = [];
   feeds = [];
   down = false;
+  meanwhile = async () => {};
   d1 = testD1();
   env = { BILLING_MODE: "test", TEST_PEOPLE: "*", METRO_BOARD: "on", ACCOUNTS: d1.db, ACCOUNTS_SECRET: SECRET, ASSETS: { fetch: async () => new Response("page") } };
   vi.spyOn(Date, "now").mockImplementation(() => now * 1000);
@@ -39,6 +42,7 @@ const send = (method: string, path: string, headers: Record<string, string> = {}
   serve(new Request(`${ORIGIN}/api/board${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), env, {
     sfVehicles: async (buses) => {
       feeds.push(buses);
+      await meanwhile();
       if (down) throw new Error("feeds are down");
       return CITY;
     },
@@ -102,7 +106,7 @@ describe("pairing", () => {
     const { code, key, expiresAt } = await start();
     expect(code).toMatch(/^\d{6}$/);
     expect(expiresAt).toBe(T + CODE_SECONDS);
-    expect(await json(await trade(key), 202)).toEqual({ state: "waiting", expiresAt });
+    expect(await json(await trade(key), 202)).toEqual({ state: "waiting", expiresAt, ask: 5 });
     now += 30;
     const found = await json<{ id: string }>(await find(code), 200);
     expect(found).toEqual({ id: expect.any(String), kind: "tv", startedAt: T });
@@ -146,6 +150,29 @@ describe("pairing", () => {
     expect((await confirm(late)).status).toBe(410);
     await start();
     expect(rows("board_pairings")).toBe(1);
+  });
+
+  it("gives a screen time to hear that its code was confirmed at the last moment, and has it ask less by then", async () => {
+    const { code, key } = await start();
+    const { id } = await json<{ id: string }>(await find(code), 200);
+    now += CODE_SECONDS - 1;
+    expect(await json(await trade(key), 202)).toMatchObject({ ask: 15 });
+    await json(await confirm(id), 200);
+    now += 15;
+    expect((await trade(key)).status).toBe(201);
+  });
+
+  it("keeps no place for a screen that never got its token", async () => {
+    for (let i = 0; i < MOST_PER_PERSON; i++) await paired();
+    now += CODE_SECONDS;
+    expect(await list()).toEqual([]);
+    const { token } = await paired();
+    // Any first read will do, even one that finds no subscription.
+    pay(riderId, 0);
+    expect((await read(token)).status).toBe(402);
+    now += CODE_SECONDS;
+    pay(riderId);
+    expect((await read(token)).status).toBe(200);
   });
 
   it("needs a subscriber, and from a browser the site's own page", async () => {
@@ -197,13 +224,13 @@ describe("limits", () => {
   });
 
   it("stops one address from taking all the codes, and says when they run out", async () => {
-    for (let i = 0; i < MOST_CODES_PER_SOURCE; i++) await start(`2001:db8:0:7::${i}`);
+    for (let i = 0; i < MOST_CODES_PER_SOURCE; i++) await start(`2001:db8:0:${i}::1`);
     expect((await send("POST", "/pair", { "cf-connecting-ip": "2001:db8:0:7:aaaa::1" }, { kind: "tv" })).status).toBe(429);
-    await start("2001:db8:0:8::1");
+    await start("2001:db8:1::1");
     const fill = d1.sqlite.prepare("INSERT INTO board_pairings (id, code_hash, key_hash, kind, source_hash, created_at, expires_at) VALUES (?1, ?1, ?1, 'tv', ?1, 0, ?2)");
     while (rows("board_pairings") < MOST_CODES * 0.8 - 1) fill.run(crypto.randomUUID(), T + 60);
     await start("192.0.2.1");
-    expect(events()).toContainEqual(expect.objectContaining({ event: "limit.warning", limit: "board_codes", used: 800, cap: MOST_CODES }));
+    expect(events()).toContainEqual(expect.objectContaining({ event: "limit.warning", limit: "board_codes", used: 40, cap: MOST_CODES }));
     while (rows("board_pairings") < MOST_CODES) fill.run(crypto.randomUUID(), T + 60);
     expect((await send("POST", "/pair", { "cf-connecting-ip": "192.0.2.2" }, { kind: "tv" })).status).toBe(503);
     expect(events()).toContainEqual(expect.objectContaining({ event: "board_codes_full", alert: "action" }));
@@ -225,17 +252,19 @@ describe("limits", () => {
   it("limits everyone's together", async () => {
     const other = await signIn("other");
     const fill = d1.sqlite.prepare("INSERT INTO board_displays VALUES (?1, ?1, ?2, 'tv', 0, 0, 0, ?3)");
-    for (let i = 0; i < MOST_DISPLAYS; i++) fill.run(String(i), other.userId, T + 99);
-    const { id } = await json<{ id: string }>(await find((await start()).code), 200);
+    for (let i = 0; i < MOST_DISPLAYS - 1; i++) fill.run(String(i), other.userId, T + 99);
+    const [id, last] = await Promise.all([0, 1].map(async () => (await json<{ id: string }>(await find((await start()).code), 200)).id)) as [string, string];
+    // The one that takes the last place hasn't started yet.
+    expect((await confirm(last)).status).toBe(200);
     expect((await confirm(id)).status).toBe(503);
     expect(events()).toContainEqual(expect.objectContaining({ event: "board_displays_full", used: MOST_DISPLAYS, alert: "action" }));
   });
 
   it("counts an IPv6 connection as one", () => {
-    expect(sourceOf("2001:0db8:0000:0007:1:2:3:4")).toBe("2001:db8:0:7");
-    expect(sourceOf("2001:db8:0:7::1")).toBe("2001:db8:0:7");
-    expect(sourceOf("2001:DB8::1")).toBe("2001:db8:0:0");
-    expect(sourceOf("::1")).toBe("0:0:0:0");
+    expect(sourceOf("2001:0db8:0000:0007:1:2:3:4")).toBe("2001:db8:0");
+    expect(sourceOf("2001:db8:0:7::1")).toBe("2001:db8:0");
+    expect(sourceOf("2001:DB8::1")).toBe("2001:db8:0");
+    expect(sourceOf("::1")).toBe("0:0:0");
     expect(sourceOf("203.0.113.7")).toBe("203.0.113.7");
   });
 });
@@ -268,6 +297,12 @@ describe("a screen's session", () => {
     await json(await send("DELETE", "", { "board-token": second }), 200);
     expect((await read(second)).status).toBe(401);
     expect(rows("board_displays")).toBe(0);
+  });
+
+  it("gives nothing when it is removed while the agencies are asked", async () => {
+    const { id, token } = await paired();
+    meanwhile = () => send("POST", "/remove", app(), { id });
+    expect((await read(token)).status).toBe(401);
   });
 
   it("never starts when it was removed before it could", async () => {
@@ -309,6 +344,7 @@ describe("a screen's session", () => {
 
   it("lasts while it is used, and 30 days after", async () => {
     const { token } = await paired();
+    await read(token);
     for (let day = 0; day < 3; day++) {
       now += DISPLAY_SECONDS - 1;
       expect((await read(token)).status).toBe(200);
@@ -343,11 +379,11 @@ describe("a screen's session", () => {
 it("says once an hour how many screens there are, but not beside the day's line", async () => {
   const { token } = await paired();
   await read(token);
-  await paired();
+  await read((await paired()).token);
   lines = [];
   const clear = () => clearBoards(env, { now: () => now, log: (l) => lines.push(l) });
   await clear();
-  expect(events()).toEqual([{ event: "limit.usage", limit: "board_displays", used: 2, cap: MOST_DISPLAYS, pct: 1, window: "open now", scope: "app", active: 2 }]);
+  expect(events()).toEqual([{ event: "limit.usage", limit: "board_displays", used: 2, cap: MOST_DISPLAYS, pct: 10, window: "open now", scope: "app", active: 2 }]);
   // At 16:17 UTC.
   now = Math.floor(T / 86_400) * 86_400 + 86_400 + 16 * 3_600 + 1_020;
   lines = [];

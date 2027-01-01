@@ -66,8 +66,8 @@ To undo it, take out `RIDE_LINKS`: every link stops working at once. Rows left b
 
 | Request | From | Answer |
 | --- | --- | --- |
-| `POST /api/board/pair` with `{"kind":"tv"}`, or `tablet`, `computer` or `phone` | Screen | 201 with the `code` to show, a `key` to keep, `expiresAt` and `ask`, the seconds between the next requests. 429 with ten codes open from one address |
-| `POST /api/board/session` with the header `board-key: <key>` | Screen | 202 while nobody has confirmed it, then 201 with a `token`, once. 410 when the code has run out or the key was used |
+| `POST /api/board/pair` with `{"kind":"tv"}`, or `tablet`, `computer` or `phone` | Screen | 201 with the `code` to show, a `key` to keep, `expiresAt` and `ask`, the seconds between the next requests. 429 with five codes open from one address. Renew a code that ran out twice at most, and then wait for someone to touch the screen |
+| `POST /api/board/session` with the header `board-key: <key>` | Screen | 202 with the next `ask` while nobody has confirmed it, then 201 with a `token`, once. 410 when the code has run out or the key was used |
 | `GET /api/board` with the header `board-token: <token>` | Screen | 200 with `city`, which is what `/api/sf-vehicles?buses=1` gives, and `refresh`, the seconds until the next read. 401 once it was removed, so pair again. 402 while there is no subscription, so keep the token and ask again later |
 | `DELETE /api/board` with the same header | Screen | Ends its session |
 | `POST /api/board/find` with `{"code":"482917"}` | Subscriber | 200 with the screen's `id`, `kind` and `startedAt`, to show before confirming. 404 for no such code, 429 after ten tries in 15 minutes, 402 without a subscription |
@@ -76,9 +76,9 @@ To undo it, take out `RIDE_LINKS`: every link stops working at once. Rows left b
 | `POST /api/board/remove` with `{"id":"…"}` | Subscriber | Ends that screen's session at once |
 
 - **The subscriber's requests** take the website's session cookie or the iPhone app's session in `Authorization`. A pass isn't enough, because it doesn't say whose it is. Someone who subscribed on iPhone and never signed in has to sign in first.
-- **A code** lasts ten minutes and works once. It opens nothing by itself: the session goes to whoever has the key, which never leaves the screen.
-- **A session** opens `GET /api/board` and nothing else. The subscription is looked up again every hour. It ends when it is removed, when the account is deleted, or after 30 days without the screen.
-- **The limits** are ten codes open from one address, 1,000 in all, five screens for one person and 200 in all. A screen that is always on makes 1,920 requests a day out of the Free plan's 100,000, so look at that before raising the last one.
+- **A code** lasts ten minutes, or a minute more once confirmed, and works once. It opens nothing by itself: the session goes to whoever has the key, which never leaves the screen.
+- **A session** opens `GET /api/board` and nothing else. The subscription is looked up again every hour. It ends when it is removed, when the account is deleted, or after 30 days without the screen. One that is never used ends after ten minutes.
+- **The limits** are five codes open from one address, 50 in all, five screens for one person and 20 in all. A screen that is always on makes 1,920 requests a day, so 20 take 38% of the Free plan's 100,000. Raise that one only with a bigger plan. Someone with ten addresses can keep all the codes taken, which stops new pairings and logs `board_codes_full`, but not the screens already paired.
 - **The tables** hold hashes of the codes, keys, tokens and addresses, never the things themselves. Codes and their addresses' hashes are deleted within the hour after they run out.
 - **It costs no extra 511 requests** beyond the usual limit, but a screen that is always on keeps the feeds running day and night.
 

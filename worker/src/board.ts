@@ -23,17 +23,22 @@ export interface BoardData {
 const PATH = "/api/board";
 /** How long a code can be typed in. */
 export const CODE_SECONDS = 600;
-/** Seconds between a screen's questions whether its code was confirmed. */
-const ASK_SECONDS = 5;
-/** Codes one address can have open at a time, and everyone together. Anyone can ask for one. */
-export const MOST_CODES_PER_SOURCE = 10;
-export const MOST_CODES = 1_000;
-/** Codes an account can look up in TRY_SECONDS. With every code in use, one look-up finds one in a thousand. */
+/** What is left of them, at the least, once the code is confirmed, so that the screen hears of it. */
+const CONFIRMED_SECONDS = 60;
+/** Seconds between a screen's questions whether its code was confirmed: fewer questions once the first minutes are over. */
+const askAfter = (age: number) => (age < 120 ? 5 : 15);
+/**
+ * Codes one address can have open at a time, and everyone together. Anyone can ask for one, and each request reads
+ * every open code. With 50, the Free plan's 100,000 requests a day end before its 5 million rows read or 100,000 written.
+ */
+export const MOST_CODES_PER_SOURCE = 5;
+export const MOST_CODES = 50;
+/** Codes an account can look up in TRY_SECONDS. With every code in use, one look-up in 20,000 finds one. */
 export const MOST_TRIES = 10;
 export const TRY_SECONDS = 900;
-/** Screens an account can have, and everyone together. One that is always on takes 1,920 of the Free plan's 100,000 requests a day. */
+/** Screens an account can have, and everyone together. One that is always on takes 1,920 of the Free plan's 100,000 requests a day, so 20 take 38% of them. */
 export const MOST_PER_PERSON = 5;
-export const MOST_DISPLAYS = 200;
+export const MOST_DISPLAYS = 20;
 const WARN_AT = 0.8;
 /** A screen that hasn't been on for this long has to be paired again. */
 export const DISPLAY_SECONDS = 30 * 86_400;
@@ -138,13 +143,13 @@ function newCode(): string {
   }
 }
 
-/** An IPv6 connection has 2^64 addresses or more to itself, so only what they share counts. */
+/** An IPv6 customer can have up to 2^80 addresses, so only the first 48 bits count, which they share. */
 export function sourceOf(address: string): string {
   if (!address.includes(":") || address.includes(".")) return address;
   const [head = "", tail] = address.toLowerCase().split("::");
   const start = head ? head.split(":") : [], end = tail ? tail.split(":") : [];
   const groups = tail === undefined ? start : [...start, ...Array<string>(Math.max(0, 8 - start.length - end.length)).fill("0"), ...end];
-  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":");
+  return groups.slice(0, 3).map((g) => g.replace(/^0+(?=.)/, "")).join(":");
 }
 
 async function pair(request: Request, accounts: AccountsConfig, boards: Boards, log: Log, now: number): Promise<Response> {
@@ -153,20 +158,20 @@ async function pair(request: Request, accounts: AccountsConfig, boards: Boards, 
   const { kind } = await readBody(request);
   if (typeof kind !== "string" || !KINDS.has(kind)) return json({ error: "bad request" }, 400);
   const source = await mac(accounts.secret, "board source", sourceOf(request.headers.get("cf-connecting-ip") ?? ""));
-  await boards.clearCodes(now);
-  const { all, own } = await boards.countCodes(source);
+  const { all, own, over } = await boards.countCodes(source, now);
   if (own >= MOST_CODES_PER_SOURCE) return json({ error: "too many codes" }, 429);
   if (all >= MOST_CODES) {
     log(JSON.stringify({ event: "board_codes_full", ...usage("board_codes", all, MOST_CODES), alert: "action" }));
     return json({ error: "Metro Board unavailable" }, 503);
   }
+  if (over) await boards.clearCodes(now);
   const key = randomToken(), keyHash = await sha256(key), expiresAt = now + CODE_SECONDS;
-  // Another screen may have the same code, at worst one time in a thousand.
+  // Another screen may have the same code, at worst one time in 20,000.
   for (let tries = 0; tries < 5; tries++) {
     const code = newCode();
     if (!(await boards.addCode(await codeHash(accounts, code), keyHash, kind, source, now, expiresAt))) continue;
-    if (all + 1 === warnAt(MOST_CODES)) log(JSON.stringify({ event: "limit.warning", ...usage("board_codes", all + 1, MOST_CODES), threshold: WARN_AT * 100 }));
-    return json({ code, key, expiresAt, ask: ASK_SECONDS }, 201);
+    if (all + 1 >= warnAt(MOST_CODES)) log(JSON.stringify({ event: "limit.warning", ...usage("board_codes", all + 1, MOST_CODES), threshold: WARN_AT * 100 }));
+    return json({ code, key, expiresAt, ask: askAfter(0) }, 201);
   }
   throw new Error("no free code");
 }
@@ -178,7 +183,7 @@ async function trade(request: Request, boards: Boards, now: number): Promise<Res
   const keyHash = await sha256(key);
   const found = await boards.waiting(keyHash, now);
   if (!found) return json({ error: "ended" }, 410);
-  if (!found.confirmed) return json({ state: "waiting", expiresAt: found.expiresAt }, 202);
+  if (!found.confirmed) return json({ state: "waiting", expiresAt: found.expiresAt, ask: askAfter(now - found.startedAt) }, 202);
   const token = randomToken();
   return (await boards.trade(keyHash, await sha256(token), now)) ? json({ token }, 201) : json({ error: "ended" }, 410);
 }
@@ -192,7 +197,7 @@ async function confirm(id: unknown, userId: string, access: (userId: string) => 
     log(JSON.stringify({ event: "board_displays_full", ...usage("board_displays", all, MOST_DISPLAYS), alert: "action" }));
     return json({ error: "Metro Board unavailable" }, 503);
   }
-  // It counts the person's screens again, as two can be confirmed at once.
+  // It counts again, as two can be confirmed at once.
   return (await boards.confirm(id, userId, now)) ? json({ confirmed: true }) : json({ error: "ended" }, 410);
 }
 
@@ -206,10 +211,17 @@ async function read(request: Request, boards: Boards, access: (userId: string) =
   if (display.checkedUntil <= now) {
     const until = await access(display.userId);
     // It stays paired, and carries on if they subscribe again within the 30 days.
-    if (until === null) return noPass();
+    if (until === null) {
+      // Its first read, which shows that it got its token.
+      if (display.checkedUntil === 0) await boards.seen(hash, now, now);
+      return noPass();
+    }
     await boards.seen(hash, now, Math.min(until, now + CHECK_SECONDS));
   }
-  return json({ generatedAt: now, refresh: REFRESH_SECONDS, city: await data.sfVehicles(true) });
+  const city = await data.sfVehicles(true);
+  // It may have been removed while the agencies were asked.
+  if (!(await boards.display(hash, now))) return json({ error: "not paired" }, 401);
+  return json({ generatedAt: now, refresh: REFRESH_SECONDS, city });
 }
 
 /** Once an hour: deletes what has run out, and logs how many screens there are, but for the run that writes the day's line: one run can't log both (billing/jobs.ts). */
@@ -230,7 +242,8 @@ export async function clearBoards(env: BillingEnv, overrides: Partial<Pick<Billi
   }
 }
 
-/** A person's screens, with those confirmed but not yet started. */
+/** Everyone's screens and a person's, with those confirmed but not yet started. */
+const ALL = `(SELECT COUNT(*) FROM board_displays WHERE expires_at > ?2) + (SELECT COUNT(*) FROM board_pairings WHERE user_id IS NOT NULL AND expires_at > ?2)`;
 const OWN = `(SELECT COUNT(*) FROM board_displays WHERE user_id = ?1 AND expires_at > ?2) + (SELECT COUNT(*) FROM board_pairings WHERE user_id = ?1 AND expires_at > ?2)`;
 
 class Boards {
@@ -249,8 +262,9 @@ class Boards {
   }
 
   /** Two asked for at the same moment can go one over a limit, which does no harm. */
-  async countCodes(source: string): Promise<{ all: number; own: number }> {
-    return (await this.db.prepare("SELECT COUNT(*) AS 'all', COUNT(CASE WHEN source_hash = ? THEN 1 END) AS own FROM board_pairings").bind(source).first<{ all: number; own: number }>())!;
+  async countCodes(source: string, now: number): Promise<{ all: number; own: number; over: number }> {
+    return (await this.db.prepare("SELECT COUNT(CASE WHEN expires_at > ?2 THEN 1 END) AS 'all', COUNT(CASE WHEN expires_at > ?2 AND source_hash = ?1 THEN 1 END) AS own, COUNT(CASE WHEN expires_at <= ?2 THEN 1 END) AS over FROM board_pairings")
+      .bind(source, now).first<{ all: number; own: number; over: number }>())!;
   }
 
   /** False when another screen has the code. */
@@ -272,27 +286,27 @@ class Boards {
   }
 
   async count(userId: string, now: number): Promise<{ all: number; own: number; active: number }> {
-    return (await this.db.prepare(`SELECT ${OWN} AS own, (SELECT COUNT(*) FROM board_displays) AS 'all', (SELECT COUNT(*) FROM board_displays WHERE seen_at > ?3) AS active`)
+    return (await this.db.prepare(`SELECT ${OWN} AS own, ${ALL} AS 'all', (SELECT COUNT(*) FROM board_displays WHERE seen_at > ?3) AS active`)
       .bind(userId, now, now - 2 * CHECK_SECONDS).first<{ all: number; own: number; active: number }>())!;
   }
 
   /** Only the first to confirm one gets it. */
   async confirm(id: string, userId: string, now: number): Promise<boolean> {
-    return (await this.db.prepare(`UPDATE board_pairings SET user_id = ?1 WHERE id = ?3 AND user_id IS NULL AND expires_at > ?2 AND ${OWN} < ?4 RETURNING id`)
-      .bind(userId, now, id, MOST_PER_PERSON).first()) !== null;
+    return (await this.db.prepare(`UPDATE board_pairings SET user_id = ?1, expires_at = MAX(expires_at, ?5) WHERE id = ?3 AND user_id IS NULL AND expires_at > ?2 AND ${OWN} < ?4 AND ${ALL} < ?6 RETURNING id`)
+      .bind(userId, now, id, MOST_PER_PERSON, now + CONFIRMED_SECONDS, MOST_DISPLAYS).first()) !== null;
   }
 
-  async waiting(keyHash: string, now: number): Promise<{ confirmed: number; expiresAt: number } | null> {
-    return this.db.prepare("SELECT user_id IS NOT NULL AS confirmed, expires_at AS expiresAt FROM board_pairings WHERE key_hash = ? AND expires_at > ?").bind(keyHash, now).first();
+  async waiting(keyHash: string, now: number): Promise<{ confirmed: number; startedAt: number; expiresAt: number } | null> {
+    return this.db.prepare("SELECT user_id IS NOT NULL AS confirmed, created_at AS startedAt, expires_at AS expiresAt FROM board_pairings WHERE key_hash = ? AND expires_at > ?").bind(keyHash, now).first();
   }
 
-  /** In one transaction, so a key makes one session and a screen removed meanwhile makes none. */
+  /** In one transaction, so a key makes one session and a screen removed meanwhile makes none. It lasts ten minutes until its first read, in case the answer never arrives. */
   async trade(keyHash: string, tokenHash: string, now: number): Promise<boolean> {
     await this.db.batch([
       this.db.prepare(
         `INSERT INTO board_displays (id, token_hash, user_id, kind, created_at, seen_at, checked_until, expires_at)
          SELECT id, ?1, user_id, kind, ?2, ?2, 0, ?3 FROM board_pairings WHERE key_hash = ?4 AND user_id IS NOT NULL AND expires_at > ?2`,
-      ).bind(tokenHash, now, now + DISPLAY_SECONDS, keyHash),
+      ).bind(tokenHash, now, now + CODE_SECONDS, keyHash),
       this.db.prepare("DELETE FROM board_pairings WHERE key_hash = ? AND user_id IS NOT NULL").bind(keyHash),
     ]);
     return (await this.display(tokenHash, now)) !== null;
