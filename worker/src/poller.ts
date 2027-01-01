@@ -68,7 +68,7 @@ export interface Health {
   others: Record<"regional" | "muniAlerts" | "bartAlerts", FeedState>;
   /** The most late, bunched and widely spaced Muni vehicles told at once since the last day's log line, and as of when. */
   spacing: { time: number | null; known: boolean; most: Record<Kind, number> };
-  /** The most Muni trips at once that it said were cancelled or skip stops, and of the first how many its schedule doesn't have. */
+  /** The most Muni trips at once that it said were cancelled or skip stops, and of the first how many its schedule doesn't have or were over. */
   changes: { time: number | null; most: MostChanges };
 }
 
@@ -520,16 +520,17 @@ export class Poller {
   private change(state: PollerState, feed: RtFeed, time: number): void {
     const before = state.changes, changes: Changes = { time, ...muniChanges(feed) };
     state.changes = changes;
-    const now = { cancelled: changes.cancelled.length, skipping: changes.skipping.length, unknown: this.matched(changes).unknown };
+    const { unknown, over } = this.matched(changes);
+    const now: MostChanges = { cancelled: changes.cancelled.length, skipping: changes.skipping.length, unknown, over, ...(changes.cut && { cut: true }) };
     changes.most = before.time !== null && logDay(before.time) === logDay(time) ? mostChanges(before.most ?? noChanges(), now) : now;
   }
 
   /** The map must go on without this, whatever the feed holds. */
   private matched(changes: Changes): Matched {
     if (this.cancelled?.of === changes) return this.cancelled.found;
-    let found: Matched = { trips: [], unknown: 0 };
+    let found: Matched = { trips: [], unknown: 0, over: 0 };
     try {
-      if (this.deps.schedule) found = matchCancelled(changes.cancelled, this.deps.schedule);
+      if (this.deps.schedule) found = matchCancelled(changes, this.deps.schedule);
     } catch (err) {
       this.log({ event: "muni_cancelled_error", error: err instanceof Error ? err.name : "unknown" });
     }

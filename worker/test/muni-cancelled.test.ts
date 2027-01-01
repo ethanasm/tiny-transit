@@ -28,7 +28,7 @@ describe("Muni's cancelled buses", () => {
   it("are each exactly one bus of the trip planner's timetable", () => {
     setBuses(read<{ routes: BusRoute[] }>("../../web/public/sf/bus.json").routes);
     setTimetable(timetable);
-    const { trips, unknown } = matchCancelled(listed(cancel(live)), schedule);
+    const { trips, unknown } = matchCancelled({ time: T, cancelled: listed(cancel(live)) }, schedule);
     expect(unknown).toBe(0);
     expect(trips.length).toBeGreaterThan(800);
     const from = Math.min(...trips.map((t) => t.start)) - 1, until = Math.max(...trips.map((t) => t.start));
@@ -43,19 +43,21 @@ describe("Muni's cancelled buses", () => {
 
   it("leaves out trains, and counts what the schedule doesn't have", () => {
     const train = live.find((t) => t.routeId === "N")!, bus = live.find((t) => t.routeId === "38R")!;
-    const { trips, unknown } = matchCancelled(listed(cancel([train, bus, { ...bus, tripId: "1" }, { ...bus, startDate: "" }, { ...bus, startDate: "20270601" }])), schedule);
+    const { trips, unknown, over } = matchCancelled({ time: T, cancelled: listed(cancel([train, bus, { ...bus, tripId: "1" }, { ...bus, startDate: "" }, { ...bus, startDate: "20270601" }])) }, schedule);
     expect(trips).toMatchObject([{ line: "38R", direction: bus.directionId }]);
-    expect(unknown).toBe(3);
+    expect([unknown, over]).toEqual([3, 0]);
+    // The night before's, still on the list.
+    expect(matchCancelled({ time: T + 86_400, cancelled: listed(cancel([train])) }, schedule)).toEqual({ trips: [], unknown: 0, over: 1 });
   });
 
   it("are told from two hours ahead until they would be over, while Muni's list is recent", () => {
     const changes = { time: T, cancelled: [], skipping: [] }, one = { line: "9", direction: 0, start: T + 7200, end: T + 9000 };
-    const now = (at: number, trip = one) => cancelledNow({ ...changes, time: at }, { trips: [trip], unknown: 0 }, at, 600)?.trips.length ?? 0;
+    const now = (at: number, trip = one) => cancelledNow({ ...changes, time: at }, { trips: [trip], unknown: 0, over: 0 }, at, 600)?.trips.length ?? 0;
     expect([now(T - 1), now(T), now(T + 8999), now(T + 9000)]).toEqual([0, 1, 1, 0]);
-    const told = (at: number) => cancelledNow(changes, { trips: [one], unknown: 0 }, at, 600);
+    const told = (at: number) => cancelledNow(changes, { trips: [one], unknown: 0, over: 0 }, at, 600);
     expect(told(T + 599)).toEqual({ expires: T + 600, trips: [one] });
     expect(told(T + 600)).toBeUndefined();
-    expect(cancelledNow({ ...changes, time: null }, { trips: [one], unknown: 0 }, T, 600)).toBeUndefined();
+    expect(cancelledNow({ ...changes, time: null }, { trips: [one], unknown: 0, over: 0 }, T, 600)).toBeUndefined();
   });
 });
 
@@ -96,6 +98,26 @@ describe("the live map's answer", () => {
     expect(await p.sfVehicles(T + 401, true)).not.toHaveProperty("cancelled");
     const morning = Date.parse("2026-12-13T16:17:00Z") / 1000, lines: Record<string, unknown>[] = [];
     await dailyLine(morning, () => p.health(morning), (l) => void lines.push(JSON.parse(l)));
-    expect(lines).toMatchObject([{ event: "feeds.daily", muni_changes: { cancelled: 1, skipping: 0, unknown: 0 } }]);
+    expect(lines).toMatchObject([{ event: "feeds.daily", muni_changes: { cancelled: 1, skipping: 0, unknown: 0, over: 0 } }]);
+  });
+
+  it("starts the count again each day after the log line, and says when it is short", async () => {
+    let made = Date.parse("2026-12-13T16:00:00Z") / 1000;
+    const quiet = { trip: { tripId: "x", routeId: "N" }, vehicleId: "v", stops: [] };
+    const p = new Poller({
+      token: "tok", staticData: read<StaticData>("../../shared/data/static.json"), index: read<TripIndex>("../../shared/data/trip-index.json"), schedule, store: memoryStore(), log: () => {},
+      fetch: async (url) => new Response((url.includes("bart.gov") ? BART : url.includes("tripupdates") ? encodeFeed(made, { tripUpdates: [quiet, ...updates] }) : VP).slice()),
+    });
+    const most = async (at: number, trips: EncTripUpdate[]) => {
+      [made, updates] = [at, trips];
+      await p.sfVehicles(at, true);
+      await p.sfVehicles(at + 1, true);
+      return (await p.health(at + 1)).changes.most;
+    };
+    const lots = Array.from({ length: 6000 }, (_, i): EncTripUpdate => ({ trip: { tripId: `t${i}`, routeId: "N", relationship: 3 }, stops: [] }));
+    expect(await most(made, cancel([bus]))).toMatchObject({ cancelled: 1 });
+    expect(await most(made + 600, [])).toMatchObject({ cancelled: 1 });
+    expect(await most(made + 1800, [])).toEqual({ cancelled: 0, skipping: 0, unknown: 0, over: 0 });
+    expect(await most(made + 600, lots)).toMatchObject({ cut: true });
   });
 });
