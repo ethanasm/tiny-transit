@@ -269,7 +269,7 @@ The project is signed by Ethan's team (`DEVELOPMENT_TEAM = RWT3WVHZ4F`) with aut
 
 Someone without access to that team picks their own team in each target's Signing &
 Capabilities and changes the `me.ethanasm.tinytransit` bundle id prefix in every target. A free
-Apple account can't use Sign in with Apple or associated domains, so with one, also clear the
+Apple account can't use Sign in with Apple, associated domains or Push Notifications, so with one, also clear the
 app target's `CODE_SIGN_ENTITLEMENTS`; sign-in then doesn't work.
 
 ## Releases and TestFlight
@@ -368,4 +368,5 @@ the destination by itself, and it stays right when no update arrives. All SF tri
 
 The App ID allows Push Notifications, and `TinyTransit.entitlements` asks for them with `aps-environment`. It says
 `development`, for Apple's test server and builds from Xcode; the App Store export changes that to `production`, which a dry run
-of `testflight.yml` checks. What is left is to switch the Worker on and give riders a switch.
+of `testflight.yml` checks. What is left is the maintainer's yes, the change to the
+privacy policy, and the steps at the top of `ActivityPush.swift`.
