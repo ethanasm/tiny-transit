@@ -30,7 +30,7 @@ export interface PublicService {
 }
 
 /** Left out by JSON.stringify where undefined. */
-const cityVehicle = (v: CityVehicle): PublicCityVehicle => ({
+export const publicVehicle = (v: CityVehicle): PublicCityVehicle => ({
   id: v.id, line: v.line, x: v.x, y: v.y, angle: v.angle, time: v.time,
   destination: v.destination, direction: v.direction, service: v.service, mode: v.mode, idle: v.idle,
   lat: v.lat, lon: v.lon, bearing: v.bearing,
@@ -38,7 +38,7 @@ const cityVehicle = (v: CityVehicle): PublicCityVehicle => ({
   estimated: v.id.startsWith("bart:") || undefined,
 });
 
-export const publicCity = ({ vehicles, stale }: CityFeed, now: number): PublicCity => ({ generatedAt: now, vehicles: vehicles.map(cityVehicle), stale });
+export const publicCity = ({ vehicles, stale }: CityFeed, now: number): PublicCity => ({ generatedAt: now, vehicles: vehicles.map(publicVehicle), stale });
 
 const marketVehicle = (v: Vehicle): Vehicle => ({
   id: v.id, agency: v.agency, line: v.line, headsign: v.headsign, label: v.label, direction: v.direction,

@@ -7,7 +7,8 @@ import type { CancelledBuses } from "../../shared/src/city-bus-times";
 import type { TripIndex } from "../../shared/src/lines";
 import { corridorVehicles, markOnTrip, muniTrips, muniVehicles, overdueStops } from "../../shared/src/muni";
 import { ALERT_INTERVALS, callsInHour, type Feed, type FetchState, INTERVALS, type PositionBudget, type RequestFeed, reserve, type Scope } from "./budget";
-import { publicCity, type PublicService, publicSnapshot, type PublicView } from "./public-data";
+import { publicCity, type PublicService, publicSnapshot, publicVehicle, type PublicView } from "./public-data";
+import { callsOf, namedCalls, type Sighting } from "./ride";
 import { BartDetails, type BartTrains, type Departure, joinTrains } from "./bart-details";
 import { type Changes, inForce, muniChanges, type NoticeAgency, type Notices, noticesOf } from "./service-facts";
 import { cancelledNow, matchCancelled, type Matched, type MostChanges, mostChanges, noChanges } from "./muni-cancelled";
@@ -355,9 +356,38 @@ export class Poller {
     };
   }
 
+  /** One vehicle on `trip`, or on whichever trip it is making. Another trip's times or place are never given for it. */
+  async ride(now: number, id: string, trip?: string): Promise<Sighting> {
+    const bart = id.startsWith("bart:");
+    // Not "city", which also fetches the buses of other agencies.
+    const state = await this.update(now, "corridor", bart ? ["bart"] : ["muniPositions", "muniTrips"]);
+    const recent = (time: number | null) => time !== null && now - time < PREDICTIONS_LAST;
+    if (bart) {
+      const own = id.slice("bart:".length), time = state.bartTime ?? state.ok.bart;
+      const none: Sighting = { trip: own, line: null, direction: null, calls: null, known: false, vehicle: null, stale: this.behind(state, "bart", now) };
+      if (!state.bartFeed || !recent(time)) return none;
+      const bytes = fromBase64(state.bartFeed), mine = (v: { id: string }) => v.id === id;
+      const vehicle = cityBart(bytes, this.deps.index, now, time!).vehicles.find(mine);
+      // Its stops as of when BART made the list. By our clock, one would be gone once its time is past, though the train may be late.
+      const then = cityBart(bytes, this.deps.index, time!, time!), listed = then.vehicles.find(mine) ?? then.upcoming.find(mine), found = listed ?? vehicle;
+      // One that has made its last stop in the city is still drawn for a while, with no stops.
+      return { ...none, line: found?.line ?? null, known: true, calls: found ? namedCalls(listed?.stops ?? {}) : null, vehicle: vehicle ? publicVehicle(vehicle) : null };
+    }
+    const reported = Object.hasOwn(state.tripOfVehicle, id) ? state.tripOfVehicle[id]! : null;
+    const asked = trip ?? reported;
+    const known = recent(state.cityTripsTime);
+    const planned = known ? state.cityTrips.find((t) => t.vehicleId === id && t.tripId === asked) : undefined;
+    const seen = asked === reported ? state.cityMuni.find((v) => v.id === id && recent(v.time)) : undefined;
+    const calls = planned ? callsOf(planned) : null;
+    return {
+      trip: asked, line: seen?.line ?? planned?.line ?? null, direction: seen?.direction ?? planned?.direction ?? null,
+      calls, known: known && !(planned && !calls), vehicle: seen ? publicVehicle(seen) : null, stale: this.behind(state, "muniPositions", now),
+    };
+  }
+
   /** Each BART train's length and lateness, where a departure can be told to be that train. */
   async bartTrains(now: number): Promise<BartTrains> {
-    const [state, { time, known, items }] = await Promise.all([this.update(now, "corridor", "bart"), this.bartDetails.trains(now)]);
+    const [state, { time, known, items }] = await Promise.all([this.update(now, "corridor", ["bart"]), this.bartDetails.trains(now)]);
     const { bartFeed: feed, bartTime: made } = state;
     let trains: BartTrains["trains"] | null = null;
     // Of two lists made minutes apart, one train's time can pass for the next one's.
@@ -375,15 +405,15 @@ export class Poller {
 
   /** Late, bunched and widely spaced Muni vehicles. */
   async muniSpacing(now: number): Promise<MuniSpacing> {
-    return told((await this.update(now, "corridor", "muniTrips")).spacing, now, PREDICTIONS_LAST);
+    return told((await this.update(now, "corridor", ["muniTrips"])).spacing, now, PREDICTIONS_LAST);
   }
 
   private behind(state: PollerState, feed: Feed, now: number): boolean {
     return behind(state, feed, now, this.inflight.has(feed));
   }
 
-  /** `only`: the one feed that this visitor has to wait for. */
-  private async update(now: number, scope: Scope, only?: Feed): Promise<PollerState> {
+  /** `only`: the feeds that this visitor has to wait for. */
+  private async update(now: number, scope: Scope, only?: readonly Feed[]): Promise<PollerState> {
     const state = await this.load();
     const last: Record<RequestFeed, number | null> = { ...state.attempts, regional: state.positionBudget.caltrain, muniAlerts: null, bartAlerts: null };
     const feeds = reserve(state.attempts, state.positionBudget, now, scope, this.inflight);
@@ -397,7 +427,7 @@ export class Poller {
     // waits for them, and the corridor never waits for the regional feed.
     // Nobody here waits for notices.
     const skip = new Set<RequestFeed>([scope === "city" ? "muniTrips" : "regional", "muniAlerts", "bartAlerts"]);
-    await this.wait([...this.inflight.values()].filter((r) => (only ? r.feed === only : !skip.has(r.feed))));
+    await this.wait([...this.inflight.values()].filter((r) => (only ? isMain(r.feed) && only.includes(r.feed) : !skip.has(r.feed))));
     return state;
   }
 

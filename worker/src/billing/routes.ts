@@ -132,8 +132,15 @@ export async function handleBilling(request: Request, env: BillingEnv, overrides
 
 /** Null lets the request through to the live data. */
 async function checkPass(request: Request, accounts: AccountsConfig, now: number): Promise<Response | null> {
+  return (await goodPass(request, accounts, now)) ? null : noPass();
+}
+
+export const noPass = () => json({ error: "subscription needed" }, 402);
+
+/** The pass that came with a request, if it is good. */
+export async function goodPass(request: Request, accounts: AccountsConfig, now: number): Promise<string | null> {
   const pass = bearer(request) ?? cookie(request, PASS);
-  return pass && (await passIsGood(accounts.secret, pass, now)) ? null : json({ error: "subscription needed" }, 402);
+  return pass && (await passIsGood(accounts.secret, pass, now)) ? pass : null;
 }
 
 async function route(request: Request, url: URL, accounts: AccountsConfig, currency: Currency | null, billing: Billing, deps: BillingDeps): Promise<Response> {

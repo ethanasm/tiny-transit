@@ -17,6 +17,7 @@ The Worker and one Durable Object share upstream requests across visitors. The a
 | `/api/public/service` | Muni's and BART's service notices, BART's elevators that are out, and the Muni trips that are cancelled or skip stops. `known: false` means the list couldn't be read, is too old or was too long to keep whole, which isn't the same as no notices |
 | `/api/bart-trains` | Needs a pass. How many cars each BART train has and how late it is, by trip id, and the departures BART has cancelled. A train that can't be told from another is left out. `known: false` means that BART couldn't be read, or that its two lists were made too far apart to match |
 | `/api/muni-spacing` | Needs a pass, and no screen uses it yet. Muni vehicles that are late, bunched or followed by a gap, by trip id, from Muni's own predictions held against its schedule. Each has a `time`, when Muni last heard from its vehicle (of two, the one heard from longer ago), and `expires`, ten minutes later, when to stop showing it. The `time` and `expires` outside the lists are for `known`, and `known: false` means that too little of the service was in the feed or the schedule has ended, so empty lists say nothing. Even with `known: true`, something that is gone from a list may have ended or may only have gone without news, so a screen mustn't show it as over |
+| `/api/ride` | Doesn't exist until `RIDE_LINKS` is `"on"`. A link to watch one vehicle on one trip. See [below](#ride-links) |
 
 ### Late and bunched Muni vehicles
 
@@ -39,6 +40,25 @@ With `buses=1`, `/api/sf-vehicles` also has `cancelled` when Muni's trip updates
 The `/api/public/` addresses need a pass like the others until `PUBLIC_MAP` is `"on"` in [`wrangler.jsonc`](wrangler.jsonc), which needs the maintainer's yes. [`worker/src/public-data.ts`](src/public-data.ts) copies named fields only, so a new field stays out of the free answers until someone adds it there. Everyone at one Cloudflare location shares an answer for five seconds. `/api/snapshot` and `/api/sf-vehicles` always need a pass: installed iPhone apps ask for one only after a 402, so an answer without times there would leave their subscribers without times.
 
 Muni's notices come from 511 every 20 minutes and BART's from BART every 2, and only while someone has asked for `/api/public/service` in the past hour. Train lengths and elevators come from BART's older API every 30 and 60 seconds while someone asks, with the `BART_API_KEY` secret or else the key BART prints for everyone, and are kept in memory only. To make room in 511's 60 requests an hour, the other 511 feeds then slow down a little ([`worker/src/budget.ts`](src/budget.ts)).
+
+### Ride links
+
+[`worker/src/share.ts`](src/share.ts) makes a link that lets anyone watch one Muni vehicle or BART train until it gets to the rider's stop. No screen uses it yet, and it is off until `RIDE_LINKS` is `"on"` in [`wrangler.jsonc`](wrangler.jsonc), which needs the maintainer's yes, migration 0008 in the live database, and the privacy policy to say what is kept.
+
+| Request to `/api/ride` | Answer |
+| --- | --- |
+| `POST` with a pass and `{"vehicle":"muni:2004","line":"N","direction":1,"stop":"Powell"}`, where `stop` is the name on the map. `direction` is for Muni only. For a bus, `stopIndex`, the stop's place in its line's list, tells two stops of one name apart | 201 with `link`, `key` and `expiresAt`. 409 when that vehicle isn't on its way there on that line, and 429 with ten open links from one pass |
+| `GET` with the header `ride-token: <link>` | 200 with the `line`, the `stop`, the `vehicle` as the free map has it and `state`: `live`, or `unavailable` with no vehicle when it isn't known to be on that trip. `stale` says that the agency's positions are behind. There are no arrival times. 410 once the link has ended |
+| `DELETE` with the header `ride-key: <key>` | Ends the link. Needs no pass. 410 when it had already ended |
+
+- **A link is for one trip.** When the vehicle starts another trip, or another vehicle takes this one over, the answer is `unavailable`. Caltrain, Golden Gate Transit and SamTrans aren't covered, since we keep no trip or arrival times for them.
+- **It ends** when the vehicle has been at the stop, when the key is used, or after two hours. Its row is then deleted, when it is next asked for or within the hour, so an ended link and one that never was both get a 410. Arrival goes by the agency's predictions: the stop is gone from them, which for Muni can take four minutes more, or there is no word of the trip and the last expected time is five minutes past. While the predictions themselves are missing, a vehicle that should be there by now is no longer shown, and the link waits for them.
+- **It says nothing about the rider.** The table has the vehicle, trip, line, stop and times, hashes of the link, its key and the pass it was made with, and no account. Watching gives no account or phone position either.
+- **The link must stay out of addresses and logs.** Cloudflare keeps a sample of the addresses asked for, so the link travels in a header. The page that opens it should have it after a `#`, which browsers don't send.
+- **The limits** are 10 open links for one pass and 1,000 in all. A pass says nothing about whose it is, so someone who keeps asking for new ones can get past the first. Settle that before switching it on.
+- **It costs no extra 511 requests** beyond the usual limit: someone watching counts like someone with the map open.
+
+To undo it, take out `RIDE_LINKS`: every link stops working at once. Rows left behind hold what is above, and `DELETE FROM ride_links` removes them. Versions from before it work with the table there.
 
 ## Accounts and subscriptions
 

@@ -1,0 +1,431 @@
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { StaticData } from "../../shared/src/contract";
+import { decodeFeed } from "../../shared/src/gtfsrt";
+import type { TripIndex } from "../../shared/src/lines";
+import { encodeFeed, type EncTripUpdate } from "../../shared/src/testing/rt-encode";
+import { AccountStore } from "../src/accounts/store";
+import { makePass } from "../src/billing/pass";
+import { callsInHour } from "../src/budget";
+import { memoryStore, Poller } from "../src/poller";
+import { progress, type Ride } from "../src/ride";
+import { serve, type ServeEnv } from "../src/serve";
+import { clearRides, LINK_SECONDS, MOST, MOST_PER_PASS } from "../src/share";
+import { testD1 } from "./d1";
+
+const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
+const read = <T>(path: string): T => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+const staticData = read<StaticData>("../../shared/data/static.json");
+const index = read<TripIndex>("../../shared/data/trip-index.json");
+const BART = fixture("bart_tu.pb");
+const T = decodeFeed(fixture("muni_vp.pb")).timestamp + 5;
+const ORIGIN = "https://tiny-transit.example";
+const SECRET = "s".repeat(32);
+
+/** One N on its way in, and one 14. Their stops as Muni numbers them. */
+const N = { vehicle: "muni:2004", line: "N", direction: 1, stop: "Powell" };
+const BUS = { vehicle: "muni:7201", line: "14", direction: 0, stop: "Mission St & 1st St" };
+type Stop = EncTripUpdate["stops"][number];
+const [CHURCH, VAN_NESS, CIVIC, POWELL, MONTGOMERY] = ["16998", "16996", "16997", "16995", "16994"] as const;
+const CALLS: [string, number][] = [[CHURCH, 120], [VAN_NESS, 240], [CIVIC, 360], [POWELL, 480], [MONTGOMERY, 600]];
+const stopsAt = (calls: [string, number][], from = T): Stop[] => calls.map(([stopId, s]) => ({ stopId, arrival: from + s }));
+
+let now: number, trip: string, stops: Stop[], extra: EncTripUpdate[], down: boolean, calls511: number, lines: string[], bart: Uint8Array;
+let env: ServeEnv;
+let d1: ReturnType<typeof testD1>;
+let poller: Poller;
+let state: ReturnType<typeof memoryStore>;
+let pass: string;
+let asked: (string | undefined)[][];
+/** Runs while the agencies are being asked. */
+let meanwhile: () => Promise<unknown>;
+
+beforeEach(async () => {
+  now = T;
+  trip = "n1";
+  stops = stopsAt(CALLS);
+  extra = [];
+  down = false;
+  calls511 = 0;
+  lines = [];
+  asked = [];
+  bart = BART;
+  meanwhile = async () => {};
+  d1 = testD1();
+  env = { BILLING_MODE: "test", TEST_PEOPLE: "*", RIDE_LINKS: "on", ACCOUNTS: d1.db, ACCOUNTS_SECRET: SECRET, ASSETS: { fetch: async () => new Response("page") } };
+  state = memoryStore();
+  poller = new Poller({
+    token: "tok", staticData, index, store: state, log: (line) => lines.push(line),
+    fetch: async (url) => {
+      const { hostname, pathname, searchParams } = new URL(url);
+      if (hostname === "api.511.org") calls511++;
+      if (down) return new Response("no", { status: 503 });
+      if (hostname === "api.bart.gov") return new Response(new Uint8Array([...bart, ...encodeFeed(now, {})]));
+      if (searchParams.get("agency") === "RG") return new Response(encodeFeed(now, {}).slice());
+      return new Response((pathname.endsWith("tripupdates")
+        ? encodeFeed(now, { tripUpdates: [...(stops.length ? [{ trip: { tripId: "n1", routeId: "N", directionId: 1 }, vehicleId: "2004", stops }] : []),
+          { trip: { tripId: "b1", routeId: "14", directionId: 0 }, vehicleId: "7201", stops: stopsAt([["15579", 60], ["15528", 180], ["15529", 300]]) }, ...extra] })
+        : encodeFeed(now, { vehicles: [
+          { vehicleId: "2004", trip: { tripId: trip, routeId: "N", directionId: 1 }, lat: 37.7692, lon: -122.4293, timestamp: now - 10, bearing: 45 },
+          { vehicleId: "7201", trip: { tripId: "b1", routeId: "14", directionId: 0 }, lat: 37.7925, lon: -122.3945, timestamp: now - 10, bearing: 225 },
+        ] })).slice());
+    },
+  });
+  ({ pass } = await makePass(SECRET, T + 86_400, T));
+});
+
+const send = (method: string, init: { headers?: Record<string, string>; body?: unknown } = {}) =>
+  serve(new Request(`${ORIGIN}/api/ride`, { method, headers: init.headers, body: init.body === undefined ? undefined : JSON.stringify(init.body) }), env, {
+    ride: async (vehicle, on) => {
+      asked.push([vehicle, on]);
+      await meanwhile();
+      return poller.ride(now, vehicle, on);
+    },
+    sfVehicles: (buses) => poller.sfVehicles(now, buses), snapshot: () => poller.snapshot(now), health: () => poller.health(now),
+  }, (line) => lines.push(line), () => {});
+// What the routes take for the time.
+beforeEach(() => void vi.spyOn(Date, "now").mockImplementation(() => now * 1000));
+afterEach(() => vi.restoreAllMocks());
+
+const create = (body: unknown = N, by = pass) => send("POST", { headers: { authorization: `Bearer ${by}` }, body });
+const made = async (body: unknown = N) => {
+  const res = await create(body);
+  expect(res.status).toBe(201);
+  return await res.json() as { link: string; key: string; expiresAt: number };
+};
+const watch = (link: string) => send("GET", { headers: { "ride-token": link } });
+const seen = async (link: string) => {
+  const res = await watch(link);
+  expect(res.status).toBe(200);
+  return await res.json() as { state: string; vehicle: Record<string, unknown> | null; stale: boolean } & Record<string, unknown>;
+};
+const rows = () => (d1.sqlite.prepare("SELECT COUNT(*) AS n FROM ride_links").get() as { n: number }).n;
+
+describe("switched off", () => {
+  it("answers as it did before there were links, without the table", async () => {
+    d1.sqlite.exec("DROP TABLE ride_links");
+    for (const value of [undefined, "off", "ON"]) {
+      env.RIDE_LINKS = value;
+      expect((await create()).status).toBe(405);
+      expect((await watch("a".repeat(22))).status).toBe(404);
+      expect((await send("DELETE", { headers: { "ride-key": "a".repeat(22) } })).status).toBe(405);
+      lines = [];
+      await clearRides(env, { log: (l) => lines.push(l) });
+      expect(lines).toEqual([]);
+    }
+    expect(asked).toEqual([]);
+    // The rest of the app.
+    for (const path of ["/api/health", "/api/sf-vehicles"]) {
+      const res = await serve(new Request(ORIGIN + path, { headers: { authorization: `Bearer ${pass}` } }), env, { ride: () => Promise.reject(new Error()), sfVehicles: (b) => poller.sfVehicles(now, b), snapshot: () => poller.snapshot(now), health: () => poller.health(now) }, () => {}, () => {});
+      expect(res.status, path).toBe(200);
+    }
+  });
+
+  it("is off as the Worker ships", () => {
+    expect(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8")).not.toMatch(/^\s*"RIDE_LINKS"/m);
+  });
+
+  it("fails alone when it is switched on without its table", async () => {
+    d1.sqlite.exec("DROP TABLE ride_links");
+    expect((await create()).status).toBe(503);
+    expect((await watch("a".repeat(22))).status).toBe(503);
+    await clearRides(env, { log: (l) => lines.push(l) });
+    expect(lines.join()).toContain("ride_links_clear_failed");
+  });
+});
+
+describe("making a link", () => {
+  it("needs a pass, and from a browser the site's own page", async () => {
+    expect((await send("POST", { body: N })).status).toBe(402);
+    expect((await create(N, `${T + 999}.nope`)).status).toBe(402);
+    const cookie = `__Host-tt-pass=${pass}`;
+    expect((await send("POST", { body: N, headers: { cookie } })).status).toBe(403);
+    expect((await send("POST", { body: N, headers: { cookie, origin: "https://evil.example" } })).status).toBe(403);
+    expect(rows()).toBe(0);
+    expect((await send("POST", { body: N, headers: { cookie, origin: ORIGIN } })).status).toBe(201);
+    now += 3_601;
+    expect((await create()).status).toBe(402);
+  });
+
+  it("gives a link that can't be guessed and keeps only hashes of it", async () => {
+    const a = await made(), b = await made();
+    expect(a.link).toMatch(/^[\w-]{22}$/);
+    expect(new Set([a.link, a.key, b.link, b.key]).size).toBe(4);
+    expect(a.expiresAt).toBe(T + LINK_SECONDS);
+    const stored = JSON.stringify(d1.sqlite.prepare("SELECT * FROM ride_links").all());
+    for (const secret of [a.link, a.key, pass]) expect(stored).not.toContain(secret);
+  });
+
+  it("refuses a ride that the vehicle isn't making", async () => {
+    for (const wrong of [{ line: "J" }, { direction: 0 }, { stop: "Forest Hill" }, { vehicle: "muni:9" }, { vehicle: "muni:constructor" }, { vehicle: "bart:9", direction: undefined }]) {
+      expect((await create({ ...N, ...wrong })).status, JSON.stringify(wrong)).toBe(409);
+    }
+    // Already past it.
+    stops = stopsAt(CALLS.slice(4));
+    now += 500;
+    expect((await create()).status).toBe(409);
+  });
+
+  it("refuses what it can't read, and agencies that don't say which trip a vehicle is on", async () => {
+    for (const bad of [null, 1, {}, { ...N, direction: undefined }, { ...N, direction: 2 }, { ...N, vehicle: "ggt:101" }, { ...N, vehicle: "caltrain:101" }, { ...N, stop: 4 }, { ...BUS, stopIndex: "3" }, { ...N, stop: "x".repeat(3_000) }]) {
+      expect((await create(bad)).status, JSON.stringify(bad)?.slice(0, 80)).toBe(400);
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it("limits how many are open at a time, and warns before they run out", async () => {
+    for (let i = 0; i < MOST_PER_PASS; i++) await made();
+    expect((await create()).status).toBe(429);
+    const other = (await makePass(SECRET, T + 1_000, T)).pass;
+    const fill = (to: number) => d1.sqlite.prepare(`WITH RECURSIVE n(i) AS (SELECT ? UNION ALL SELECT i + 1 FROM n WHERE i < ?) INSERT INTO ride_links SELECT 'f' || i, 'k' || i, 'p', 'muni:1', 't', 'N', 'Powell', NULL, ?, ? FROM n`).run(rows() + 1, to, T + 900, T + 900);
+    fill(MOST * 0.8 - 1);
+    lines = [];
+    expect((await create(N, other)).status).toBe(201);
+    expect(JSON.parse(lines.find((l) => l.includes("limit.warning"))!)).toMatchObject({ limit: "ride_links", used: 800, cap: 1000, pct: 80, threshold: 80 });
+    await clearRides(env, { now: () => now, log: (l) => lines.push(l) });
+    expect(lines.filter((l) => l.includes("limit.warning"))).toHaveLength(2);
+    fill(MOST);
+    expect((await create(N, other)).status).toBe(503);
+    expect(lines.join()).toContain("ride_links_full");
+    // Those have ended by then, and make room.
+    now += 901;
+    stops = stopsAt(CALLS, now);
+    expect((await create(N, (await makePass(SECRET, now + 1_000, now)).pass)).status).toBe(201);
+  });
+});
+
+describe("watching", () => {
+  it("shows the vehicle to anyone with the link, and no time still to come but the link's own end", async () => {
+    const { link, expiresAt } = await made();
+    const res = await watch(link);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const ride = await res.json() as Record<string, any>;
+    expect(ride).toMatchObject({ generatedAt: T, expiresAt, state: "live", line: "N", stop: "Powell", stale: false, vehicle: { id: "muni:2004", line: "N", time: T - 10 } });
+    expect(Object.keys(ride).sort()).toEqual(["expiresAt", "generatedAt", "line", "stale", "state", "stop", "vehicle"]);
+    const times = JSON.stringify({ ...ride, expiresAt: 0 }).match(/(?<![\d.])\d{10}(?!\d)/g)!.map(Number);
+    expect(Math.max(...times)).toBeLessThanOrEqual(T);
+    for (const field of ["stops", "due", "next", "later", "timetable"]) expect(ride.vehicle).not.toHaveProperty(field);
+  });
+
+  it("asks the agencies nothing for a link that isn't one", async () => {
+    expect((await watch("a".repeat(22))).status).toBe(410);
+    for (const bad of ["", "a", `${"a".repeat(21)}'`]) expect((await watch(bad)).status).toBe(400);
+    expect((await send("PUT")).status).toBe(405);
+    expect(asked).toEqual([]);
+    expect(calls511).toBe(0);
+  });
+
+  it("never follows the vehicle onto another trip, and has it back if it was a slip", async () => {
+    const { link } = await made();
+    trip = "n2";
+    extra = [{ trip: { tripId: "n2", routeId: "N", directionId: 1 }, vehicleId: "2004", stops: stopsAt([[POWELL, 1_500]]) }];
+    now += 241;
+    expect(await seen(link)).toMatchObject({ state: "unavailable", vehicle: null, line: "N", stop: "Powell" });
+    trip = "n1";
+    now += 151;
+    expect(await seen(link)).toMatchObject({ state: "live" });
+    // For good, it ends at about the time it was due there.
+    trip = "n2";
+    stops = [];
+    now = T + 480 + 301;
+    expect((await watch(link)).status).toBe(410);
+  });
+
+  it("doesn't pass over to another vehicle that takes the trip", async () => {
+    const { link } = await made();
+    stops = [];
+    trip = "n2";
+    extra = [{ trip: { tripId: "n1", routeId: "N", directionId: 1 }, vehicleId: "2050", stops: stopsAt(CALLS) }];
+    now += 241;
+    expect(await seen(link)).toMatchObject({ state: "unavailable", vehicle: null });
+  });
+
+  it("goes on while the agencies are down, and says that it has no news", async () => {
+    const { link } = await made();
+    down = true;
+    now += 400;
+    expect(await seen(link)).toMatchObject({ state: "live", stale: true, vehicle: { time: T - 10 } });
+    // Nobody can say where it is by then, so it is shown no longer, but the link isn't lost.
+    now = T + 480 + 301;
+    expect(await seen(link)).toMatchObject({ state: "unavailable", vehicle: null, stale: true });
+    down = false;
+    stops = stopsAt(CALLS, T + 600);
+    now += 241;
+    expect(await seen(link)).toMatchObject({ state: "live", stale: false });
+  });
+
+  it("stays within 511's limit, however often it is asked", async () => {
+    let most = 0;
+    const { link } = await made();
+    for (let i = 0; i < 240; i++) {
+      now = T + i * 30;
+      stops = stopsAt([[POWELL, 3_000]], now);
+      expect((await watch(link)).status).toBe(200);
+      most = Math.max(most, callsInHour(state.peek()!.positionBudget, now));
+    }
+    expect(calls511).toBeGreaterThan(60);
+    expect(most).toBeLessThanOrEqual(60);
+  });
+});
+
+describe("the end of a link", () => {
+  it("comes when the vehicle has been at the stop, and stays", async () => {
+    const { link } = await made();
+    stops = stopsAt(CALLS.slice(3));
+    now = T + 470;
+    expect((await seen(link)).state).toBe("live");
+    stops = stopsAt(CALLS.slice(4));
+    // The first to look in a while gets the new predictions, not the old ones.
+    now = T + 720;
+    expect((await watch(link)).status).toBe(410);
+    expect(rows()).toBe(0);
+    // Even if Muni takes it back.
+    stops = stopsAt(CALLS, now);
+    now += 241;
+    expect((await watch(link)).status).toBe(410);
+  });
+
+  it("waits for a late one", async () => {
+    const { link } = await made();
+    now = T + 400;
+    stops = stopsAt(CALLS, T + 900);
+    expect((await seen(link)).state).toBe("live");
+    // Without a word since, it still goes by what was last said: 900 later than at first.
+    stops = [];
+    now = T + 480 + 890;
+    expect((await seen(link)).state).toBe("live");
+    now = T + 480 + 900 + 301;
+    expect((await watch(link)).status).toBe(410);
+  });
+
+  it("comes after two hours at the latest", async () => {
+    const { link, key } = await made();
+    stops = stopsAt([[POWELL, LINK_SECONDS + 600]]);
+    now = T + 7_199;
+    expect((await seen(link)).state).toBe("live");
+    now = T + 7_200;
+    expect((await watch(link)).status).toBe(410);
+    expect((await send("DELETE", { headers: { "ride-key": key } })).status).toBe(410);
+    await clearRides(env, { now: () => now, log: (l) => lines.push(l) });
+    expect(rows()).toBe(0);
+    expect(JSON.parse(lines.at(-1)!)).toMatchObject({ event: "limit.usage", limit: "ride_links", used: 0, cap: MOST });
+  });
+
+  it("comes at once from whoever has the key, with no pass, and from nobody else", async () => {
+    const { link, key } = await made(), other = await made();
+    expect((await send("DELETE", { headers: { "ride-key": link } })).status).toBe(410);
+    expect((await send("DELETE", { headers: { "ride-token": link } })).status).toBe(400);
+    expect((await seen(link)).state).toBe("live");
+    const res = await send("DELETE", { headers: { "ride-key": key } });
+    expect([res.status, await res.json()]).toEqual([200, { ended: true }]);
+    expect((await watch(link)).status).toBe(410);
+    expect((await send("DELETE", { headers: { "ride-key": key } })).status).toBe(410);
+    expect((await seen(other.link)).state).toBe("live");
+  });
+
+  it("holds for someone whose answer is under way", async () => {
+    const { link, key } = await made();
+    meanwhile = async () => {
+      meanwhile = async () => {};
+      expect((await send("DELETE", { headers: { "ride-key": key } })).status).toBe(200);
+    };
+    expect((await watch(link)).status).toBe(410);
+  });
+});
+
+describe("buses and BART", () => {
+  it("follows a bus to its stop, by its place in the line's list", async () => {
+    const { link } = await made(BUS);
+    expect(await seen(link)).toMatchObject({ line: "14", stop: BUS.stop, vehicle: { id: BUS.vehicle, mode: "bus" } });
+    expect((await create({ ...BUS, stopIndex: 3 })).status).toBe(201);
+    expect((await create({ ...BUS, stopIndex: 4 })).status).toBe(409);
+  });
+
+  it("follows a BART train until it is gone from the stop", async () => {
+    const { vehicles } = await poller.sfVehicles(now);
+    // One with a stop after it, and soon enough that the recording isn't old by then.
+    const later = (v: { stops?: Record<string, number> }) => Object.entries(v.stops ?? {}).sort((a, b) => a[1] - b[1]).slice(0, -1).find(([, at]) => at > now + 60 && at < now + 400);
+    const train = vehicles.find((v) => v.id.startsWith("bart:") && later(v))!;
+    const [stop, at] = later(train)!;
+    const { link } = await made({ vehicle: train.id, line: train.line, stop });
+    expect(await seen(link)).toMatchObject({ state: "live", line: train.line, stop, vehicle: { id: train.id, estimated: true } });
+    now = at + 90;
+    expect((await watch(link)).status).toBe(410);
+  });
+});
+
+describe("BART's last stop in the city", () => {
+  it("ends the link, though the train is still drawn on its way out", async () => {
+    // The recording's own time.
+    const start = now = decodeFeed(BART).timestamp + 5;
+    ({ pass } = await makePass(SECRET, start + 3_600, start));
+    const { vehicles } = await poller.sfVehicles(now);
+    const last = (v: { stops?: Record<string, number> }) => Object.entries(v.stops ?? {}).sort((a, b) => a[1] - b[1]).at(-1);
+    let drawn = 0;
+    for (const train of vehicles.filter((v) => v.id.startsWith("bart:") && last(v)?.[0] === "Embarcadero" && last(v)![1] < start + 450)) {
+      now = start;
+      const { link } = await made({ vehicle: train.id, line: train.line, stop: "Embarcadero" });
+      now = last(train)![1] + 90;
+      // Some trains reach the edge of the map sooner.
+      if (!(await poller.ride(now, train.id)).vehicle) continue;
+      drawn++;
+      expect((await watch(link)).status).toBe(410);
+    }
+    expect(drawn).toBeGreaterThan(0);
+  });
+});
+
+describe("a BART feed that stops", () => {
+  it("ends no link, and shows no train that should have arrived long ago", async () => {
+    const { vehicles } = await poller.sfVehicles(now);
+    const next = (v: { stops?: Record<string, number> }) => Object.entries(v.stops ?? {}).find(([, at]) => at > now + 60 && at < now + 200);
+    const train = vehicles.find((v) => v.id.startsWith("bart:") && next(v))!;
+    const [stop, at] = next(train)!;
+    const { link } = await made({ vehicle: train.id, line: train.line, stop });
+    down = true;
+    now = at + 60;
+    expect(await seen(link)).toMatchObject({ stale: true });
+    now = at + 301;
+    expect(await seen(link)).toMatchObject({ state: "unavailable", vehicle: null, stale: true });
+    down = false;
+    now += 21;
+    expect((await watch(link)).status).toBe(410);
+  });
+});
+
+describe("whether it has been at the stop", () => {
+  const ride: Ride = { vehicle: "muni:1", trip: "t", line: "14", stop: "B", stopIndex: 5, arrives: T + 600 };
+  const over = (calls: { name: string; at: number; index?: number }[] | null, at = T, r = ride) => progress(r, { calls, known: true }, at).over;
+  it("doesn't take a skipped stop for one that was made", () => {
+    expect(over([{ name: "A", at: T + 60, index: 4 }, { name: "C", at: T + 700, index: 6 }])).toBe(false);
+    expect(over([{ name: "C", at: T + 60, index: 6 }])).toBe(true);
+    const train = { ...ride, stopIndex: null };
+    expect(over([{ name: "A", at: T + 60 }, { name: "C", at: T + 700 }], T, train)).toBe(false);
+    expect(over([{ name: "C", at: T + 700 }], T, train)).toBe(true);
+  });
+  it("tells two stops of one name apart", () => {
+    expect(over([{ name: "B", at: T + 900, index: 9 }])).toBe(true);
+    expect(over([{ name: "B", at: T + 900, index: 9 }], T, { ...ride, stopIndex: 9 })).toBe(false);
+  });
+  it("waits for a stop that is still listed, and five minutes with no word of the trip", () => {
+    expect(over([{ name: "B", at: T + 600, index: 5 }], T + 1_500)).toBe(false);
+    expect([899, 900].map((s) => over(null, T + s))).toEqual([false, true]);
+    expect(progress(ride, { calls: null, known: false }, T + 900)).toMatchObject({ over: false, due: true });
+  });
+});
+
+it("logs no link, key, vehicle, stop or account", async () => {
+  const user = (await new AccountStore(d1.db).signIn({ provider: "google", subject: "g1", email: "rider@example.com", trustedEmail: null, appleToken: null }, null, T)).userId;
+  const { link, key } = await made();
+  await watch(link);
+  const prepare = d1.db.prepare;
+  d1.db.prepare = () => { throw new Error("D1_ERROR: no"); };
+  expect((await watch(link)).status).toBe(503);
+  d1.db.prepare = prepare;
+  await send("DELETE", { headers: { "ride-key": key } });
+  await watch(link);
+  const all = lines.join("\n");
+  for (const secret of [link, key, pass, user, "2004", "Powell", "n1"]) expect(all).not.toContain(secret);
+  expect(lines.map((l) => JSON.parse(l)).filter((l) => l.event === "http.request").map((l) => [l.method, l.route, l.status]))
+    .toEqual([["POST", "/api/ride", 201], ["GET", "/api/ride", 200], ["GET", "/api/ride", 503], ["DELETE", "/api/ride", 200], ["GET", "/api/ride", 410]]);
+});
