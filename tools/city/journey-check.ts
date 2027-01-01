@@ -1,6 +1,6 @@
 // Whether a trip can be made, worked out without the planner: each ride against its own vehicle's times.
 import { type BusRoute, type Place, type Timetable, type Trip, type Vehicle } from "../../shared/src/city-planner";
-import { stopsKey, unpackTimes } from "../../shared/src/city-bus-times";
+import { goesOn, stopsKey, unpackTimes } from "../../shared/src/city-bus-times";
 import { metres, PACE } from "../../shared/src/city-walk";
 
 const DIGIT = (c: string) => c.charCodeAt(0) - (c > "\\" ? 36 : 35);
@@ -38,6 +38,32 @@ function inTimetable(timetable: Timetable, route: BusRoute, from: string, to: st
   return false;
 }
 
+/** Muni's times for a trip with the stops after them, from the trips to the same place that run that day and are the closest in time. */
+function pace(timetable: Timetable, line: string, destination: string, told: { index: number; at: number }[]): { index: number; at: number; told?: boolean }[][] {
+  const last = told.at(-1), plain = (name: string) => name.replace(/[`’]/g, "'"), found: { off: number; rest: { index: number; at: number }[] }[] = [];
+  for (const [, name, stops, profiles, services] of timetable.lines[line]?.runs ?? []) {
+    const from = last ? stops.indexOf(last.index) : -1;
+    if (from < 0 || from === stops.length - 1 || plain(name) !== plain(destination)) continue;
+    for (const [base, running] of timetable.days) {
+      if (last!.at < base || last!.at > base + 36 * 3600) continue;
+      for (const service of running) {
+        const trips = numbers(services[service] ?? "");
+        let start = 0;
+        for (let i = 0; i < trips.length; i += 2) {
+          start += trips[i]!;
+          if (base + start * 10 > last!.at + 900) break;
+          const at = [base + start * 10];
+          for (const step of numbers(profiles[trips[i + 1]!]!)) at.push(at.at(-1)! + step * 10);
+          const late = last!.at - at[from]!;
+          if (Math.abs(late) < 900) found.push({ off: Math.abs(late), rest: stops.slice(from + 1).map((index, k) => ({ index, at: at[from + 1 + k]! + late })) });
+        }
+      }
+    }
+  }
+  const least = Math.min(...found.map(f => f.off));
+  return found.filter(f => f.off === least).map(({ rest }) => [...told.map(t => ({ ...t, told: true })), ...rest]);
+}
+
 export function problems(from: Place, to: Place, trips: Trip[], vehicles: Vehicle[], now: number, routes: BusRoute[], timetable: Timetable): string[] {
   const out: string[] = [];
   for (const trip of trips) {
@@ -72,13 +98,18 @@ export function problems(from: Place, to: Place, trips: Trip[], vehicles: Vehicl
       }
       const fix = vehicles.find(v => v.id === ride.vehicleId && v.line === ride.line);
       if (!fix) say("no such vehicle");
-      else if (!ride.predicted) say("nobody predicts that bus, so it may turn back early");
       else {
-        const times = [fix.due, fix.later?.due].map(due => due && unpackTimes(stopsKey(route.stops!), due) || []);
+        const key = stopsKey(route.stops!), times = [fix.due, fix.later?.due].map((due, i) => {
+          const told = due && unpackTimes(key, due) || [], name = i ? fix.later?.destination : fix.destination;
+          // Where Muni's times stop and the trip doesn't, the timetable has the rest.
+          const ways: { index: number; at: number; told?: boolean }[][] = !ride.predicted && due && goesOn(due) ? pace(timetable, ride.line, name ?? "", told) : [told];
+          return ways;
+        }).flat();
         const calls = (due: typeof times[number], name: string, at: number) => due.findIndex(t => route.stops![t.index]!.name === name && Math.abs(t.at - at) < 1);
         const ok = times.some(due => {
           const a = calls(due, ride.from, ride.startAt!), b = calls(due, ride.to, ride.endAt!);
           // Each stop on the way has Muni's own time, so none is one that it skips.
+          if (!ride.predicted && a >= 0 && b >= 0 && due[b]!.told) return false;
           return a >= 0 && b > a && ride.calls!.length === b - a && ride.calls!.every((c, i) => route.stops![due[a + 1 + i]!.index]!.name === c.name);
         });
         if (!ok) say(`Muni doesn't have ${ride.vehicleId} at ${ride.from} and ${ride.to} then`);

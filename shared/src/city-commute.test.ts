@@ -23,9 +23,12 @@ const fleet: Vehicle[] = demo.frames[0].changed.concat(demo.frames[0].upcoming);
 const known = { muni: true, bart: true };
 const names = ["Powell", "Church", "Glen Park", "Balboa Park", "22nd Street", "Ferry Building", "Chase Center", "Golden Gate Park", "Pier 39", "West Portal"];
 const vista = { ...locate(37.759, -122.453)!, name: "Cole Valley" };
+// Its first bus is one from the timetable.
+const cliffs = { ...locate(37.7802, -122.5116)!, name: "Lands End" };
 const pairs: Commute[] = names.flatMap(a => names.filter(b => b !== a).map(b => ({
   id: "a", name: b, from: commuteEnd(search(a)[0]!), to: commuteEnd(search(b)[0]!) as Exclude<Commute["from"], "here">, avoid: [],
-}))).concat({ id: "a", name: "Caltrain", from: commuteEnd(vista), to: commuteEnd(search("22nd Street")[0]!) as Exclude<Commute["from"], "here">, avoid: [] });
+}))).concat({ id: "a", name: "Caltrain", from: commuteEnd(vista), to: commuteEnd(search("22nd Street")[0]!) as Exclude<Commute["from"], "here">, avoid: [] },
+  { id: "a", name: "Balboa Park", from: commuteEnd(cliffs), to: commuteEnd(search("Balboa Park")[0]!) as Exclude<Commute["from"], "here">, avoid: [] });
 const ridden = (trip: Going["trip"]) => trip.legs.filter(l => l.kind === "ride");
 
 describe.each([false, true])("commutes across a recorded morning, with buses: %s", buses => {
