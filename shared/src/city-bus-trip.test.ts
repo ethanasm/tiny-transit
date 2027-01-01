@@ -4,7 +4,8 @@ import demo from "../../web/public/demo/sf.json";
 import packed from "../data/city-timetable.json";
 import { packTimes, stopsKey, unpackTimes } from "./city-bus-times";
 import { runs } from "./city-lines";
-import { type BusRoute, follow, journeys, locate, type Place, setBuses, setTimetable, type Timetable, type Trip, type Vehicle } from "./city-planner";
+import { type BusRoute, follow, journeys, locate, type Place, setBuses, setCancelled, setTimetable, type Timetable, type Trip, type Vehicle } from "./city-planner";
+import { scheduledTrips } from "./city-timetable";
 
 const routes = bus.routes as BusRoute[];
 const now = demo.recordedAt;
@@ -286,6 +287,13 @@ describe("a started trip on two buses", () => {
       expect(live.scheduled).toBeUndefined();
       expect(live.missed).toBeUndefined();
     }
+    // Muni cancels it, so the rider gets the one after it and is told which one is gone.
+    const bus = scheduledTrips(now, now + 4500).find(t => t.run.line === "49" && t.at.includes(planned.startAt!) && t.at.includes(planned.endAt!))!;
+    setCancelled({ expires: now + 600, trips: [{ line: "49", direction: bus.run.direction, start: bus.at[0]!, end: bus.at.at(-1)! }] });
+    const instead = rides(follow(trip, 0, false, [first(300, 1200), other], now))[1]!;
+    setCancelled(null);
+    expect(instead).toMatchObject({ line: "49", missed: planned.startAt });
+    expect(instead.startAt).toBeGreaterThan(planned.startAt!);
     // Eating into the allowance, it can still be made.
     const tight = rides(follow(trip, 0, false, [first(300, 1200 + planned.margin! + 60), other], now))[1]!;
     expect(tight).toMatchObject({ scheduled: true, startAt: planned.startAt });

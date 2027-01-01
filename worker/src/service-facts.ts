@@ -1,6 +1,7 @@
 // What the agencies themselves say about service: their notices, the Muni trips they have cancelled and the
 // stops they will skip. Only what a feed states outright. A vehicle or a time that is missing says nothing.
 import type { RtFeed, RtTrip } from "../../shared/src/gtfsrt";
+import type { MostChanges } from "./muni-cancelled";
 import stopNames from "./sf-muni-stops.json";
 
 export type NoticeAgency = "muni" | "bart";
@@ -136,10 +137,12 @@ export interface Changes {
   skipping: Skipping[];
   /** There were more than we keep. */
   cut?: boolean;
+  /** How many there were at most. A version from before this didn't count. */
+  most?: MostChanges;
 }
 
 /** Trips with no vehicle count too: a cancelled one never has any. */
-export function muniChanges(feed: RtFeed): Omit<Changes, "time"> {
+export function muniChanges(feed: RtFeed): Omit<Changes, "time" | "most"> {
   const cancelled: Cancelled[] = [], skipping: Skipping[] = [], fits = room();
   let cutShort = false;
   const keep = <T extends object>(list: T[], entry: T) => void (fits(entry) ? list.push(entry) : (cutShort = true));

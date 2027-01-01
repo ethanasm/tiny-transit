@@ -1,6 +1,6 @@
 // Muni's bus timetable, from tools/city/timetable.py. The trip planner uses it for a bus that is too far
 // ahead for Muni to predict. Each app hands it over once with `setTimetable`, as it does the routes.
-import { stopsKey } from "./city-bus-times";
+import { type CancelledBuses, stopsKey } from "./city-bus-times";
 import { busRuns, type BusRun } from "./city-bus";
 
 /** Way, sign, places of its stops in the line's list, seconds between them (packed), and the trips of each service (packed). */
@@ -52,6 +52,14 @@ export function setTimetable(timetable: Timetable | null): number {
   return match().length;
 }
 
+let cancelled: { expires: number; trips: Set<string> } | null = null;
+const tripKey = (line: string, direction: number, start: number, end: number) => `${line}:${direction}:${start}:${end}`;
+
+/** Leaves these out of `scheduledTrips` from now on. Each app hands over what came with the vehicles, and null when nothing did. */
+export function setCancelled(buses: CancelledBuses | null | undefined) {
+  cancelled = buses ? { expires: buses.expires, trips: new Set(buses.trips.map(t => tripKey(t.line, t.direction, t.start, t.end))) } : null;
+}
+
 /** The patterns on the current routes, which can come before the timetable, after it, or again. */
 function match(): Run[] {
   if (matched === busRuns()) return runs;
@@ -67,10 +75,11 @@ function match(): Run[] {
   return runs;
 }
 
-/** The trips that are on their way at some time between two others. None on a day that the timetable doesn't cover. */
+/** The trips that are on their way at some time between two others. None on a day that the timetable doesn't cover, and none that are cancelled. */
 export function scheduledTrips(from: number, until: number, wanted: (run: BusRun) => boolean = () => true): ScheduledTrip[] {
   const out: ScheduledTrip[] = [];
   // A day's last trips run into the next morning.
+  const gone = cancelled && from < cancelled.expires ? cancelled.trips : null;
   const near = (given?.days ?? []).filter(([base]) => base <= until && base + 36 * 3600 > from);
   for (const r of near.length ? match() : []) {
     if (!wanted(r.run)) continue;
@@ -97,7 +106,7 @@ export function scheduledTrips(from: number, until: number, wanted: (run: BusRun
           let at = start;
           const times = [at];
           for (const step of steps) times.push(at += step * STEP);
-          if (at > from) out.push({ run: r.run, destination: r.destination, stops: r.stops, at: times });
+          if (at > from && !gone?.has(tripKey(r.run.line, r.run.direction, start, at))) out.push({ run: r.run, destination: r.destination, stops: r.stops, at: times });
         }
       }
     }

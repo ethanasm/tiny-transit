@@ -6,6 +6,12 @@
  * at the end says that the trip goes on. Without it, the last stop is where the trip ends.
  */
 export type BusTimes = (number | null)[];
+/** Buses that Muni says won't run. */
+export type CancelledBuses = {
+  /** When this is too old to go by. */
+  expires: number;
+  /** Each with when it was due at its first and last stop, in Unix seconds. No two of the timetable's are the same. */
+  trips: { line: string; direction: number; start: number; end: number }[] };
 export type StopTime = { index: number; at: number };
 type Listed = { name: string; direction: number; variant?: boolean };
 

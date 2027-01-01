@@ -101,7 +101,8 @@ export type Boarding = { vehicleId: string; startAt: number; endAt: number } &
 export type Trip = { legs: Leg[]; minutes: number; walking: number; live: boolean };
 
 export { type BusRoute, setBuses } from "./city-bus";
-export { type Timetable, setTimetable } from "./city-timetable";
+export type { CancelledBuses } from "./city-bus-times";
+export { setCancelled, type Timetable, setTimetable } from "./city-timetable";
 export { journeys } from "./city-journeys";
 export { locate, placeAt, search } from "./city-places";
 export { board } from "./city-lines";
