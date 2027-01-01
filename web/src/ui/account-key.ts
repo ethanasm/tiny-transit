@@ -7,5 +7,26 @@ export const COMMUTES_KEY = "tiny-transit:commutes";
 /** The ride links made here that are still open, with the keys that end them. */
 export const RIDES_KEY = "tiny-transit:shared-rides";
 export const PLACE_KEYS = [RECENTS_KEY, COMMUTES_KEY, RIDES_KEY];
-/** Sent on the page when its recent places are gone. */
-export const FORGOTTEN = "tt:places-forgotten";
+/** When a rider's places were last forgotten here. A page that started before then may still show their trip. */
+export const FORGOTTEN_KEY = "tt-forgotten";
+
+/** Where someone has been is not for whoever uses this browser next. Pages already open start again once they see it. */
+export function forgetPlaces(): void {
+  try {
+    for (const key of PLACE_KEYS) localStorage.removeItem(key);
+    localStorage.setItem(FORGOTTEN_KEY, String(Date.now()));
+  } catch {
+    // The browser keeps nothing for us, or has no room: the places are gone either way.
+  }
+}
+
+let away = false;
+/** This page is on its way out, so what it still finds out isn't kept. */
+export const isAway = () => away;
+/** Until the next page is there, this one shows nothing of the last rider's and takes no more places from it. */
+export function putAway(): void {
+  away = true;
+  document.body.inert = true;
+  // Some parts set their own visibility, and an open dialog ignores the page's opacity.
+  Object.assign(document.body.style, { visibility: "hidden", opacity: "0" });
+}

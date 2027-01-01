@@ -1,7 +1,7 @@
 // Shared rides, as the page sees them: making a link, ending it, and watching the vehicle that one is for. The
 // server is in worker/src/share.ts, switched off, and no screen uses this yet. A link opens /r#<link>: what comes
 // after the # stays in the browser, so it is never in an address that the server or Cloudflare keeps.
-import { ACCOUNT_KEY, RIDES_KEY } from "../ui/account-key";
+import { ACCOUNT_KEY, isAway, RIDES_KEY } from "../ui/account-key";
 import type { KeyValue } from "../ui/places";
 
 const PATH = "/api/ride";
@@ -120,7 +120,7 @@ export function sharedRides(store: KeyValue | null, now: number): Shared[] {
 
 function keep(store: KeyValue | null, rides: Shared[]): void {
   try {
-    store?.setItem(RIDES_KEY, JSON.stringify(rides.slice(-MOST_KEPT)));
+    if (!isAway()) store?.setItem(RIDES_KEY, JSON.stringify(rides.slice(-MOST_KEPT)));
   } catch {
     // Full, or the browser keeps nothing.
   }

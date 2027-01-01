@@ -2,7 +2,6 @@
 // Street, every place laid out as the corridor runs, stations with the lines they serve and the ride
 // from your start. Street stops between stations fold away. Typing searches all of San Francisco.
 import { type ChipStrip, chipStrip } from "./chip-strip";
-import { FORGOTTEN } from "./account-key";
 import { badgeShape } from "./format";
 import type { LineInfo, Place } from "@tms/shared";
 import type { Place as CityPlace } from "@tms/shared/city-planner";
@@ -93,7 +92,7 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): void {
   back.append(dlg);
   parent.append(back);
 
-  let recents = loadRecents(o.store, o.places);
+  const recents = loadRecents(o.store, o.places);
   const state = {
     from: o.from,
     to: o.to,
@@ -114,7 +113,6 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): void {
     recentStrip = undefined;
     back.remove();
     document.removeEventListener("keydown", onKey);
-    removeEventListener(FORGOTTEN, onForgotten);
     if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
   };
   const onKey = (e: KeyboardEvent) => {
@@ -124,14 +122,6 @@ export function openPicker(parent: HTMLElement, o: PickerOptions): void {
     e.preventDefault();
     close();
   };
-  // Their session ended with the search open.
-  const onForgotten = () => {
-    recents = [];
-    state.from = state.to = null;
-    state.active = "from";
-    render();
-  };
-  addEventListener(FORGOTTEN, onForgotten);
   document.addEventListener("keydown", onKey);
   back.addEventListener("click", (e) => {
     if (e.target === back) close();

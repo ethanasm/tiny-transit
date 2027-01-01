@@ -22,7 +22,7 @@ import { type Followed, followModel, refreshFollowed, routeFor } from "./ui/foll
 import { BESIDE, BottomSheet, keepClear } from "./ui/bottom-sheet";
 import { chipStrip } from "./ui/chip-strip";
 import { coverageControl } from "./ui/coverage";
-import { ACCOUNT_KEY, FORGOTTEN, PLACE_KEYS } from "./ui/account-key";
+import { ACCOUNT_KEY, FORGOTTEN_KEY, forgetPlaces, isAway, putAway } from "./ui/account-key";
 import { credits } from "./ui/credits";
 import { behindNote, hiddenAgenciesKey, readHiddenAgencies } from "./map/agencies";
 import { mapSettings } from "./ui/lighting";
@@ -103,6 +103,25 @@ async function start(): Promise<void> {
   let snap: Snapshot = { generatedAt: 0, vehicles: [], trips: [], stale: { muni: false, bart: false }, fetchedAt: { muniPositions: null, muniTrips: null, bart: null } };
   let status: Status = "ok";
 
+  const store = (() => {
+    try {
+      return localStorage;
+    } catch {
+      return null;
+    }
+  })();
+  // Signed in where the last session ran out without a sign-out: this may be someone else.
+  if ((outcome.signin === "ok" || outcome.signin === "new") && store?.getItem(ACCOUNT_KEY)) forgetPlaces();
+  const forgotten = store?.getItem(FORGOTTEN_KEY) ?? "";
+  // A trip on Market Street is in the address, where Back or a tab that sleeps finds it again. A link that
+  // someone was sent has no mark on it yet.
+  const address = new URL(location.href);
+  if ((history.state?.forgotten ?? forgotten) !== forgotten) for (const key of ["from", "to"]) {
+    params.delete(key);
+    address.searchParams.delete(key);
+  }
+  history.replaceState({ forgotten }, "", address);
+
   const me = params.get("me")?.split(",").map(Number);
   const state: State = {
     origin: placeById(params.get("from")),
@@ -165,15 +184,6 @@ async function start(): Promise<void> {
   }, "top-pill d-chip");
   allOptions.prepend(icon("back"));
   top.append(askBar, tripBar);
-  const store = (() => {
-    try {
-      return localStorage;
-    } catch {
-      return null;
-    }
-  })();
-  // Signed in where the last session ran out without a sign-out: this may be someone else.
-  if ((outcome.signin === "ok" || outcome.signin === "new") && store?.getItem(ACCOUNT_KEY)) for (const key of PLACE_KEYS) store.removeItem(key);
   const hiddenAgencies = readHiddenAgencies(store);
   const note = document.createElement("div");
   note.className = "note map-note";
@@ -409,10 +419,6 @@ async function start(): Promise<void> {
   let arrowAngle = 0;
   let recents = loadRecents(store, staticData.places);
   let recentKey = "";
-  addEventListener(FORGOTTEN, () => {
-    recents = [];
-    refresh();
-  });
   // Moving the map can only bring up a place the art shows; one past its edge is still there to choose.
   const onArt = placesOnArt(staticData.places, manifest, extent);
   function findHere(): Place | null {
@@ -523,7 +529,7 @@ async function start(): Promise<void> {
     else q.delete("from");
     if (state.dest) q.set("to", state.dest.id);
     else q.delete("to");
-    history.replaceState(null, "", `${location.pathname}?${q}`);
+    history.replaceState(history.state, "", `${location.pathname}?${q}`);
   }
 
   function clearSelection(): void {
@@ -1182,17 +1188,18 @@ async function start(): Promise<void> {
       keepClear(app.querySelector(".demo-label")!);
     });
   });
-  // Signed out in another tab, this one still has their trip and places. So does a page that Back brings up as it was.
-  const startAgain = () => location.replace("/");
-  addEventListener("storage", (e) => {
-    if (e.key === ACCOUNT_KEY && e.newValue === null) startAgain();
-    // Someone else may have signed in there.
-    if (e.key && PLACE_KEYS.includes(e.key) && e.newValue === null) dispatchEvent(new Event(FORGOTTEN));
-  });
-  let member = false;
-  addEventListener("pagehide", () => member = !!store?.getItem(ACCOUNT_KEY));
-  addEventListener("pageshow", (e) => {
-    if (e.persisted && member && !store?.getItem(ACCOUNT_KEY)) startAgain();
+  // Another tab signed out, found the session over or has someone else signed in. This page still has the
+  // last rider's trip, search and view of the map, and so does one that Back brings up as it was.
+  const startAgain = () => {
+    if (isAway() || (store?.getItem(FORGOTTEN_KEY) ?? "") === forgotten) return;
+    putAway();
+    location.replace("/");
+  };
+  addEventListener("storage", startAgain);
+  addEventListener("pageshow", startAgain);
+  // A page that slept may not have heard of it.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) startAgain();
   });
   // A subscriber always has a way to their account, even where the browser keeps nothing for us.
   whenPassed(() => void account().then((a) => a.start(app, { signin: null, subscribe: null })));

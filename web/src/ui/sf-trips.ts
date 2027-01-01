@@ -4,7 +4,6 @@ import { type CityPlanner, cityPlanner } from "../data/city";
 import { serverNow } from "../data/clock";
 import type { BusRoute, Fix, SfCamera, Stop } from "../map/sf";
 import { fitTrip, type MapLeg } from "../map/sf-trip-draw";
-import { FORGOTTEN } from "./account-key";
 import { BottomSheet, keepClear } from "./bottom-sheet";
 import { chipStrip } from "./chip-strip";
 import { cityRowLabel, cityRows, endsAt } from "./city-board";
@@ -392,8 +391,6 @@ export function cityTrips(root: HTMLElement, cam: SfCamera, hooks: Hooks) {
     recents.update(list.map(e => button(e.name, () => void goRecent(e), "d-chip", `Go to ${e.name}`)));
   }
   updateRecents();
-  // The page has emptied its list by now.
-  addEventListener(FORGOTTEN, updateRecents);
 
   /** Plan a trip to a recent place from where the rider is, or ask for a start. */
   async function goRecent(place: Endpoint) {

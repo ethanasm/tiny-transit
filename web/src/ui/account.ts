@@ -2,7 +2,7 @@
 // people the server turned away or who have signed in here before (main.ts).
 import "./account.css";
 import { isClosed, wouldOpen } from "../data/access";
-import { ACCOUNT_KEY, FORGOTTEN, PLACE_KEYS } from "./account-key";
+import { ACCOUNT_KEY, forgetPlaces, putAway } from "./account-key";
 import { type Currency, type Plan, LAST_REMINDER_DAYS, moneyText, PRICES, priceText, RENEWAL_REMINDER_DAYS, TRIAL_DAYS, TRIAL_REMINDER_DAYS, WITHDRAWAL_DAYS } from "../../../shared/src/prices";
 
 type Provider = "google" | "apple";
@@ -203,14 +203,18 @@ export function thanksText(s: Pick<Subscription, "store" | "trial" | "willRenew"
   return `Your subscription is running and renews on ${day(s.expiresAt)}.`;
 }
 
-async function readAccount(): Promise<Account | null> {
+/** `outcome` is said again if the page has to start over. */
+async function readAccount(outcome?: Outcome): Promise<Account | null> {
   const res = await fetch("/api/account", { cache: "no-store", signal: AbortSignal.timeout(20_000) });
   // Switched off.
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`account: HTTP ${res.status}`);
   const account = (await res.json()) as Account;
-  // Their session ended elsewhere, or ran out. Read before `learned`, which can leave the page.
-  if (!account.signedIn && wasSignedIn()) forgetPlaces();
+  // Their session ended elsewhere, or ran out. What they left on the page is theirs too, so nothing goes on here.
+  if (!account.signedIn && (last?.signedIn || wasSignedIn())) {
+    forget(account.open === false, outcome);
+    return new Promise(() => {});
+  }
   learned(account);
   note(ACCOUNT_KEY, account.signedIn);
   // Whoever signs in next is thanked for their own subscription.
@@ -559,12 +563,12 @@ class AccountDialog {
 }
 
 /** The service worker would answer with this page again, for ever. */
-async function toFrontPage(): Promise<void> {
+async function toFrontPage(address = "/"): Promise<void> {
   const workers = await navigator.serviceWorker?.getRegistrations().catch(() => []) ?? [];
   await Promise.all(workers.map((w) => w.unregister().catch(() => false)));
   const kept = (await globalThis.caches?.keys().catch(() => []) ?? []).filter((name) => name.startsWith("tt-"));
   await Promise.all(kept.map((name) => caches.delete(name).catch(() => false)));
-  location.replace("/");
+  location.replace(address);
 }
 
 const wasSignedIn = () => {
@@ -574,23 +578,16 @@ const wasSignedIn = () => {
     return false;
   }
 };
-/** Where someone has been is not for whoever uses this browser next. */
-function forgetPlaces(): void {
-  for (const key of PLACE_KEYS) note(key, false);
-  // Signing in leads back to this address.
-  const url = new URL(location.href);
-  url.searchParams.delete("from");
-  url.searchParams.delete("to");
-  history.replaceState(null, "", url.pathname + url.search);
-  dispatchEvent(new Event(FORGOTTEN));
-}
-
-/** Back to the page as a stranger sees it. */
-function forget(): void {
+/** Back to the page as a stranger sees it, with nothing of the last rider's trip, search or map. */
+function forget(closed = false, outcome?: Outcome): void {
   forgetPlaces();
   note(ACCOUNT_KEY, false);
   note(PAYING_KEY, false);
-  location.replace("/");
+  const said = Object.entries(outcome ?? {}).filter((e): e is [string, string] => !!e[1]);
+  const address = said.length ? `/?${new URLSearchParams(said)}` : "/";
+  putAway();
+  if (closed) void toFrontPage(address);
+  else location.replace(address);
 }
 
 let dialog: AccountDialog | undefined;
@@ -673,13 +670,13 @@ export async function start(app: HTMLElement, { signin, subscribe }: Outcome): P
     const url = new URL(location.href);
     url.searchParams.delete("signin");
     url.searchParams.delete("subscribe");
-    history.replaceState(null, "", url.pathname + url.search);
+    history.replaceState(history.state, "", url.pathname + url.search);
   }
   // Already known, and there is nothing to say.
   if (last && !signin && !subscribe && !toThank(last)) return;
   let account: Account | null;
   try {
-    account = await readAccount();
+    account = await readAccount({ signin, subscribe });
   } catch {
     // It says so, and offers another try.
     if (signin || subscribe) void ready().open();
