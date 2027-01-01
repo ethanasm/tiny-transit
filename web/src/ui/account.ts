@@ -656,8 +656,8 @@ export function demo(app: HTMLElement, outcome: Outcome): void {
   // As tall as its words need, and the map makes room for it.
   const offer = bar;
   new ResizeObserver(() => app.style.setProperty("--demo-h", `${Math.ceil(offer.getBoundingClientRect().height)}px`)).observe(offer);
-  // Someone signed in without a subscription came here to get one.
-  if (!last && !outcome.signin && !outcome.subscribe) void readAccount().catch(() => {});
+  // Someone signed in without a subscription came here to get one. Someone who had the live map may be signed out.
+  if ((!last || (last.signedIn && last.access)) && !outcome.signin && !outcome.subscribe) void readAccount().catch(() => {});
   // Their payment came through while the page was loading, too late for the pass.
   if (last?.signedIn && last.access) void reopen().catch(() => {});
   // They may have paid in another tab, or on their iPhone.

@@ -414,6 +414,24 @@ test("a session found over while the search is open takes the places out of it, 
   expect(await kept(page)).not.toContain("555 Market St");
 });
 
+test("a session that ends while the map is open takes the places when the live map closes", async ({ page }) => {
+  const account: Record<string, unknown> = { ...member };
+  await server(page, account);
+  await page.goto("/?signin=ok");
+  await expect(page.getByRole("button", { name: "Account", exact: true })).toBeVisible();
+  await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [PLACES, JSON.stringify(visited)]);
+  await page.goto("/");
+  await expect(recent(page).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account", exact: true })).toBeVisible();
+  for (const key of Object.keys(account)) delete account[key];
+  Object.assign(account, signedOut);
+  await page.route(/\/api\/(snapshot|sf-vehicles)/, (route) => route.fulfill({ status: 402, json: {} }));
+  // The next time it asks for live data.
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(bar(page)).toBeVisible();
+  await expect.poll(() => kept(page)).toBeNull();
+});
+
 test("signing in where an earlier session had run out doesn't bring back the last person's places", async ({ page, context }) => {
   await server(page, member);
   await page.goto("/");
