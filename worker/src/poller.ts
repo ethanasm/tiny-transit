@@ -392,7 +392,7 @@ export class Poller {
     return {
       trip: asked, line, direction,
       along: seen && asked && now - seen.time < REPORT_LASTS && this.deps.schedule ? along(state.places?.[id] ?? null, seen.line, direction, asked, this.deps.schedule) : null,
-      unnamed: state.places?.[id] === null && recent(state.muniTime),
+      unnamed: state.places?.[id] === null,
       calls, known: known && !(planned && !calls), vehicle: seen ? publicVehicle(seen) : null, stale: this.behind(state, "muniPositions", now),
     };
   }
