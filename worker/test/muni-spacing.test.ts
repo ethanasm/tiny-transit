@@ -88,9 +88,9 @@ describe("Muni's schedule by trip", () => {
 
 describe("one feed", () => {
   it("says nothing of a service that runs as it should", () => {
-    expect(see(service(T))).toEqual({ late: [], bunches: [], gaps: [] });
+    expect(see(service(T))).toMatchObject({ late: [], bunches: [], gaps: [] });
     // Two minutes either way is usual.
-    expect(see(service(T, { 4: { late: 2 }, 5: { late: -1 } }))).toEqual({ late: [], bunches: [], gaps: [] });
+    expect(see(service(T, { 4: { late: 2 }, 5: { late: -1 } }))).toMatchObject({ late: [], bunches: [], gaps: [] });
   });
 
   it("finds two that run together and the gap ahead of them", () => {
@@ -144,7 +144,7 @@ describe("one feed", () => {
     // It calls at b again in place of g.
     run[1] = pack([0, 1, 2, 3, 4, 5, 1, 7, 8, 9]);
     const trips = service(T).map((t) => ({ ...t, stops: t.stops.map((s) => ({ ...s, stopId: s.stopId === "g" ? "b" : s.stopId })) }));
-    expect(see(trips, new MuniSchedule(loop))).toEqual({ late: [], bunches: [], gaps: [] });
+    expect(see(trips, new MuniSchedule(loop))).toMatchObject({ late: [], bunches: [], gaps: [] });
   });
 
   it("leaves vehicles that wait at the end of a line together out of the bunches", () => {
@@ -215,7 +215,7 @@ describe("feed after feed", () => {
     const state = run([[T, LATE], [T + 240, LATE]]);
     expect(state.most).toEqual({ late: 1, bunches: 1, gaps: 1 });
     const broken = follow(state, feed([trip(9, T + 480)], T + 480), T + 480, schedule);
-    expect(broken).toEqual({ ...nothingObserved(), time: T + 480, most: state.most });
+    expect(broken).toEqual({ ...nothingObserved(), time: T + 480, heard: state.heard, most: state.most });
     expect(told(broken, T + 480, 600).known).toBe(false);
     expect(follow(state, feed([], T + 86_400), T + 86_400, schedule).most).toEqual({ late: 0, bunches: 0, gaps: 0 });
   });
@@ -277,8 +277,50 @@ describe("news of some vehicles and not of others", () => {
     expect(after([[T, {}], [T + 240, {}], [T + 480, {}]], first)).toEqual(first);
     expect(after([[T + 240, all(T + 240)], [T + 480, all(T + 240)]], sure)).toEqual(sure);
     expect(after([[T + 100, all(T + 100)]], sure)).toEqual(sure);
-    // A vehicle's own time can go back too.
-    expect(brief(after([[T + 480, { ...all(T + 480), v4: T + 100 }]], sure), T + 480)).toEqual([[[240, 840]], [[240, 840]], [[240, 840]]]);
+  });
+
+  it("doesn't let older news end what newer news has shown, or bring it back", () => {
+    const sure = after([[T, {}], [T + 240, all(T + 240)]]), fine = { 4: { late: 0 } };
+    // A whole feed of it, under a new time or an old one.
+    expect(after([[T + 300, all(T - 60), fine]], sure)).toEqual(sure);
+    expect(after([[T + 200, all(T + 240), fine]], sure)).toEqual(sure);
+    expect(brief(after([[T + 300, all(T - 60), fine], [T + 480, all(T + 480)]], sure), T + 480)[0]).toEqual([[480, 1080]]);
+    // Of one vehicle.
+    const old = after([[T + 300, { ...all(T + 300), v3: T + 240, v4: T + 100, v5: T + 240 }, fine]], sure);
+    expect(brief(old, T + 300)).toEqual([[[240, 840]], [[240, 840]], [[240, 840]]]);
+    expect(after([[T + 840, { ...all(T + 840), v4: T + 100 }, fine]], old).late).toEqual([]);
+    expect(old.heard["104_M1"]).toBe(T + 240);
+    // Times as new as those we had do end it.
+    expect(brief(after([[T + 300, all(T + 240), fine]], sure), T + 300)).toEqual(NOTHING);
+    // What is known of two is out of date once there is news of one and the other can't be judged.
+    expect(brief(after([[T + 300, { ...all(T + 300), v4: T + 100 }, fine]], sure), T + 300)).toEqual([[[240, 840]], [], []]);
+    const over = after([[T + 480, all(T + 480), fine]], sure);
+    expect(brief(after([[T + 500, { ...all(T + 500), v4: T + 100 }], [T + 520, { ...all(T + 520), v4: T + 240 }]], over), T + 520)).toEqual(NOTHING);
+  });
+
+  it("starts again when a trip changes vehicles", () => {
+    const swapped = (now: number) => feed(service(now, { 4: { late: 8, vehicleId: "v99" } }), now);
+    const state = follow(after([[T, {}], [T + 240, all(T + 240)]]), swapped(T + 480), T + 480, schedule);
+    expect(brief(state, T + 480)).toEqual(NOTHING);
+    expect(told(follow(state, swapped(T + 720), T + 720, schedule), T + 720, 600).late).toMatchObject([{ vehicleId: "muni:v99", since: T + 480 }]);
+  });
+
+  it("goes by the vehicle's own time, and by the feed's if that is a little behind", () => {
+    const state = after([[T, { v4: T - 100 }], [T + 240, all(T + 240)]]);
+    expect(told(state, T + 240, 600).late).toMatchObject([{ since: T - 100, time: T + 240 }]);
+    // Once told, any newer news renews it.
+    expect(brief(after([[T + 270, all(T + 270)]], state), T + 270)[0]).toEqual([[270, 870]]);
+    const ahead = (seconds: number) => brief(after([[T, {}], [T + 240, { ...all(T + 240), v4: T + 240 + seconds }]]), T + 240)[0];
+    expect(ahead(30)).toEqual([[240, 840]]);
+    expect(ahead(31)).toEqual([]);
+  });
+
+  it("remembers when it heard from a trip for 15 minutes", () => {
+    const state = after([[T, {}]]);
+    expect(state.heard["104_M1"]).toBe(T);
+    const later = (seconds: number) => after([[T + seconds, { ...all(T + seconds), v4: T }]], state).heard;
+    expect(later(900)).toMatchObject({ "104_M1": T, "105_M1": T + 900 });
+    expect(later(901)).not.toHaveProperty("104_M1");
   });
 
   it("says nothing of a vehicle whose news has no time, or one still to come", () => {
