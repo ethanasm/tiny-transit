@@ -3,7 +3,7 @@
 import type { Point, Place, Leg } from "./city-planner";
 import { network, point, distance, interpolate } from "./city-places";
 
-type Vertex = Point & { links: Vertex[] };
+type Vertex = Point & { links: { to: Vertex; cost: number }[] };
 type Snap = { a: Vertex; b: Vertex; p: Point; gap: number };
 const vertices: Vertex[] = network.points.map(pair => ({ ...point(pair), links: [] }));
 const tiles = new Map<number, [Vertex, Vertex][]>();
@@ -17,9 +17,10 @@ function cover(a: Point, b: Point) {
   return keys;
 }
 function connect(a: Vertex, b: Vertex) {
-  if (!distance(a, b)) return;
-  a.links.push(b);
-  b.links.push(a);
+  const cost = distance(a, b);
+  if (!cost) return;
+  a.links.push({ to: b, cost });
+  b.links.push({ to: a, cost });
   for (const key of cover(a, b)) {
     if (!tiles.has(key)) tiles.set(key, []);
     tiles.get(key)!.push([a, b]);
@@ -49,8 +50,8 @@ function footpath(corner: Point, to: Point) {
   }
   for (const { t, a, b } of crossed.sort((p, q) => p.t - q.t)) {
     for (const key of cover(a, b)) tiles.set(key, tiles.get(key)!.filter(e => e[0] !== a || e[1] !== b));
-    a.links = a.links.filter(v => v !== b);
-    b.links = b.links.filter(v => v !== a);
+    a.links = a.links.filter(l => l.to !== b);
+    b.links = b.links.filter(l => l.to !== a);
     const middle: Vertex = { ...interpolate(from, to, t), links: [] };
     connect(a, middle);
     connect(middle, b);
@@ -66,14 +67,16 @@ const snaps = new WeakMap<Point, Snap>();
 function snap(at: Point): Snap | undefined {
   const saved = snaps.get(at);
   if (saved) return saved;
-  let best: Snap | undefined;
+  let best: Snap | undefined, least = 22 ** 2;
   for (let x = tile(at.x) - 1; x <= tile(at.x) + 1; x++) {
     for (let y = tile(at.y) - 1; y <= tile(at.y) + 1; y++) {
       for (const [a, b] of tiles.get(x + y * 64) ?? []) {
-        const t = ((at.x - a.x) * (b.x - a.x) + (at.y - a.y) * (b.y - a.y)) / distance(a, b) ** 2;
-        const p = interpolate(a, b, Math.max(0, Math.min(1, t)));
-        const gap = distance(at, p);
-        if (gap < (best?.gap ?? 22)) best = { a, b, p, gap };
+        const dx = b.x - a.x, dy = b.y - a.y, px = at.x - a.x, py = at.y - a.y;
+        const t = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy)));
+        const ox = px - dx * t, oy = py - dy * t;
+        if (ox * ox + oy * oy >= least) continue;
+        least = ox * ox + oy * oy;
+        best = { a, b, p: interpolate(a, b, t), gap: Math.sqrt(least) };
       }
     }
   }
@@ -88,43 +91,51 @@ export const PLATFORM = 100;
 export const PACE = 78;
 
 // At SF's latitude the survey spans ~11 m/unit east and 14 m/unit north.
+export function apart(a: Point, b: Point) {
+  const x = (a.x - b.x) * 11, y = (a.y - b.y) * 14.5;
+  return Math.sqrt(x * x + y * y);
+}
 export function metres(path: Point[]) {
   let m = 0;
-  for (let i = 1; i < path.length; i++) {
-    const a = path[i - 1]!, b = path[i]!;
-    m += Math.hypot((a.x - b.x) * 11, (a.y - b.y) * 14.5);
-  }
+  for (let i = 1; i < path.length; i++) m += apart(path[i - 1]!, path[i]!);
   return m;
 }
 
-// One bounded Dijkstra search per endpoint, shared by all candidate stops.
-type Step = { at: Vertex; cost: number; prev?: Step };
+// One bounded search per endpoint, shared by all candidate stops. `metres` are along the way so far.
+type Step = { at: Vertex; cost: number; metres: number; prev?: Step };
+type Way = { end: Point; on: Point; metres: number; link?: Step };
 export function walksFrom(start: Place, limit = 180) {
   const root = snap(start);
   const best = new Map<Vertex, Step>();
-  const queue: Step[] = [];
-  function visit(at: Vertex, cost: number, prev?: Step) {
-    if (cost > limit || cost >= (best.get(at)?.cost ?? Infinity)) return;
-    const next = { at, cost, prev };
+  // Steps by their cost in whole units: near enough in order, as a cheaper way to a corner replaces the one before.
+  const queue: Step[][] = [];
+  function visit(at: Vertex, cost: number, far: number, prev?: Step) {
+    if (cost > limit) return;
+    const known = best.get(at);
+    if (known && cost >= known.cost) return;
+    const next = { at, cost, metres: far, prev }, place = Math.floor(cost);
     best.set(at, next);
-    let lo = 0, hi = queue.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >>> 1;
-      if (queue[mid]!.cost > cost) lo = mid + 1;
-      else hi = mid;
-    }
-    queue.splice(lo, 0, next);
+    const same = queue[place];
+    if (same) same.push(next);
+    else queue[place] = [next];
   }
+  const first = root ? apart(root.p, start) : 0;
   if (root) {
-    for (const at of [root.a, root.b]) visit(at, root.gap + distance(at, root.p));
-    while (queue.length) {
-      const step = queue.pop()!;
-      if (step !== best.get(step.at)) continue;
-      for (const next of step.at.links) visit(next, step.cost + distance(next, step.at), step);
+    for (const at of [root.a, root.b]) visit(at, root.gap + distance(at, root.p), first + apart(at, root.p));
+    for (let i = 0; i < queue.length; i++) {
+      const steps = queue[i];
+      if (!steps) continue;
+      for (let j = 0; j < steps.length; j++) {
+        const step = steps[j]!;
+        if (step !== best.get(step.at)) continue;
+        for (const { to, cost } of step.at.links) {
+          if (to !== step.prev?.at) visit(to, step.cost + cost, step.metres + apart(to, step.at), step);
+        }
+      }
     }
   }
-  // The shortest way to a point, from there back to the start.
-  function way(end: Point): Point[] | null {
+  // The shortest way to a point.
+  function way(end: Point): Way | null {
     const target = snap(end);
     if (!root || !target) return null;
     let cost = root.a === target.a && root.b === target.b
@@ -137,40 +148,61 @@ export function walksFrom(start: Place, limit = 180) {
       if (d < cost) { cost = d; link = step; }
     }
     if (cost > limit) return null;
-    const path = [end, target.p];
-    while (link) {
-      path.push({ x: link.at.x, y: link.at.y });
-      link = link.prev;
-    }
-    path.push(root.p, start);
+    return { end, on: target.p, link, metres: apart(end, target.p) + (link ? apart(target.p, link.at) + link.metres : apart(target.p, root.p) + first) };
+  }
+  /** To the entrances, which the lines at a station share. */
+  const ways = new Map<Point, Way | null>();
+  /** From its end back to the start. */
+  function drawn({ end, on, link }: Way): Point[] {
+    const path = [end, on];
+    for (let step = link; step; step = step.prev) path.push({ x: step.at.x, y: step.at.y });
+    path.push(root!.p, start);
     return path;
   }
-  /** `doors` are the street entrances of an underground station, where the walk on the street ends. */
-  return (end: Place, reverse = false, doors: Point[] = []): Leg | null => {
-    if (distance(start, end) > limit) return null;
+  /**
+   * `doors` are the street entrances of an underground station, where the walk on the street ends. `name` is for
+   * the end, where it isn't its own. Most ways are only compared, so a path is drawn when it is first read.
+   */
+  return (end: Place, reverse = false, doors: readonly Point[] = [], name = end.name): Leg | null => {
+    const gap = distance(start, end);
+    if (gap > limit) return null;
+    const from = reverse ? name : start.name, to = reverse ? start.name : name;
     // Platforms and entrances at one station may project to different streets.
     // A transfer buffer accounts for the time needed to change platforms.
-    if (distance(start, end) < 0.1 || (start.name === end.name && distance(start, end) < 10)) {
+    if (gap < 0.1 || (start.name === end.name && gap < 10)) {
       return {
-        kind: "walk", path: [start, end], from: start.name, to: end.name,
+        kind: "walk", path: [start, end], from: start.name, to: name,
         metres: 0, minutes: 0, stops: 0, wait: 0, line: "", mode: "", destination: "", vehicleId: "",
       };
     }
-    let m = Infinity, path: Point[] = [];
+    let m = Infinity, found: Way | undefined;
     for (const door of doors.length ? doors : [end]) {
-      const found = way(door);
-      if (!found) continue;
-      const total = metres(found) + (door === end ? 0 : Math.max(0, metres([door, end]) - PLATFORM));
+      let one = ways.get(door);
+      if (one === undefined) {
+        one = way(door);
+        if (doors.length) ways.set(door, one);
+      }
+      if (!one) continue;
+      const total = one.metres + (door === end ? 0 : Math.max(0, apart(door, end) - PLATFORM));
       if (total < m) {
         m = total;
-        path = door === end ? found : [{ x: end.x, y: end.y }, ...found];
+        found = one;
       }
     }
-    if (!path.length) return null;
-    if (!reverse) path.reverse();
+    if (!found) return null;
+    const shortest = found;
+    let path: Point[] | undefined;
     return {
-      kind: "walk", path, from: (reverse ? end : start).name, to: (reverse ? start : end).name,
-      metres: Math.round(m), minutes: Math.ceil(m / PACE), stops: 0, wait: 0,
+      kind: "walk",
+      get path() {
+        if (!path) {
+          path = drawn(shortest);
+          if (shortest.end !== end) path.unshift({ x: end.x, y: end.y });
+          if (!reverse) path.reverse();
+        }
+        return path;
+      },
+      from, to, metres: Math.round(m), minutes: Math.ceil(m / PACE), stops: 0, wait: 0,
       line: "", mode: "", destination: "", vehicleId: "",
     };
   };

@@ -104,26 +104,46 @@ export function timed(run: Run, train: Train, start: number, end: number, now: n
 }
 
 function times(run: Run, train: Train, start: number, end: number, startAt: number, predicted: boolean, now: number) {
+  const calls: { name: string; at: number }[] = [];
+  return { ...summed(run, train, start, end, startAt, predicted, now, calls), calls };
+}
+
+/** When a ride begins and ends, and whether both are predicted. `calls` is given its stops. */
+function summed(run: Run, train: Train, start: number, end: number, startAt: number, predicted: boolean, now: number, calls?: { name: string; at: number }[]) {
   const a = run.calls[start]!;
   let last = startAt;
-  const calls = run.calls.slice(start + 1, end + 1).map((call, i) => {
-    const next = arrivesAt(run, train, call, now);
+  for (let i = start + 1; i <= end; i++) {
+    const call = run.calls[i]!, next = arrivesAt(run, train, call, now);
     if (!next?.predicted) predicted = false;
     // A predicted stop can follow an estimated one: never let the times run backwards.
-    last = Math.max(last + 1, next?.at ?? startAt + duration(run, a.s, call.s, i + 1) * 60);
-    return { name: call.name, at: Math.round(last) };
-  });
-  return { startAt: Math.round(startAt), endAt: calls.at(-1)?.at ?? Math.round(startAt), predicted, calls };
+    last = Math.max(last + 1, next?.at ?? startAt + duration(run, a.s, call.s, i - start) * 60);
+    calls?.push({ name: call.name, at: Math.round(last) });
+  }
+  return { startAt: Math.round(startAt), endAt: Math.round(last), predicted };
+}
+
+/** The first of `boardings`, with its times alone, for comparing many ways to go. */
+export function firstBoarding(run: Run, trains: Train[], start: number, end: number, now: number, ready: number) {
+  const a = run.calls[start]!, b = run.calls[end]!;
+  let train: Train | undefined, board: ReturnType<typeof arrivesAt> = null;
+  for (const one of trains) {
+    if (one.end < b.s) continue;
+    const at = arrivesAt(run, one, a, now);
+    if (at && at.at >= ready && at.at - now < HORIZON && (!board || at.at < board.at)) [train, board] = [one, at];
+  }
+  return train && board && { train, ...summed(run, train, start, end, board.at, board.predicted, now) };
 }
 
 /** The trains that stop at both ends of a ride and board at `ready` or later, soonest first. */
 export function boardings(run: Run, trains: Train[], start: number, end: number, now: number, ready: number, most = 3) {
   const a = run.calls[start]!, b = run.calls[end]!;
-  return trains.flatMap(train => {
-    if (train.end < b.s) return [];
+  const coming: { train: Train; board: NonNullable<ReturnType<typeof arrivesAt>> }[] = [];
+  for (const train of trains) {
+    if (train.end < b.s) continue;
     const board = arrivesAt(run, train, a, now);
-    return board && board.at >= ready && board.at - now < HORIZON ? [{ train, board }] : [];
-  }).sort((x, y) => x.board.at - y.board.at).slice(0, most).map(({ train, board }) => ({
+    if (board && board.at >= ready && board.at - now < HORIZON) coming.push({ train, board });
+  }
+  return coming.sort((x, y) => x.board.at - y.board.at).slice(0, most).map(({ train, board }) => ({
     vehicleId: train.fix.id, destination: train.fix.destination || run.destination,
     ...times(run, train, start, end, board.at, board.predicted, now),
   }));

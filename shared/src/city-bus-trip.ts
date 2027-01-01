@@ -2,7 +2,7 @@
 import type { Boarding, Leg, Trip, Vehicle } from "./city-planner";
 import { working } from "./city-planner";
 import { type BusRun, busRuns } from "./city-bus";
-import { build, SAME, type Sailing, sailings } from "./city-journeys";
+import { build, calling, SAME, type Sailing, sailings } from "./city-journeys";
 import { metres, PLATFORM } from "./city-walk";
 
 /** One vehicle's times for a ride, with what differs from the ride before. */
@@ -19,7 +19,8 @@ export function busesOf(trip: Trip, vehicles: Vehicle[], now: number) {
   build();
   const rides = trip.legs.filter(l => l.mode === "bus");
   const names = new Set(rides.flatMap(l => [l.from, l.to]));
-  const all = sailings(vehicles, new Map(), now, [], working(vehicles, now), stop => names.has(stop.place.name));
+  const lines = calling(names);
+  const all = sailings(vehicles, new Map(), now, [], working(vehicles, now), run => lines.has(run));
 
   /** Where a bus calls at both ends of a ride. Two corners can share a name. */
   function places(sailing: Sailing, leg: Leg): Found | undefined {
