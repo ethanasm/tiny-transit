@@ -64,6 +64,9 @@ export interface EncVehicle {
   lon: number;
   bearing?: number;
   timestamp: number;
+  stopId?: string;
+  sequence?: number;
+  status?: number;
 }
 
 export interface EncAlert {
@@ -146,6 +149,9 @@ export function encodeFeed(timestamp: number, opts: { tripUpdates?: EncTripUpdat
     const pos = new Writer().float(1, v.lat).float(2, v.lon);
     if (v.bearing !== undefined) pos.float(3, v.bearing);
     vp.msg(2, pos).uint(5, v.timestamp);
+    if (v.sequence !== undefined) vp.uint(3, v.sequence);
+    if (v.status !== undefined) vp.uint(4, v.status);
+    if (v.stopId) vp.string(7, v.stopId);
     vp.msg(8, new Writer().string(1, v.vehicleId).string(2, v.label ?? v.vehicleId));
     feed.msg(2, new Writer().string(1, `e${n++}`).msg(4, vp));
   }

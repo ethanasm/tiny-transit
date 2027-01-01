@@ -13,6 +13,7 @@ import { callsOf, namedCalls, type Sighting } from "./ride";
 import { BartDetails, type BartTrains, type Departure, joinTrains } from "./bart-details";
 import { type Changes, inForce, muniChanges, type NoticeAgency, type Notices, noticesOf } from "./service-facts";
 import { cancelledNow, matchCancelled, type Matched, type MostChanges, mostChanges, noChanges } from "./muni-cancelled";
+import { along, type Places, placesOf } from "./muni-place";
 import type { MuniSchedule } from "./muni-schedule";
 import { follow, type Kind, logDay, type MuniSpacing, nothingObserved, type Observed, restored, told } from "./muni-spacing";
 import { type CityTrip, cityTrips, PREDICTIONS_LAST, withPredictions } from "./sf-predictions";
@@ -47,6 +48,8 @@ export interface CityFeed {
 /** A feed is failing once its fetches have failed for this many seconds with no good one between. */
 const FAILING_AFTER = 900;
 /** Seconds without a fetch after which nobody is using the app, so a feed's state is unknown. */
+/** Seconds for which a vehicle's word on how far it has come goes before the predictions. They are made anew within that time. */
+const REPORT_LASTS = INTERVALS.muniTrips;
 const IDLE_AFTER = 1800;
 
 export type FeedHealth = "ok" | "failing" | "idle";
@@ -107,6 +110,8 @@ export interface PollerState {
   muniTime: number | null;
   muniVehicles: Vehicle[];
   tripOfVehicle: Record<string, string>;
+  /** Where on those trips they are. Not there when a version from before it saved this. */
+  places?: Places;
   muniTrips: TripPrediction[];
   /** The same feed's rail trips over the whole city, for All SF. */
   cityTrips: CityTrip[];
@@ -368,7 +373,7 @@ export class Poller {
     const recent = (time: number | null) => time !== null && now - time < PREDICTIONS_LAST;
     if (bart) {
       const own = id.slice("bart:".length), time = state.bartTime ?? state.ok.bart;
-      const none: Sighting = { trip: own, line: null, direction: null, calls: null, known: false, vehicle: null, stale: this.behind(state, "bart", now) };
+      const none: Sighting = { trip: own, line: null, direction: null, calls: null, known: false, along: null, unnamed: false, vehicle: null, stale: this.behind(state, "bart", now) };
       if (!state.bartFeed || !recent(time)) return none;
       const bytes = fromBase64(state.bartFeed), mine = (v: { id: string }) => v.id === id;
       const vehicle = cityBart(bytes, this.deps.index, now, time!).vehicles.find(mine);
@@ -383,8 +388,11 @@ export class Poller {
     const planned = known ? state.cityTrips.find((t) => t.vehicleId === id && t.tripId === asked) : undefined;
     const seen = asked === reported ? state.cityMuni.find((v) => v.id === id && recent(v.time)) : undefined;
     const calls = planned ? callsOf(planned) : null;
+    const line = seen?.line ?? planned?.line ?? null, direction = seen?.direction ?? planned?.direction ?? null;
     return {
-      trip: asked, line: seen?.line ?? planned?.line ?? null, direction: seen?.direction ?? planned?.direction ?? null,
+      trip: asked, line, direction,
+      along: seen && asked && now - seen.time < REPORT_LASTS && this.deps.schedule ? along(state.places?.[id] ?? null, seen.line, direction, asked, this.deps.schedule) : null,
+      unnamed: state.places?.[id] === null && recent(state.muniTime),
       calls, known: known && !(planned && !calls), vehicle: seen ? publicVehicle(seen) : null, stale: this.behind(state, "muniPositions", now),
     };
   }
@@ -510,6 +518,7 @@ export class Poller {
           const v = muniVehicles(decoded, now, this.deps.index);
           state.muniVehicles = v.vehicles;
           state.tripOfVehicle = v.tripOfVehicle;
+          state.places = placesOf(decoded);
           state.muniTime = madeAt(decoded, now);
           state.cityMuni = cityPositions(decoded, "muni", now, state.cityMuni);
         } else if (feed === "muniAlerts" || feed === "bartAlerts") {
