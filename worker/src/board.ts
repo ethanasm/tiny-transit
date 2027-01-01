@@ -158,16 +158,16 @@ async function pair(request: Request, accounts: AccountsConfig, boards: Boards, 
   const { kind } = await readBody(request);
   if (typeof kind !== "string" || !KINDS.has(kind)) return json({ error: "bad request" }, 400);
   const source = await mac(accounts.secret, "board source", sourceOf(request.headers.get("cf-connecting-ip") ?? ""));
-  const { all, own, over } = await boards.countCodes(source, now);
-  if (own >= MOST_CODES_PER_SOURCE) return json({ error: "too many codes" }, 429);
-  if (all >= MOST_CODES) {
-    log(JSON.stringify({ event: "board_codes_full", ...usage("board_codes", all, MOST_CODES), alert: "action" }));
-    return json({ error: "Metro Board unavailable" }, 503);
-  }
-  if (over) await boards.clearCodes(now);
   const key = randomToken(), keyHash = await sha256(key), expiresAt = now + CODE_SECONDS;
-  // Another screen may have the same code, at worst one time in 20,000.
+  // Another screen may have the same code, at worst one time in 20,000, or others took the last places meanwhile.
   for (let tries = 0; tries < 5; tries++) {
+    const { all, own, over } = await boards.countCodes(source, now);
+    if (own >= MOST_CODES_PER_SOURCE) return json({ error: "too many codes" }, 429);
+    if (all >= MOST_CODES) {
+      log(JSON.stringify({ event: "board_codes_full", ...usage("board_codes", all, MOST_CODES), alert: "action" }));
+      return json({ error: "Metro Board unavailable" }, 503);
+    }
+    if (over) await boards.clearCodes(now);
     const code = newCode();
     if (!(await boards.addCode(await codeHash(accounts, code), keyHash, kind, source, now, expiresAt))) continue;
     if (all + 1 >= warnAt(MOST_CODES)) log(JSON.stringify({ event: "limit.warning", ...usage("board_codes", all + 1, MOST_CODES), threshold: WARN_AT * 100 }));
@@ -261,16 +261,18 @@ class Boards {
     ]);
   }
 
-  /** Two asked for at the same moment can go one over a limit, which does no harm. */
   async countCodes(source: string, now: number): Promise<{ all: number; own: number; over: number }> {
     return (await this.db.prepare("SELECT COUNT(CASE WHEN expires_at > ?2 THEN 1 END) AS 'all', COUNT(CASE WHEN expires_at > ?2 AND source_hash = ?1 THEN 1 END) AS own, COUNT(CASE WHEN expires_at <= ?2 THEN 1 END) AS over FROM board_pairings")
       .bind(source, now).first<{ all: number; own: number; over: number }>())!;
   }
 
-  /** False when another screen has the code. */
+  /** False when another screen has the code, or when a limit is reached. It counts for itself, as many can be asked for at once. */
   async addCode(codeHash: string, keyHash: string, kind: string, source: string, now: number, expiresAt: number): Promise<boolean> {
-    return (await this.db.prepare("INSERT INTO board_pairings (id, code_hash, key_hash, kind, source_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (code_hash) DO NOTHING RETURNING id")
-      .bind(crypto.randomUUID(), codeHash, keyHash, kind, source, now, expiresAt).first()) !== null;
+    return (await this.db.prepare(
+      `INSERT INTO board_pairings (id, code_hash, key_hash, kind, source_hash, created_at, expires_at)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 FROM (SELECT COUNT(*) AS n, COUNT(CASE WHEN source_hash = ?5 THEN 1 END) AS own FROM board_pairings WHERE expires_at > ?6)
+       WHERE n < ?8 AND own < ?9 ON CONFLICT (code_hash) DO NOTHING RETURNING id`,
+    ).bind(crypto.randomUUID(), codeHash, keyHash, kind, source, now, expiresAt, MOST_CODES, MOST_CODES_PER_SOURCE).first()) !== null;
   }
 
   async countTry(userId: string, now: number): Promise<number> {

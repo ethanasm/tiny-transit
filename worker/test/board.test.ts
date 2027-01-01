@@ -238,6 +238,16 @@ describe("limits", () => {
     await start("192.0.2.2");
   });
 
+  it("holds both limits on codes when many are asked for at once", async () => {
+    const ask = (from: (i: number) => string, n: number) => Promise.all(Array.from({ length: n }, (_, i) => send("POST", "/pair", { "cf-connecting-ip": from(i) }, { kind: "tv" })));
+    const one = await ask(() => "192.0.2.1", 20);
+    expect(one.map((r) => r.status).sort()).toEqual([...Array(MOST_CODES_PER_SOURCE).fill(201), ...Array(20 - MOST_CODES_PER_SOURCE).fill(429)]);
+    const many = await ask((i) => `198.51.100.${i}`, MOST_CODES + 10);
+    expect(many.filter((r) => r.status === 201)).toHaveLength(MOST_CODES - MOST_CODES_PER_SOURCE);
+    expect(many.filter((r) => r.status === 503)).toHaveLength(10 + MOST_CODES_PER_SOURCE);
+    expect(rows("board_pairings")).toBe(MOST_CODES);
+  });
+
   it("limits a person's screens, also when they are confirmed at once", async () => {
     for (let i = 0; i < MOST_PER_PERSON - 1; i++) await paired();
     const codes = [await start(), await start()];
