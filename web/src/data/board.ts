@@ -57,6 +57,8 @@ const TIMEOUT = 20;
 
 /** A screen that was off or behind another window for this long reads again at once. */
 const AWAY = 30;
+/** Seconds between looks at whether the code or the map on the screen is too old, or the device slept. */
+const LOOK = 5;
 
 /** The server's own wait, kept within reason in case it is missing or wrong. */
 const within = (seconds: unknown, least: number, usual: number) => (typeof seconds === "number" && seconds > 0 ? Math.min(MOST_WAIT, Math.max(least, seconds)) : usual);
@@ -75,11 +77,15 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
   let errors = 0;
   let state: BoardState<City> = { is: "starting" };
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let staleTimer: ReturnType<typeof setTimeout> | undefined;
   /** When the next request is due. Null while none is. */
   let due: number | null = performance.now();
-  /** When the last request ended, by both clocks: one can stand still while the device sleeps, and the other can be changed. */
-  let last = { steady: due, wall: Date.now() };
+  /** By both clocks: one can stand still while the device sleeps, and the other can be changed. */
+  const mark = () => ({ steady: performance.now(), wall: Date.now() });
+  const since = (then: { steady: number; wall: number }) => Math.max(performance.now() - then.steady, Date.now() - then.wall) / 1000;
+  /** When the last request ended, when it last looked, and until when the code or the map on the screen is good. */
+  let last = mark();
+  let looked = mark();
+  let good = { from: mark(), seconds: 0 };
   let request: AbortController | null = null;
   let stopped = false;
 
@@ -101,7 +107,6 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
   function forget(): void {
     const old = token;
     token = key = null;
-    clearTimeout(staleTimer);
     try {
       // Another tab may have been paired again meanwhile.
       if (store?.getItem(BOARD_KEY) === old) store?.removeItem(BOARD_KEY);
@@ -123,17 +128,19 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
     if (token) return read(token, signal);
     if (key) return trade(key, signal);
     if (codes >= CODES) {
+      due = null;
       show({ is: "resting" });
       return null;
     }
     const r = await call("POST", "/pair", signal, { "content-type": "application/json" }, JSON.stringify({ kind: opts.kind }));
     if (r.status !== 201) return failed();
-    const made = (await r.json()) as { code: string; key: string; ask?: number };
+    const made = (await r.json()) as { code: string; key: string; lasts?: number; ask?: number };
     signal.throwIfAborted();
     if (typeof made.code !== "string" || typeof made.key !== "string") return failed();
     codes++;
     errors = 0;
     key = made.key;
+    good = { from: mark(), seconds: made.lasts ?? 600 };
     show({ is: "code", code: made.code });
     return within(made.ask, 5, 5);
   }
@@ -142,6 +149,7 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
     const r = await call("POST", "/session", signal, { "board-key": own });
     if (r.status === 410) {
       key = null;
+      show({ is: "starting" });
       return 0;
     }
     if (r.status !== 201 && r.status !== 202) return failed();
@@ -161,14 +169,15 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
     // Removed in the account, or not on for 30 days.
     if (r.status === 401) {
       forget();
-      token = load();
+      // Not the same one again, where the browser wouldn't remove it.
+      const other = load();
+      if (other !== own) token = other;
       codes = 0;
       show({ is: "starting" });
       return 0;
     }
     if (r.status === 402) {
       errors = 0;
-      clearTimeout(staleTimer);
       show({ is: "ended" });
       return ENDED;
     }
@@ -179,8 +188,7 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
     errors = 0;
     clock.sync(answer.generatedAt);
     const wait = within(answer.refresh, 30, 90);
-    clearTimeout(staleTimer);
-    staleTimer = setTimeout(() => state.is === "live" && show({ ...state, stale: true }), (MISSES * wait + TIMEOUT) * 1000);
+    good = { from: mark(), seconds: MISSES * wait + TIMEOUT };
     show({ is: "live", city: answer.city, stale: false });
     return wait;
   }
@@ -209,8 +217,9 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
     // Stopped or unpaired meanwhile.
     if (request !== mine) return;
     request = null;
-    last = { steady: performance.now(), wall: Date.now() };
-    due = wait === null ? null : last.steady + wait * 1000;
+    last = mark();
+    // Nothing is due while it rests, unless it was touched meanwhile.
+    if (wait !== null) due = last.steady + wait * 1000;
     void run();
   }
 
@@ -218,11 +227,24 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
     if (due !== null) due = performance.now();
     void run();
   };
+  /** Takes down a code that ran out, and says when the map is too old to count down from. */
+  function checkAge(): void {
+    if (since(good.from) < good.seconds) return;
+    if (state.is === "code") show({ is: "starting" });
+    if (state.is === "live" && !state.stale) show({ ...state, stale: true });
+  }
   const onVisible = () => {
     if (vis.hidden) return clearTimeout(timer);
-    const away = Math.max(performance.now() - last.steady, Date.now() - last.wall);
-    return away >= AWAY * 1000 ? now() : void run();
+    checkAge();
+    return since(last) >= AWAY ? now() : void run();
   };
+  const look = setInterval(() => {
+    const slept = since(looked) >= AWAY;
+    looked = mark();
+    checkAge();
+    // A TV can sleep without saying so.
+    if (slept && !vis.hidden) now();
+  }, LOOK * 1000);
   /** Ends the request under way, whose answer no longer counts. */
   function drop(): void {
     const old = request;
@@ -255,7 +277,7 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
       stopped = true;
       drop();
       clearTimeout(timer);
-      clearTimeout(staleTimer);
+      clearInterval(look);
       vis.removeEventListener("visibilitychange", onVisible);
       connection.removeEventListener("online", now);
     },

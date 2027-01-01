@@ -27,7 +27,7 @@ class Server {
     switch (route) {
       case "POST /api/board/pair":
         this.codeUntil = Date.now() + 600_000;
-        return Response.json({ code: String(this.count("/pair")).padStart(6, "0"), key: "k".repeat(43), ask: 5 }, { status: 201 });
+        return Response.json({ code: String(this.count("/pair")).padStart(6, "0"), key: "k".repeat(43), lasts: 600, ask: 5 }, { status: 201 });
       case "POST /api/board/session":
         if (Date.now() >= this.codeUntil) return Response.json({}, { status: 410 });
         if (!this.confirmed) return Response.json({ state: "waiting", ask: 15 }, { status: 202 });
@@ -240,6 +240,52 @@ describe("Metro Board on the screen", () => {
     vi.setSystemTime(Date.now() - 24 * HOUR);
     await pass(90_000);
     expect(server.asked).toHaveLength(2);
+  });
+
+  it("takes down a code that ran out, also when it can't get another", async () => {
+    for (const down of ["network", 503] as const) {
+      server.down = null;
+      open(null);
+      await pass(595_000);
+      expect(now().is).toBe("code");
+      server.down = down;
+      await pass(10_000);
+      expect(now().is).not.toBe("code");
+      await pass(HOUR);
+      expect(now()).toEqual({ is: "unreachable" });
+      board.stop();
+    }
+  });
+
+  it("calls an old map old as soon as the device wakes, and reads again without being told that it slept", async () => {
+    await live();
+    await pass(10_000);
+    server.down = "network";
+    // The steady clock stands still meanwhile, and so do the timers.
+    vi.setSystemTime(Date.now() + 8 * HOUR);
+    await pass(5_000);
+    expect(now()).toMatchObject({ is: "live", stale: true });
+    expect(server.asked).toHaveLength(2);
+    server.down = null;
+    await pass(30_000);
+    expect(now()).toMatchObject({ is: "live", stale: false });
+  });
+
+  it("doesn't ask without end where a session can't be removed", async () => {
+    open({ ...memory({ [BOARD_KEY]: TOKEN }), removeItem: () => { throw new Error("SecurityError"); } });
+    await pass(1_000);
+    expect(now().is).toBe("code");
+    expect(server.asked).toHaveLength(2);
+  });
+
+  it("hears a touch in the moment it starts to rest", async () => {
+    board = startBoard<City>({ kind: "tv", store: null, fetch: server.fetch, visibility: page, connection, clock, onState: (s) => {
+      states.push(s);
+      if (s.is === "resting") board.touch();
+    } });
+    await pass(CODES * 615_000);
+    expect(server.count("/pair")).toBe(CODES + 1);
+    expect(now().is).toBe("code");
   });
 
   it("can be unpaired on the screen, also in the middle of a read", async () => {

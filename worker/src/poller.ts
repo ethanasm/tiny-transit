@@ -271,7 +271,7 @@ export class Poller {
     return this.build(await this.update(now, "corridor"), now);
   }
 
-  /** `patient`: waits a second for Muni's predictions too, for a screen that won't ask again soon (board.ts). */
+  /** `patient`: waits for Muni's predictions too, a second as for the others unless they are long out of date, for a screen that won't ask again soon (board.ts). */
   async sfVehicles(now: number, buses: boolean | "regional" = false, patient = false): Promise<CityFeed> {
     const state = await this.update(now, "city", patient ? ["muniPositions", "muniTrips", "bart", "regional"] : undefined);
     // Market already gets Muni and BART from its own snapshot. Reuse the

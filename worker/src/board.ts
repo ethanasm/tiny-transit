@@ -29,7 +29,7 @@ const CONFIRMED_SECONDS = 60;
 const askAfter = (age: number) => (age < 120 ? 5 : 15);
 /**
  * Codes one address can have open at a time, and everyone together. Anyone can ask for one, and each request reads
- * every open code. With 50, the Free plan's 100,000 requests a day end before its 5 million rows read or 100,000 written.
+ * every open code: 50 rows, or 150 to 200 when it takes one over, which ends once nobody has two more than another. With 50, the Free plan's 100,000 requests a day end before its 5 million rows read or 100,000 written.
  */
 export const MOST_CODES_PER_SOURCE = 5;
 export const MOST_CODES = 50;
@@ -46,8 +46,9 @@ export const DISPLAY_SECONDS = 30 * 86_400;
 export const CHECK_SECONDS = 3_600;
 /**
  * Seconds between a screen's reads. It is told, so that this can change without a new version. Muni's positions are
- * fetched every 150 s and its predictions every 240 s (budget.ts), so asking twice as often shows nothing newer of
- * Muni's as long as the read waits for both. Only BART's, fetched every 20 s, are older for it: 45 s on average, not 22.
+ * fetched every 150 s and its predictions every 240 s (budget.ts), and the read waits for both. So for a screen that is
+ * alone, asking twice as often shows nothing newer of Muni's, and only BART's are older for it: 45 s on average, not 22.
+ * While others use the map, whose visits fetch the data as soon as it is due, Muni's are about 30 s older as well.
  */
 const REFRESH_SECONDS = 90;
 const MAX_BODY = 1_024;
@@ -165,20 +166,20 @@ async function pair(request: Request, accounts: AccountsConfig, boards: Boards, 
   const key = randomToken(), keyHash = await sha256(key), expiresAt = now + CODE_SECONDS;
   // Another screen may have the same code, at worst one time in 20,000, or others took the last places meanwhile.
   for (let tries = 0; tries < 5; tries++) {
-    const { all, own, over, most } = await boards.countCodes(source, now);
+    const { all, own, over, spare } = await boards.countCodes(source, now);
     if (own >= MOST_CODES_PER_SOURCE) return json({ error: "too many codes" }, 429);
     // With none left, a place that has several gives one up to a place that has fewer. So it takes 50 places to keep others out.
-    const swap = all >= MOST_CODES && most >= own + 2;
-    if (all >= MOST_CODES && !swap) {
+    const full = all >= MOST_CODES;
+    if (full && !spare) {
       log(JSON.stringify({ event: "board_codes_full", ...usage("board_codes", all, MOST_CODES), alert: "action" }));
       return json({ error: "Metro Board unavailable" }, 503);
     }
     if (over) await boards.clearCodes(now);
     const code = newCode();
-    if (!(await boards.addCode(await codeHash(accounts, code), keyHash, kind, source, now, expiresAt, swap))) continue;
+    if (!(await boards.addCode(await codeHash(accounts, code), keyHash, kind, source, now, expiresAt, full ? spare : null))) continue;
     const open = Math.min(all + 1, MOST_CODES);
     if (open >= warnAt(MOST_CODES)) log(JSON.stringify({ event: "limit.warning", ...usage("board_codes", open, MOST_CODES), threshold: WARN_AT * 100 }));
-    return json({ code, key, expiresAt, ask: askAfter(0) }, 201);
+    return json({ code, key, expiresAt, lasts: CODE_SECONDS, ask: askAfter(0) }, 201);
   }
   throw new Error("no free code");
 }
@@ -253,6 +254,12 @@ export async function clearBoards(env: BillingEnv, overrides: Partial<Pick<Billi
 const ALL = `(SELECT COUNT(*) FROM board_displays WHERE expires_at > ?2) + (SELECT COUNT(*) FROM board_pairings WHERE user_id IS NOT NULL AND expires_at > ?2)`;
 const OWN = `(SELECT COUNT(*) FROM board_displays WHERE user_id = ?1 AND expires_at > ?2) + (SELECT COUNT(*) FROM board_pairings WHERE user_id = ?1 AND expires_at > ?2)`;
 
+/** A code that can be given to someone else. */
+interface Spare {
+  id: string;
+  source: string;
+}
+
 class Boards {
   constructor(private readonly db: Database) {}
 
@@ -268,39 +275,41 @@ class Boards {
     ]);
   }
 
-  /** `own` are this place's, `most` those that nobody has confirmed of the place with the most, and `over` have run out. */
-  async countCodes(source: string, now: number): Promise<{ all: number; own: number; most: number; over: number }> {
-    const { results } = await this.db.prepare(
-      `SELECT source_hash = ?1 AS mine, COUNT(CASE WHEN expires_at > ?2 THEN 1 END) AS open, COUNT(CASE WHEN expires_at > ?2 AND user_id IS NULL THEN 1 END) AS free,
-       COUNT(CASE WHEN expires_at <= ?2 THEN 1 END) AS over FROM board_pairings GROUP BY source_hash`,
-    ).bind(source, now).all<{ mine: number; open: number; free: number; over: number }>();
-    const total = (of: "open" | "over") => results.reduce((n, r) => n + r[of], 0);
-    return { all: total("open"), own: results.find((r) => r.mine)?.open ?? 0, most: Math.max(0, ...results.map((r) => r.free)), over: total("over") };
+  /**
+   * `own` are this place's, and `over` have run out. `spare` is a code that nobody has confirmed, of a place
+   * with the most of them, if it has two more than this one. Any of those, so that many who ask at once don't all go for the same. Counted here, as SQL would read every row twice to group them.
+   */
+  async countCodes(source: string, now: number): Promise<{ all: number; own: number; over: number; spare: Spare | null }> {
+    const { results } = await this.db.prepare("SELECT id, source_hash AS source, user_id IS NULL AS free, expires_at > ? AS open FROM board_pairings")
+      .bind(now).all<Spare & { free: number; open: number }>();
+    const open = results.filter((r) => r.open);
+    const free = new Map<string, Spare[]>();
+    for (const r of open) if (r.free) free.set(r.source, [...(free.get(r.source) ?? []), r]);
+    const own = open.filter((r) => r.source === source).length;
+    const most = Math.max(0, ...[...free.values()].map((codes) => codes.length));
+    const spares = most >= own + 2 ? [...free.values()].filter((codes) => codes.length === most).flat() : [];
+    const spare = spares[Math.floor(Math.random() * spares.length)] ?? null;
+    return { all: open.length, own, over: results.length - open.length, spare };
   }
 
   /**
    * False when another screen has the code, or when a limit is reached. It counts for itself, as many can be asked for at once.
-   * `swap` first takes the oldest code of the place with the most, if it still has two more than this one and none are left.
+   * `spare` is deleted first, if none are left and its place still has two more than this one.
    */
-  async addCode(codeHash: string, keyHash: string, kind: string, source: string, now: number, expiresAt: number, swap: boolean): Promise<boolean> {
+  async addCode(codeHash: string, keyHash: string, kind: string, source: string, now: number, expiresAt: number, spare: Spare | null): Promise<boolean> {
     const id = crypto.randomUUID();
     const add = this.db.prepare(
       `INSERT INTO board_pairings (id, code_hash, key_hash, kind, source_hash, created_at, expires_at)
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 FROM (SELECT COUNT(*) AS n, COUNT(CASE WHEN source_hash = ?5 THEN 1 END) AS own FROM board_pairings WHERE expires_at > ?6)
        WHERE n < ?8 AND own < ?9 ON CONFLICT (code_hash) DO NOTHING RETURNING id`,
     ).bind(id, codeHash, keyHash, kind, source, now, expiresAt, MOST_CODES, MOST_CODES_PER_SOURCE);
-    if (!swap) return (await add.first()) !== null;
+    if (!spare) return (await add.first()) !== null;
     // One transaction, so nobody else gets the place that was made.
     await this.db.batch([
       this.db.prepare(
-        `DELETE FROM board_pairings WHERE id = (
-           SELECT id FROM board_pairings JOIN (
-             SELECT source_hash AS source, COUNT(*) AS free FROM board_pairings WHERE expires_at > ?2 AND user_id IS NULL GROUP BY source_hash ORDER BY free DESC LIMIT 1
-           ) ON source_hash = source
-           WHERE expires_at > ?2 AND user_id IS NULL AND free >= 2 + (SELECT COUNT(*) FROM board_pairings WHERE source_hash = ?1 AND expires_at > ?2)
-           ORDER BY created_at LIMIT 1
-         ) AND (SELECT COUNT(*) FROM board_pairings WHERE expires_at > ?2) >= ?3`,
-      ).bind(source, now, MOST_CODES),
+        `DELETE FROM board_pairings WHERE id = ?1 AND user_id IS NULL AND
+         (SELECT COUNT(*) >= ?5 AND COUNT(CASE WHEN source_hash = ?2 AND user_id IS NULL THEN 1 END) >= 2 + COUNT(CASE WHEN source_hash = ?3 THEN 1 END) FROM board_pairings WHERE expires_at > ?4)`,
+      ).bind(spare.id, spare.source, source, now, MOST_CODES),
       add,
     ]);
     return (await this.db.prepare("SELECT 1 AS yes FROM board_pairings WHERE id = ?").bind(id).first()) !== null;

@@ -256,18 +256,17 @@ describe("limits", () => {
     const held = [];
     for (let i = 0; i < MOST_CODES; i++) {
       held.push(await start(`198.51.100.${i % 10}`));
-      if (i === 9) now += 1;
     }
     const safe = held[0]!;
     await json(await confirm((await json<{ id: string }>(await find(safe.code), 200)).id), 200);
     const mine = await start("192.0.2.1");
     expect(rows("board_pairings")).toBe(MOST_CODES);
     expect((await trade(mine.key)).status).toBe(202);
-    // The oldest of a place that has five still unconfirmed, and nobody else's.
+    // Of a place that has five still unconfirmed, so not the first one's.
     const gone = (await Promise.all(held.map(({ key }) => trade(key)))).map((r) => r.status);
     expect(gone[0]).toBe(201);
     expect(gone.filter((s) => s === 410)).toHaveLength(1);
-    expect(gone.indexOf(410)).toBeLessThan(10);
+    expect(gone.indexOf(410) % 10).not.toBe(0);
   });
 
   it("needs as many places as there are codes to shut everyone else out, also all at once", async () => {
