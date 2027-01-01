@@ -48,6 +48,8 @@ final class Access: PassSource {
   /// The current App Store subscription on this iPhone, if there is one.
   @ObservationIgnored private let record: @Sendable () async -> PurchaseRecord?
   @ObservationIgnored private let recordFailing: @Sendable () async -> Bool
+  /// Runs when someone's session ends: they signed out, deleted their account, or the server ended it.
+  @ObservationIgnored var ended: (@MainActor () -> Void)?
   @ObservationIgnored private var pass: String?
   /// Goes up with every sign-in, sign-out and purchase. An answer to a question from before one of
   /// those is about someone else, or about less than there is now, and changes nothing.
@@ -249,6 +251,7 @@ final class Access: PassSource {
     defaults.set(false, forKey: Self.failedKey)
     defaults.set(false, forKey: Self.anonymousKey)
     defaults.set(false, forKey: Self.owedKey)
+    ended?()
     await shop.forget()
   }
 

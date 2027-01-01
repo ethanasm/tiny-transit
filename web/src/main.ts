@@ -22,7 +22,7 @@ import { type Followed, followModel, refreshFollowed, routeFor } from "./ui/foll
 import { BESIDE, BottomSheet, keepClear } from "./ui/bottom-sheet";
 import { chipStrip } from "./ui/chip-strip";
 import { coverageControl } from "./ui/coverage";
-import { ACCOUNT_KEY } from "./ui/account-key";
+import { ACCOUNT_KEY, FORGOTTEN, RECENTS_KEY } from "./ui/account-key";
 import { credits } from "./ui/credits";
 import { behindNote, hiddenAgenciesKey, readHiddenAgencies } from "./map/agencies";
 import { mapSettings } from "./ui/lighting";
@@ -172,6 +172,8 @@ async function start(): Promise<void> {
       return null;
     }
   })();
+  // Signed in where the last session ran out without a sign-out: this may be someone else.
+  if ((outcome.signin === "ok" || outcome.signin === "new") && store?.getItem(ACCOUNT_KEY)) store.removeItem(RECENTS_KEY);
   const hiddenAgencies = readHiddenAgencies(store);
   const note = document.createElement("div");
   note.className = "note map-note";
@@ -407,6 +409,10 @@ async function start(): Promise<void> {
   let arrowAngle = 0;
   let recents = loadRecents(store, staticData.places);
   let recentKey = "";
+  addEventListener(FORGOTTEN, () => {
+    recents = [];
+    refresh();
+  });
   // Moving the map can only bring up a place the art shows; one past its edge is still there to choose.
   const onArt = placesOnArt(staticData.places, manifest, extent);
   function findHere(): Place | null {
@@ -1175,6 +1181,18 @@ async function start(): Promise<void> {
       a.demo(app, outcome);
       keepClear(app.querySelector(".demo-label")!);
     });
+  });
+  // Signed out in another tab, this one still has their trip and places. So does a page that Back brings up as it was.
+  const startAgain = () => location.replace("/");
+  addEventListener("storage", (e) => {
+    if (e.key === ACCOUNT_KEY && e.newValue === null) startAgain();
+    // Someone else may have signed in there.
+    if (e.key === RECENTS_KEY && e.newValue === null) dispatchEvent(new Event(FORGOTTEN));
+  });
+  let member = false;
+  addEventListener("pagehide", () => member = !!store?.getItem(ACCOUNT_KEY));
+  addEventListener("pageshow", (e) => {
+    if (e.persisted && member && !store?.getItem(ACCOUNT_KEY)) startAgain();
   });
   // A subscriber always has a way to their account, even where the browser keeps nothing for us.
   whenPassed(() => void account().then((a) => a.start(app, { signin: null, subscribe: null })));

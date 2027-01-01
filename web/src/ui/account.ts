@@ -2,7 +2,7 @@
 // people the server turned away or who have signed in here before (main.ts).
 import "./account.css";
 import { isClosed, wouldOpen } from "../data/access";
-import { ACCOUNT_KEY } from "./account-key";
+import { ACCOUNT_KEY, FORGOTTEN, RECENTS_KEY } from "./account-key";
 import { type Currency, type Plan, LAST_REMINDER_DAYS, moneyText, PRICES, priceText, RENEWAL_REMINDER_DAYS, TRIAL_DAYS, TRIAL_REMINDER_DAYS, WITHDRAWAL_DAYS } from "../../../shared/src/prices";
 
 type Provider = "google" | "apple";
@@ -209,6 +209,8 @@ async function readAccount(): Promise<Account | null> {
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`account: HTTP ${res.status}`);
   const account = (await res.json()) as Account;
+  // Their session ended elsewhere, or ran out. Read before `learned`, which can leave the page.
+  if (!account.signedIn && wasSignedIn()) forgetPlaces();
   learned(account);
   note(ACCOUNT_KEY, account.signedIn);
   // Whoever signs in next is thanked for their own subscription.
@@ -565,8 +567,27 @@ async function toFrontPage(): Promise<void> {
   location.replace("/");
 }
 
+const wasSignedIn = () => {
+  try {
+    return localStorage.getItem(ACCOUNT_KEY) !== null;
+  } catch {
+    return false;
+  }
+};
+/** Where someone has been is not for whoever uses this browser next. */
+function forgetPlaces(): void {
+  note(RECENTS_KEY, false);
+  // Signing in leads back to this address.
+  const url = new URL(location.href);
+  url.searchParams.delete("from");
+  url.searchParams.delete("to");
+  history.replaceState(null, "", url.pathname + url.search);
+  dispatchEvent(new Event(FORGOTTEN));
+}
+
 /** Back to the page as a stranger sees it. */
 function forget(): void {
+  forgetPlaces();
   note(ACCOUNT_KEY, false);
   note(PAYING_KEY, false);
   location.replace("/");

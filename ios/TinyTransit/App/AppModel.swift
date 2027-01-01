@@ -82,6 +82,8 @@ final class AppModel {
   private(set) var here: Place?
   /// The places last used on either map, newest first.
   private(set) var recents: [SearchPlace] = []
+  /// Goes up when someone's session ends, for All SF to let go of their trip too.
+  private(set) var forgotten = 0
   private(set) var selectedTripId: String?
   private(set) var selectedVehicleId: String?
   private(set) var options: [TripOption] = []
@@ -157,6 +159,7 @@ final class AppModel {
     self.launch = launch ?? ["from", "to"].reduce(into: [:]) { out, k in
       if let v = args[k] as? String { out[k] = v }
     }
+    access.ended = { [weak self] in self?.forgetPlaces() }
   }
 
   var opensAllSF: Bool {
@@ -348,6 +351,22 @@ final class AppModel {
 
   func remember(_ used: [SearchPlace]) {
     recents = Recents.save(defaults, recents: recents, used: used)
+  }
+
+  /// Where someone has been, and is going, is not for whoever uses this iPhone next.
+  func forgetPlaces() {
+    Recents.clear(defaults)
+    recents = []
+    stopTracking()
+    origin = nil
+    dest = nil
+    hereLock = nil
+    here = nil
+    clearSelection()
+    saveTrip()
+    resetMap()  // It is still on their trip.
+    forgotten += 1
+    refresh()
   }
 
   /// A station's Departures in the search: its board, with the map on it.

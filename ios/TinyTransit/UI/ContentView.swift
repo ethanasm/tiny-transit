@@ -73,6 +73,17 @@ struct ContentView: View {
       if model.activities.trackedTripId == old { model.activities.end() }
     }
     .onChange(of: SheetKind(model)) { _, _ in openSnap = .half }
+    // Someone signed out, and the next person here may be someone else.
+    .onChange(of: model.forgotten) { _, _ in
+      city.clearSelection()
+      city.modeFilter = nil
+      city.requested = nil
+      if city.camera.size != .zero { city.camera.fit() }
+      journey.wanted = nil
+      journey.picker = nil
+      journey.plan(nil)
+      journey.forgetNearby()
+    }
   }
 
   // MARK: - Where to?

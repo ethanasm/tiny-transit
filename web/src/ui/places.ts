@@ -1,5 +1,6 @@
 // The place picker's data: places in corridor order, the lines each one serves, search across the
 // corridor and the city, ride times from the origin and recent places. Pure, no DOM; picker.ts draws it.
+import { RECENTS_KEY } from "./account-key";
 import { badgeLabel, BART_BADGES } from "./format";
 import type { LineInfo, MapManifest, Place, Snapshot, StaticData } from "@tms/shared";
 import type { Place as CityPlace, Point } from "@tms/shared/city-planner";
@@ -239,7 +240,6 @@ export interface KeyValue {
   setItem(key: string, value: string): void;
 }
 
-const RECENTS_KEY = "tiny-transit:recent-places";
 export const MAX_RECENTS = 8;
 
 /**
