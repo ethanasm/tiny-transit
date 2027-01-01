@@ -39,7 +39,7 @@ export interface Ride {
   arrives: number;
 }
 
-/** Seconds after the expected time at which it counts as there with no word of the trip, as after its last stop. */
+/** Seconds after the expected time at which it counts as there with no word of the trip, as after its last stop, or is no longer shown. */
 const SURELY_THERE = 300;
 /** Seconds by which a stop's time can be off and still be told from the one before it. */
 const SLACK = 120;
@@ -68,7 +68,7 @@ export const callAt = (calls: readonly Call[], name: string, index?: number | nu
  */
 export function progress(ride: Ride, { calls, known }: Pick<Sighting, "calls" | "known">, now: number): { over: boolean; due: boolean; arrives: number } {
   const call = calls && callAt(calls, ride.stop, ride.stopIndex);
-  if (call) return { over: false, due: false, arrives: call.at };
+  if (call) return { over: false, due: now >= call.at + SURELY_THERE, arrives: call.at };
   const next = calls?.[0];
   // The stop is gone, and the next is past it. One that is skipped is gone while stops before it are still to come.
   const past = next ? (ride.stopIndex !== null && next.index !== undefined ? next.index > ride.stopIndex : next.at >= ride.arrives - SLACK) : calls !== null;

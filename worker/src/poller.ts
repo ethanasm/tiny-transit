@@ -366,10 +366,12 @@ export class Poller {
       const own = id.slice("bart:".length), time = state.bartTime ?? state.ok.bart;
       const none: Sighting = { trip: own, line: null, direction: null, calls: null, known: false, vehicle: null, stale: this.behind(state, "bart", now) };
       if (!state.bartFeed || !recent(time)) return none;
-      const { vehicles, upcoming } = cityBart(fromBase64(state.bartFeed), this.deps.index, now, time!);
-      const vehicle = vehicles.find((v) => v.id === id), found = vehicle ?? upcoming.find((v) => v.id === id);
+      const bytes = fromBase64(state.bartFeed), mine = (v: { id: string }) => v.id === id;
+      const vehicle = cityBart(bytes, this.deps.index, now, time!).vehicles.find(mine);
+      // Its stops as of when BART made the list. By our clock, one would be gone once its time is past, though the train may be late.
+      const then = cityBart(bytes, this.deps.index, time!, time!), listed = then.vehicles.find(mine) ?? then.upcoming.find(mine), found = listed ?? vehicle;
       // One that has made its last stop in the city is still drawn for a while, with no stops.
-      return { ...none, line: found?.line ?? null, known: true, calls: found ? namedCalls(found.stops ?? {}) : null, vehicle: vehicle ? publicVehicle(vehicle) : null };
+      return { ...none, line: found?.line ?? null, known: true, calls: found ? namedCalls(listed?.stops ?? {}) : null, vehicle: vehicle ? publicVehicle(vehicle) : null };
     }
     const reported = Object.hasOwn(state.tripOfVehicle, id) ? state.tripOfVehicle[id]! : null;
     const asked = trip ?? reported;

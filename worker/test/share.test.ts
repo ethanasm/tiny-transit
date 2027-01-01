@@ -60,7 +60,7 @@ beforeEach(async () => {
       const { hostname, pathname, searchParams } = new URL(url);
       if (hostname === "api.511.org") calls511++;
       if (down) return new Response("no", { status: 503 });
-      if (hostname === "api.bart.gov") return new Response(bart.slice());
+      if (hostname === "api.bart.gov") return new Response(new Uint8Array([...bart, ...encodeFeed(now, {})]));
       if (searchParams.get("agency") === "RG") return new Response(encodeFeed(now, {}).slice());
       return new Response((pathname.endsWith("tripupdates")
         ? encodeFeed(now, { tripUpdates: [...(stops.length ? [{ trip: { tripId: "n1", routeId: "N", directionId: 1 }, vehicleId: "2004", stops }] : []),
@@ -372,6 +372,24 @@ describe("BART's last stop in the city", () => {
       expect((await watch(link)).status).toBe(410);
     }
     expect(drawn).toBeGreaterThan(0);
+  });
+});
+
+describe("a BART feed that stops", () => {
+  it("ends no link, and shows no train that should have arrived long ago", async () => {
+    const { vehicles } = await poller.sfVehicles(now);
+    const next = (v: { stops?: Record<string, number> }) => Object.entries(v.stops ?? {}).find(([, at]) => at > now + 60 && at < now + 200);
+    const train = vehicles.find((v) => v.id.startsWith("bart:") && next(v))!;
+    const [stop, at] = next(train)!;
+    const { link } = await made({ vehicle: train.id, line: train.line, stop });
+    down = true;
+    now = at + 60;
+    expect(await seen(link)).toMatchObject({ stale: true });
+    now = at + 301;
+    expect(await seen(link)).toMatchObject({ state: "unavailable", vehicle: null, stale: true });
+    down = false;
+    now += 21;
+    expect((await watch(link)).status).toBe(410);
   });
 });
 
