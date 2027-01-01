@@ -98,12 +98,13 @@ function buildingDrawList({ mesh, spans }) {
   };
 }
 
-export function detailLayers(map, rows, trees) {
+export function detailLayers(map, rows, trees, sample) {
   const tiles = [];
   const roofs = new T.Group();
   map.add(roofs);
   for (const group of cells(rows, (b) => b.rings[0][0])) {
     const batch = blocks(roofs, group);
+    sample?.apply(batch, group);
     const { mesh } = batch;
     mesh.geometry.computeBoundingBox();
     const { min, max } = mesh.geometry.boundingBox;
@@ -126,6 +127,7 @@ export function detailLayers(map, rows, trees) {
       if (near && enabled && !cell.active && distance < 420) state.deferred = true;
       return cell.active;
     }
+    sample?.fade(view.zoom);
     roofs.visible = settings.blocks;
     const moved = revision !== view.revision;
     revision = view.revision;
@@ -138,8 +140,11 @@ export function detailLayers(map, rows, trees) {
       const { mesh, plain } = tile;
       const textured = visible(tile, settings.blocks && settings.texture && view.tilt > 0);
       if (textured && !texture) {
-        texture = plain.clone();
-        texture.map = proxyTexture();
+        if (sample) texture = sample.material(plain);
+        else {
+          texture = plain.clone();
+          texture.map = proxyTexture();
+        }
       }
       if (textured) state.facades++;
       mesh.material = textured ? texture : plain;

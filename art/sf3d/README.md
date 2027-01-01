@@ -187,3 +187,56 @@ pinned inputs if compilation fails. Generated files stay local.
 See [source notices and provider terms](../../NOTICE.md) for DataSF,
 USGS, the terrain grid, © OpenStreetMap contributors, 511.org and BART.
 Use only under the applicable terms. Do not redistribute generated data.
+
+## Isolated material comparison
+
+Only this study branch supports the sample. Start with the normal local build above.
+With the approved manifest alongside its original relative PNG paths, run
+
+```sh
+python import-material.py /path/to/material-sample-v1.json
+node --test surfaces.check.mjs
+npm start
+```
+
+Only the five manifest files with matching SHA-256 hashes are staged under
+ignored local data. Do not publish them. The regular viewer and offline entry
+need none of these files. In a new terminal in this directory use
+
+```sh
+CAPTURES=/tmp/material-check node compare.mjs
+STILLS=1 CAPTURES=/tmp/material-check node compare.mjs
+```
+
+Optionally set CHROMIUM to the executable and STUDY_PORT to the loopback port.
+For manual inspection, open
+[proxy](http://127.0.0.1:5174/?mode=incoming&surface=proxy&profile&detail=always)
+and [sample](http://127.0.0.1:5174/?mode=incoming&surface=sample&profile&detail=always).
+Append `&light=dusk` to both for matched lower light. The replay additionally
+sets `step` to drive the same 18 simulation seconds in each arm, including
+recorded refresh, zoom-driven tilt, turns and both Follow interruption directions.
+It compares camera, draw lists and badge counts for each step. The local
+diagnostic uses 120 callbacks per arm. Set STEPS=1080 for a 60 Hz simulation.
+Elapsed wall time varies. The separate stills path preserves a matching fleet
+between arms and probes a reversible 2 cm camera shift. Keep both windows
+visible when running manual tests. Never treat software rasterization as
+evidence of accelerated or physical phone performance.
+
+The controls retain the proxy UVs and Lambert shading. The sample rewrites
+building UVs to whole bays on each wall, uses a level 4 m storey grid down
+from each roof, and leaves short returns and the sloping base blank. The
+14 m four-bay and 16 m eight-bay designs are nominal. Each wall distributes
+rounding across its bays. Ground is sampled at most 2 m apart with 0.65 m of
+clearance. This does not survey floor counts or reconstruct individual
+facades. Roof coordinates use the 16 m survey grid. Sample textures fade in
+from 4.4× to 6.4× on resident cells. Far overhead keeps the original flat
+roof cache. The height and parcel-based material assignments are illustrative.
+The shader uses separate linear R8 masks, sRGB color, full mip chains and
+up to 4× anisotropy. Occupancy is deterministic and fades at distance.
+No material is assigned to custom landmarks or transit bodies.
+
+The traces include callback intervals, browser heap when available, upload
+submission time, counts and resource timing. Parallel bitmap decode times can
+overlap and include scheduling. Mip sizes are estimates excluding alignment.
+Browser callbacks do not measure display presentation or GPU execution time.
+For rollback, close the local server and use the unchanged baseline branch.

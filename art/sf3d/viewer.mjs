@@ -35,6 +35,10 @@ const retry = $("retry");
 const clean = params.has("clean");
 const deferDetail = params.get("detail") !== "always";
 const profiling = params.has("profile");
+const comparison = !bundled && mode === "incoming" && ["sample", "proxy"].includes(params.get("surface"));
+const dusk = comparison && params.get("light") === "dusk";
+const manualClock = comparison && params.has("step");
+let seconds = 0;
 if (clean) document.querySelectorAll("header,nav,section").forEach((el) => (el.hidden = true));
 
 async function load(file) {
@@ -68,7 +72,12 @@ async function start() {
   renderer.setClearColor("#e5edea");
   const sun = new T.DirectionalLight("#fff4dd", 2.15);
   sun.position.set(0.674, -0.314, 0.669);
-  scene.add(sun, new T.AmbientLight("#f4f7ff", 1.85));
+  if (dusk) {
+    sun.intensity = 0.76;
+    sun.color.set("#ffbe8c");
+    renderer.setClearColor("#686c88");
+  }
+  scene.add(sun, new T.AmbientLight(dusk ? "#bec8ff" : "#f4f7ff", dusk ? 1.15 : 1.85));
   const map = new T.Group(),
     bodies = new T.Group();
   scene.add(map, bodies);
@@ -117,7 +126,7 @@ async function start() {
     dirty = true;
     status.textContent = "";
   });
-  const clock = () => performance.now() / 1000;
+  const clock = () => (manualClock ? seconds : performance.now() / 1000);
   let reduced = view.motion.matches;
   let fleet = [],
     selected,
@@ -622,18 +631,32 @@ async function start() {
   if (params.has("reference")) view.reference();
   status.textContent = "";
   frame();
-  renderer.setAnimationLoop(frame);
+  if (manualClock) {
+    window.lab.tick = (dt = 1 / 60) => {
+      seconds += dt;
+      frame();
+      if (lost || document.hidden || view.motion.matches) throw Error("Interrupted or reduced motion");
+      return { seconds, textures: renderer.info.memory.textures };
+    };
+  } else renderer.setAnimationLoop(frame);
   document.body.dataset.ready = "coarse";
   async function detail() {
     try {
       const rows = await load("blocks");
       const trees = dense ? await load("canopies") : [];
-      layer = detailLayers(map, rows, trees);
+      let sample;
+      if (comparison && params.get("surface") === "sample") {
+        const { surfaces } = await import("./surfaces.mjs");
+        sample = await surfaces(renderer, view.pickTerrain, dusk);
+        window.lab.material = sample.report;
+      }
+      layer = detailLayers(map, rows, trees, sample);
       plan.invalidate();
       dirty = true;
       if (!connected && !lost && !stacked()) status.textContent = "";
       document.body.dataset.ready = "detail";
-    } catch {
+    } catch (e) {
+      console.error(e);
       failure("Detail unavailable. Routes still work.", detail);
     }
   }
