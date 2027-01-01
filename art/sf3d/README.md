@@ -50,6 +50,15 @@ slice, north up. Find a station or vehicle with the native picker,
 which also supports type-ahead. Select a badge and choose Follow.
 A manual gesture interrupts tracking. The selection survives a reset.
 
+Wheel, pinch, pan and orbit use the terrain under the pointer or gesture
+midpoint. Input checks the relevant 40 m terrain cells once, with a
+sea-level fallback on water or beyond the slice. At the center of a stop
+or landmark label, the camera uses its surveyed elevation and retains the
+subpixel offset of the rounded label. Buildings and vehicles do not define
+the ground. The same point is reprojected as the vertical scale changes.
+`node stability.mjs` measures drift at Market & 3rd and the Ferry Building
+and checks an off-center pinch at both widths and motion settings.
+
 The camera stays overhead until about 2×. Tilt follows log zoom directly,
 using 46° × smoothstep(0.215, 0.98, log(zoom) / log(24)). Reversing the
 gesture retraces the same curve. Releasing it adds no animation. Reduced

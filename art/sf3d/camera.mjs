@@ -1,7 +1,7 @@
 import * as T from "./node_modules/three/build/three.module.min.js";
 
 const rad = Math.PI / 180;
-const ground = new T.Plane(new T.Vector3(0, 0, 1), 0);
+const horizontal = new T.Plane(new T.Vector3(0, 0, 1), 0);
 const ray = new T.Raycaster();
 const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
 
@@ -13,10 +13,56 @@ export function pitch(zoom, maximum = 46) {
   return maximum * t * t * (3 - 2 * t);
 }
 
+// The compiler clips each triangle to one 40 m survey square. Index the
+// physical terrain once, independent of the render batches and detail level.
+export function terrainPicker({ vertices, indices }) {
+  const size = 40;
+  const points = vertices.map((p) => new T.Vector3(...p));
+  const bounds = new T.Box3().setFromPoints(points);
+  const cells = new Map();
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = points[indices[i]],
+      b = points[indices[i + 1]],
+      c = points[indices[i + 2]];
+    const x = Math.floor((a.x + b.x + c.x) / (3 * size));
+    const y = Math.floor((a.y + b.y + c.y) / (3 * size));
+    const key = x + "," + y;
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push([a, b, c]);
+  }
+
+  // Limit the search to the ray segment between the highest terrain and
+  // sea level. Test in survey coordinates so pitch can change the Z scale.
+  const local = new T.Ray(),
+    top = new T.Vector3(),
+    hit = new T.Vector3();
+  return (world, scale, water) => {
+    local.copy(world);
+    local.origin.z /= scale;
+    local.direction.z /= scale;
+    local.at(Math.max(0, (bounds.max.z - local.origin.z) / local.direction.z), top);
+    const firstX = Math.floor(Math.max(bounds.min.x, Math.min(water.x, top.x)) / size);
+    const lastX = Math.floor(Math.min(bounds.max.x, Math.max(water.x, top.x)) / size);
+    const firstY = Math.floor(Math.max(bounds.min.y, Math.min(water.y, top.y)) / size);
+    const lastY = Math.floor(Math.min(bounds.max.y, Math.max(water.y, top.y)) / size);
+    const nearest = water.clone();
+    for (let x = firstX; x <= lastX; x++)
+      for (let y = firstY; y <= lastY; y++) {
+        const triangles = cells.get(x + "," + y);
+        if (!triangles) continue;
+        for (const [a, b, c] of triangles) {
+          if (local.intersectTriangle(a, b, c, false, hit) && hit.z > nearest.z) nearest.copy(hit);
+        }
+      }
+    return nearest;
+  };
+}
+
 export class View {
   camera = new T.PerspectiveCamera(46.5, 1, 1, 12000);
   center = new T.Vector3();
   projection = new T.Matrix4();
+  sites = [];
   motion = matchMedia("(prefers-reduced-motion: reduce)");
   constructor({ maximum = 46, lab = false } = {}) {
     this.maximum = maximum;
@@ -75,17 +121,50 @@ export class View {
       (m[2] * x + m[6] * y + m[10] * z + m[14]) / w,
     ];
   }
-  anchor(x, y) {
+  get heightScale() {
+    return 0.04 + 0.96 * Math.min(1, this.tilt / 24);
+  }
+  projectGround([x, y, z]) {
+    return this.project([x, y, z * this.heightScale]);
+  }
+  rayAt(x, y) {
     ray.setFromCamera({ x: (x / innerWidth) * 2 - 1, y: 1 - (y / innerHeight) * 2 }, this.camera);
-    return ray.ray.intersectPlane(ground, new T.Vector3());
+    return ray.ray;
+  }
+  // Return unscaled survey coordinates. Open water and points beyond
+  // the bounded mesh stay on the sea-level plane.
+  anchor(x, y) {
+    const line = this.rayAt(x, y);
+    horizontal.constant = 0;
+    const water = line.intersectPlane(horizontal, new T.Vector3());
+    return water && this.pickTerrain ? this.pickTerrain(line, this.heightScale, water) : water;
   }
   move(from, to, scale = 1, orbit = 0) {
-    const a = this.anchor(...from);
+    let target;
+    let [x, y] = to;
+    // Stops have independently sampled elevations. Keep the fractional
+    // pixel offset when input lands on the rounded center of a label.
+    for (const site of this.sites) {
+      const [sx, sy] = this.projectGround(site);
+      if (Math.abs(sx - from[0]) <= 0.5 && Math.abs(sy - from[1]) <= 0.5) {
+        target = new T.Vector3(...site);
+        x += sx - from[0];
+        y += sy - from[1];
+        break;
+      }
+    }
+    target ??= this.anchor(...from);
     this.zoom = clamp(this.zoom * scale, 1, 64);
     this.bearing = (this.bearing + orbit + 360) % 360;
     this.update();
-    const b = this.anchor(...to);
-    if (a && b) this.center.add(a.sub(b));
+    if (!target) return;
+    // Intersect the new ray at the original point's new rendered height.
+    // A second terrain pick could land on a different slope or water.
+    horizontal.constant = -target.z * this.heightScale;
+    const after = this.rayAt(x, y).intersectPlane(horizontal, new T.Vector3());
+    if (!after) return;
+    this.center.x += target.x - after.x;
+    this.center.y += target.y - after.y;
     this.update();
   }
 }

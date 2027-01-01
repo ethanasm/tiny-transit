@@ -2,7 +2,7 @@ import * as T from "./node_modules/three/build/three.module.min.js";
 import { overview, detailLayers, closeRange } from "./lod.mjs";
 import { ground, landmarks, colors, vehicles } from "./model.mjs";
 import { ingest, prepare, position, simulated, crossing, describe } from "./transit.mjs";
-import { View, gestures } from "./camera.mjs";
+import { View, gestures, terrainPicker } from "./camera.mjs";
 
 import { overlay } from "./trace.mjs";
 const $ = (key) => document.getElementById(key);
@@ -56,6 +56,7 @@ function failure(message, action) {
 async function start() {
   const data = await load("scene");
   data.routes.forEach(prepare);
+  view.pickTerrain = terrainPicker(data.terrain);
   const gl = canvas.getContext("webgl2", { antialias: false, alpha: false });
   if (!gl) {
     status.textContent = "WebGL 2 unavailable. Open the regular map instead.";
@@ -129,6 +130,7 @@ async function start() {
     observed = new Map();
   const stops = data.stops.filter((s, i, list) => list.findIndex((other) => other.name === s.name) === i);
   const sites = [...stops, ...data.landmarks];
+  view.sites = sites.map((site) => site.at);
   const nodes = new Map();
   const search = $("search");
   function rebuild() {
@@ -319,6 +321,8 @@ async function start() {
     },
     reset,
   );
+  // A station badge can be directly under the wheel pointer.
+  $("labels").onwheel = canvas.onwheel;
   view.motion.onchange = () => {
     if (view.motion.matches) {
       playing = false;
@@ -382,7 +386,7 @@ async function start() {
     for (const item of items) {
       const pin = nodes.get(item);
       const { button } = pin;
-      const [ax, ay, z] = pin.projected ?? view.project([item.at[0], item.at[1], item.at[2] * scene.scale.z]);
+      const [ax, ay, z] = pin.projected ?? view.projectGround(item.at);
       const [dx, dy] =
         stacked() && item.route ? offsets[item.route.line] : item.route && view.zoom > 6 ? [0, -32] : [0, 0];
       // A selected vehicle can still be on the map while the rotated badge
@@ -559,7 +563,7 @@ async function start() {
     }
     // Flatten the massing continuously at overhead scale. Tall roofs must
     // not shift across the streets while riders are navigating flat.
-    scene.scale.z = 0.04 + 0.96 * Math.min(1, view.tilt / 24);
+    scene.scale.z = view.heightScale;
     renderedView = view.revision;
     const renderStart = profiling && performance.now();
     near = closeRange(near, view.zoom);
@@ -568,7 +572,7 @@ async function start() {
     plan.show(flat, bodies);
     drawFleet(
       fleet.filter((item) => {
-        const projected = view.project([item.at[0], item.at[1], item.at[2] * scene.scale.z]);
+        const projected = view.projectGround(item.at);
         nodes.get(item).projected = projected;
         if (flat && item.level !== "street") return false;
         const [x, y, z] = projected;

@@ -61,7 +61,12 @@ async function drag(page, key) {
     for (const phase of ["drag", "settled"]) {
       if (phase === "settled") await page.waitForTimeout(560);
       const { result, buffer } = await sample(phase + i);
-      assert.deepEqual(result, before.result);
+      // Two ray/triangle intersections can differ by a few floating-point
+      // units. Only the metric center has a tolerance. PNGs stay exact.
+      const { center, ...rest } = result;
+      const { center: origin, ...initial } = before.result;
+      assert.ok(center.every((value, i) => Math.abs(value - origin[i]) < 1e-9));
+      assert.deepEqual(rest, initial);
       assert.ok(buffer.equals(before.buffer), key + " " + phase + " pixels changed");
     }
   }
@@ -200,12 +205,121 @@ async function edgeBadge() {
   await page.close();
 }
 
+// Wheel over the actual stop label. Its surveyed height can differ from
+// the triangulated ground, and its DOM center is rounded to a CSS pixel.
+async function stopZoom(page, id, key) {
+  await page.selectOption("#search", id);
+  await page.focus("#search");
+  await page.evaluate(() => {
+    lab.view.zoom = 12;
+    lab.view.update();
+  });
+  await frame(page);
+  const read = () =>
+    page.evaluate(() => {
+      const v = lab.view;
+      const [x, y, z] = lab.data.stops.find((s) => s.id === lab.selection).at;
+      const projected = v.project([x, y, z * (0.04 + 0.96 * Math.min(1, v.tilt / 24))]);
+      const badge =
+        document.querySelector("#labels").children[document.querySelector("#search").selectedIndex - 1];
+      const rect = badge.getBoundingClientRect();
+      return {
+        id: lab.selection,
+        focus: document.activeElement.id,
+        visible: !badge.hidden && badge.classList.contains("picked"),
+        center: [rect.x + rect.width / 2, rect.y + rect.height / 2],
+        point: projected.slice(0, 2),
+        tilt: v.tilt,
+      };
+    });
+  const ref = await read();
+  await page.mouse.move(...ref.center);
+  for (const zoom of [12, 16, 20, 24, 20, 16, 12]) {
+    const prev = await page.evaluate(() => lab.view.zoom);
+    if (Math.abs(zoom - prev) > 0.001) {
+      await page.mouse.wheel(0, -Math.log(zoom / prev) / 0.002);
+      await page.waitForFunction((z) => Math.abs(lab.view.zoom - z) < 0.001, zoom);
+      await frame(page);
+    }
+    const current = await read();
+    const drift = Math.hypot(...current.point.map((n, i) => n - ref.point[i]));
+    console.log(key, id, zoom, current.tilt, current.center, drift, "CSS px drift");
+    assert.ok(current.visible && current.id === id && current.focus === "search");
+    assert.deepEqual(current.center, ref.center);
+    assert.ok(Math.abs(current.tilt - (key.endsWith("-reduce") ? 0 : pitch(zoom))) < 0.001);
+    assert.ok(drift < 1e-5);
+    if (output && zoom === 24)
+      await page.screenshot({ path: output + "/" + key + "-" + id.split(":")[1] + "-peak.png" });
+  }
+}
+
+async function pinchGround(page, key) {
+  await page.click("#home");
+  await page.evaluate(() => {
+    const v = lab.view;
+    v.center.set(1140, 1130, 0);
+    v.zoom = 3;
+    v.update();
+  });
+  await frame(page);
+  const [x, y, ground] = await page.evaluate(() => {
+    const x = innerWidth / 2 + 34,
+      y = innerHeight / 2 - 65;
+    return [x, y, lab.view.anchor(x, y).toArray()];
+  });
+  assert.ok(ground[2] > 1);
+  const session = await page.context().newCDPSession(page);
+  for (const [index, gap] of [20, 36, 60, 80, 60, 36, 20].entries()) {
+    await session.send("Input.dispatchTouchEvent", {
+      type: index === 0 ? "touchStart" : "touchMove",
+      touchPoints: [
+        { x: x - gap, y },
+        { x: x + gap, y },
+      ],
+    });
+    await frame(page);
+    const sample = await page.evaluate(([gx, gy, gz]) => {
+      const v = lab.view;
+      const [px, py] = v.project([gx, gy, gz * (0.04 + 0.96 * Math.min(1, v.tilt / 24))]);
+      return { px, py, zoom: v.zoom, tilt: v.tilt, id: lab.selection };
+    }, ground);
+    const drift = Math.hypot(sample.px - x, sample.py - y);
+    console.log(key, "pinch", ground, sample.zoom, sample.tilt, drift, "CSS px drift");
+    assert.ok(Math.abs(sample.zoom - (3 * gap) / 20) < 0.001);
+    assert.ok(drift < 0.01);
+    assert.ok(Math.abs(sample.tilt - (key.endsWith("-reduce") ? 0 : pitch(sample.zoom))) < 0.001);
+    assert.equal(sample.id, "muni:17283");
+  }
+  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await session.detach();
+}
+
+async function elevation(width, height) {
+  const page = await browser.newPage({
+    viewport: { width, height },
+    hasTouch: true,
+    isMobile: width === 390,
+    reducedMotion: "reduce",
+  });
+  page.setDefaultTimeout(60000);
+  await page.goto(url + "?mode=dense&profile");
+  await page.waitForSelector("body[data-ready=detail]");
+  for (const motion of ["no-preference", "reduce"]) {
+    await page.emulateMedia({ reducedMotion: motion });
+    const key = width + "-" + motion;
+    for (const stop of ["muni:15678", "muni:17283"]) await stopZoom(page, stop, key);
+    await pinchGround(page, key);
+  }
+  await page.close();
+}
+
 try {
   await edgeBadge();
   for (const [width, height] of [
     [390, 844],
     [1366, 768],
   ]) {
+    await elevation(width, height);
     for (const reduced of [true, false]) {
       const key = width + (reduced ? "-reduced" : "-ordinary");
       const page = await browser.newPage({

@@ -149,7 +149,7 @@ async function journey(width, height) {
   const ground = await page.evaluate(([x, y]) => lab.view.anchor(x, y).toArray(), point);
   await page.mouse.wheel(0, -700);
   await page.waitForFunction(() => lab.view.tilt > 0);
-  const projected = await page.evaluate((p) => lab.view.project(p), ground);
+  const projected = await page.evaluate((p) => lab.view.projectGround(p), ground);
   const drift = Math.hypot(projected[0] - point[0], projected[1] - point[1]);
   assert.ok(drift < 1);
   const zooms = [];
@@ -175,7 +175,7 @@ async function journey(width, height) {
       });
     }
     await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    const [px, py] = await page.evaluate((p) => lab.view.project(p), anchor);
+    const [px, py] = await page.evaluate((p) => lab.view.projectGround(p), anchor);
     console.log("pinch", width, (await state(page)).zoom, Math.hypot(px - x, py - y));
     assert.ok((await state(page)).zoom > 3);
     assert.ok(Math.hypot(px - x, py - y) < 1);

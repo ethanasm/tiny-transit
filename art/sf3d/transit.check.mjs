@@ -4,7 +4,7 @@ import scene from "./data/scene.json" with { type: "json" };
 import sample from "./data/recorded.json" with { type: "json" };
 import { prepare, position, ingest, simulated } from "./transit.mjs";
 import { closeRange, retainDetail } from "./lod.mjs";
-import { View, pitch } from "./camera.mjs";
+import { View, pitch, terrainPicker } from "./camera.mjs";
 
 scene.routes.forEach(prepare);
 const route = (id) => scene.routes.find((r) => r.id === id);
@@ -243,4 +243,64 @@ test("close detail resists zoom reversals and keeps resident cells during gestur
   assert.equal(retainDetail(true, 421, true), true);
   assert.equal(retainDetail(false, 421, false), false);
   assert.equal(retainDetail(true, 510, false), false);
+});
+
+test("zoom and orbit retain real survey points through flattening, grade changes and water", () => {
+  globalThis.matchMedia = () => ({ matches: false });
+  const pick = terrainPicker(scene.terrain);
+  // Centroids on the actual triangles at Market & 3rd and the Ferry Building.
+  const controls = [
+    [
+      [1160, 1120, 13.1],
+      [1120, 1120, 13.92],
+      [1120, 1160, 14.19],
+    ],
+    [
+      [1960, 1920, 3],
+      [2000, 1920, 2.85],
+      [2000, 1880, 3],
+    ],
+  ].map((triangle) => [0, 1, 2].map((i) => triangle.reduce((total, p) => total + p[i], 0) / 3));
+  controls.push([2320, 2290, 0]);
+  for (const [w, h] of [
+    [390, 844],
+    [1366, 768],
+  ]) {
+    globalThis.innerWidth = w;
+    globalThis.innerHeight = h;
+    const v = new View();
+    v.pickTerrain = pick;
+    for (const point of controls) {
+      v.reset();
+      v.center.set(point[0] - 24, point[1] + 57, 0);
+      v.update();
+      let from = v.projectGround(point).slice(0, 2);
+      const start = from;
+      for (const [zoom, orbit] of [
+        [1, 0],
+        [3, 0],
+        [5, 20],
+        [8, 10],
+        [12, 0],
+        [24, 0],
+        [12, 0],
+        [8, -10],
+        [5, -20],
+        [3, 0],
+        [1, 0],
+      ]) {
+        const to = [start[0] + zoom - 1, start[1] - zoom + 1];
+        v.move(from, to, zoom / v.zoom, orbit);
+        const p = v.anchor(...to).toArray();
+        p.forEach((value, k) => close(value, point[k]));
+        const [x, y, z] = point;
+        const scale = 0.04 + 0.96 * Math.min(1, v.tilt / 24);
+        const [px, py] = v.project([x, y, z * scale]);
+        close(px, to[0]);
+        close(py, to[1]);
+        close(v.center.z, 0);
+        from = to;
+      }
+    }
+  }
 });
