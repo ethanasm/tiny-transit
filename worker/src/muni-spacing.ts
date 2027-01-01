@@ -101,8 +101,10 @@ interface Live {
   underway: boolean;
   /** When Muni last heard from it, or 0 if nobody can say. */
   heard: number;
-  /** Not heard from lately, or this is older than what we had of it. */
+  /** Not heard from lately. */
   silent: boolean;
+  /** This is older than what we had of it. It shows that it is out there, and nothing else. */
+  older: boolean;
 }
 type Cancelled = { tripId: string; date: string };
 type Passage = { live: Live; time: number };
@@ -129,7 +131,7 @@ function liveTrip(t: RtTripUpdate, made: number, schedule: MuniSchedule, had: nu
   return {
     who: { tripId: t.trip.tripId, vehicleId: `muni:${t.vehicleId}` }, run, times, skips, next: next.stopId,
     underway: next.stopSequence !== null ? next.stopSequence > 1 : !!run && run.trip.pattern.stops[0] !== next.stopId,
-    heard, silent: made - heard >= SILENT || heard < had,
+    heard, silent: made - heard >= SILENT, older: heard < had,
   };
 }
 
@@ -176,7 +178,7 @@ export function observe(feed: RtFeed, made: number, schedule: MuniSchedule, had:
     const runs = planned.get(key) ?? [];
     for (const l of live) {
       const time = l.times.get(l.next)!, scheduled = l.run?.due;
-      if (scheduled == null || l.silent || time > made + SOON) continue;
+      if (scheduled == null || l.silent || l.older || time > made + SOON) continue;
       const seconds = time - scheduled;
       if (seconds >= LATE.end) out.late.push({ ...l.who, line, direction, stopId: l.next, seconds, starts: seconds >= LATE.start, heard: [l.heard] });
     }
@@ -211,7 +213,7 @@ function spacings(line: string, direction: 0 | 1, live: Live[], runs: Run[], can
   const seen = new Map(live.flatMap((l) => (l.run ? [[runKey(l.run), l] as const] : [])));
   for (const [a, after] of pairs) for (const [b, places] of after) {
     // At one stop alone they may be about to part.
-    if (places.length < 2 || !b.run || a.silent || b.silent || a.who.vehicleId === b.who.vehicleId) continue;
+    if (places.length < 2 || !b.run || a.silent || b.silent || a.older || b.older || a.who.vehicleId === b.who.vehicleId) continue;
     const { stop, time, apart } = places.reduce((x, y) => (y.time < x.time ? y : x));
     if (time > made + SOON) continue;
     const due = at(b.run, stop);
@@ -271,7 +273,7 @@ export function follow(before: Observed, feed: RtFeed, made: number, schedule: M
   // An agency's server can put a new time on old predictions, so the newest of them says how old they are.
   const newest = feed.entities.reduce((t, e) => Math.max(t, e.tripUpdate?.timestamp ?? 0), 0);
   if (newest) made = Math.min(made, newest);
-  // An older feed shows nothing new. The same one again can still have lost a trip or cancelled it.
+  // A feed whose newest news is older shows nothing new, though it may have some of a few vehicles. The same one again can still have lost a trip or cancelled it.
   if (before.time !== null && made < before.time) return before;
   const now = observe(feed, made, schedule, before.heard);
   const most = before.time !== null && logDay(before.time) === logDay(made) ? before.most : nothingObserved().most;
@@ -281,11 +283,11 @@ export function follow(before: Observed, feed: RtFeed, made: number, schedule: M
   /** `who`: the trips and vehicles in it. */
   function next<T extends Base>(found: Found<T>[], past: Seen<T>[], who: (x: Found<T> | T) => Who[]): Seen<T>[] {
     const key = (x: Found<T> | T) => who(x).map((w) => `${w.tripId} ${w.vehicleId}`).join("|");
-    const known = new Map(past.map((p) => [key(p), p])), shown = new Set(found.map(key));
+    const known = new Map(past.map((p) => [key(p), p]));
     // What is older than what we had of a vehicle can't end anything. Cancelled trips have no time here.
     const kept = past.filter((p) => {
       const times = who(p).map((w) => now!.heard.get(w.tripId) ?? Infinity);
-      return !shown.has(key(p)) && made - Math.min(...p.heard) < SILENT && times.every((t, i) => t <= p.heard[i]!) && times.some((t, i) => t < p.heard[i]!);
+      return made - Math.min(...p.heard) < SILENT && times.every((t, i) => t <= p.heard[i]!) && times.some((t, i) => t < p.heard[i]!);
     });
     return kept.concat(found.flatMap(({ starts, ...rest }) => {
       const was = known.get(key(rest as unknown as T)), since = rest.heard.map((t, i) => t - (was?.heard[i] ?? -Infinity));

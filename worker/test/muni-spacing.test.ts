@@ -292,6 +292,12 @@ describe("news of some vehicles and not of others", () => {
     expect(old.heard["104_M1"]).toBe(T + 240);
     // Times as new as those we had do end it.
     expect(brief(after([[T + 300, all(T + 240), fine]], sure), T + 300)).toEqual(NOTHING);
+    // Of others, or of all but one. They are still out there, so they leave no gap in doubt and the service is known.
+    const others = after([[T + 300, { ...all(T + 300), v2: T + 239 }]], sure);
+    expect(brief(others, T + 300)).toEqual([[[300, 900]], [[300, 900]], [[300, 900]]]);
+    const most = after([[T + 300, { ...all(T + 239), v6: T + 300 }]], sure);
+    expect(told(most, T + 300, 600).known).toBe(true);
+    expect(brief(most, T + 300)).toEqual([[[240, 840]], [[240, 840]], [[240, 840]]]);
     // What is known of two is out of date once there is news of one and the other can't be judged.
     expect(brief(after([[T + 300, { ...all(T + 300), v4: T + 100 }, fine]], sure), T + 300)).toEqual([[[240, 840]], [], []]);
     const over = after([[T + 480, all(T + 480), fine]], sure);
@@ -406,13 +412,15 @@ describe("on the server", () => {
     await first.poller.muniSpacing(T);
     const state = first.store.peek()!;
     for (const list of [state.spacing.late, state.spacing.bunches, state.spacing.gaps]) for (const x of list) Object.assign(x, { sure: true, heard: undefined });
+    Object.assign(state.spacing, { heard: undefined });
     await first.store.save(state);
-    const { poller, go } = make(first.store);
+    const { poller, go, logs } = make(first.store);
     expect(await poller.muniSpacing(T + 10)).toMatchObject({ known: true, late: [], bunches: [], gaps: [] });
     go(T + 240);
     expect(await poller.muniSpacing(T + 240)).toMatchObject({ known: true, late: [], bunches: [], gaps: [] });
     go(T + 480);
     expect((await poller.muniSpacing(T + 480)).late).toMatchObject([{ since: T + 240 }]);
+    expect(logs.filter((l) => l.event === "muni_spacing_error")).toEqual([]);
   });
 
   it("puts the day's highest counts on the daily line, and nothing older", async () => {
