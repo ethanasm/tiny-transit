@@ -380,6 +380,53 @@ test("a session that ended by itself takes the recent places too, and someone ne
   await expect(recent(page)).toHaveCount(0);
 });
 
+test("a session found over while the search is open takes the places out of it, and it doesn't put them back", async ({ page }) => {
+  await server(page, null);
+  await page.goto("/");
+  await page.evaluate(([key, value]) => {
+    localStorage.setItem(key!, value!);
+    localStorage.setItem("tt-account", "1");
+  }, [PLACES, JSON.stringify(visited)]);
+  let answer = () => {};
+  const asked = new Promise<void>((resolve) => answer = resolve);
+  await page.route("**/api/account", async (route) => {
+    await asked;
+    await route.fulfill({ json: signedOut });
+  });
+  await page.goto("/");
+  await expect(recent(page)).toHaveCount(1);
+  await page.getByRole("button", { name: "Where to?" }).click();
+  const search = page.locator(".picker");
+  await expect(search.getByRole("button", { name: /555 Market St/ })).toBeVisible();
+  answer();
+  // Neither the search nor the map behind it shows them.
+  await expect(recent(page)).toHaveCount(0);
+  expect(await kept(page)).toBeNull();
+  for (const [field, name] of [["From", "Ferry Building"], ["To", "Castro"]] as const) {
+    await search.getByLabel(field, { exact: true }).fill(name);
+    await search.locator(".pk-place").first().click();
+  }
+  await expect(search).toHaveCount(0);
+  expect(await kept(page)).not.toBeNull();
+  expect(await kept(page)).not.toContain("555 Market St");
+});
+
+test("signing in where an earlier session had run out doesn't bring back the last person's places", async ({ page }) => {
+  await server(page, member);
+  await page.goto("/");
+  // The front page of the closed site can't tell, so both are still there when the next person signs in.
+  await page.evaluate(([key, value]) => {
+    localStorage.setItem(key!, value!);
+    localStorage.setItem("tt-account", "1");
+  }, [PLACES, JSON.stringify(visited)]);
+  await page.goto("/?signin=cancelled");
+  await expect(recent(page).first()).toBeVisible();
+  await page.goto("/?signin=ok");
+  await expect(page.getByRole("button", { name: "Account", exact: true })).toBeVisible();
+  await expect(recent(page)).toHaveCount(0);
+  expect(await kept(page)).toBeNull();
+});
+
 test("deleting an account takes a second step and says what is lost", async ({ page }) => {
   const apple = { ...member.subscriptions[0], store: "app_store" };
   const calls = await server(page, { ...member, subscriptions: [...member.subscriptions, apple] });

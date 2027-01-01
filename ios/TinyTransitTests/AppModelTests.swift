@@ -217,7 +217,12 @@ struct AppModelTests {
     #expect(!m.recents.isEmpty)
     let ended = try #require(m.access.ended)
     ended()
-    #expect(m.recents.isEmpty)
+    #expect(m.recents.isEmpty && m.forgotten == 1)
+    #expect(m.origin == nil && m.dest == nil && m.mode == .ask)
+    #expect(m.here?.id != "powell")
+    // What is done next saves nothing of theirs.
+    m.backToDepartures()
+    #expect(d.string(forKey: AppModel.savedFromKey) == nil && d.string(forKey: AppModel.savedToKey) == nil)
     let next = try await model(launch: [:], defaults: d)
     #expect(next.recents.isEmpty)
     #expect(next.dest == nil)
