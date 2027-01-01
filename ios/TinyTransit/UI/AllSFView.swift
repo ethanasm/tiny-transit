@@ -281,7 +281,7 @@ struct AllSFView: View {
       state.requested = nil
       close()
       state.modeFilter = nil
-      state.selected = rail.stop(for: place)
+      state.selected = rail.stop(for: place, corners: corners)
     }
     .onChange(of: hiddenAgencies, initial: true) { _, hidden in
       journey.applyFilters(hidden)

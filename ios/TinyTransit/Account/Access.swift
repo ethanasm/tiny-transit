@@ -44,6 +44,7 @@ final class Access: PassSource {
   @ObservationIgnored let api: AccountAPI
   @ObservationIgnored let shop: any Shop
   @ObservationIgnored private let vault: any Vault
+  @ObservationIgnored let widgets: WidgetDesk
   @ObservationIgnored private let defaults: UserDefaults
   /// The current App Store subscription on this iPhone, if there is one.
   @ObservationIgnored private let record: @Sendable () async -> PurchaseRecord?
@@ -69,16 +70,18 @@ final class Access: PassSource {
 
   init(api: AccountAPI, shop: any Shop, vault: any Vault = KeychainVault(), defaults: UserDefaults = .standard,
        record: @escaping @Sendable () async -> PurchaseRecord? = AppStoreRecord.current,
-       recordFailing: @escaping @Sendable () async -> Bool = AppStoreRecord.isFailing) {
+       recordFailing: @escaping @Sendable () async -> Bool = AppStoreRecord.isFailing, widgets: WidgetDesk? = nil) {
     self.api = api
     self.shop = shop
     self.vault = vault
     self.defaults = defaults
     self.record = record
     self.recordFailing = recordFailing
+    self.widgets = widgets ?? WidgetDesk()
     // The keychain outlives the app. A new install starts signed out.
     if !defaults.bool(forKey: Self.installedKey) {
       vault.token = nil
+      self.widgets.forget()
       defaults.set(true, forKey: Self.installedKey)
     }
     let locked = defaults.bool(forKey: Self.lockedKey)
@@ -114,7 +117,7 @@ final class Access: PassSource {
     let asked = era
     if let token = vault.token {
       do {
-        return try open(await api.pass(token: token), asked)
+        return try open(await api.pass(token: token), asked, with: .session(token))
       } catch let error as HTTPError where error.status == 401 {
         if era == asked { await endSession() }
         throw Superseded()
@@ -124,7 +127,7 @@ final class Access: PassSource {
     }
     if let record = await record() {
       do {
-        return try open(await api.pass(record: record), asked)
+        return try open(await api.pass(record: record), asked, with: .record(record.transaction))
       } catch let error as HTTPError where error.status == 402 || error.status == 400 {
         // Ended, or not one the server can check. The paywall has the ways on: restore or sign in.
       }
@@ -134,15 +137,17 @@ final class Access: PassSource {
     appleFailing = failing
     if self.failing != nil { defaults.set(true, forKey: Self.failedKey) }
     locked = true
+    widgets.lock()
     throw SubscriptionNeeded()
   }
 
-  private func open(_ new: AccountAPI.Pass, _ asked: Int) throws -> String {
+  private func open(_ new: AccountAPI.Pass, _ asked: Int, with proof: WidgetKey.Proof) throws -> String {
     guard era == asked else { throw Superseded() }
     pass = new.pass
     appleFailing = false
     defaults.set(false, forKey: Self.failedKey)
     locked = false
+    widgets.open(WidgetKey(server: api.baseURL, proof: proof), pass: new.pass)
     return new.pass
   }
 
@@ -262,6 +267,7 @@ final class Access: PassSource {
     defaults.set(false, forKey: Self.failedKey)
     defaults.set(false, forKey: Self.anonymousKey)
     defaults.set(false, forKey: Self.owedKey)
+    widgets.forget()
     ended?()
     await shop.forget()
   }
