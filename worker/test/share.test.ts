@@ -22,6 +22,8 @@ const BART = fixture("bart_tu.pb");
 const T = decodeFeed(fixture("muni_vp.pb")).timestamp + 5;
 const ORIGIN = "https://tiny-transit.example";
 const SECRET = "s".repeat(32);
+/** With a colon, which no hash has, so that looking for it in them finds nothing by chance. */
+const SUBJECT = "google:1";
 
 /** One N on its way in, and one 14. Their stops as Muni numbers them. */
 const N = { vehicle: "muni:2004", line: "N", direction: 1, stop: "Powell" };
@@ -74,7 +76,7 @@ beforeEach(async () => {
     },
   });
   appleRoot = undefined;
-  ({ token, id: userId } = await person("g1"));
+  ({ token, id: userId } = await person(SUBJECT));
 });
 
 /** Someone signed in, who has access unless told otherwise. */
@@ -199,7 +201,7 @@ describe("making a link", () => {
     expect(new Set([a.link, a.key, b.link, b.key]).size).toBe(4);
     expect(a.expiresAt).toBe(T + LINK_SECONDS);
     const stored = JSON.stringify(d1.sqlite.prepare("SELECT * FROM ride_links").all());
-    for (const secret of [a.link, a.key, token, userId, "g1"]) expect(stored).not.toContain(secret);
+    for (const secret of [a.link, a.key, token, userId, SUBJECT]) expect(stored).not.toContain(secret);
   });
 
   it("refuses a ride that the vehicle isn't making", async () => {
@@ -224,7 +226,7 @@ describe("making a link", () => {
     for (let i = 0; i < MOST_EACH; i++) await made();
     expect((await create()).status).toBe(429);
     // A new sign-in is still the same person.
-    expect((await create(N, (await person("g1")).token)).status).toBe(429);
+    expect((await create(N, (await person(SUBJECT)).token)).status).toBe(429);
     const other = (await person("g2")).token;
     const fill = (to: number) => d1.sqlite.prepare(`WITH RECURSIVE n(i) AS (SELECT ? UNION ALL SELECT i + 1 FROM n WHERE i < ?) INSERT INTO ride_links SELECT 'f' || i, 'k' || i, 'p', 'muni:1', 't', 'N', 'Powell', NULL, ?, ? FROM n`).run(rows() + 1, to, T + 900, T + 900);
     fill(MOST * 0.8 - 1);
@@ -285,7 +287,7 @@ describe("deleting the account", () => {
     expect((await forget()).status).toBe(200);
     expect(lines.join()).toContain("ride_links_forget_failed");
     lines = [];
-    ({ token } = await person("g1"));
+    ({ token } = await person(SUBJECT));
     env.RIDE_LINKS = undefined;
     expect((await forget()).status).toBe(200);
     expect(lines.join()).not.toContain("ride_links");
@@ -521,7 +523,7 @@ it("logs no link, key, vehicle, stop or account", async () => {
   await send("DELETE", { headers: { "ride-key": key } });
   await watch(link);
   const all = lines.join("\n");
-  for (const secret of [link, key, token, userId, "g1@example.com", "2004", "Powell", "n1"]) expect(all).not.toContain(secret);
+  for (const secret of [link, key, token, userId, `${SUBJECT}@example.com`, "2004", "Powell", "n1"]) expect(all).not.toContain(secret);
   expect(lines.map((l) => JSON.parse(l)).filter((l) => l.event === "http.request").map((l) => [l.method, l.route, l.status]))
     .toEqual([["POST", "/api/ride", 201], ["GET", "/api/ride", 200], ["GET", "/api/ride", 503], ["DELETE", "/api/ride", 200], ["GET", "/api/ride", 410]]);
 });
