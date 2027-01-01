@@ -13,6 +13,12 @@ permissions:
   contents: read
   security-events: write
 
+# Only a new revision of the same PR should replace work. Give reruns their
+# own group so retrying an old revision cannot cancel the current scan.
+concurrency:
+  group: codeql-${{ github.event_name == 'pull_request' && github.run_attempt == '1' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == '1' }}
+
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
