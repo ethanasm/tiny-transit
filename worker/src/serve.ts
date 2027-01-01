@@ -7,11 +7,12 @@ import type { BillingEnv } from "./billing/config";
 import { accountHooks, handleBilling } from "./billing/routes";
 import { frontDoor } from "./front-door";
 import { type ApiDeps, handleApi } from "./router";
+import { handleShare, type RideData } from "./share";
 
 const STATIC_JSON = JSON.stringify(staticData);
 
 /** Where the transit data comes from: the agencies, by way of the TransitHub. */
-export type TransitData = Pick<ApiDeps, "sfVehicles" | "snapshot" | "health" | "bartTrains" | "muniSpacing" | "publicJson" | "cache">;
+export type TransitData = Pick<ApiDeps, "sfVehicles" | "snapshot" | "health" | "bartTrains" | "muniSpacing" | "publicJson" | "cache"> & RideData;
 
 export type ServeEnv = BillingEnv & { ASSETS: { fetch: (request: Request) => Promise<Response> } };
 
@@ -20,6 +21,7 @@ export async function serve(request: Request, env: ServeEnv, data: TransitData, 
   // Switched on, the second also turns away live data requests without a pass.
   return (await handleAccounts(request, env, { log, ...accountHooks(env, { log, waitUntil }) }))
     ?? (await handleBilling(request, env, { log, waitUntil }))
+    ?? (await handleShare(request, env, data, { log }))
     ?? (await handleApi(request, { ...data, staticJson: STATIC_JSON, log, waitUntil, revision: env.REVISION }))
     ?? (await frontDoor(request, env, log, { waitUntil }))
     ?? env.ASSETS.fetch(request);

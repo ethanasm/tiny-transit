@@ -11,6 +11,7 @@ import { MuniSchedule } from "./muni-schedule";
 import { initialState, Poller, type PollerState, type PollerStore } from "./poller";
 import type { PublicView } from "./public-data";
 import { serve } from "./serve";
+import { clearRides } from "./share";
 import { type AxiomEnv, createLog } from "./axiom";
 import { dailyLine } from "./upkeep";
 
@@ -73,6 +74,10 @@ export class TransitHub extends DurableObject<Env> {
     return this.poller.muniSpacing(Math.floor(Date.now() / 1000));
   }
 
+  async ride(vehicle: string, trip?: string) {
+    return this.poller.ride(Math.floor(Date.now() / 1000), vehicle, trip);
+  }
+
   async snapshot(): Promise<Snapshot> {
     return this.poller.snapshot(Math.floor(Date.now() / 1000));
   }
@@ -88,12 +93,14 @@ export default {
       bartTrains: () => hub.bartTrains(),
       muniSpacing: () => hub.muniSpacing(),
       publicJson: (view) => hub.publicJson(view),
+      ride: (vehicle, trip) => hub.ride(vehicle, trip),
       cache: caches.default,
     }, logTo(env), waitUntil);
   },
   async scheduled(_event, env): Promise<void> {
     const log = logTo(env);
     await dailyLine(Math.floor(Date.now() / 1000), () => env.TRANSIT.getByName("corridor").health(), log, (env as Env & BillingEnv).REVISION);
+    await clearRides(env as Env & BillingEnv, { log });
     await runJobs(env as Env & BillingEnv, { log, waitUntil });
   },
 } satisfies ExportedHandler<Env>;

@@ -19,6 +19,11 @@ export interface BillingEnv extends AccountsEnv {
    */
   PUBLIC_MAP?: string;
   /**
+   * "on" lets people with access share a ride (share.ts). Anything else and its address doesn't exist.
+   * It needs migration 0008 in the database first.
+   */
+  RIDE_LINKS?: string;
+  /**
    * A restricted key for this app: rk_test_… or rk_live_…, matching BILLING_MODE.
    */
   STRIPE_SECRET_KEY?: string;

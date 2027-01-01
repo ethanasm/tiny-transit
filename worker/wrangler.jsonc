@@ -30,7 +30,8 @@
   // maintainer's yes, visitors get web/public/closed.html, only the people in the FREE_PEOPLE and
   // SIGN_IN_PEOPLE secrets can sign in, and nobody can buy. RESEND_API_KEY is only for selling in the EU and the UK.
   // "PUBLIC_MAP": "on" gives the free map's data, which has no arrival times, to anyone. It needs the
-  // maintainer's yes too. deploy.yml adds REVISION, the commit, for the health check and the log.
+  // maintainer's yes too. "RIDE_LINKS": "on" lets people share a ride (src/share.ts), and needs that yes, migration
+  // 0008 in the live database and a change to the privacy policy first. deploy.yml adds REVISION, the commit, for the health check and the log.
   // After adding a file to migrations/, run
   // `npx wrangler d1 migrations apply ACCOUNTS --remote -c worker/wrangler.jsonc`.
   "d1_databases": [

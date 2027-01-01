@@ -1,0 +1,71 @@
+// One vehicle on one trip, for a shared ride link (share.ts): where it is, and whether it has come to the
+// rider's stop. Made from what the map fetches anyway.
+import { type StopTime, unpackTimes } from "../../shared/src/city-bus-times";
+import bus from "../../web/public/sf/bus.json";
+import type { PublicCityVehicle } from "./public-data";
+import type { CityTrip } from "./sf-predictions";
+
+/** A stop that the trip has yet to make, by its name on the map. `index` is its place in a bus line's list of stops. */
+export interface Call {
+  name: string;
+  at: number;
+  index?: number;
+}
+
+export interface Sighting {
+  /** The trip asked about, or else the one that the vehicle is on. Null when that isn't known. */
+  trip: string | null;
+  line: string | null;
+  /** Muni's only. A BART train's id is its trip's, which goes one way. */
+  direction: number | null;
+  /** In the order of the trip. Null when there is no recent word of this vehicle on this trip. */
+  calls: Call[] | null;
+  /** Null unless the vehicle was last seen on this very trip. It has no times of arrival in it. */
+  vehicle: PublicCityVehicle | null;
+  /** The agency's positions are behind. */
+  stale: boolean;
+}
+
+/** What a link is for. */
+export interface Ride {
+  vehicle: string;
+  trip: string;
+  line: string;
+  stop: string;
+  stopIndex: number | null;
+  /** When it was last expected at the stop. */
+  arrives: number;
+}
+
+/** Seconds after the expected time at which it counts as there with no word of the trip, as after its last stop or when a feed is down. */
+const SURELY_THERE = 300;
+/** Seconds by which a stop's time can be off and still be told from the one before it. */
+const SLACK = 120;
+
+const busStops = new Map<string, { name: string }[]>((bus.routes as { line: string; stops?: { name: string }[] }[]).map((r) => [r.line, r.stops ?? []]));
+
+export function callsOf({ line, stops, due }: CityTrip): Call[] {
+  return due
+    ? (unpackTimes(due[0]!, due) as StopTime[]).map(({ index, at }) => ({ name: busStops.get(line)![index]!.name, at, index }))
+    : namedCalls(stops);
+}
+
+export const namedCalls = (stops: Record<string, number>): Call[] => Object.entries(stops).map(([name, at]) => ({ name, at })).sort((a, b) => a.at - b.at);
+
+/** The stop that the rider means. `index` tells two of one name apart, and without it the first is meant. */
+export const callAt = (calls: readonly Call[], name: string, index?: number | null): Call | undefined =>
+  calls.find((c) => c.name === name && (index == null || c.index === index));
+
+/**
+ * Whether the ride is over, and if not, when the vehicle is expected now. A stop that is still listed hasn't
+ * been made, even when its time has passed: in recorded feeds, one link in 40 ended too soon when that was
+ * enough. Muni's list is four minutes old at most while anyone is watching, and then the stop is gone from it.
+ */
+export function progress(ride: Ride, { calls }: Pick<Sighting, "calls">, now: number): { over: boolean; arrives: number } {
+  const call = calls && callAt(calls, ride.stop, ride.stopIndex);
+  if (call) return { over: false, arrives: call.at };
+  const next = calls?.[0];
+  // The stop is gone, and the next is past it. One that is skipped is gone while stops before it are still to come.
+  const past = next && (ride.stopIndex !== null && next.index !== undefined ? next.index > ride.stopIndex : next.at >= ride.arrives - SLACK);
+  return { over: past || now >= ride.arrives + SURELY_THERE, arrives: ride.arrives };
+}

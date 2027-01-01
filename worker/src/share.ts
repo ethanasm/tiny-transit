@@ -1,0 +1,206 @@
+// A link that lets anyone watch one vehicle on one trip, until it gets to the rider's stop. Making one
+// needs a pass. Watching needs only the link, and shows what the free map would: no arrival times, and
+// nothing about who made it. The link and its key travel in headers and bodies, never in an address,
+// because Cloudflare keeps the addresses of some requests, and they are never logged.
+import { accountsConfig } from "./accounts/config";
+import { base64url, sha256 } from "./accounts/crypto";
+import type { Database } from "./accounts/d1";
+import { bearer, json, readText, reason } from "./accounts/http";
+import type { Log } from "./axiom";
+import type { BillingEnv } from "./billing/config";
+import { goodPass, noPass } from "./billing/routes";
+import { callAt, progress, type Ride, type Sighting } from "./ride";
+
+export interface RideData {
+  /** One vehicle on `trip`, or on whichever trip it is making. */
+  ride: (vehicle: string, trip?: string) => Promise<Sighting>;
+}
+
+interface ShareDeps {
+  now: () => number;
+  /** Takes no link, key, vehicle or stop. */
+  log: Log;
+}
+const defaults: ShareDeps = { now: () => Math.floor(Date.now() / 1000), log: (line) => console.error(line) };
+
+const PATH = "/api/ride";
+/** The longest that a link lasts. */
+export const LINK_SECONDS = 7_200;
+/** Links from one pass that can be open at a time. A pass lasts an hour. */
+export const MOST_PER_PASS = 10;
+/** Links that can be open at a time in all. */
+export const MOST = 1_000;
+const WARN_AT = 0.8;
+const MAX_BODY = 2_048;
+/** Seconds that the expected time has to change by before it is written down. */
+const WORTH_SAVING = 120;
+
+const LINK = /^[\w-]{22}$/;
+/** The agencies that say which trip a vehicle is on and when it will be at each stop. */
+const VEHICLE = /^(?:muni|bart):[\w.:-]{1,64}$/;
+
+/** 128 random bits. */
+const secret = () => base64url(crypto.getRandomValues(new Uint8Array(16)));
+
+const on = (env: BillingEnv) => env.RIDE_LINKS === "on";
+
+/** Null while it is switched off, and then the address answers as any that doesn't exist. */
+export async function handleShare(request: Request, env: BillingEnv, data: RideData, overrides: Partial<ShareDeps> = {}): Promise<Response | null> {
+  if (new URL(request.url).pathname !== PATH || !on(env)) return null;
+  const deps = { ...defaults, ...overrides };
+  const started = Date.now();
+  let response: Response | null;
+  try {
+    response = await route(request, env, data, deps);
+  } catch (err) {
+    deps.log(JSON.stringify({ event: "ride_link_failed", error: reason(err) }));
+    response = json({ error: "ride links unavailable" }, 503);
+  }
+  if (response) deps.log(JSON.stringify({ event: "http.request", method: request.method, route: PATH, status: response.status, duration_ms: Date.now() - started }));
+  return response;
+}
+
+async function route(request: Request, env: BillingEnv, data: RideData, deps: ShareDeps): Promise<Response | null> {
+  const accounts = accountsConfig(env);
+  if (!accounts) return null;
+  const links = new Links(accounts.db), now = deps.now();
+  if (request.method === "GET") return watch(request, links, data, now);
+  if (request.method === "DELETE") return end(request, links, now);
+  if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
+
+  const pass = await goodPass(request, accounts, now);
+  if (!pass) return noPass();
+  // The pass is a cookie in a browser, which other sites could make it send.
+  if (!bearer(request) && request.headers.get("origin") !== new URL(request.url).origin) return json({ error: "wrong origin" }, 403);
+  return make(request, pass, links, data, deps, now);
+}
+
+interface Asked {
+  vehicle: string;
+  line: string;
+  direction?: number;
+  stop: string;
+  stopIndex?: number;
+}
+
+async function readAsked(request: Request): Promise<Asked | null> {
+  try {
+    const { vehicle, line, direction, stop, stopIndex } = Object(JSON.parse((await readText(request, MAX_BODY)) ?? "")) as Record<string, unknown>;
+    if (typeof vehicle !== "string" || !VEHICLE.test(vehicle) || typeof line !== "string" || typeof stop !== "string") return null;
+    // Which way a Muni vehicle is meant to be going, as it makes one trip after another.
+    if (vehicle.startsWith("muni:") ? direction !== 0 && direction !== 1 : direction !== undefined) return null;
+    if (stopIndex !== undefined && !Number.isInteger(stopIndex)) return null;
+    return { vehicle, line, stop, direction: direction as number | undefined, stopIndex: stopIndex as number | undefined };
+  } catch {
+    return null;
+  }
+}
+
+async function make(request: Request, pass: string, links: Links, data: RideData, deps: ShareDeps, now: number): Promise<Response> {
+  const asked = await readAsked(request);
+  if (!asked) return json({ error: "bad request" }, 400);
+  const { trip, line, direction, calls } = await data.ride(asked.vehicle);
+  const call = calls && callAt(calls, asked.stop, asked.stopIndex);
+  // The app's picture can be a little old: the vehicle may have turned around, or passed the stop.
+  if (!trip || !call || line !== asked.line || (asked.direction !== undefined && direction !== asked.direction)) return json({ error: "not on its way there" }, 409);
+  const ride: Ride = { vehicle: asked.vehicle, trip, line, stop: call.name, stopIndex: call.index ?? null, arrives: call.at };
+
+  const passHash = await sha256(pass);
+  await links.clear(now);
+  const { all, own } = await links.count(passHash);
+  if (own >= MOST_PER_PASS) return json({ error: "too many links" }, 429);
+  const limit = { limit: "ride_links", used: all + 1, cap: MOST, pct: Math.round((all + 1) / MOST * 100), window: "open now", scope: "app" };
+  if (all >= MOST) {
+    deps.log(JSON.stringify({ event: "ride_links_full", ...limit, used: all, pct: 100, alert: "action" }));
+    return json({ error: "ride links unavailable" }, 503);
+  }
+  const link = secret(), key = secret(), expiresAt = now + LINK_SECONDS;
+  await links.add(await sha256(link), await sha256(key), passHash, ride, expiresAt);
+  if (all + 1 === MOST * WARN_AT) deps.log(JSON.stringify({ event: "limit.warning", ...limit, threshold: WARN_AT * 100 }));
+  return json({ link, key, expiresAt }, 201);
+}
+
+/** One answer for a link that ended, by arriving, by its maker or by time, and for one that never was. */
+const gone = () => json({ error: "ended" }, 410);
+
+async function watch(request: Request, links: Links, data: RideData, now: number): Promise<Response> {
+  const link = request.headers.get("ride-link") ?? "";
+  if (!LINK.test(link)) return json({ error: "bad request" }, 400);
+  const hash = await sha256(link);
+  // Before anything is asked of the agencies, so that a made-up link costs them nothing.
+  const found = await links.find(hash, now);
+  if (!found) return gone();
+  const sighting = await data.ride(found.vehicle, found.trip);
+  const { over, arrives } = progress(found, sighting, now);
+  if (over) {
+    await links.remove("link_hash", hash);
+    return gone();
+  }
+  if (Math.abs(arrives - found.arrives) >= WORTH_SAVING) await links.expect(hash, arrives);
+  // The line is checked too, as the vehicle could be seen on the trip with another.
+  const vehicle = sighting.vehicle?.line === found.line ? sighting.vehicle : null;
+  // It may have been ended while the agencies were asked.
+  if (!(await links.find(hash, now))) return gone();
+  return json({ generatedAt: now, expiresAt: found.expiresAt, state: vehicle ? "live" : "unavailable", line: found.line, stop: found.stop, stale: sighting.stale, vehicle });
+}
+
+/** Needs no pass: it may have run out since, and the key is known only to whoever made the link. */
+async function end(request: Request, links: Links, now: number): Promise<Response> {
+  const key = request.headers.get("ride-key") ?? "";
+  if (!LINK.test(key)) return json({ error: "bad request" }, 400);
+  const hash = await sha256(key);
+  if (!(await links.has(hash, now))) return gone();
+  await links.remove("key_hash", hash);
+  return json({ ended: true });
+}
+
+/** Once an hour: deletes the links that nobody opened again after their time, and logs how many are open. */
+export async function clearRides(env: BillingEnv, overrides: Partial<ShareDeps> = {}): Promise<void> {
+  if (!on(env)) return;
+  const { now, log } = { ...defaults, ...overrides };
+  try {
+    const accounts = accountsConfig(env);
+    if (!accounts) return;
+    const links = new Links(accounts.db);
+    await links.clear(now());
+    const { all } = await links.count("");
+    log(JSON.stringify({ event: "limit.usage", limit: "ride_links", used: all, cap: MOST, pct: Math.round(all / MOST * 100), window: "open now", scope: "app" }));
+  } catch (err) {
+    log(JSON.stringify({ event: "ride_links_clear_failed", error: reason(err) }));
+  }
+}
+
+class Links {
+  constructor(private readonly db: Database) {}
+
+  async add(linkHash: string, keyHash: string, passHash: string, r: Ride, expiresAt: number): Promise<void> {
+    await this.db.prepare("INSERT INTO ride_links (link_hash, key_hash, pass_hash, vehicle, trip, line, stop, stop_index, arrives, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(linkHash, keyHash, passHash, r.vehicle, r.trip, r.line, r.stop, r.stopIndex, r.arrives, expiresAt).run();
+  }
+
+  find(hash: string, now: number): Promise<(Ride & { expiresAt: number }) | null> {
+    return this.db.prepare("SELECT vehicle, trip, line, stop, stop_index AS stopIndex, arrives, expires_at AS expiresAt FROM ride_links WHERE link_hash = ? AND expires_at > ?")
+      .bind(hash, now).first();
+  }
+
+  async has(keyHash: string, now: number): Promise<boolean> {
+    return (await this.db.prepare("SELECT 1 AS yes FROM ride_links WHERE key_hash = ? AND expires_at > ?").bind(keyHash, now).first()) !== null;
+  }
+
+  async expect(hash: string, arrives: number): Promise<void> {
+    await this.db.prepare("UPDATE ride_links SET arrives = ? WHERE link_hash = ?").bind(arrives, hash).run();
+  }
+
+  async remove(by: "link_hash" | "key_hash", hash: string): Promise<void> {
+    await this.db.prepare(`DELETE FROM ride_links WHERE ${by} = ?`).bind(hash).run();
+  }
+
+  /** Two made at the same moment can go one over a limit, which does no harm. */
+  async count(passHash: string): Promise<{ all: number; own: number }> {
+    return (await this.db.prepare("SELECT COUNT(*) AS 'all', COUNT(CASE WHEN pass_hash = ? THEN 1 END) AS own FROM ride_links").bind(passHash).first<{ all: number; own: number }>())!;
+  }
+
+  async clear(now: number): Promise<void> {
+    await this.db.prepare("DELETE FROM ride_links WHERE expires_at <= ?").bind(now).run();
+  }
+}
