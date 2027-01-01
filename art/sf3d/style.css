@@ -240,3 +240,29 @@ dialog::backdrop {
 .pin.dim {
   opacity: 0.55;
 }
+
+.train {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+.train[data-line="Yellow"],
+.train[data-line="Red"] {
+  border-radius: 5px;
+}
+.train[data-line="14"] {
+  border-radius: 8px;
+  width: 38px;
+  height: 28px;
+}
+.train[data-line="F"] {
+  border-radius: 6px;
+  min-width: 27px;
+  min-height: 27px;
+  width: 27px;
+  height: 27px;
+}
+.train[data-line="F"] span {
+  display: block;
+  transform: rotate(-45deg);
+}

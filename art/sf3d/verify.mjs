@@ -53,6 +53,8 @@ async function crossing(width, height) {
   const page = await open(width, height);
   await page.goto(url + "?mode=crossing");
   await ready(page);
+  await page.waitForFunction(() => document.querySelectorAll(".train:not([hidden])").length === 4);
+  await capture(page, width + "-market");
   const ids = ["F-outbound", "N-outbound", "Yellow-outbound", "T-outbound"];
   assert.deepEqual(await page.evaluate(() => lab.fleet.map((v) => v.level)), [
     "street",
@@ -74,6 +76,7 @@ async function crossing(width, height) {
       await badge.focus();
       await page.keyboard.press("Enter");
     }
+    if (i === 0) await capture(page, width + "-choose");
     await page.locator("#choices button").nth(i).click();
     assert.equal((await state(page)).selection, ids[i]);
     await page.click("#follow");
@@ -84,6 +87,16 @@ async function crossing(width, height) {
   }
   await page.click("#home");
   assert.equal((await state(page)).selection, "T-outbound");
+  await page.selectOption("#search", "N-outbound");
+  await page.click("#follow");
+  await page.click("#play");
+  await page.waitForFunction(() => lab.fleet[1].distance > lab.fleet[1].start + 2);
+  await capture(page, width + "-underground");
+  await page.click("#minus");
+  await page.click("#home");
+  assert.equal((await state(page)).selection, "N-outbound");
+  assert.equal((await state(page)).tilt, 0);
+  await capture(page, width + "-return");
   console.log(width, "four-level crossing passed");
   await page.close();
 }
@@ -124,7 +137,7 @@ async function journey(width, height) {
   await capture(page, width + "-reset");
   console.log("journey", width, Date.now() - start, "ms including screenshots");
   await page.selectOption("#camera", "Gentle");
-  await page.locator("canvas").focus();
+  await page.locator("canvas[tabindex]").focus();
   const point = await clearPoint(page);
   const ground = await page.evaluate(([x, y]) => lab.view.anchor(x, y).toArray(), point);
   await page.mouse.wheel(0, -700);

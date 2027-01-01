@@ -122,6 +122,10 @@ async function start() {
         : label;
       if (item.route) {
         button.classList.add("train");
+        button.dataset.line = item.route.line;
+        const text = document.createElement("span");
+        text.textContent = button.textContent;
+        button.replaceChildren(text);
         button.style.setProperty("--line", colors[item.route.line]);
         button.classList.toggle("stale", !!item.stale);
       }
@@ -209,7 +213,7 @@ async function start() {
       $("play").textContent = "Play";
       status.textContent = "Simulated overlap · Tap a badge to choose a level.";
       view.center.set(919, 911, 0);
-      view.zoom = 6;
+      view.zoom = 2.5;
       view.update();
       return;
     }
@@ -298,15 +302,32 @@ async function start() {
     }
     $("follow").hidden = !selected?.route || view.motion.matches;
   };
+  // A stationary tap on the crossing linework offers the same choices
+  // as a badge. Never intercept a drag, pinch or keyboard navigation.
+  let tap;
+  canvas.addEventListener("pointerdown", (e) => {
+    tap = e.isPrimary ? [e.clientX, e.clientY] : null;
+  });
+  canvas.addEventListener("pointerup", (e) => {
+    if (
+      tap &&
+      stacked() &&
+      Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) < 4 &&
+      trace.hit(e.clientX, e.clientY)
+    )
+      chooseLevel();
+    tap = null;
+  });
   let showLabels = !clean;
   function labels() {
     trace.clear();
     const projectTrace = (route, selected) => trace.path(view, route, scene.scale.z, selected);
-    if (showLabels && traces && !bare) {
+    if (!clean && traces && !bare) {
       if (selected?.route) projectTrace(selected.route, true);
       else
         for (const r of data.routes) {
-          if (r.direction === "outbound" && ["Yellow", "T", "N"].includes(r.line)) projectTrace(r, false);
+          if (r.direction === "outbound" && ["Yellow", "T", "N", "F"].includes(r.line))
+            projectTrace(r, false);
         }
     }
     if (selected?.route) setText($("name"), describe(selected) + (selected.stale ? " · stale" : ""));
@@ -350,7 +371,12 @@ async function start() {
       const underground = item.level && item.level !== "street";
       button.style.borderStyle = underground ? "dashed" : "";
       button.style.transform =
-        "translate(" + Math.round(x) + "px," + Math.round(y) + "px) translate(-50%,-50%)";
+        "translate(" +
+        Math.round(x) +
+        "px," +
+        Math.round(y) +
+        "px) translate(-50%,-50%)" +
+        (item.route?.line === "F" ? " rotate(45deg)" : "");
     }
   }
 

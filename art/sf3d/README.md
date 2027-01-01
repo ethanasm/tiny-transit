@@ -47,7 +47,8 @@ slice. Reset after inspecting it.
   Embarcadero portal and the F take Don Chee Way, Steuart and Market.
   It is a geometry exercise. No arrivals or stop calls are inferred.
 - Crossing or [Fourth and Market](http://127.0.0.1:5174/?mode=crossing)
-  pauses simulated F, N, Yellow and T vehicles together. Tap the group
+  pauses simulated F, N, Yellow and T vehicles together. In the flat view, look for the F diamond,
+  Metro circles and BART square. Tap the linework
   or press Enter on its badge and choose a line, direction and level.
   The dashed traces highlight the selected underground alignment.
 - Recording places one checked-in observation on compatible line and
