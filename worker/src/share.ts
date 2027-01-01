@@ -1,15 +1,18 @@
 // A link that lets anyone watch one vehicle on one trip, until it gets to the rider's stop. Making one
-// needs a pass. Watching needs only the link, and shows what the free map would: no arrival times, and
+// needs a subscription. Watching needs only the link, and shows what the free map would: no arrival times, and
 // nothing about who made it. The link and its key travel in headers and bodies, never in an address,
 // because Cloudflare keeps the addresses of some requests, and they are never logged. The headers have
 // "token" and "key" in their names, which makes Cloudflare leave them out of its live log as well.
-import { accountsConfig } from "./accounts/config";
-import { base64url, sha256 } from "./accounts/crypto";
+import { accountsConfig, type AccountsConfig } from "./accounts/config";
+import { base64url, mac, sha256 } from "./accounts/crypto";
 import type { Database } from "./accounts/d1";
-import { bearer, json, readText, reason } from "./accounts/http";
+import { bearer, cookie, json, readText, reason, SESSION } from "./accounts/http";
+import { AccountStore } from "./accounts/store";
 import type { Log } from "./axiom";
-import type { BillingEnv } from "./billing/config";
-import { goodPass, noPass } from "./billing/routes";
+import { Billing } from "./billing/access";
+import { appleSubscription } from "./billing/apple";
+import { type BillingEnv, billingConfig } from "./billing/config";
+import { type BillingDeps, defaults } from "./billing/routes";
 import { callAt, progress, type Ride, type Sighting } from "./ride";
 
 export interface RideData {
@@ -17,22 +20,21 @@ export interface RideData {
   ride: (vehicle: string, trip?: string) => Promise<Sighting>;
 }
 
-interface ShareDeps {
-  now: () => number;
-  /** Takes no link, key, vehicle or stop. */
+interface ShareDeps extends BillingDeps {
+  /** Takes no link, key, vehicle or stop, and nothing about who made it. */
   log: Log;
 }
-const defaults: ShareDeps = { now: () => Math.floor(Date.now() / 1000), log: (line) => console.error(line) };
 
 const PATH = "/api/ride";
 /** The longest that a link lasts. */
 export const LINK_SECONDS = 7_200;
-/** Links from one pass that can be open at a time. A pass lasts an hour. */
-export const MOST_PER_PASS = 10;
+/** Links that one subscriber can have open at a time. */
+export const MOST_EACH = 10;
 /** Links that can be open at a time in all. */
 export const MOST = 1_000;
 const WARN_AT = 0.8;
-const MAX_BODY = 2_048;
+/** An App Store record is most of it. */
+const MAX_BODY = 65_536;
 /** Seconds that the expected time has to change by before it is written down. */
 const WORTH_SAVING = 120;
 
@@ -71,12 +73,52 @@ async function route(request: Request, env: BillingEnv, data: RideData, deps: Sh
   if (request.method === "DELETE") return end(request, links, now);
   if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
 
-  const pass = await goodPass(request, accounts, now);
-  if (!pass) return noPass();
-  // The pass is a cookie in a browser, which other sites could make it send.
-  if (!bearer(request) && request.headers.get("origin") !== new URL(request.url).origin) return json({ error: "wrong origin" }, 403);
-  return make(request, pass, links, data, deps, now);
+  const text = await readText(request, MAX_BODY);
+  if (text === null) return json({ error: "too large" }, 413);
+  const body = readBody(text);
+  const asked = body && readAsked(body);
+  if (!asked) return json({ error: "bad request" }, 400);
+  const maker = await subscriber(request, body, env, accounts, deps, now);
+  return maker instanceof Response ? maker : make(asked, maker, links, data, deps, now);
 }
+
+function readBody(text: string): Record<string, unknown> | null {
+  try {
+    return Object(JSON.parse(text)) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Who is asking, as a keyed hash, or why they can't have a link. It goes by what a pass is given for
+ * (billing/routes.ts) and not by the pass, which says nothing about whose it is, so nobody gets more
+ * links by asking for more passes.
+ */
+async function subscriber(request: Request, body: Record<string, unknown>, env: BillingEnv, accounts: AccountsConfig, deps: ShareDeps, now: number): Promise<string | Response> {
+  const unpaid = () => json({ error: "subscription needed" }, 402);
+  // It stands on its own, from an iPhone that may never have signed in.
+  if (typeof body.transaction === "string") {
+    let bought;
+    try {
+      bought = await appleSubscription(body.transaction, now, deps.appleRoot);
+    } catch {
+      return json({ error: "not a purchase record" }, 400);
+    }
+    return bought ? makerOf(accounts, "apple", bought.originalTransactionId) : unpaid();
+  }
+  const app = bearer(request);
+  // A browser sends its cookie for other sites too.
+  if (!app && request.headers.get("origin") !== new URL(request.url).origin) return json({ error: "wrong origin" }, 403);
+  const token = app ?? cookie(request, SESSION);
+  // Not `session`, which extends it: the app's next request does that.
+  const session = token ? await new AccountStore(accounts.db).sessionRow(await sha256(token), now) : null;
+  if (!session) return json({ error: "signed out" }, 401);
+  const { until } = await new Billing(accounts, billingConfig(env, accounts), deps).access(session.user_id, now);
+  return until === null ? unpaid() : makerOf(accounts, "account", session.user_id);
+}
+
+const makerOf = (accounts: AccountsConfig, kind: "apple" | "account", id: string) => mac(accounts.secret, "ride link", `${kind} ${id}`);
 
 interface Asked {
   vehicle: string;
@@ -86,39 +128,37 @@ interface Asked {
   stopIndex?: number;
 }
 
-async function readAsked(request: Request): Promise<Asked | null> {
-  try {
-    const { vehicle, line, direction, stop, stopIndex } = Object(JSON.parse((await readText(request, MAX_BODY)) ?? "")) as Record<string, unknown>;
-    if (typeof vehicle !== "string" || !VEHICLE.test(vehicle) || typeof line !== "string" || typeof stop !== "string") return null;
-    // Which way a Muni vehicle is meant to be going, as it makes one trip after another.
-    if (vehicle.startsWith("muni:") ? direction !== 0 && direction !== 1 : direction !== undefined) return null;
-    if (stopIndex !== undefined && !Number.isInteger(stopIndex)) return null;
-    return { vehicle, line, stop, direction: direction as number | undefined, stopIndex: stopIndex as number | undefined };
-  } catch {
-    return null;
-  }
+function readAsked({ vehicle, line, direction, stop, stopIndex }: Record<string, unknown>): Asked | null {
+  if (typeof vehicle !== "string" || !VEHICLE.test(vehicle) || typeof line !== "string" || typeof stop !== "string") return null;
+  // Which way a Muni vehicle is meant to be going, as it makes one trip after another.
+  if (vehicle.startsWith("muni:") ? direction !== 0 && direction !== 1 : direction !== undefined) return null;
+  if (stopIndex !== undefined && !Number.isInteger(stopIndex)) return null;
+  return { vehicle, line, stop, direction: direction as number | undefined, stopIndex: stopIndex as number | undefined };
 }
 
-async function make(request: Request, pass: string, links: Links, data: RideData, deps: ShareDeps, now: number): Promise<Response> {
-  const asked = await readAsked(request);
-  if (!asked) return json({ error: "bad request" }, 400);
+async function make(asked: Asked, maker: string, links: Links, data: RideData, deps: ShareDeps, now: number): Promise<Response> {
   const { trip, line, direction, calls } = await data.ride(asked.vehicle);
   const call = calls && callAt(calls, asked.stop, asked.stopIndex);
   // The app's picture can be a little old: the vehicle may have turned around, or passed the stop.
   if (!trip || !call || line !== asked.line || (asked.direction !== undefined && direction !== asked.direction)) return json({ error: "not on its way there" }, 409);
   const ride: Ride = { vehicle: asked.vehicle, trip, line, stop: call.name, stopIndex: call.index ?? null, arrives: call.at };
 
-  const passHash = await sha256(pass);
   await links.clear(now);
-  const { all, own } = await links.count(passHash);
-  if (own >= MOST_PER_PASS) return json({ error: "too many links" }, 429);
-  if (all >= MOST) {
+  const link = secret(), key = secret(), keyHash = await sha256(key), expiresAt = now + LINK_SECONDS;
+  if (!(await links.add(await sha256(link), keyHash, maker, ride, expiresAt))) {
+    const { all, own } = await links.count(maker);
+    // With room in all, it was the maker's own limit, though one of theirs may have ended since.
+    if (own >= MOST_EACH || all < MOST) return json({ error: "too many links" }, 429);
     deps.log(JSON.stringify({ event: "ride_links_full", ...usage(all), alert: "action" }));
     return json({ error: "ride links unavailable" }, 503);
   }
-  const link = secret(), key = secret(), expiresAt = now + LINK_SECONDS;
-  await links.add(await sha256(link), await sha256(key), passHash, ride, expiresAt);
-  if (all + 1 === MOST * WARN_AT) deps.log(JSON.stringify({ event: "limit.warning", ...usage(all + 1), threshold: WARN_AT * 100 }));
+  // The link is made by now, so a count that fails costs only the warning.
+  try {
+    const { all } = await links.count(maker);
+    if (all === MOST * WARN_AT) deps.log(JSON.stringify({ event: "limit.warning", ...usage(all), threshold: WARN_AT * 100 }));
+  } catch (err) {
+    deps.log(JSON.stringify({ event: "ride_links_count_failed", error: reason(err) }));
+  }
   return json({ link, key, expiresAt }, 201);
 }
 
@@ -147,7 +187,7 @@ async function watch(request: Request, links: Links, data: RideData, now: number
   return json({ generatedAt: now, expiresAt: found.expiresAt, state: vehicle ? "live" : "unavailable", line: found.line, stop: found.stop, stale: sighting.stale, vehicle });
 }
 
-/** Needs no pass: it may have run out since, and the key is known only to whoever made the link. */
+/** Needs no subscription: it may have run out since, and the key is known only to whoever made the link. */
 async function end(request: Request, links: Links, now: number): Promise<Response> {
   const key = request.headers.get("ride-key") ?? "";
   if (!LINK.test(key)) return json({ error: "bad request" }, 400);
@@ -155,6 +195,17 @@ async function end(request: Request, links: Links, now: number): Promise<Respons
   if (!(await links.has(hash, now))) return gone();
   await links.remove("key_hash", hash);
   return json({ ended: true });
+}
+
+/** Ends the links of an account that was just deleted. It never fails the deletion: what it leaves ends by itself. */
+export async function forgetRides(userId: string, env: BillingEnv, log: Log): Promise<void> {
+  if (!on(env)) return;
+  try {
+    const accounts = accountsConfig(env);
+    if (accounts) await new Links(accounts.db).remove("maker", await makerOf(accounts, "account", userId));
+  } catch (err) {
+    log(JSON.stringify({ event: "ride_links_forget_failed", error: reason(err) }));
+  }
 }
 
 /** Once an hour: deletes the links that nobody opened again after their time, and logs how many are open. */
@@ -177,9 +228,14 @@ export async function clearRides(env: BillingEnv, overrides: Partial<ShareDeps> 
 class Links {
   constructor(private readonly db: Database) {}
 
-  async add(linkHash: string, keyHash: string, passHash: string, r: Ride, expiresAt: number): Promise<void> {
-    await this.db.prepare("INSERT INTO ride_links (link_hash, key_hash, pass_hash, vehicle, trip, line, stop, stop_index, arrives, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(linkHash, keyHash, passHash, r.vehicle, r.trip, r.line, r.stop, r.stopIndex, r.arrives, expiresAt).run();
+  /** Whether it was added, which it isn't once a limit is reached. Counted in the same statement, so a burst of requests can't get past it. */
+  async add(linkHash: string, keyHash: string, maker: string, r: Ride, expiresAt: number): Promise<boolean> {
+    return (await this.db.prepare(
+      `INSERT INTO ride_links (link_hash, key_hash, maker, vehicle, trip, line, stop, stop_index, arrives, expires_at)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+       WHERE (SELECT COUNT(*) FROM ride_links WHERE maker = ?) < ? AND (SELECT COUNT(*) FROM ride_links) < ?
+       RETURNING 1 AS made`,
+    ).bind(linkHash, keyHash, maker, r.vehicle, r.trip, r.line, r.stop, r.stopIndex, r.arrives, expiresAt, maker, MOST_EACH, MOST).first()) !== null;
   }
 
   find(hash: string, now: number): Promise<(Ride & { expiresAt: number }) | null> {
@@ -195,13 +251,12 @@ class Links {
     await this.db.prepare("UPDATE ride_links SET arrives = ? WHERE link_hash = ?").bind(arrives, hash).run();
   }
 
-  async remove(by: "link_hash" | "key_hash", hash: string): Promise<void> {
+  async remove(by: "link_hash" | "key_hash" | "maker", hash: string): Promise<void> {
     await this.db.prepare(`DELETE FROM ride_links WHERE ${by} = ?`).bind(hash).run();
   }
 
-  /** Two made at the same moment can go one over a limit, which does no harm. */
-  async count(passHash: string): Promise<{ all: number; own: number }> {
-    return (await this.db.prepare("SELECT COUNT(*) AS 'all', COUNT(CASE WHEN pass_hash = ? THEN 1 END) AS own FROM ride_links").bind(passHash).first<{ all: number; own: number }>())!;
+  async count(maker: string): Promise<{ all: number; own: number }> {
+    return (await this.db.prepare("SELECT COUNT(*) AS 'all', COUNT(CASE WHEN maker = ? THEN 1 END) AS own FROM ride_links").bind(maker).first<{ all: number; own: number }>())!;
   }
 
   async clear(now: number): Promise<void> {

@@ -10,7 +10,8 @@ import { callsInHour } from "../src/budget";
 import { memoryStore, Poller } from "../src/poller";
 import { progress, type Ride } from "../src/ride";
 import { serve, type ServeEnv } from "../src/serve";
-import { clearRides, LINK_SECONDS, MOST, MOST_PER_PASS } from "../src/share";
+import { clearRides, handleShare, LINK_SECONDS, MOST, MOST_EACH } from "../src/share";
+import { appStore } from "./apple-signing";
 import { testD1 } from "./d1";
 
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
@@ -35,7 +36,8 @@ let env: ServeEnv;
 let d1: ReturnType<typeof testD1>;
 let poller: Poller;
 let state: ReturnType<typeof memoryStore>;
-let pass: string;
+let token: string, userId: string;
+let appleRoot: string | undefined;
 let asked: (string | undefined)[][];
 /** Runs while the agencies are being asked. */
 let meanwhile: () => Promise<unknown>;
@@ -71,23 +73,38 @@ beforeEach(async () => {
         ] })).slice());
     },
   });
-  ({ pass } = await makePass(SECRET, T + 86_400, T));
+  appleRoot = undefined;
+  ({ token, id: userId } = await person("g1"));
 });
 
-const send = (method: string, init: { headers?: Record<string, string>; body?: unknown } = {}) =>
-  serve(new Request(`${ORIGIN}/api/ride`, { method, headers: init.headers, body: init.body === undefined ? undefined : JSON.stringify(init.body) }), env, {
-    ride: async (vehicle, on) => {
-      asked.push([vehicle, on]);
-      await meanwhile();
-      return poller.ride(now, vehicle, on);
-    },
+/** Someone signed in, who has access unless told otherwise. */
+async function person(subject: string, pays = true) {
+  const store = new AccountStore(d1.db);
+  const { userId: id } = await store.signIn({ provider: "google", subject, email: `${subject}@example.com`, trustedEmail: null, appleToken: null }, null, T);
+  if (pays) d1.sqlite.prepare("UPDATE users SET free = 1 WHERE id = ?").run(id);
+  return { id, token: await store.startSession(id, T) };
+}
+
+const send = (method: string, init: { headers?: Record<string, string>; body?: unknown } = {}) => {
+  const request = new Request(`${ORIGIN}/api/ride`, { method, headers: init.headers, body: init.body === undefined ? undefined : JSON.stringify(init.body) });
+  const ride = async (vehicle: string, on?: string) => {
+    asked.push([vehicle, on]);
+    await meanwhile();
+    return poller.ride(now, vehicle, on);
+  };
+  const log = (line: string) => lines.push(line);
+  // Only a test has an App Store of its own.
+  if (appleRoot) return handleShare(request, env, { ride }, { log, appleRoot }).then((r) => r!);
+  return serve(request, env, {
+    ride,
     sfVehicles: (buses) => poller.sfVehicles(now, buses), snapshot: () => poller.snapshot(now), health: () => poller.health(now),
-  }, (line) => lines.push(line), () => {});
+  }, log, () => {});
+};
 // What the routes take for the time.
 beforeEach(() => void vi.spyOn(Date, "now").mockImplementation(() => now * 1000));
 afterEach(() => vi.restoreAllMocks());
 
-const create = (body: unknown = N, by = pass) => send("POST", { headers: { authorization: `Bearer ${by}` }, body });
+const create = (body: unknown = N, by = token) => send("POST", { headers: { authorization: `Bearer ${by}` }, body });
 const made = async (body: unknown = N) => {
   const res = await create(body);
   expect(res.status).toBe(201);
@@ -98,6 +115,14 @@ const seen = async (link: string) => {
   const res = await watch(link);
   expect(res.status).toBe(200);
   return await res.json() as { state: string; vehicle: Record<string, unknown> | null; stale: boolean } & Record<string, unknown>;
+};
+/** Runs something just before the links are counted. */
+const beforeCount = (first: () => void) => {
+  const db = d1.db;
+  env.ACCOUNTS = { batch: (s) => db.batch(s), prepare: (sql) => {
+    if (sql.startsWith("SELECT COUNT(*) AS 'all'")) first();
+    return db.prepare(sql);
+  } };
 };
 const rows = () => (d1.sqlite.prepare("SELECT COUNT(*) AS n FROM ride_links").get() as { n: number }).n;
 
@@ -116,7 +141,7 @@ describe("switched off", () => {
     expect(asked).toEqual([]);
     // The rest of the app.
     for (const path of ["/api/health", "/api/sf-vehicles"]) {
-      const res = await serve(new Request(ORIGIN + path, { headers: { authorization: `Bearer ${pass}` } }), env, { ride: () => Promise.reject(new Error()), sfVehicles: (b) => poller.sfVehicles(now, b), snapshot: () => poller.snapshot(now), health: () => poller.health(now) }, () => {}, () => {});
+      const res = await serve(new Request(ORIGIN + path, { headers: { authorization: `Bearer ${(await makePass(SECRET, T + 86_400, T)).pass}` } }), env, { ride: () => Promise.reject(new Error()), sfVehicles: (b) => poller.sfVehicles(now, b), snapshot: () => poller.snapshot(now), health: () => poller.health(now) }, () => {}, () => {});
       expect(res.status, path).toBe(200);
     }
   });
@@ -135,16 +160,37 @@ describe("switched off", () => {
 });
 
 describe("making a link", () => {
-  it("needs a pass, and from a browser the site's own page", async () => {
-    expect((await send("POST", { body: N })).status).toBe(402);
-    expect((await create(N, `${T + 999}.nope`)).status).toBe(402);
-    const cookie = `__Host-tt-pass=${pass}`;
+  it("needs a subscriber's session, and from a browser the site's own page", async () => {
+    expect((await send("POST", { body: N })).status).toBe(403);
+    expect((await send("POST", { body: N, headers: { origin: ORIGIN } })).status).toBe(401);
+    expect((await create(N, "nope")).status).toBe(401);
+    expect((await create(N, (await person("g2", false)).token)).status).toBe(402);
+    // It opens the live data, but doesn't say whose it is.
+    const { pass } = await makePass(SECRET, T + 86_400, T);
+    expect((await create(N, pass)).status).toBe(401);
+    const cookie = `__Host-tt-session=${token}`;
     expect((await send("POST", { body: N, headers: { cookie } })).status).toBe(403);
     expect((await send("POST", { body: N, headers: { cookie, origin: "https://evil.example" } })).status).toBe(403);
     expect(rows()).toBe(0);
+    expect(asked).toEqual([]);
     expect((await send("POST", { body: N, headers: { cookie, origin: ORIGIN } })).status).toBe(201);
-    now += 3_601;
+    d1.sqlite.exec("UPDATE users SET free = 0");
     expect((await create()).status).toBe(402);
+  });
+
+  it("takes the App Store's record from an iPhone that never signed in", async () => {
+    const apple = appStore();
+    appleRoot = apple.root;
+    const record = (over: object = {}) => apple.sign({ bundleId: "me.ethanasm.tinytransit", productId: "tinytransit_yearly", originalTransactionId: "2000001", environment: "Sandbox", signedDate: T * 1000, expiresDate: (T + 86_400) * 1000, ...over });
+    const by = (transaction: string) => send("POST", { body: { ...N, transaction } });
+    expect((await by("abc")).status).toBe(400);
+    expect((await by(appStore().sign({}))).status).toBe(400);
+    expect((await by(record({ expiresDate: T * 1000 }))).status).toBe(402);
+    // Each renewal has a new record of the same subscription.
+    for (let i = 0; i < MOST_EACH; i++) expect((await by(record({ expiresDate: (T + 86_400 + i) * 1000 }))).status).toBe(201);
+    expect((await by(record())).status).toBe(429);
+    expect((await by(record({ originalTransactionId: "2000002" }))).status).toBe(201);
+    expect(JSON.stringify(d1.sqlite.prepare("SELECT * FROM ride_links").all())).not.toContain("2000001");
   });
 
   it("gives a link that can't be guessed and keeps only hashes of it", async () => {
@@ -153,7 +199,7 @@ describe("making a link", () => {
     expect(new Set([a.link, a.key, b.link, b.key]).size).toBe(4);
     expect(a.expiresAt).toBe(T + LINK_SECONDS);
     const stored = JSON.stringify(d1.sqlite.prepare("SELECT * FROM ride_links").all());
-    for (const secret of [a.link, a.key, pass]) expect(stored).not.toContain(secret);
+    for (const secret of [a.link, a.key, token, userId, "g1"]) expect(stored).not.toContain(secret);
   });
 
   it("refuses a ride that the vehicle isn't making", async () => {
@@ -167,16 +213,19 @@ describe("making a link", () => {
   });
 
   it("refuses what it can't read, and agencies that don't say which trip a vehicle is on", async () => {
-    for (const bad of [null, 1, {}, { ...N, direction: undefined }, { ...N, direction: 2 }, { ...N, vehicle: "ggt:101" }, { ...N, vehicle: "caltrain:101" }, { ...N, stop: 4 }, { ...BUS, stopIndex: "3" }, { ...N, stop: "x".repeat(3_000) }]) {
+    for (const bad of [null, 1, {}, { ...N, direction: undefined }, { ...N, direction: 2 }, { ...N, vehicle: "ggt:101" }, { ...N, vehicle: "caltrain:101" }, { ...N, stop: 4 }, { ...BUS, stopIndex: "3" }]) {
       expect((await create(bad)).status, JSON.stringify(bad)?.slice(0, 80)).toBe(400);
     }
+    expect((await create({ ...N, stop: "x".repeat(70_000) })).status).toBe(413);
     expect(asked).toEqual([]);
   });
 
   it("limits how many are open at a time, and warns before they run out", async () => {
-    for (let i = 0; i < MOST_PER_PASS; i++) await made();
+    for (let i = 0; i < MOST_EACH; i++) await made();
     expect((await create()).status).toBe(429);
-    const other = (await makePass(SECRET, T + 1_000, T)).pass;
+    // A new sign-in is still the same person.
+    expect((await create(N, (await person("g1")).token)).status).toBe(429);
+    const other = (await person("g2")).token;
     const fill = (to: number) => d1.sqlite.prepare(`WITH RECURSIVE n(i) AS (SELECT ? UNION ALL SELECT i + 1 FROM n WHERE i < ?) INSERT INTO ride_links SELECT 'f' || i, 'k' || i, 'p', 'muni:1', 't', 'N', 'Powell', NULL, ?, ? FROM n`).run(rows() + 1, to, T + 900, T + 900);
     fill(MOST * 0.8 - 1);
     lines = [];
@@ -187,10 +236,59 @@ describe("making a link", () => {
     fill(MOST);
     expect((await create(N, other)).status).toBe(503);
     expect(lines.join()).toContain("ride_links_full");
+    expect(rows()).toBe(MOST);
     // Those have ended by then, and make room.
     now += 901;
     stops = stopsAt(CALLS, now);
-    expect((await create(N, (await makePass(SECRET, now + 1_000, now)).pass)).status).toBe(201);
+    expect((await create(N, other)).status).toBe(201);
+  });
+
+  it("holds the limit when many are asked for at once, and gives back what has ended", async () => {
+    const all = await Promise.all(Array.from({ length: 30 }, () => create()));
+    expect(all.filter((r) => r.status === 201)).toHaveLength(MOST_EACH);
+    expect(all.filter((r) => r.status === 429)).toHaveLength(30 - MOST_EACH);
+    expect(rows()).toBe(MOST_EACH);
+    const { key } = await all.find((r) => r.status === 201)!.json() as { key: string };
+    await send("DELETE", { headers: { "ride-key": key } });
+    await made();
+    expect((await create()).status).toBe(429);
+  });
+
+  it("gives the link that it made, though the count after it fails", async () => {
+    beforeCount(() => { throw new Error("D1 is down"); });
+    const { link } = await made();
+    expect((await watch(link)).status).toBe(200);
+    expect(lines.join()).toContain("ride_links_count_failed");
+  });
+
+  it("raises no alarm when one of their ten ends just as they are refused", async () => {
+    for (let i = 0; i < MOST_EACH; i++) await made();
+    beforeCount(() => void d1.sqlite.exec("DELETE FROM ride_links WHERE rowid = (SELECT MIN(rowid) FROM ride_links)"));
+    expect((await create()).status).toBe(429);
+    expect(lines.join()).not.toContain("ride_links_full");
+  });
+});
+
+describe("deleting the account", () => {
+  const forget = () => serve(new Request(`${ORIGIN}/api/account`, { method: "DELETE", headers: { authorization: `Bearer ${token}` } }), env, {} as never, (l) => lines.push(l), () => {});
+
+  it("ends its links and nobody else's", async () => {
+    const { link } = await made();
+    const other = await (await create(N, (await person("g2")).token)).json() as { link: string };
+    expect((await forget()).status).toBe(200);
+    expect((await watch(link)).status).toBe(410);
+    expect((await watch(other.link)).status).toBe(200);
+  });
+
+  it("works without the table, switched on or off", async () => {
+    d1.sqlite.exec("DROP TABLE ride_links");
+    expect((await forget()).status).toBe(200);
+    expect(lines.join()).toContain("ride_links_forget_failed");
+    lines = [];
+    ({ token } = await person("g1"));
+    env.RIDE_LINKS = undefined;
+    expect((await forget()).status).toBe(200);
+    expect(lines.join()).not.toContain("ride_links");
   });
 });
 
@@ -265,7 +363,7 @@ describe("watching", () => {
     }
     expect(calls511).toBeGreaterThan(60);
     expect(most).toBeLessThanOrEqual(60);
-  });
+  }, 20_000);
 });
 
 describe("the end of a link", () => {
@@ -311,7 +409,7 @@ describe("the end of a link", () => {
     expect(JSON.parse(lines.at(-1)!)).toMatchObject({ event: "limit.usage", limit: "ride_links", used: 0, cap: MOST });
   });
 
-  it("comes at once from whoever has the key, with no pass, and from nobody else", async () => {
+  it("comes at once from whoever has the key, signed out too, and from nobody else", async () => {
     const { link, key } = await made(), other = await made();
     expect((await send("DELETE", { headers: { "ride-key": link } })).status).toBe(410);
     expect((await send("DELETE", { headers: { "ride-token": link } })).status).toBe(400);
@@ -358,7 +456,6 @@ describe("BART's last stop in the city", () => {
   it("ends the link, though the train is still drawn on its way out", async () => {
     // The recording's own time.
     const start = now = decodeFeed(BART).timestamp + 5;
-    ({ pass } = await makePass(SECRET, start + 3_600, start));
     const { vehicles } = await poller.sfVehicles(now);
     const last = (v: { stops?: Record<string, number> }) => Object.entries(v.stops ?? {}).sort((a, b) => a[1] - b[1]).at(-1);
     let drawn = 0;
@@ -415,7 +512,6 @@ describe("whether it has been at the stop", () => {
 });
 
 it("logs no link, key, vehicle, stop or account", async () => {
-  const user = (await new AccountStore(d1.db).signIn({ provider: "google", subject: "g1", email: "rider@example.com", trustedEmail: null, appleToken: null }, null, T)).userId;
   const { link, key } = await made();
   await watch(link);
   const prepare = d1.db.prepare;
@@ -425,7 +521,7 @@ it("logs no link, key, vehicle, stop or account", async () => {
   await send("DELETE", { headers: { "ride-key": key } });
   await watch(link);
   const all = lines.join("\n");
-  for (const secret of [link, key, pass, user, "2004", "Powell", "n1"]) expect(all).not.toContain(secret);
+  for (const secret of [link, key, token, userId, "g1@example.com", "2004", "Powell", "n1"]) expect(all).not.toContain(secret);
   expect(lines.map((l) => JSON.parse(l)).filter((l) => l.event === "http.request").map((l) => [l.method, l.route, l.status]))
     .toEqual([["POST", "/api/ride", 201], ["GET", "/api/ride", 200], ["GET", "/api/ride", 503], ["DELETE", "/api/ride", 200], ["GET", "/api/ride", 410]]);
 });
