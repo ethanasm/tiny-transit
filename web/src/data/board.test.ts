@@ -14,6 +14,8 @@ class Server {
   paired = false;
   subscribed = true;
   down: "network" | "silent" | 503 | null = null;
+  /** Milliseconds an answer takes. */
+  slow = 0;
   headers: Record<string, string> = {};
   init: RequestInit = {};
   readonly fetch = (async (url: string, init: RequestInit) => {
@@ -23,6 +25,7 @@ class Server {
     this.init = init;
     if (this.down === "network") throw new TypeError("Failed to fetch");
     if (this.down === "silent") await new Promise((_, no) => init.signal!.addEventListener("abort", () => no(new Error("aborted"))));
+    if (this.slow) await new Promise((yes) => setTimeout(yes, this.slow));
     if (this.down === 503) return Response.json({}, { status: 503 });
     switch (route) {
       case "POST /api/board/pair":
@@ -30,7 +33,7 @@ class Server {
         return Response.json({ code: String(this.count("/pair")).padStart(6, "0"), key: "k".repeat(43), lasts: 600, ask: 5 }, { status: 201 });
       case "POST /api/board/session":
         if (Date.now() >= this.codeUntil) return Response.json({}, { status: 410 });
-        if (!this.confirmed) return Response.json({ state: "waiting", ask: 15 }, { status: 202 });
+        if (!this.confirmed) return Response.json({ state: "waiting", lasts: (this.codeUntil - Date.now()) / 1000, ask: 15 }, { status: 202 });
         [this.paired, this.confirmed, this.codeUntil] = [true, false, 0];
         return Response.json({ token: TOKEN }, { status: 201 });
       case "GET /api/board":
@@ -269,6 +272,39 @@ describe("Metro Board on the screen", () => {
     server.down = null;
     await pass(30_000);
     expect(now()).toMatchObject({ is: "live", stale: false });
+  });
+
+  it("reads once when a page is back after the device slept, and not again a moment later", async () => {
+    await live();
+    hide(true);
+    vi.setSystemTime(Date.now() + 8 * HOUR);
+    hide(false);
+    await pass(10_000);
+    expect(server.asked).toHaveLength(2);
+  });
+
+  it("doesn't take an answer from before it slept for a new one", async () => {
+    await live();
+    server.slow = 4_000;
+    await pass(91_000);
+    vi.setSystemTime(Date.now() + 8 * HOUR);
+    await pass(3_000);
+    expect(now()).toMatchObject({ is: "live", stale: true });
+    await pass(4_000);
+    expect(now()).toMatchObject({ is: "live", stale: false });
+    expect(server.asked).toHaveLength(3);
+  });
+
+  it("shows a code again that still works, when the clock was set forward", async () => {
+    open(null);
+    await pass(10_000);
+    const ahead = HOUR;
+    vi.setSystemTime(Date.now() + ahead);
+    server.codeUntil += ahead;
+    await pass(20_000);
+    expect(now()).toEqual({ is: "code", code: "000001" });
+    await pass(60_000);
+    expect(server.count("/pair")).toBe(1);
   });
 
   it("doesn't ask without end where a session can't be removed", async () => {

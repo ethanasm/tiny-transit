@@ -106,7 +106,7 @@ describe("pairing", () => {
     const { code, key, expiresAt } = await start();
     expect(code).toMatch(/^\d{6}$/);
     expect(expiresAt).toBe(T + CODE_SECONDS);
-    expect(await json(await trade(key), 202)).toEqual({ state: "waiting", expiresAt, ask: 5 });
+    expect(await json(await trade(key), 202)).toEqual({ state: "waiting", lasts: CODE_SECONDS, expiresAt, ask: 5 });
     now += 30;
     const found = await json<{ id: string }>(await find(code), 200);
     expect(found).toEqual({ id: expect.any(String), kind: "tv", startedAt: T });

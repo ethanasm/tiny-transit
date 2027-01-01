@@ -73,6 +73,7 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
   let token = load();
   /** The screen's half of the pairing. It opens the session once the code is confirmed, and is only kept here. */
   let key: string | null = null;
+  let code = "";
   let codes = 0;
   let errors = 0;
   let state: BoardState<City> = { is: "starting" };
@@ -84,6 +85,7 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
   const since = (then: { steady: number; wall: number }) => Math.max(performance.now() - then.steady, Date.now() - then.wall) / 1000;
   /** When the last request ended, when it last looked, and until when the code or the map on the screen is good. */
   let last = mark();
+  let asked = mark();
   let looked = mark();
   let good = { from: mark(), seconds: 0 };
   let request: AbortController | null = null;
@@ -140,7 +142,8 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
     codes++;
     errors = 0;
     key = made.key;
-    good = { from: mark(), seconds: made.lasts ?? 600 };
+    code = made.code;
+    good = { from: asked, seconds: made.lasts ?? 600 };
     show({ is: "code", code: made.code });
     return within(made.ask, 5, 5);
   }
@@ -153,10 +156,15 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
       return 0;
     }
     if (r.status !== 201 && r.status !== 202) return failed();
-    const answer = (await r.json()) as { token?: string; ask?: number };
+    const answer = (await r.json()) as { token?: string; lasts?: number; ask?: number };
     signal.throwIfAborted();
     errors = 0;
-    if (r.status === 202) return within(answer.ask, 5, 15);
+    if (r.status === 202) {
+      if (answer.lasts !== undefined) good = { from: asked, seconds: answer.lasts };
+      // It was taken down too early, as when the device's clock was set forward.
+      if (state.is !== "code") show({ is: "code", code });
+      return within(answer.ask, 5, 15);
+    }
     if (typeof answer.token !== "string") return failed();
     keep(answer.token);
     key = null;
@@ -188,8 +196,8 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
     errors = 0;
     clock.sync(answer.generatedAt);
     const wait = within(answer.refresh, 30, 90);
-    good = { from: mark(), seconds: MISSES * wait + TIMEOUT };
-    show({ is: "live", city: answer.city, stale: false });
+    good = { from: asked, seconds: MISSES * wait + TIMEOUT };
+    show({ is: "live", city: answer.city, stale: since(good.from) >= good.seconds });
     return wait;
   }
 
@@ -205,6 +213,7 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
     const left = due - performance.now();
     if (left > 0) return void (timer = setTimeout(run, left));
     const mine = (request = new AbortController());
+    asked = mark();
     const timeout = setTimeout(() => mine.abort(), TIMEOUT * 1000);
     let wait: number | null;
     try {
@@ -218,6 +227,8 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
     if (request !== mine) return;
     request = null;
     last = mark();
+    // It slept in the middle, and the answer is from before.
+    if (wait !== null && since(asked) >= AWAY) wait = 0;
     // Nothing is due while it rests, unless it was touched meanwhile.
     if (wait !== null) due = last.steady + wait * 1000;
     void run();
@@ -235,6 +246,7 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
   }
   const onVisible = () => {
     if (vis.hidden) return clearTimeout(timer);
+    looked = mark();
     checkAge();
     return since(last) >= AWAY ? now() : void run();
   };

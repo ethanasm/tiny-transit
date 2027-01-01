@@ -67,7 +67,7 @@ To undo it, take out `RIDE_LINKS`: every link stops working at once. Rows left b
 | Request | From | Answer |
 | --- | --- | --- |
 | `POST /api/board/pair` with `{"kind":"tv"}`, or `tablet`, `computer` or `phone` | Screen | 201 with the `code` to show, a `key` to keep, `expiresAt`, `lasts`, the seconds until then, and `ask`, the seconds between the next requests. 429 with five codes open from one address. Renew a code that ran out twice at most, and then wait for someone to touch the screen |
-| `POST /api/board/session` with the header `board-key: <key>` | Screen | 202 with the next `ask` while nobody has confirmed it, then 201 with a `token`, once. 410 when the code has run out or the key was used |
+| `POST /api/board/session` with the header `board-key: <key>` | Screen | 202 with the next `ask` and `lasts` while nobody has confirmed it, then 201 with a `token`, once. 410 when the code has run out or the key was used |
 | `GET /api/board` with the header `board-token: <token>` | Screen | 200 with `city`, which is what `/api/sf-vehicles?buses=1` gives, and `refresh`, the seconds until the next read. 401 once it was removed, so pair again. 402 while there is no subscription, so keep the token and ask again later |
 | `DELETE /api/board` with the same header | Screen | Ends its session |
 | `POST /api/board/find` with `{"code":"482917"}` | Subscriber | 200 with the screen's `id`, `kind` and `startedAt`, to show before confirming. 404 for no such code, 429 after ten tries in 15 minutes, 402 without a subscription |

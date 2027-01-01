@@ -191,7 +191,7 @@ async function trade(request: Request, boards: Boards, now: number): Promise<Res
   const keyHash = await sha256(key);
   const found = await boards.waiting(keyHash, now);
   if (!found) return json({ error: "ended" }, 410);
-  if (!found.confirmed) return json({ state: "waiting", expiresAt: found.expiresAt, ask: askAfter(now - found.startedAt) }, 202);
+  if (!found.confirmed) return json({ state: "waiting", expiresAt: found.expiresAt, lasts: found.expiresAt - now, ask: askAfter(now - found.startedAt) }, 202);
   const token = randomToken();
   return (await boards.trade(keyHash, await sha256(token), now)) ? json({ token }, 201) : json({ error: "ended" }, 410);
 }
