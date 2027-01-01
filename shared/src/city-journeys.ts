@@ -1,6 +1,6 @@
 // Trips that take Muni's buses as well as trains, with one change at most. No screen asks for them yet.
 import type { Boarding, Leg, Place, Point, Trip, Vehicle } from "./city-planner";
-import { choose, COST, type Option, railOptions, routeKey, type Working, withTrains, working } from "./city-planner";
+import { choose, COST, type Option, platformWalks, railOptions, routeKey, type Working, withTrains, working } from "./city-planner";
 import { busPath, type BusRoute, type BusRun, busRuns, busTrips } from "./city-bus";
 import { stopsKey } from "./city-bus-times";
 import { type ScheduledTrip, scheduledTrips } from "./city-timetable";
@@ -8,7 +8,7 @@ import { type Call, type Run, type Train, arrivesAt, fresh, runs, vehiclesOnLine
 import { doors } from "./city-doors";
 import { distance } from "./city-places";
 import { atStop, ridePath, timed } from "./city-trip";
-import { apart, metres, PACE, walksFrom } from "./city-walk";
+import { apart, metres, PACE, snap, walksFrom } from "./city-walk";
 
 /** Minutes on foot to or from a bus stop. */
 const WALK = 12;
@@ -497,4 +497,21 @@ function after({ sailing, start, end }: Ride, all: Sailing[], now: number): Boar
     return { ...ride, vehicleId: other.vehicleId, line: other.line, destination: other.destination,
       minutes: Math.max(1, Math.round((ride.endAt - ride.startAt) / 60)) };
   });
+}
+
+/**
+ * Works out beforehand what every search needs and keeps: the walks between platforms and, for `journeys`, the stops,
+ * the street that each is on and those near it. It takes as long as several searches, so it stops after each stop to
+ * let the page go on. Searches work without it, and meanwhile. Call it again after other routes are set.
+ */
+export function* prepare(buses = false): Generator<void> {
+  yield* platformWalks();
+  if (!buses) return;
+  build();
+  yield;
+  for (const stop of [...tiles.values()].flat()) {
+    snap(stop.spot);
+    near(stop);
+    yield;
+  }
 }
