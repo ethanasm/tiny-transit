@@ -12,6 +12,7 @@ const ACT = new Set([21, 7, -1]);
 const TIMES = ["muni", "bart", "caltrain"] as const;
 /** The hourly job that also writes the day's line, in UTC: morning in San Francisco. */
 const HOUR_OF_DAY = 16;
+export const isDailyRun = (now: number) => new Date(now * 1000).getUTCHours() === HOUR_OF_DAY;
 
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" });
 const days = (date: string) => Date.parse(`${date}T00:00:00Z`) / 86_400_000;
@@ -27,7 +28,7 @@ export function scheduleDays(now: number): Schedules {
 
 /** One line a day, for whoever looks after the app. */
 export async function dailyLine(now: number, health: () => Promise<Health>, log: Log, revision?: string): Promise<void> {
-  if (new Date(now * 1000).getUTCHours() !== HOUR_OF_DAY) return;
+  if (!isDailyRun(now)) return;
   const schedules = scheduleDays(now);
   const act = TIMES.some((agency) => ACT.has(schedules[agency]));
   try {

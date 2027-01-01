@@ -1,0 +1,322 @@
+// Metro Board: a TV, tablet or computer that shows the live map on someone's subscription without being
+// signed in. The screen shows a six-digit code, a subscriber types it in where they are signed in and
+// confirms the screen, and the screen trades its own key for a session. That session opens the map's
+// data and nothing else: no account, no payment, no place. Keys and codes travel in headers and bodies,
+// never in an address, and are never logged. The headers have "token" and "key" in their names, which
+// makes Cloudflare leave them out of its live log as well.
+import { accountsConfig, type AccountsConfig } from "./accounts/config";
+import { mac, randomToken, sha256 } from "./accounts/crypto";
+import type { Database } from "./accounts/d1";
+import { bearer, cookie, json, readText, reason, SESSION } from "./accounts/http";
+import { AccountStore } from "./accounts/store";
+import type { Log } from "./axiom";
+import { Billing } from "./billing/access";
+import { type BillingEnv, billingConfig } from "./billing/config";
+import { type BillingDeps, defaults } from "./billing/routes";
+import type { CityFeed } from "./poller";
+import { isDailyRun } from "./upkeep";
+
+export interface BoardData {
+  sfVehicles: (buses: boolean) => Promise<CityFeed>;
+}
+
+const PATH = "/api/board";
+/** How long a code can be typed in. */
+export const CODE_SECONDS = 600;
+/** Seconds between a screen's questions whether its code was confirmed. */
+const ASK_SECONDS = 5;
+/** Codes one address can have open at a time, and everyone together. Anyone can ask for one. */
+export const MOST_CODES_PER_SOURCE = 10;
+export const MOST_CODES = 1_000;
+/** Codes an account can look up in TRY_SECONDS. With every code in use, one look-up finds one in a thousand. */
+export const MOST_TRIES = 10;
+export const TRY_SECONDS = 900;
+/** Screens an account can have, and everyone together. One that is always on takes 1,920 of the Free plan's 100,000 requests a day. */
+export const MOST_PER_PERSON = 5;
+export const MOST_DISPLAYS = 200;
+const WARN_AT = 0.8;
+/** A screen that hasn't been on for this long has to be paired again. */
+export const DISPLAY_SECONDS = 30 * 86_400;
+/** How long a screen goes on before the subscription is looked up again. The same as a pass. */
+export const CHECK_SECONDS = 3_600;
+/** Seconds between a screen's reads. It is told, so that this can change without a new version. */
+const REFRESH_SECONDS = 45;
+const MAX_BODY = 1_024;
+
+/** What a screen can say it is. Nothing else it says is shown to the person who confirms it. */
+const KINDS = new Set(["tv", "tablet", "computer", "phone"]);
+const KEY = /^[\w-]{43}$/;
+const ID = /^[0-9a-f-]{36}$/;
+const ROUTES = new Set(["GET /api/board", "DELETE /api/board", "POST /api/board/pair", "POST /api/board/session", "POST /api/board/find", "POST /api/board/confirm", "GET /api/board/displays", "POST /api/board/remove"]);
+
+const on = (env: BillingEnv) => env.METRO_BOARD === "on";
+const usage = (limit: string, used: number, cap: number) => ({ limit, used, cap, pct: Math.round(used / cap * 100), window: "open now", scope: "app" });
+const warnAt = (cap: number) => cap * WARN_AT;
+
+/** Null while it is switched off, and then its addresses answer as any that doesn't exist. */
+export async function handleBoard(request: Request, env: BillingEnv, data: BoardData, overrides: Partial<BillingDeps> = {}): Promise<Response | null> {
+  const { pathname } = new URL(request.url);
+  const asked = `${request.method} ${pathname}`;
+  if (!on(env) || !ROUTES.has(asked)) return null;
+  const deps = { ...defaults, ...overrides };
+  const started = Date.now();
+  let response: Response;
+  try {
+    const accounts = accountsConfig(env);
+    if (!accounts) return null;
+    response = await route(asked, request, env, accounts, data, deps);
+  } catch (err) {
+    deps.log(JSON.stringify({ event: "board_failed", route: pathname, error: reason(err) }));
+    response = json({ error: "Metro Board unavailable" }, 503);
+  }
+  // A screen with a code asks every few seconds, and only what comes of it is worth a line.
+  if (response.status !== 202) deps.log(JSON.stringify({ event: "http.request", method: request.method, route: pathname, status: response.status, duration_ms: Date.now() - started }));
+  return response;
+}
+
+async function route(asked: string, request: Request, env: BillingEnv, accounts: AccountsConfig, data: BoardData, deps: BillingDeps): Promise<Response> {
+  const boards = new Boards(accounts.db), now = deps.now();
+  const access = async (userId: string) => (await new Billing(accounts, billingConfig(env, accounts), deps).access(userId, now)).until;
+
+  // The screen's own, which need no account.
+  if (asked === "POST /api/board/pair") return pair(request, accounts, boards, deps.log, now);
+  if (asked === "POST /api/board/session") return trade(request, boards, now);
+  if (asked === "GET /api/board") return read(request, boards, access, data, now);
+  if (asked === "DELETE /api/board") {
+    const token = request.headers.get("board-token") ?? "";
+    if (!KEY.test(token)) return json({ error: "bad request" }, 400);
+    await boards.forget(await sha256(token));
+    return json({ paired: false });
+  }
+
+  // The subscriber's, with the session of the website's cookie or the app's header.
+  const app = bearer(request);
+  // Other sites could make a browser send the cookie.
+  if (!app && request.method !== "GET" && request.headers.get("origin") !== new URL(request.url).origin) return json({ error: "wrong origin" }, 403);
+  const token = app ?? cookie(request, SESSION);
+  // Not `session`, which extends it: the app's other requests do that.
+  const userId = token ? (await new AccountStore(accounts.db).sessionRow(await sha256(token), now))?.user_id : undefined;
+  if (!userId) return json({ error: "signed out" }, 401);
+
+  // These two work without a subscription, so that a screen can be removed after it has ended.
+  if (asked === "GET /api/board/displays") return json({ displays: await boards.list(userId, now), most: MOST_PER_PERSON });
+  const body = await readBody(request);
+  if (asked === "POST /api/board/remove") {
+    if (!isId(body.id)) return json({ error: "bad request" }, 400);
+    await boards.remove(userId, body.id);
+    return json({ removed: true });
+  }
+  if (asked === "POST /api/board/find") {
+    const { code } = body;
+    if (typeof code !== "string" || !/^\d{6}$/.test(code)) return json({ error: "bad request" }, 400);
+    if ((await access(userId)) === null) return noPass();
+    // Counted before the code is looked up, so that many at once don't get more.
+    if ((await boards.countTry(userId, now)) > MOST_TRIES) return json({ error: "too many tries" }, 429);
+    const found = await boards.find(await codeHash(accounts, code), now);
+    return found ? json(found) : json({ error: "no such code" }, 404);
+  }
+  return confirm(body.id, userId, access, boards, deps.log, now);
+}
+
+const noPass = () => json({ error: "subscription needed" }, 402);
+const isId = (id: unknown): id is string => typeof id === "string" && ID.test(id);
+const codeHash = (accounts: AccountsConfig, code: string) => mac(accounts.secret, "board code", code);
+
+async function readBody(request: Request): Promise<Record<string, unknown>> {
+  try {
+    return Object(JSON.parse((await readText(request, MAX_BODY)) ?? "")) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
+/** Every one of the million is as likely. */
+function newCode(): string {
+  for (;;) {
+    const n = crypto.getRandomValues(new Uint32Array(1))[0]!;
+    if (n < 4_294_000_000) return String(n % 1_000_000).padStart(6, "0");
+  }
+}
+
+/** An IPv6 connection has 2^64 addresses or more to itself, so only what they share counts. */
+export function sourceOf(address: string): string {
+  if (!address.includes(":") || address.includes(".")) return address;
+  const [head = "", tail] = address.toLowerCase().split("::");
+  const start = head ? head.split(":") : [], end = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? start : [...start, ...Array<string>(Math.max(0, 8 - start.length - end.length)).fill("0"), ...end];
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":");
+}
+
+async function pair(request: Request, accounts: AccountsConfig, boards: Boards, log: Log, now: number): Promise<Response> {
+  const origin = request.headers.get("origin");
+  if (origin !== null && origin !== new URL(request.url).origin) return json({ error: "wrong origin" }, 403);
+  const { kind } = await readBody(request);
+  if (typeof kind !== "string" || !KINDS.has(kind)) return json({ error: "bad request" }, 400);
+  const source = await mac(accounts.secret, "board source", sourceOf(request.headers.get("cf-connecting-ip") ?? ""));
+  await boards.clearCodes(now);
+  const { all, own } = await boards.countCodes(source);
+  if (own >= MOST_CODES_PER_SOURCE) return json({ error: "too many codes" }, 429);
+  if (all >= MOST_CODES) {
+    log(JSON.stringify({ event: "board_codes_full", ...usage("board_codes", all, MOST_CODES), alert: "action" }));
+    return json({ error: "Metro Board unavailable" }, 503);
+  }
+  const key = randomToken(), keyHash = await sha256(key), expiresAt = now + CODE_SECONDS;
+  // Another screen may have the same code, at worst one time in a thousand.
+  for (let tries = 0; tries < 5; tries++) {
+    const code = newCode();
+    if (!(await boards.addCode(await codeHash(accounts, code), keyHash, kind, source, now, expiresAt))) continue;
+    if (all + 1 === warnAt(MOST_CODES)) log(JSON.stringify({ event: "limit.warning", ...usage("board_codes", all + 1, MOST_CODES), threshold: WARN_AT * 100 }));
+    return json({ code, key, expiresAt, ask: ASK_SECONDS }, 201);
+  }
+  throw new Error("no free code");
+}
+
+/** One answer for a code that ran out, one whose key was used, and one that never was. */
+async function trade(request: Request, boards: Boards, now: number): Promise<Response> {
+  const key = request.headers.get("board-key") ?? "";
+  if (!KEY.test(key)) return json({ error: "bad request" }, 400);
+  const keyHash = await sha256(key);
+  const found = await boards.waiting(keyHash, now);
+  if (!found) return json({ error: "ended" }, 410);
+  if (!found.confirmed) return json({ state: "waiting", expiresAt: found.expiresAt }, 202);
+  const token = randomToken();
+  return (await boards.trade(keyHash, await sha256(token), now)) ? json({ token }, 201) : json({ error: "ended" }, 410);
+}
+
+async function confirm(id: unknown, userId: string, access: (userId: string) => Promise<number | null>, boards: Boards, log: Log, now: number): Promise<Response> {
+  if (!isId(id)) return json({ error: "bad request" }, 400);
+  if ((await access(userId)) === null) return noPass();
+  const { all, own } = await boards.count(userId, now);
+  if (own >= MOST_PER_PERSON) return json({ error: "too many screens", most: MOST_PER_PERSON }, 409);
+  if (all >= MOST_DISPLAYS) {
+    log(JSON.stringify({ event: "board_displays_full", ...usage("board_displays", all, MOST_DISPLAYS), alert: "action" }));
+    return json({ error: "Metro Board unavailable" }, 503);
+  }
+  // It counts the person's screens again, as two can be confirmed at once.
+  return (await boards.confirm(id, userId, now)) ? json({ confirmed: true }) : json({ error: "ended" }, 410);
+}
+
+async function read(request: Request, boards: Boards, access: (userId: string) => Promise<number | null>, data: BoardData, now: number): Promise<Response> {
+  const token = request.headers.get("board-token") ?? "";
+  if (!KEY.test(token)) return json({ error: "bad request" }, 400);
+  const hash = await sha256(token);
+  // Looked up every time, so a screen that was removed gets nothing more.
+  const display = await boards.display(hash, now);
+  if (!display) return json({ error: "not paired" }, 401);
+  if (display.checkedUntil <= now) {
+    const until = await access(display.userId);
+    // It stays paired, and carries on if they subscribe again within the 30 days.
+    if (until === null) return noPass();
+    await boards.seen(hash, now, Math.min(until, now + CHECK_SECONDS));
+  }
+  return json({ generatedAt: now, refresh: REFRESH_SECONDS, city: await data.sfVehicles(true) });
+}
+
+/** Once an hour: deletes what has run out, and logs how many screens there are, but for the run that writes the day's line: one run can't log both (billing/jobs.ts). */
+export async function clearBoards(env: BillingEnv, overrides: Partial<Pick<BillingDeps, "now" | "log">> = {}): Promise<void> {
+  if (!on(env)) return;
+  const { now, log } = { ...defaults, ...overrides };
+  try {
+    const accounts = accountsConfig(env);
+    if (!accounts) return;
+    const boards = new Boards(accounts.db), at = now();
+    await boards.clear(at);
+    if (isDailyRun(at)) return;
+    const { all, active } = await boards.count("", at);
+    const line = { ...usage("board_displays", all, MOST_DISPLAYS), active };
+    log(JSON.stringify(all >= warnAt(MOST_DISPLAYS) ? { event: "limit.warning", ...line, threshold: WARN_AT * 100 } : { event: "limit.usage", ...line }));
+  } catch (err) {
+    log(JSON.stringify({ event: "boards_clear_failed", error: reason(err) }));
+  }
+}
+
+/** A person's screens, with those confirmed but not yet started. */
+const OWN = `(SELECT COUNT(*) FROM board_displays WHERE user_id = ?1 AND expires_at > ?2) + (SELECT COUNT(*) FROM board_pairings WHERE user_id = ?1 AND expires_at > ?2)`;
+
+class Boards {
+  constructor(private readonly db: Database) {}
+
+  async clearCodes(now: number): Promise<void> {
+    await this.db.prepare("DELETE FROM board_pairings WHERE expires_at <= ?").bind(now).run();
+  }
+
+  async clear(now: number): Promise<void> {
+    await this.db.batch([
+      this.db.prepare("DELETE FROM board_pairings WHERE expires_at <= ?").bind(now),
+      this.db.prepare("DELETE FROM board_displays WHERE expires_at <= ?").bind(now),
+      this.db.prepare("DELETE FROM board_tries WHERE since <= ?").bind(now - TRY_SECONDS),
+    ]);
+  }
+
+  /** Two asked for at the same moment can go one over a limit, which does no harm. */
+  async countCodes(source: string): Promise<{ all: number; own: number }> {
+    return (await this.db.prepare("SELECT COUNT(*) AS 'all', COUNT(CASE WHEN source_hash = ? THEN 1 END) AS own FROM board_pairings").bind(source).first<{ all: number; own: number }>())!;
+  }
+
+  /** False when another screen has the code. */
+  async addCode(codeHash: string, keyHash: string, kind: string, source: string, now: number, expiresAt: number): Promise<boolean> {
+    return (await this.db.prepare("INSERT INTO board_pairings (id, code_hash, key_hash, kind, source_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (code_hash) DO NOTHING RETURNING id")
+      .bind(crypto.randomUUID(), codeHash, keyHash, kind, source, now, expiresAt).first()) !== null;
+  }
+
+  async countTry(userId: string, now: number): Promise<number> {
+    return (await this.db.prepare(
+      `INSERT INTO board_tries (user_id, since, tries) VALUES (?1, ?2, 1) ON CONFLICT (user_id) DO UPDATE SET
+       tries = CASE WHEN since <= ?3 THEN 1 ELSE tries + 1 END, since = CASE WHEN since <= ?3 THEN ?2 ELSE since END RETURNING tries`,
+    ).bind(userId, now, now - TRY_SECONDS).first<number>("tries"))!;
+  }
+
+  /** A screen that nobody has confirmed. */
+  find(codeHash: string, now: number): Promise<{ id: string; kind: string; startedAt: number } | null> {
+    return this.db.prepare("SELECT id, kind, created_at AS startedAt FROM board_pairings WHERE code_hash = ? AND user_id IS NULL AND expires_at > ?").bind(codeHash, now).first();
+  }
+
+  async count(userId: string, now: number): Promise<{ all: number; own: number; active: number }> {
+    return (await this.db.prepare(`SELECT ${OWN} AS own, (SELECT COUNT(*) FROM board_displays) AS 'all', (SELECT COUNT(*) FROM board_displays WHERE seen_at > ?3) AS active`)
+      .bind(userId, now, now - 2 * CHECK_SECONDS).first<{ all: number; own: number; active: number }>())!;
+  }
+
+  /** Only the first to confirm one gets it. */
+  async confirm(id: string, userId: string, now: number): Promise<boolean> {
+    return (await this.db.prepare(`UPDATE board_pairings SET user_id = ?1 WHERE id = ?3 AND user_id IS NULL AND expires_at > ?2 AND ${OWN} < ?4 RETURNING id`)
+      .bind(userId, now, id, MOST_PER_PERSON).first()) !== null;
+  }
+
+  async waiting(keyHash: string, now: number): Promise<{ confirmed: number; expiresAt: number } | null> {
+    return this.db.prepare("SELECT user_id IS NOT NULL AS confirmed, expires_at AS expiresAt FROM board_pairings WHERE key_hash = ? AND expires_at > ?").bind(keyHash, now).first();
+  }
+
+  /** In one transaction, so a key makes one session and a screen removed meanwhile makes none. */
+  async trade(keyHash: string, tokenHash: string, now: number): Promise<boolean> {
+    await this.db.batch([
+      this.db.prepare(
+        `INSERT INTO board_displays (id, token_hash, user_id, kind, created_at, seen_at, checked_until, expires_at)
+         SELECT id, ?1, user_id, kind, ?2, ?2, 0, ?3 FROM board_pairings WHERE key_hash = ?4 AND user_id IS NOT NULL AND expires_at > ?2`,
+      ).bind(tokenHash, now, now + DISPLAY_SECONDS, keyHash),
+      this.db.prepare("DELETE FROM board_pairings WHERE key_hash = ? AND user_id IS NOT NULL").bind(keyHash),
+    ]);
+    return (await this.display(tokenHash, now)) !== null;
+  }
+
+  display(tokenHash: string, now: number): Promise<{ userId: string; checkedUntil: number } | null> {
+    return this.db.prepare("SELECT user_id AS userId, checked_until AS checkedUntil FROM board_displays WHERE token_hash = ? AND expires_at > ?").bind(tokenHash, now).first();
+  }
+
+  async seen(tokenHash: string, now: number, checkedUntil: number): Promise<void> {
+    await this.db.prepare("UPDATE board_displays SET seen_at = ?, checked_until = ?, expires_at = ? WHERE token_hash = ?").bind(now, checkedUntil, now + DISPLAY_SECONDS, tokenHash).run();
+  }
+
+  async list(userId: string, now: number): Promise<{ id: string; kind: string; pairedAt: number; seenAt: number }[]> {
+    return (await this.db.prepare("SELECT id, kind, created_at AS pairedAt, seen_at AS seenAt FROM board_displays WHERE user_id = ? AND expires_at > ? ORDER BY created_at, id")
+      .bind(userId, now).all<{ id: string; kind: string; pairedAt: number; seenAt: number }>()).results;
+  }
+
+  /** Also one that was confirmed and hasn't started. */
+  async remove(userId: string, id: string): Promise<void> {
+    await this.db.batch(["board_pairings", "board_displays"].map((table) => this.db.prepare(`DELETE FROM ${table} WHERE user_id = ? AND id = ?`).bind(userId, id)));
+  }
+
+  async forget(tokenHash: string): Promise<void> {
+    await this.db.prepare("DELETE FROM board_displays WHERE token_hash = ?").bind(tokenHash).run();
+  }
+}

@@ -13,6 +13,7 @@ import type { PublicView } from "./public-data";
 import { serve } from "./serve";
 import { clearRides } from "./share";
 import { type AxiomEnv, createLog } from "./axiom";
+import { clearBoards } from "./board";
 import { dailyLine } from "./upkeep";
 
 interface BartEnv {
@@ -101,6 +102,7 @@ export default {
     const log = logTo(env);
     await dailyLine(Math.floor(Date.now() / 1000), () => env.TRANSIT.getByName("corridor").health(), log, (env as Env & BillingEnv).REVISION);
     await clearRides(env as Env & BillingEnv, { log });
+    await clearBoards(env as Env & BillingEnv, { log });
     await runJobs(env as Env & BillingEnv, { log, waitUntil });
   },
 } satisfies ExportedHandler<Env>;

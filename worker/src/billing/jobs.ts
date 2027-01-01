@@ -6,7 +6,7 @@ import { Billing, RENEWAL_SECONDS } from "./access";
 import { type BillingEnv, billingConfig } from "./config";
 import { type BillingDeps, defaults } from "./routes";
 
-/** Cloudflare's Free plan lets one run ask others 50 times. Each line in the log is one, two are left for the last, one for the day's line (upkeep.ts) and one for the ride links' (share.ts). */
+/** Cloudflare's Free plan lets one run ask others 50 times. Each line in the log is one, two are left for the last, one for the day's line (upkeep.ts) or the screens' (board.ts), which never come in the same run, and one for the ride links' (share.ts). */
 const REQUESTS = 46;
 /** A report takes up to 4 requests, a reminder 4 and a check 2, or 5 after a refund. Each can add two lines. */
 const REPORTS = 2;
