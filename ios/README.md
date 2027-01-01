@@ -268,10 +268,12 @@ The project is signed by Ethan's team (`DEVELOPMENT_TEAM = RWT3WVHZ4F`) with aut
 4. The first time you track a trip, iOS asks whether to allow Live Activities from Tiny Transit.
 
 Someone without access to that team picks their own team in each target's Signing &
-Capabilities and changes the `me.ethanasm.tinytransit` bundle id prefix in every target, and the App Group
-in both entitlements files and `WidgetStore.swift`. A free
+Capabilities and changes the `me.ethanasm.tinytransit` bundle id prefix in every target. A free
 Apple account can't use Sign in with Apple or associated domains, so with one, also clear the
 app target's `CODE_SIGN_ENTITLEMENTS`; sign-in then doesn't work.
+
+The App Group needs a name of its own too: change it in both entitlements files and in
+`Shared/WidgetStore.swift`.
 
 ## Releases and TestFlight
 
