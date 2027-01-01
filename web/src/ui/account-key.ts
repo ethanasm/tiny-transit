@@ -2,5 +2,8 @@
 export const ACCOUNT_KEY = "tt-account";
 /** Where both maps keep the places used last. They go when someone signs out, as the next rider here may be someone else. */
 export const RECENTS_KEY = "tiny-transit:recent-places";
+/** Where a rider's commutes are kept, on this device alone. They go with the recent places. */
+export const COMMUTES_KEY = "tiny-transit:commutes";
+export const PLACE_KEYS = [RECENTS_KEY, COMMUTES_KEY];
 /** Sent on the page when its recent places are gone. */
 export const FORGOTTEN = "tt:places-forgotten";
