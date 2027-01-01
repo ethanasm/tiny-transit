@@ -1,0 +1,127 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import scene from "./data/scene.json" with { type: "json" };
+import sample from "./data/recorded.json" with { type: "json" };
+import { prepare, position, ingest, simulated, gentle } from "./transit.mjs";
+import { View } from "./camera.mjs";
+
+scene.routes.forEach(prepare);
+const route = (id) => scene.routes.find((r) => r.id === id);
+const at = (id, d) => position(route(id + "-outbound"), d);
+const close = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) < tol, a + " differs from " + b);
+
+test("F goes SE, SW via Don Chee Way, NW up Steuart, then SW on Market", () => {
+  for (const [s, heading] of [
+    [700, 137],
+    [764, 225],
+    [865, 316],
+    [980, 225],
+  ]) {
+    close(at("F", s).heading, heading, 2);
+    assert.equal(at("F", s).level, "street");
+  }
+  close(at("14", 0).heading, 134, 2);
+  close(at("14", 28).heading, 226, 2);
+});
+
+test("N descends through a portal, without switching to F or BART", () => {
+  assert.equal(at("N", 165).level, "street");
+  assert.equal(at("N", 330).level, "portal");
+  assert.equal(at("N", 780).level, "metro");
+  assert.ok(at("N", 780).at[2] < 0);
+  assert.ok(at("Yellow", 540).at[2] < at("N", 780).at[2]);
+  for (const { route } of simulated(scene.routes, true)) {
+    assert.deepEqual(position(route, route.length + 300).at, route.points.at(-1).slice(0, 3));
+  }
+});
+
+test("recorded original positions are direction-specific, estimates stay estimates", () => {
+  const { fleet, rejected } = ingest(scene, sample);
+  assert.equal(fleet.size, 9);
+  assert.equal(rejected.unmatched, 51);
+  assert.equal(rejected.stale, 0);
+  const matches = [...fleet.values()];
+  assert.equal(matches.filter((v) => v.source === "estimated").length, 2);
+  assert.ok(matches.every((v) => v.error < 9));
+  for (const fix of matches) {
+    const raw = sample.vehicles.find((v) => v.id === fix.id);
+    assert.equal(fix.time, raw.fixTime);
+    assert.equal(fix.route.line, raw.line);
+    assert.equal(fix.route.direction, raw.direction);
+  }
+});
+
+test("sparse, stale, reversed, duplicate and reconnect reports", () => {
+  const fix = { agency: "muni", line: "F", direction: "outbound", id: "test", source: "gps" };
+  const report = (metres, fixTime) => {
+    const [x, y] = at("F", metres).at;
+    return {
+      ...fix,
+      fixTime,
+      lon: scene.origin[1] + x / scene.scale[0],
+      lat: scene.origin[0] + y / scene.scale[1],
+    };
+  };
+  const snapshot = (...vehicles) => ({ generatedAt: 1000, vehicles });
+  const { fleet } = ingest(scene, snapshot(report(800, 995), report(780, 990)));
+  close(fleet.get("test").distance, 800);
+  const earlier = ingest(scene, snapshot(report(650, 996)), fleet);
+  assert.equal(earlier.rejected.older, 1);
+  close(earlier.fleet.get("test").distance, 800);
+  const stale = ingest(scene, snapshot(report(800, 995)), fleet, 1100);
+  assert.ok(stale.fleet.get("test").stale);
+  const resume = ingest(scene, snapshot(report(885, 1105)), stale.fleet, 1110);
+  assert.equal(resume.fleet.get("test").stale, false);
+  close(resume.fleet.get("test").distance, 885);
+  const sparse = ingest(
+    scene,
+    snapshot({ ...fix, x: 1200, y: 1200 }, { ...report(700, 997), direction: null }),
+  );
+  assert.equal(sparse.fleet.size, 0);
+});
+
+test("A is flat, B is continuous and pointer anchors survive reversals, tilt and orbit", () => {
+  globalThis.matchMedia = () => ({ matches: false });
+  for (const [w, h] of [
+    [390, 844],
+    [1366, 768],
+    [820, 1180],
+  ]) {
+    globalThis.innerWidth = w;
+    globalThis.innerHeight = h;
+    const view = new View();
+    view.reset();
+    const p = [w * 0.62, h * 0.46];
+    const anchor = view.anchor(...p);
+    const check = () => {
+      const [x, y] = view.project(anchor.toArray());
+      close(x, p[0]);
+      close(y, p[1]);
+    };
+    view.move(p, p, 4);
+    assert.equal(view.tilt, 0);
+    check();
+    view.variant = "Gentle";
+    for (const z of [1, 2.01, 1.99, 2.01, 4, 7.99, 8.01, 7.99, 16, 1]) {
+      view.move(p, p, z / view.zoom);
+      close(view.tilt, gentle(z));
+      check();
+    }
+    view.manual = true;
+    for (const t of [0, 30, 60]) {
+      view.tilt = t;
+      view.update();
+      const center = view.anchor(...p);
+      for (let k = 0; k < 24; k++) view.move(p, p, 1, 15);
+      close(view.bearing, 0);
+      close(view.tilt, t);
+      assert.ok(center.distanceTo(view.anchor(...p)) < 0.001);
+    }
+    view.reset();
+    view.motion.matches = true;
+    view.move(p, p, 8);
+    assert.equal(view.tilt, 0);
+    view.reference();
+    view.camera.position.toArray().forEach((n, i) => close(n, [2490, 2245, 605][i]));
+  }
+});
