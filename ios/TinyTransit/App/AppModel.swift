@@ -356,6 +356,7 @@ final class AppModel {
   /// Where someone has been, and is going, is not for whoever uses this iPhone next.
   func forgetPlaces() {
     Recents.clear(defaults)
+    Commutes.clear(defaults)
     recents = []
     stopTracking()
     origin = nil

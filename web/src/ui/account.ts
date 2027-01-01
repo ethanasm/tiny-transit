@@ -2,7 +2,7 @@
 // people the server turned away or who have signed in here before (main.ts).
 import "./account.css";
 import { isClosed, wouldOpen } from "../data/access";
-import { ACCOUNT_KEY, FORGOTTEN, RECENTS_KEY } from "./account-key";
+import { ACCOUNT_KEY, FORGOTTEN, PLACE_KEYS } from "./account-key";
 import { type Currency, type Plan, LAST_REMINDER_DAYS, moneyText, PRICES, priceText, RENEWAL_REMINDER_DAYS, TRIAL_DAYS, TRIAL_REMINDER_DAYS, WITHDRAWAL_DAYS } from "../../../shared/src/prices";
 
 type Provider = "google" | "apple";
@@ -576,7 +576,7 @@ const wasSignedIn = () => {
 };
 /** Where someone has been is not for whoever uses this browser next. */
 function forgetPlaces(): void {
-  note(RECENTS_KEY, false);
+  for (const key of PLACE_KEYS) note(key, false);
   // Signing in leads back to this address.
   const url = new URL(location.href);
   url.searchParams.delete("from");

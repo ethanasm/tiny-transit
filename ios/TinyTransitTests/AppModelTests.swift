@@ -214,10 +214,12 @@ struct AppModelTests {
     m.setTrip(from: try #require(m.place("powell")), to: try #require(m.place("castro")))
     // Kept by an older version, and not read yet.
     d.set("[\"church\"]", forKey: Recents.marketKey)
-    #expect(!m.recents.isEmpty)
+    Commutes.save(d, "[]")
+    #expect(!m.recents.isEmpty && Commutes.load(d) == "[]")
     let ended = try #require(m.access.ended)
     ended()
     #expect(m.recents.isEmpty && m.forgotten == 1)
+    #expect(Commutes.load(d) == nil)
     #expect(m.origin == nil && m.dest == nil && m.mode == .ask)
     #expect(m.here?.id != "powell")
     // What is done next saves nothing of theirs.

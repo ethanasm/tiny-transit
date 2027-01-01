@@ -22,7 +22,7 @@ import { type Followed, followModel, refreshFollowed, routeFor } from "./ui/foll
 import { BESIDE, BottomSheet, keepClear } from "./ui/bottom-sheet";
 import { chipStrip } from "./ui/chip-strip";
 import { coverageControl } from "./ui/coverage";
-import { ACCOUNT_KEY, FORGOTTEN, RECENTS_KEY } from "./ui/account-key";
+import { ACCOUNT_KEY, FORGOTTEN, PLACE_KEYS } from "./ui/account-key";
 import { credits } from "./ui/credits";
 import { behindNote, hiddenAgenciesKey, readHiddenAgencies } from "./map/agencies";
 import { mapSettings } from "./ui/lighting";
@@ -173,7 +173,7 @@ async function start(): Promise<void> {
     }
   })();
   // Signed in where the last session ran out without a sign-out: this may be someone else.
-  if ((outcome.signin === "ok" || outcome.signin === "new") && store?.getItem(ACCOUNT_KEY)) store.removeItem(RECENTS_KEY);
+  if ((outcome.signin === "ok" || outcome.signin === "new") && store?.getItem(ACCOUNT_KEY)) for (const key of PLACE_KEYS) store.removeItem(key);
   const hiddenAgencies = readHiddenAgencies(store);
   const note = document.createElement("div");
   note.className = "note map-note";
@@ -1187,7 +1187,7 @@ async function start(): Promise<void> {
   addEventListener("storage", (e) => {
     if (e.key === ACCOUNT_KEY && e.newValue === null) startAgain();
     // Someone else may have signed in there.
-    if (e.key === RECENTS_KEY && e.newValue === null) dispatchEvent(new Event(FORGOTTEN));
+    if (e.key && PLACE_KEYS.includes(e.key) && e.newValue === null) dispatchEvent(new Event(FORGOTTEN));
   });
   let member = false;
   addEventListener("pagehide", () => member = !!store?.getItem(ACCOUNT_KEY));
