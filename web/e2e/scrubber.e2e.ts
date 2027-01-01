@@ -209,9 +209,10 @@ test.describe("on a long map of Market", () => {
     expect(errors).toEqual([]);
   });
 
-  test("with reduced motion, keys move in steps at once", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const when of ["before", "after"]) test(`with reduced motion set ${when} load, keys move in steps at once`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: when === "before" ? "reduce" : "no-preference" });
     await page.goto("/?fixture=sample&from=powell&to=embarcadero");
+    if (when === "after") await page.emulateMedia({ reducedMotion: "reduce" });
     const slider = page.getByRole("slider");
     await expect(slider).toHaveAttribute("aria-valuetext", "Near Powell");
     const v0 = await valueNow(page);
@@ -223,4 +224,20 @@ test.describe("on a long map of Market", () => {
     await page.keyboard.press("PageDown");
     await expect(slider).toHaveAttribute("aria-valuetext", "Near Montgomery");
   });
+});
+
+test("Market zoom follows motion changes without reloading the map", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/?fixture=sample&from=powell&to=embarcadero");
+  // Read in the same task as the key. An eased zoom waits for the next frame.
+  const zoom = () => page.evaluate(() => {
+    const map = (window as unknown as { __tinyTransit: { scale(): number } }).__tinyTransit;
+    const before = map.scale();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "+", cancelable: true }));
+    return map.scale() / before;
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await zoom()).toBeCloseTo(1.6);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  expect(await zoom()).toBe(1);
 });

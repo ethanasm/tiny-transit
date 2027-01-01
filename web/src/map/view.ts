@@ -328,6 +328,11 @@ export class MapView {
     this.water.night = this.fog.night = night;
   }
 
+  /** Read the current preference even when it changes during a gesture. */
+  get reducedMotion(): boolean {
+    return this.still.matches;
+  }
+
   /** CSS px per image px. */
   get scale(): number {
     return this.camera.scale;
@@ -393,7 +398,7 @@ export class MapView {
 
   /** Carry on after a flick, until it slows to a stop, meets the map's edge, or something else moves the map. */
   private glide(now: number): void {
-    if (this.fling && !glideFrame(this.fling, this.camera, now)) this.fling = null;
+    if (this.fling && (this.reducedMotion || !glideFrame(this.fling, this.camera, now))) this.fling = null;
   }
 
   private listen(): void {
@@ -441,7 +446,7 @@ export class MapView {
       if (this.downAt && !this.downAt.moved && !this.downAt.stopped && this.pointers.size === 1 && performance.now() - this.downAt.t < 500) {
         this.onTap?.(this.downAt.p);
       }
-      if (this.pointers.size === 1 && e.type === "pointerup" && !this.still.matches) {
+      if (this.pointers.size === 1 && e.type === "pointerup" && !this.reducedMotion) {
         const v = releaseVelocity(this.samples, e.timeStamp);
         if (v.vx || v.vy) this.fling = { glide: new Fling(v.vx, v.vy), last: performance.now(), ox: this.camera.ox, oy: this.camera.oy };
       }

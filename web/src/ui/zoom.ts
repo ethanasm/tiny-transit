@@ -5,7 +5,6 @@ import { Camera } from "../map/view";
 import { keysBelongElsewhere } from "./scrubber";
 
 export interface ZoomOptions {
-  reducedMotion: boolean;
   /** Called when a button or key zooms the map, as a pinch does. */
   onUse: () => void;
   /** Called on every frame with whether the map is at either end of its zoom. */
@@ -31,7 +30,7 @@ export function stepZoom(view: MapView, opts: ZoomOptions): (dir: 1 | -1) => voi
     if (Math.abs(to - cam.scale) < 1e-9) return;
     opts.onUse();
     const mid = cam.openMiddle();
-    if (opts.reducedMotion) {
+    if (view.reducedMotion) {
       anim = null;
       view.zoomAt(to / cam.scale, mid.x, mid.y);
       return;
@@ -49,7 +48,7 @@ export function stepZoom(view: MapView, opts: ZoomOptions): (dir: 1 | -1) => voi
 
   view.onFrame(() => {
     if (anim) {
-      const u = Math.min(1, (performance.now() - anim.t0) / EASE_MS);
+      const u = view.reducedMotion ? 1 : Math.min(1, (performance.now() - anim.t0) / EASE_MS);
       const k = 1 - (1 - u) ** 3;
       const mid = cam.openMiddle();
       // Even steps in ratio, so the zoom feels the same speed all the way.

@@ -29,7 +29,6 @@ import {
 } from "./market";
 
 export interface ScrubberOptions {
-  reducedMotion: boolean;
   /** Called when the slider or the keys move the map, as a hand drag does: stops following a vehicle. */
   onUse: () => void;
 }
@@ -161,7 +160,7 @@ function mount(app: HTMLElement, view: MapView, corridor: Corridor, opts: Scrubb
     opts.onUse();
     glide = null;
     const from = here();
-    if (!eased || opts.reducedMotion) {
+    if (!eased || view.reducedMotion) {
       anim = null;
       moveTo(target);
       return;
@@ -261,7 +260,8 @@ function mount(app: HTMLElement, view: MapView, corridor: Corridor, opts: Scrubb
       return;
     }
     const dir = up ? -1 : 1;
-    if (opts.reducedMotion) {
+    if (view.reducedMotion) {
+      glide = null;
       // No glide: each press (and each key repeat) moves a fixed step at once.
       const openH = cam.height - cam.insets.top - cam.insets.bottom;
       opts.onUse();
@@ -291,8 +291,13 @@ function mount(app: HTMLElement, view: MapView, corridor: Corridor, opts: Scrubb
   // ---------- every frame: motion, then the thumb follows the camera ----------
   function step(now: number): void {
     if (!range) return;
+    // Stop free travel, but complete an explicit station selection.
+    if (glide && view.reducedMotion) {
+      glide = null;
+      linger();
+    }
     if (anim) {
-      const u = Math.min(1, (now - anim.t0) / anim.dur);
+      const u = view.reducedMotion ? 1 : Math.min(1, (now - anim.t0) / anim.dur);
       const k = easeInOut(u);
       moveTo(u >= 1 ? anim.to : anim.from + (anim.to - anim.from) * k, anim.lateral * (1 - k));
       if (u >= 1) anim = null;

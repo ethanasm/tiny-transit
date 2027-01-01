@@ -599,9 +599,9 @@ async function start(): Promise<void> {
     movedByHand();
   };
   view.onUserMove = (zoomed) => (zoomed ? zoomedHere() : movedByHand());
-  marketScrubber(app, view, staticData, manifest, { reducedMotion, onUse: movedByHand });
+  marketScrubber(app, view, staticData, manifest, { onUse: movedByHand });
   const zoom = stepZoom(view, {
-    reducedMotion, onUse: zoomedHere,
+    onUse: zoomedHere,
     limits: (atMax, atMin) => controls.set("market", { atMax, atMin, located: atRider() }),
   });
   controls.use("market", { locate: () => void locateHere(), zoom });
@@ -708,7 +708,7 @@ async function start(): Promise<void> {
     const outside = Math.abs(dx) > view.camera.width * 0.3 || Math.abs(dy) > openH * 0.3;
     if (!state.recentre && !outside) return;
     placeAim = null; // the view goes with the vehicle now
-    if (reducedMotion) view.panBy(dx, dy);
+    if (view.reducedMotion) view.panBy(dx, dy);
     else view.panBy(dx * 0.12, dy * 0.12);
     const after = view.toScreen(p);
     if (Math.hypot(after.x - s.x, after.y - s.y) < 0.3) state.recentre = false; // arrived, or held by the map edge
