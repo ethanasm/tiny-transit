@@ -1,6 +1,7 @@
 // The free map's data: where vehicles are and what the agencies say about service, with no arrival or
 // departure times. Every field is named here, so one added to the full data stays out until someone adds it.
 import type { Snapshot, Vehicle } from "../../shared/src/contract";
+import type { Elevators } from "./bart-details";
 import type { CityFeed } from "./poller";
 import type { Cancelled, Notice, Skipping } from "./service-facts";
 import type { CityVehicle } from "./sf-vehicles";
@@ -22,6 +23,8 @@ export interface PublicService {
   generatedAt: number;
   /** By agency. `time` is when the agency made its list. With `known` false, no notices doesn't mean that all is well. */
   notices: Record<"muni" | "bart", { time: number | null; known: boolean; items: Notice[] }>;
+  /** BART's elevators that are out, in its words. Its notices leave them out. */
+  elevators: Elevators;
   /** Muni trips. With `known` false others may be cancelled too. Both lists are empty when nothing recent says. */
   trips: { time: number | null; known: boolean; cancelled: Cancelled[]; skipping: Skipping[] };
 }

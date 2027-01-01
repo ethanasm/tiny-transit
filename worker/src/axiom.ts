@@ -30,7 +30,7 @@ type Level = "info" | "warn" | "error";
 
 function levelOf({ event, feed, status, error }: Record<string, unknown> & { event: string }): Level {
   // Our 511 token is missing or refused. BART needs none, and answers 403 now and then.
-  if (event === "feed_error" && feed !== "bart" && feed !== "bartAlerts" && (status === 401 || status === 403 || error === "API_511_TOKEN is not set")) return "error";
+  if (event === "feed_error" && !String(feed).startsWith("bart") && (status === 401 || status === 403 || error === "API_511_TOKEN is not set")) return "error";
   if (WARNINGS.has(event)) return "warn";
   return ERRORS.has(event) || /_(error|failed|misconfigured)$/.test(event) ? "error" : "info";
 }

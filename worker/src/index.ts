@@ -12,6 +12,12 @@ import { serve } from "./serve";
 import { type AxiomEnv, createLog } from "./axiom";
 import { dailyLine } from "./upkeep";
 
+interface BartEnv {
+  /** Our own key for BART's older API. Without it the one BART prints for everyone is used. */
+  BART_API_KEY?: string;
+  BART_PUBLIC_KEY?: string;
+}
+
 const logTo = (env: AxiomEnv) => createLog(env, { fetch: (url, init) => fetch(url, init), waitUntil });
 
 /** Keeps the poller state in one SQLite row of the Durable Object. */
@@ -36,6 +42,7 @@ export class TransitHub extends DurableObject<Env> {
     this.poller = new Poller({
       fetch: (url, init) => fetch(url, init),
       token: env.API_511_TOKEN ?? "",
+      bartKey: (env as Env & BartEnv).BART_API_KEY || (env as Env & BartEnv).BART_PUBLIC_KEY,
       staticData,
       index: tripIndex,
       store: sqlStore(ctx.storage),
@@ -55,6 +62,10 @@ export class TransitHub extends DurableObject<Env> {
     return this.poller.publicJson(Math.floor(Date.now() / 1000), view);
   }
 
+  async bartTrains() {
+    return this.poller.bartTrains(Math.floor(Date.now() / 1000));
+  }
+
   async snapshot(): Promise<Snapshot> {
     return this.poller.snapshot(Math.floor(Date.now() / 1000));
   }
@@ -67,6 +78,7 @@ export default {
       sfVehicles: (buses) => hub.sfVehicles(buses),
       snapshot: () => hub.snapshot(),
       health: () => hub.health(),
+      bartTrains: () => hub.bartTrains(),
       publicJson: (view) => hub.publicJson(view),
       cache: caches.default,
     }, logTo(env), waitUntil);
