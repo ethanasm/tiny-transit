@@ -27,9 +27,39 @@ const termini: Record<string, string[]> = {
   Caltrain: ["San Francisco", "San Jose"],
 };
 
-function project(run: Run, q: Point, heading?: number): Position | undefined {
+/** How many pieces of a line to pass over at once where it is nowhere near. */
+const STRETCH = 16;
+const boxed = new WeakMap<Point[], { x0: number; x1: number; y0: number; y1: number }[]>();
+function stretches(path: Point[]) {
+  let boxes = boxed.get(path);
+  if (!boxes) {
+    boxed.set(path, boxes = []);
+    for (let i = 0; i < path.length - 1; i += STRETCH) {
+      const box = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
+      for (const { x, y } of path.slice(i, i + STRETCH + 1)) {
+        box.x0 = Math.min(box.x0, x);
+        box.x1 = Math.max(box.x1, x);
+        box.y0 = Math.min(box.y0, y);
+        box.y1 = Math.max(box.y1, y);
+      }
+      boxes.push(box);
+    }
+  }
+  return boxes;
+}
+
+/** Where on a line a point is, or nothing where the line is nowhere near. */
+export function project(run: Run, q: Point, heading?: number): Position | undefined {
   let best: Position | undefined;
+  const boxes = stretches(run.path);
   for (let i = 1; i < run.path.length; i++) {
+    if (i % STRETCH === 1) {
+      const box = boxes[(i - 1) / STRETCH]!;
+      if (box.x0 - q.x > 10 || q.x - box.x1 > 10 || box.y0 - q.y > 10 || q.y - box.y1 > 10) {
+        i += STRETCH - 1;
+        continue;
+      }
+    }
     const a = run.path[i - 1]!, b = run.path[i]!;
     // Most of the line is nowhere near.
     if (Math.min(a.x, b.x) - q.x > 10 || q.x - Math.max(a.x, b.x) > 10 || Math.min(a.y, b.y) - q.y > 10 || q.y - Math.max(a.y, b.y) > 10) continue;
@@ -166,6 +196,8 @@ export function fresh({ line, time }: Pick<Vehicle, "line" | "time">, now: numbe
   return age >= -30 && age < liveSeconds(line);
 }
 
+const onRails = new Set(runs.map(r => r.line));
+
 /** `upcoming` adds each vehicle's next trip, for lists of who is coming. */
 export function vehiclesOnLines(vehicles: Vehicle[], now: number, upcoming = false) {
   const result = new Map<Run, Train[]>();
@@ -174,8 +206,9 @@ export function vehiclesOnLines(vehicles: Vehicle[], now: number, upcoming = fal
     result.get(run)!.push(train);
   };
   for (const fix of vehicles) {
-    if (!fresh(fix, now) || !Number.isFinite(fix.angle)) continue;
     const { next } = fix;
+    // Most are buses.
+    if ((!next && !onRails.has(fix.line)) || !fresh(fix, now) || !Number.isFinite(fix.angle)) continue;
     const after = upcoming && next && runs.find(r => r.line === next.line && r.direction === next.direction);
     if (after) {
       const { line, destination, stops } = next;

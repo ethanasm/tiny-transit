@@ -7,7 +7,11 @@ type Pair = [number, number];
 type Edge = [number, number, number, number, number, ...Pair[]];
 export const network = raw as unknown as { points: Pair[]; edges: Edge[]; names: string[]; land: Pair[][] };
 export const point = ([x, y]: number[]): Point => ({ x: x!, y: y! });
-export const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
+/** Not by `Math.hypot`, which is many times slower. */
+export function distance(a: Point, b: Point) {
+  const x = b.x - a.x, y = b.y - a.y;
+  return Math.sqrt(x * x + y * y);
+}
 export const interpolate = (a: Point, b: Point, t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 
 function inside(ring: Pair[], lat: number, lon: number) {
