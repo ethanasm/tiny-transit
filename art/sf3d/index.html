@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Downtown · Tiny Transit</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="style.css" />
+  <main>
+    <div id="surface">
+      <canvas
+        tabindex="0"
+        aria-label="Downtown map. Drag to pan, use plus and minus to zoom, left and right arrows to rotate, Home to reset."
+      ></canvas>
+      <div id="labels"></div>
+    </div>
+    <dialog id="pick">
+      <strong>Fourth &amp; Market</strong>
+      <div id="choices"></div>
+      <form method="dialog"><button>Close</button></form>
+    </dialog>
+    <header>
+      <div class="brand"><span>SF</span> Downtown</div>
+      <select id="search" aria-label="Find station, landmark or vehicle">
+        <option value="">Find on map</option>
+      </select>
+    </header>
+    <nav aria-label="Camera controls">
+      <button id="home" aria-label="Reset north and fit" title="Reset north and fit">N ↑</button>
+      <button id="plus" aria-label="Zoom in">+</button>
+      <button id="minus" aria-label="Zoom out">−</button>
+      <button id="left" aria-label="Orbit left">↶</button>
+      <button id="right" aria-label="Orbit right">↷</button>
+    </nav>
+    <section>
+      <div id="selection" hidden>
+        <strong id="name"></strong><button id="follow">Follow</button
+        ><button id="clear" aria-label="Clear selection">×</button>
+      </div>
+      <div class="row" id="lab-tilt" hidden>
+        <label>Tilt <input id="tilt" type="range" min="0" max="60" value="0" /><output>0°</output></label>
+      </div>
+      <div class="row">
+        <select id="source" aria-label="Vehicle source">
+          <option>Simulation</option>
+          <option>Crossing</option>
+          <option>Recording</option>
+        </select>
+        <button id="play">Pause</button>
+        <span id="readout"></span>
+      </div>
+      <div role="status" id="status">Loading geography…</div>
+      <button id="retry" hidden>Retry</button>
+    </section>
+    <footer>DataSF · USGS · © OpenStreetMap · Powered by 511.org · BART</footer>
+  </main>
+  <script type="module" src="viewer.mjs"></script>
+</html>
