@@ -100,12 +100,34 @@ describe("one bus and a change", () => {
     expect(rides(next)[1]!.vehicleId).toBe("w");
   });
 
-  it("allows more for a bus whose times nobody predicts", () => {
+  it("measures the walk between two stops of one name", () => {
+    // The 33 and the 49 both call at "Mission St & 18th St", around the corner from each other.
+    const start = routes.find(r => r.line === "33")!.stops!, on = start.findIndex(s => s.name === "Mission St & 18th St");
+    const { direction } = start[on]!, before = start[on - 9]!;
+    const the33 = due("t", "33", direction, [[before.name, 600], ["Mission St & 18th St", 1200]]);
+    const home = { ...before, name: "Home", detail: "" }, mission = "Mission St & 18th St";
+    const south = (seconds: number) => due("v", "49", 0, [[mission, seconds], ["Mission St & Cortland Ave", seconds + 600]]);
+    const end = { ...stop("49", "Mission St & Cortland Ave", 0).at, name: "Work" };
+    const find = (seconds: number, keep?: Trip) => journeys(home, end, [the33, south(seconds)], now, [], undefined, keep).find(t => lines(t) === "33/49");
+    const ok = find(1700)!, walk = ok.legs[ok.legs.findIndex(l => l.line === "49") - 1]!;
+    expect(walk).toMatchObject({ kind: "walk", from: mission, to: mission });
+    expect(walk.metres).toBeGreaterThan(60);
+    expect(rides(ok)[1]!.margin).toBe(Math.floor(440 - walk.metres / 78 * 60));
+    expect(find(1260)).toBeUndefined();
+    expect(find(1260, ok)).toBeUndefined();
+  });
+
+  it("leaves out a bus that nobody predicts, which may turn back early", () => {
     const seen = { ...inbound, due: undefined, x: from.x, y: from.y, angle: 90 };
-    const found = change([seen, south(3000)])!;
-    expect(rides(found)[0]!.predicted).toBe(false);
-    const arrives = rides(found)[0]!.endAt!, walk = found.legs[found.legs.indexOf(rides(found)[1]!) - 1]!;
-    expect(rides(found)[1]!.margin).toBeLessThanOrEqual(now + 3000 - arrives - walk.metres / 78 * 60 - 118);
+    expect(change([seen, south(3000)])).toBeUndefined();
+  });
+
+  it("allows more for a bus from the timetable", () => {
+    setTimetable(timetable);
+    const found = journeys(from, to, [south(1800), south(2700, "w")], now, [], { muni: false, bart: false }).find(t => lines(t) === "38R/49")!;
+    const [one, two] = rides(found), walk = found.legs[found.legs.indexOf(two!) - 1]!;
+    expect([one!.scheduled, two!.predicted]).toEqual([true, true]);
+    expect(two!.margin).toBe(Math.floor(two!.startAt! - one!.endAt! - walk.metres / 78 * 60 - 120));
   });
 
   it("gets on and off only where the bus is predicted to stop", () => {
@@ -125,6 +147,8 @@ describe("the timetable", () => {
   const from = { ...stop("38R", "Geary Blvd & 20th Ave", 1).at, name: "Home" }, to = { ...stop("38R", "O'Farrell St & Van Ness Ave", 1).at, name: "Work" };
   /** 2:30 in the morning on Thursday, by the service of the day before. */
   const night = now - 8 * 3600 - 31 * 60 + 26.5 * 3600;
+  /** One bus elsewhere, which shows that Muni's predictions work. */
+  const other = due("o", "49", 0, [["Mission St & 22nd St", 300], ["Mission St & 24th St", 500]]);
   const working = { muni: true, bart: true }, broken = { muni: false, bart: false };
   beforeEach(() => void setTimetable(timetable));
 
@@ -137,7 +161,7 @@ describe("the timetable", () => {
   });
 
   it("gives a bus that is too far ahead for Muni to predict, and says so", () => {
-    const found = journeys(from, to, [], now, [], working).filter(t => lines(t) === "38R");
+    const found = journeys(from, to, [other], now, [], working).filter(t => lines(t) === "38R");
     expect(found).toHaveLength(1);
     const [ride] = rides(found[0]!);
     expect(ride).toMatchObject({ scheduled: true, predicted: false, vehicleId: "" });
@@ -148,9 +172,28 @@ describe("the timetable", () => {
     expect(rides(unknown)[0]!.startAt! - now).toBeLessThan(900);
   });
 
+  it("leaves out a bus that should be out by now and isn't", () => {
+    const found = journeys(from, to, [other], now, [], working).flatMap(rides).filter(r => r.scheduled);
+    expect(found.length).toBeGreaterThan(0);
+    for (const ride of found) {
+      const starts = scheduledTrips(now, now + 5400).filter(t => t.run.line === ride.line && t.at.includes(ride.startAt!) && t.at.includes(ride.endAt!)).map(t => t.at[0]!);
+      expect(Math.max(...starts)).toBeGreaterThanOrEqual(now);
+    }
+  });
+
+  it("holds when the routes come after it, or again", () => {
+    const list = () => JSON.stringify(journeys(from, to, vehicles, now));
+    const expected = list();
+    setBuses(routes);
+    expect(list()).toBe(expected);
+    setBuses(JSON.parse(JSON.stringify(routes)));
+    expect(list()).toBe(expected);
+    setBuses(routes);
+  });
+
   it("leaves out a bus that is there live", () => {
     const bus = due("g", "38R", 1, [["Geary Blvd & 20th Ave", 1500], ["O'Farrell St & Van Ness Ave", 2400]]);
-    const [ride] = rides(journeys(from, to, [bus], now, [], working).find(t => lines(t) === "38R")!);
+    const [ride] = rides(journeys(from, to, [bus, other], now, [], working).find(t => lines(t) === "38R")!);
     expect(ride!.vehicleId).toBe("g");
     expect(ride!.later!.every(l => l.line === "38" || l.startAt > now + 1800)).toBe(true);
   });

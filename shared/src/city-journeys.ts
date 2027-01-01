@@ -29,7 +29,9 @@ const SAME = 300;
 const FAR_SLOWER = 30;
 
 /** A bus stop's pole, or a station's platform. */
-type Stop = { id: number; place: Place; rail?: { run: Run; call: Call }; near?: { stop: Stop; metres: number }[]; walks: Map<Stop, Leg | null>;
+type Stop = { id: number; place: Place;
+  /** The same point under a name of its own, as poles of one name can be across the street or 100 m apart. */
+  spot: Place; rail?: { run: Run; call: Call }; near?: { stop: Stop; metres: number }[]; walks: Map<Stop, Leg | null>;
   /** The streets around it, searched when first needed. */
   streets?: ReturnType<typeof walksFrom> };
 /** One vehicle on one trip, with the stops that it still makes. Riders can get off at each. */
@@ -78,7 +80,8 @@ function build() {
 }
 
 function added(place: Place, rail?: Stop["rail"]): Stop {
-  const stop: Stop = { id: count++, place, rail, walks: new Map() };
+  const stop: Stop = { id: count, place, spot: { ...place, name: `stop ${count}` }, rail, walks: new Map() };
+  count++;
   const key = tile(place);
   tiles.set(key, [...tiles.get(key) ?? [], stop]);
   return stop;
@@ -110,9 +113,9 @@ function near(stop: Stop): { stop: Stop; metres: number }[] {
 function change(from: Stop, to: Stop): Leg | null {
   let walk = from.walks.get(to);
   if (walk === undefined) {
-    const around = (stop: Stop) => stop.streets ??= walksFrom(stop.place, REACH);
-    walk = from.rail ? around(to)(from.place, true, entrances(from)) : around(from)(to.place, false, entrances(to));
-    if (walk && walk.metres > CHANGE_WALK) walk = null;
+    const around = (stop: Stop) => stop.streets ??= walksFrom(stop.spot, REACH);
+    walk = from.rail ? around(to)(from.spot, true, entrances(from)) : around(from)(to.spot, false, entrances(to));
+    walk = walk && walk.metres <= CHANGE_WALK ? { ...walk, from: from.place.name, to: to.place.name } : null;
     from.walks.set(to, walk);
   }
   return walk;
@@ -163,9 +166,17 @@ function sailings(vehicles: Vehicle[], fleet: Map<Run, Train[]>, now: number, ex
     if (passes === undefined) passing.set(run, passes = poles.get(run.route)!.some((stop, i) => run.route.stops![i]!.direction === run.direction && reaches(stop)));
     return passes;
   };
+  /** The ways on which a bus is out that Muni doesn't predict. Its sign can name a stop short of the line's end, so nobody can say how far it goes. */
+  const untold = new Set<BusRun>();
+  let told = false;
   /** When the last live bus of each line calls at each stop. */
   const last = new Map<BusRun, Map<number, number>>();
   for (const { run, fix, destination, times, ends } of busTrips(vehicles, now, wanted)) {
+    if (!times.every(t => t.time.predicted)) {
+      untold.add(run);
+      continue;
+    }
+    told = true;
     if (!last.has(run)) last.set(run, new Map());
     const latest = last.get(run)!;
     for (const { index, time } of times) latest.set(index, Math.max(time.at, latest.get(index) ?? 0));
@@ -177,9 +188,11 @@ function sailings(vehicles: Vehicle[], fleet: Map<Run, Train[]>, now: number, ex
   for (const { run, destination, stops: indexes, at } of scheduledTrips(now, now + HORIZON, wanted)) {
     const latest = last.get(run);
     const board = indexes.map((index, i) => {
-      // Muni gives no times at the stops of a branch, so there nothing says that one isn't coming.
-      const silent = !known.muni || !!run.route.stops![index]!.variant;
-      return i < indexes.length - 1 && at[i]! >= now + (silent ? 0 : EXPECTED) && at[i]! > (latest?.get(index) ?? -Infinity) + SAME;
+      // Muni gives no times at the stops of a branch, so there nothing says that one isn't coming. Anywhere else a
+      // bus that should be out by now, or here soon, would have them.
+      const silent = !known.muni || !told || untold.has(run) || !!run.route.stops![index]!.variant;
+      return i < indexes.length - 1 && at[i]! >= now && (silent || (at[0]! >= now && at[i]! >= now + EXPECTED)) &&
+        at[i]! > (latest?.get(index) ?? -Infinity) + SAME;
     });
     if (board.includes(true)) add(run, destination, "", indexes, at, at.map(() => false), board, true);
   }
@@ -195,8 +208,8 @@ const bus = (s: Sailing) => s.mode === "bus";
 
 /**
  * Up to ten trips, best first, by train and by bus, with one change at most. The trips by train alone are
- * those of `trips`. A bus counts at the stops that Muni predicts for it and no others, and one too far ahead
- * to be predicted comes from the timetable. `keep` is as for `trips`.
+ * those of `trips`. A bus counts at the stops that Muni predicts for it and no others. One without predictions, or
+ * too far ahead for them, comes from the timetable. `keep` is as for `trips`.
  */
 export function journeys(from: Place, to: Place, vehicles: Vehicle[], now: number, excludedModes: readonly string[] = [],
   known: Working = working(vehicles, now), keep?: Pick<Trip, "legs">): Trip[] {
@@ -210,8 +223,8 @@ export function journeys(from: Place, to: Place, vehicles: Vehicle[], now: numbe
     return (stop: Stop) => {
       let leg = found[stop.id];
       if (leg === undefined) {
-        leg = !stop.rail && metres([place, stop.place]) > WALK * PACE ? null : walk(stop.place, reverse, entrances(stop));
-        if (leg && !stop.rail && leg.minutes > WALK) leg = null;
+        leg = !stop.rail && metres([place, stop.place]) > WALK * PACE ? null : walk(stop.rail ? stop.place : stop.spot, reverse, entrances(stop));
+        if (leg && !stop.rail) leg = leg.minutes > WALK ? null : { ...leg, [reverse ? "from" : "to"]: stop.place.name };
         found[stop.id] = leg;
       }
       return leg;

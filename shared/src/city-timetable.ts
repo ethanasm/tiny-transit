@@ -20,8 +20,10 @@ const LONGEST = 3 * 3600;
 type Run = { run: BusRun; destination: string; stops: number[]; profiles: (string | number[])[];
   /** When each trip leaves, in steps, and the number of its profile, by service. Unpacked when first needed. */
   services: (string | { starts: number[]; profiles: number[] })[] };
-let days: Timetable["days"] = [];
+let given: Timetable | null = null;
 let runs: Run[] = [];
+/** The routes that `runs` point to. */
+let matched: readonly BusRun[] | undefined;
 
 /** One number a character: the digits that `pack` writes in timetable.py. */
 function unpack(text: string): number[] {
@@ -41,28 +43,36 @@ function unpack(text: string): number[] {
 }
 
 /**
- * How many stopping patterns can be used. Call it after `setBuses`: a line whose stops are not the ones that
- * the timetable was made for is left out, as its times would land on the wrong ones.
+ * How many stopping patterns can be used with the routes that `setBuses` has now. A line whose stops are not the
+ * ones that the timetable was made for is left out, as its times would land on the wrong ones.
  */
 export function setTimetable(timetable: Timetable | null): number {
-  days = timetable?.days ?? [];
+  given = timetable;
+  matched = undefined;
+  return match().length;
+}
+
+/** The patterns on the current routes, which can come before the timetable, after it, or again. */
+function match(): Run[] {
+  if (matched === busRuns()) return runs;
+  matched = busRuns();
   runs = [];
-  const ways = new Map(busRuns().map(r => [`${r.line}:${r.direction}`, r]));
-  for (const [line, { key, runs: packed }] of Object.entries(timetable?.lines ?? {})) {
+  const ways = new Map(matched.map(r => [`${r.line}:${r.direction}`, r]));
+  for (const [line, { key, runs: packed }] of Object.entries(given?.lines ?? {})) {
     for (const [direction, destination, stops, profiles, services] of packed) {
       const run = ways.get(`${line}:${direction}`);
       if (run && stopsKey(run.route.stops ?? []) === key) runs.push({ run, destination, stops, profiles: profiles.slice(), services: services.slice() });
     }
   }
-  return runs.length;
+  return runs;
 }
 
 /** The trips that are on their way at some time between two others. None on a day that the timetable doesn't cover. */
 export function scheduledTrips(from: number, until: number, wanted: (run: BusRun) => boolean = () => true): ScheduledTrip[] {
   const out: ScheduledTrip[] = [];
   // A day's last trips run into the next morning.
-  const near = days.filter(([base]) => base <= until && base + 36 * 3600 > from);
-  for (const r of near.length ? runs : []) {
+  const near = (given?.days ?? []).filter(([base]) => base <= until && base + 36 * 3600 > from);
+  for (const r of near.length ? match() : []) {
     if (!wanted(r.run)) continue;
     for (const [base, services] of near) {
       for (const service of services) {

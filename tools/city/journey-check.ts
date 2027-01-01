@@ -55,6 +55,9 @@ export function problems(from: Place, to: Place, trips: Trip[], vehicles: Vehicl
     const [one, two] = rides;
     if (two) {
       const walk = trip.legs[trip.legs.indexOf(two) - 1]!;
+      // The way between where one ride ends and the other starts. A platform is as long as 100 m.
+      const gap = metres([one!.path.at(-1)!, two.path[0]!]), train = one!.mode !== "bus" || two.mode !== "bus";
+      if (gap >= 12 && (walk.kind !== "walk" || walk.metres < gap - (train ? 100 : 1))) say(`${Math.round(gap)} m between its stops, and no such walk`);
       const spare = two.startAt! - one!.endAt! - (walk.kind === "walk" ? walk.metres / PACE * 60 : 0);
       if (spare < 58) say(`only ${Math.round(spare)} seconds over at the change`);
       if (two.margin === undefined || two.margin < 0 || two.margin > spare) say("the margin is wrong");
@@ -69,7 +72,8 @@ export function problems(from: Place, to: Place, trips: Trip[], vehicles: Vehicl
       }
       const fix = vehicles.find(v => v.id === ride.vehicleId && v.line === ride.line);
       if (!fix) say("no such vehicle");
-      else if (ride.predicted) {
+      else if (!ride.predicted) say("nobody predicts that bus, so it may turn back early");
+      else {
         const times = [fix.due, fix.later?.due].map(due => due && unpackTimes(stopsKey(route.stops!), due) || []);
         const calls = (due: typeof times[number], name: string, at: number) => due.findIndex(t => route.stops![t.index]!.name === name && Math.abs(t.at - at) < 1);
         const ok = times.some(due => {
