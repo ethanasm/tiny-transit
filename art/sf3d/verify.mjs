@@ -468,7 +468,73 @@ async function detailSwitch() {
   await page.close();
 }
 
+// Check preference changes during tracking, including a missed notification
+// and a duplicate delivered after the rider explicitly resumes playback.
+async function motionDuringFollow(initial) {
+  const page = await open(390, 844);
+  await page.emulateMedia({ reducedMotion: initial });
+  await page.goto(url + "?mode=dense&profile");
+  await ready(page);
+  const id = "F-inbound-0";
+  await page.selectOption("#search", id);
+  const play = page.locator("#play");
+  const follow = page.locator("#follow");
+  const distance = () => page.evaluate(() => lab.fleet.find((v) => v.id === lab.selection).distance);
+  if (initial === "reduce") {
+    assert.equal(await play.innerText(), "Play");
+    assert.ok(await follow.isHidden());
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await follow.waitFor({ state: "visible" });
+    assert.equal(await play.innerText(), "Play");
+  }
+  for (const suppress of [true, false]) {
+    if ((await play.innerText()) === "Play") await play.click();
+    await follow.click();
+    await page.waitForFunction(() => lab.following && lab.view.tilt > 0);
+    const start = await distance();
+    await page.waitForFunction((d) => lab.fleet.find((v) => v.id === lab.selection).distance > d, start);
+    if (suppress) {
+      await page.evaluate(() => {
+        const block = (event) => event.stopImmediatePropagation();
+        lab.view.motion.addEventListener("change", block, true);
+        window.unblock = () => lab.view.motion.removeEventListener("change", block, true);
+      });
+    }
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForFunction(() => lab.view.motion.matches && lab.view.tilt === 0);
+    const paused = await state(page);
+    assert.equal(paused.following, false);
+    assert.equal(paused.selection, id);
+    assert.equal(await page.inputValue("#search"), id);
+    assert.equal(await play.innerText(), "Play");
+    assert.ok(await follow.isHidden());
+    const stopped = await distance();
+    await page.waitForTimeout(900);
+    assert.equal(await distance(), stopped);
+    assert.deepEqual(await state(page), paused);
+
+    await play.click();
+    await page.evaluate(() => {
+      window.unblock?.();
+      lab.view.motion.dispatchEvent(new Event("change"));
+    });
+    await page.waitForFunction((d) => lab.fleet.find((v) => v.id === lab.selection).distance > d, stopped);
+    assert.equal(await play.innerText(), "Pause");
+    assert.deepEqual(await state(page), paused);
+    await play.click();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await follow.waitFor({ state: "visible" });
+    assert.equal(await play.innerText(), "Play");
+    assert.equal(await follow.innerText(), "Follow");
+    assert.equal((await state(page)).following, false);
+    assert.equal(await page.inputValue("#search"), id);
+    console.log("Reduce Motion during Follow passed", { initial, suppress, stopped });
+  }
+  await page.close();
+}
+
 try {
+  for (const initial of ["no-preference", "reduce"]) await motionDuringFollow(initial);
   for (const direction of ["outbound", "inbound"]) {
     await portal(direction, false);
     await portal(direction, true);

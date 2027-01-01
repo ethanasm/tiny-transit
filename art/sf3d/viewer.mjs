@@ -118,10 +118,11 @@ async function start() {
     status.textContent = "";
   });
   const clock = () => performance.now() / 1000;
+  let reduced = view.motion.matches;
   let fleet = [],
     selected,
     following = false,
-    playing = !view.motion.matches;
+    playing = !reduced;
   let elapsed = 0,
     last = clock(),
     incomingAt = 0,
@@ -284,11 +285,14 @@ async function start() {
     view.update();
   };
   $("play").onclick = () => {
+    // Honor the button the user pressed even if a transition is pending.
+    const requested = !playing;
+    syncMotion();
     if (elapsed >= 360) {
       stopFollow();
       elapsed = 0;
     }
-    playing = !playing;
+    playing = requested;
     $("play").textContent = playing ? "Pause" : "Play";
   };
   $("home").onclick = reset;
@@ -324,15 +328,20 @@ async function start() {
       if (stacked() && trace.hit(x, y)) chooseLevel();
     },
   );
-  view.motion.onchange = () => {
-    if (view.motion.matches) {
+  // The query can change before (or without) a change notification.
+  // Apply each transition once so a late event cannot undo explicit Play.
+  function syncMotion() {
+    const next = view.motion.matches;
+    if (next === reduced) return;
+    reduced = next;
+    if (reduced) {
       playing = false;
-      $("play").textContent = "Play";
-      stopFollow();
+      $("play").textContent = elapsed >= 360 ? "Restart" : "Play";
     }
     if (!view.manual) view.update();
-    updateSelection();
-  };
+    updateSelection(); // Stops Follow and updates its visibility without clearing selection.
+  }
+  view.motion.onchange = syncMotion;
   let showLabels = !clean,
     traceVersion = -1;
   const offsets = { F: [-29, -26], N: [29, -26], Yellow: [-29, 26], T: [29, 26] };
@@ -494,6 +503,7 @@ async function start() {
     const now = clock(),
       dt = Math.min(now - last, 0.25);
     last = now;
+    syncMotion();
     if (lost || document.hidden) return;
     if (connected) {
       if (!loading && now >= nextPoll) void receive();

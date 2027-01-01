@@ -67,8 +67,13 @@ and checks an off-center pinch at both widths and motion settings.
 The camera stays overhead until about 2×. Tilt follows log zoom directly,
 using 46° × smoothstep(0.215, 0.98, log(zoom) / log(24)). Reversing the
 gesture retraces the same curve. Releasing it adds no animation. Reduced
-motion starts paused and disables follow and automatic tilt. For lab
-comparisons, try `?curve=gentle` (28° peak) or `?lab` (tilt slider and
+motion starts paused and disables follow and automatic tilt. Turning it
+on during Follow stops tracking and pauses the simulation while keeping
+the selection. Play can resume the simulation with the camera still flat.
+Turning reduced motion off does not restart playback or tracking. The
+viewer checks the preference on frames as well as on change events.
+
+For lab comparisons, try `?curve=gentle` (28° peak) or `?lab` (tilt slider and
 up/down arrows). The separate Reference camera uses
 a vertical field of view of 46.5°, eye (2490, 2245, 605), target
 (1825, 1815, 40). Use [1920 × 1080](http://127.0.0.1:5174/?reference&clean)
