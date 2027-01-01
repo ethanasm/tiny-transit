@@ -62,7 +62,7 @@ To undo it, take out `RIDE_LINKS`: every link stops working at once. Rows left b
 
 ### Metro Board
 
-[`worker/src/board.ts`](src/board.ts) lets a TV, tablet or computer show the live map on someone's subscription without being signed in. The screen shows a six-digit code, and the subscriber types it in and confirms the screen where they are signed in. No page uses it yet, and it is off until `METRO_BOARD` is `"on"` in [`wrangler.jsonc`](wrangler.jsonc), which needs the maintainer's yes, migration 0009 in the live database, and the privacy policy to say what is kept. A screen that is signed in itself doesn't need any of this.
+[`worker/src/board.ts`](src/board.ts) lets a TV, tablet or computer show the live map on someone's subscription without being signed in. The screen shows a six-digit code, and the subscriber types it in and confirms the screen where they are signed in. No page uses it yet, and it is off until `METRO_BOARD` is `"on"` in [`wrangler.jsonc`](wrangler.jsonc), which needs the maintainer's yes, migration 0009 in the live database, and the privacy policy to say what is kept. A screen that is signed in itself doesn't need any of this. The screen's side of it, without anything to look at yet, is [`web/src/data/board.ts`](../web/src/data/board.ts).
 
 | Request | From | Answer |
 | --- | --- | --- |
