@@ -7,6 +7,7 @@ import bus from "../../web/public/sf/bus.json";
 import rail from "../../web/public/sf/rail.json";
 import busStops from "../src/sf-bus-stops.json";
 import stopNames from "../src/sf-muni-stops.json";
+import { type BusRoute, follow, journeys, setBuses } from "../../shared/src/city-planner";
 import { cityTrips, withPredictions } from "../src/sf-predictions";
 import type { CityVehicle } from "../src/sf-vehicles";
 
@@ -102,5 +103,34 @@ describe("All SF predictions", () => {
     expect(unpackTimes(key, v!.later!.due)).toEqual([{ index: start, at: T + 720 }]);
     const other = trips.map((t) => t.tripId === "back" ? { ...t, line: "38" } : t);
     expect(withPredictions([vehicle], other, { [vehicle.id]: "out" }, sign, T)[0]).not.toHaveProperty("later");
+  });
+
+  it("tells a trip that skips its last stops from one that Muni only has no times for yet, all the way to the rider", () => {
+    const stops = bus.routes.find((r) => r.line === "49")!.stops!;
+    const [board, mid, exit] = ["Van Ness Ave & O'Farrell St", "Mission St & 16th St", "Mission St & 24th St"].map((n) => stops.findIndex((s) => s.name === n && s.direction === 0)) as [number, number, number];
+    const after = stops.flatMap((s, i) => s.direction === 0 && !("variant" in s && s.variant) && i > mid ? [i] : []);
+    const vehicle: CityVehicle = { id: "muni:6600", line: "49", x: 0, y: 0, angle: 0, time: T, direction: 0, mode: "bus" };
+    const sent = (arrivals: [number, number][], skipped: number[] = []) => {
+      const feed = decodeFeed(encodeFeed(T, { tripUpdates: [{ trip: { tripId: "t", routeId: "49", directionId: 0 }, vehicleId: "6600", stops: [
+        ...arrivals.map(([i, s]) => ({ stopId: busStops["49"][i]!, arrival: T + s })), ...skipped.map((i) => ({ stopId: busStops["49"][i]!, relationship: 1 })),
+      ] }] }));
+      return withPredictions([vehicle], cityTrips(feed), { [vehicle.id]: "t" }, sign, T);
+    };
+    setBuses(bus.routes as BusRoute[]);
+    try {
+      const place = (i: number, name: string) => ({ ...stops[i]!, name, detail: "" });
+      const trip = journeys(place(board, "Home"), place(exit, "Work"), sent([[board, 300], [mid, 720], [exit, 900]]), T).find((t) => t.legs.some((l) => l.line === "49"))!;
+      const step = trip.legs.findIndex((l) => l.line === "49");
+      const ride = (vehicles: CityVehicle[]) => follow(trip, step, false, vehicles, T).legs[step]!;
+      const skips = sent([[board, 300], [mid, 720]], after);
+      expect(goesOn(skips[0]!.due!)).toBe(false);
+      expect(ride(skips).short).toBe("Mission St & 16th St");
+      const far = sent([[board, 300], [mid, 720], [exit, 2700]]);
+      expect(goesOn(far[0]!.due!)).toBe(true);
+      expect(ride(far)).toMatchObject({ vehicleId: "muni:6600", startAt: T + 300, endAt: T + 900, predicted: false });
+      expect(ride(far).short).toBeUndefined();
+    } finally {
+      setBuses([]);
+    }
   });
 });
