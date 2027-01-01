@@ -29,13 +29,14 @@ export interface ScheduleData {
   lines: Record<string, { stops: string[]; runs: Packed[] }>;
 }
 
+const dates = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" });
 const STEP = 10;
 /** A day's last trips run into the next morning. */
 const DAY = 36 * 3600;
 /** A prediction further than this from every day's run of the trip is for none of them. */
 const FAR = 2 * 3600;
 
-interface Pattern { direction: number; stops: string[]; /** Seconds from the first stop to each. */ offsets: number[][] }
+interface Pattern { direction: number; stops: string[]; /** Those that it calls at more than once. */ twice: string[]; /** Seconds from the first stop to each. */ offsets: number[][] }
 interface Trip { pattern: Pattern; offsets: number[]; start: number; services: number[] }
 interface Line { byId: Map<number, Trip[]>; trips: Trip[] }
 
@@ -62,9 +63,11 @@ export class MuniSchedule {
     const packed = Object.hasOwn(this.data.lines, name) ? this.data.lines[name]! : null;
     line = packed && { byId: new Map(), trips: [] };
     for (const [direction, stops, profiles, trips] of packed?.runs ?? []) {
+      const calls = unpack(stops).map((i) => packed!.stops[i]!);
       const pattern: Pattern = {
         direction,
-        stops: unpack(stops).map((i) => packed!.stops[i]!),
+        stops: calls,
+        twice: new Set(calls).size < calls.length ? calls.filter((c, i) => calls.indexOf(c) !== i) : [],
         offsets: profiles.map((p) => {
           let s = 0;
           return [0, ...unpack(p).map((step) => (s += step * STEP))];
@@ -93,17 +96,17 @@ export class MuniSchedule {
    * The run that a prediction is for. Muni gives a trip that leaves after midnight the next day's date, though its
    * schedule counts it with the day before, so the day is the one whose times are nearest.
    */
-  find(line: string, tripId: string, stopId: string, sequence: number | null, time: number): Run | null {
+  find(line: string, tripId: string, stopId: string, sequence: number | null, time: number): (Run & { /** When it is due at that stop. */ due: number }) | null {
     const id = number(tripId);
-    let best: Run | null = null, off = FAR;
+    let best: (Run & { due: number }) | null = null, off = FAR;
     for (const trip of (id && this.line(line)?.byId.get(Number(id))) || []) {
       const { stops } = trip.pattern;
       const i = sequence !== null && stops[sequence - 1] === stopId ? sequence - 1 : stops.indexOf(stopId);
       if (i < 0) continue;
       for (const [base, services] of this.days(time - FAR, time + FAR)) {
         if (!trip.services.some((s) => services.includes(s))) continue;
-        const start = base + trip.start, away = Math.abs(start + trip.offsets[i]! - time);
-        if (away < off) [best, off] = [{ trip, start }, away];
+        const start = base + trip.start, due = start + trip.offsets[i]!, away = Math.abs(due - time);
+        if (away < off) [best, off] = [{ trip, start, due }, away];
       }
     }
     return best;
@@ -122,9 +125,10 @@ export class MuniSchedule {
     return out;
   }
 
-  /** Whether a run is that of a trip id. */
-  is(line: string, tripId: string, { trip }: Run): boolean {
-    return !!this.line(line)?.byId.get(Number(number(tripId)))?.includes(trip);
+  /** Whether a run is that of a trip id on a date, YYYYMMDD or "" for any. Muni gives one after midnight either day's. */
+  is(line: string, tripId: string, date: string, { trip, start }: Run): boolean {
+    if (!this.line(line)?.byId.get(Number(number(tripId)))?.includes(trip)) return false;
+    return !date || [start, start - trip.start + 43_200].some((t) => dates.format(t * 1000).replaceAll("-", "") === date);
   }
 
   names(): string[] {

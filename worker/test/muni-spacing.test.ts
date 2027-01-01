@@ -92,7 +92,7 @@ describe("one feed", () => {
 
   it("finds two that run together and the gap ahead of them", () => {
     const { late, bunches, gaps } = see(service(T, { 4: { late: 8 } }));
-    expect(bunches).toEqual([{ line: "9", direction: 0, stopId: "b", first: { tripId: "104_M1", vehicleId: "muni:v4" }, second: { tripId: "105_M1", vehicleId: "muni:v5" }, seconds: 120, usual: 600, starts: true }]);
+    expect(bunches).toEqual([{ line: "9", direction: 0, stopId: "b", first: { tripId: "104_M1", vehicleId: "muni:v4" }, second: { tripId: "105_M1", vehicleId: "muni:v5" }, at: START + 53 * MIN, seconds: 120, usual: 600, starts: true }]);
     expect(ids(gaps)).toEqual(["103 104"]);
     expect(gaps[0]).toMatchObject({ seconds: 1080, usual: 600, starts: true });
     expect(late).toMatchObject([{ tripId: "104_M1", seconds: 480, starts: true }]);
@@ -110,6 +110,36 @@ describe("one feed", () => {
     expect(see(service(T, { 5: { hide: "c" } })).gaps).toEqual([]);
   });
 
+  it("looks for one that isn't reported as far as the predictions reach", () => {
+    // 104 comes after 105 was due, and nobody knows where 105 is.
+    expect(see(service(T, { 4: { late: 12 }, 5: null })).gaps).toEqual([]);
+    // The one behind is so late that the next, due before it, isn't accounted for.
+    expect(see(service(T, { 4: null, 5: { late: 12 }, 6: null })).gaps).toEqual([]);
+  });
+
+  it("takes a cancellation for its own day only", () => {
+    const cancelled = (startDate: string) => see([...service(T, { 5: null }), { trip: { tripId: "105", routeId: "9", directionId: 0, startDate, relationship: 3 }, stops: [] }]).gaps.length;
+    expect([cancelled("20261212"), cancelled("20261213"), cancelled("")]).toEqual([1, 0, 1]);
+  });
+
+  it("doesn't count on a vehicle that hasn't been heard of", () => {
+    const old = { ...trip(5, T, { hide: "b" }), timestamp: T - 3000 };
+    expect(see([...service(T, { 4: { late: 8 }, 5: null }), old]).bunches).toEqual([]);
+    expect(see([...service(T, { 5: null }), { ...trip(5, T), timestamp: T - 3000 }]).gaps).toEqual([]);
+  });
+
+  it("doesn't bunch a vehicle with itself", () => {
+    expect(see(service(T, { 4: { late: 8, vehicleId: "v5" } })).bunches).toEqual([]);
+  });
+
+  it("measures a loop by the call it is at", () => {
+    const loop = line(10), run = loop.lines["9"]!.runs[0]!;
+    // It calls at b again in place of g.
+    run[1] = pack([0, 1, 2, 3, 4, 5, 1, 7, 8, 9]);
+    const trips = service(T).map((t) => ({ ...t, stops: t.stops.map((s) => ({ ...s, stopId: s.stopId === "g" ? "b" : s.stopId })) }));
+    expect(see(trips, new MuniSchedule(loop))).toEqual({ late: [], bunches: [], gaps: [] });
+  });
+
   it("leaves vehicles that wait at the end of a line together out of the bunches", () => {
     expect(see(service(T, { 6: { late: 9 } })).bunches).toEqual([]);
   });
@@ -117,6 +147,8 @@ describe("one feed", () => {
   it("says nothing of two that are scheduled as a pair, or of a line that runs every two hours", () => {
     const paired = new MuniSchedule(line(20, 12, [41]));
     const t = (n: number, m: number): EncTripUpdate => ({ ...trip(0, T, { late: m, id: `${100 + n}`, vehicleId: `p${n}` }) });
+    // The one in front is two minutes late, so they swap places.
+    expect(see([t(1, 20), t(2, 42), t(3, 41), t(4, 60)], paired).bunches).toEqual([]);
     const { bunches, gaps } = see([t(1, 20), t(2, 40), t(3, 41), t(4, 60), t(5, 80)].filter((x) => x.stops.length), paired);
     expect([bunches, gaps]).toEqual([[], []]);
     expect(see([trip(0, T, { every: 120, late: 40 }), trip(1, T, { every: 120 })], new MuniSchedule(line(120, 4)))?.gaps ?? []).toEqual([]);
@@ -147,6 +179,12 @@ describe("feed after feed", () => {
     expect(got.bunches).toMatchObject([{ since: T, seconds: 120 }]);
     expect(got.bunches[0]).not.toHaveProperty("sure");
     expect(got.late).toMatchObject([{ tripId: "104_M1", since: T }]);
+  });
+
+  it("takes old predictions with a new time on them for the same ones", () => {
+    const old = (now: number) => decodeFeed(encodeFeed(now, { tripUpdates: service(T, LATE).map((t) => ({ ...t, timestamp: T })) }));
+    const state = follow(follow(nothingObserved(), old(T), T, schedule), old(T + 240), T + 240, schedule);
+    expect(told(state, T + 240, 600)).toMatchObject({ time: T, late: [], bunches: [], gaps: [] });
   });
 
   it("starts again after a silence", () => {

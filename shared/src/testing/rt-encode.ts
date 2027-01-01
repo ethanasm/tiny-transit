@@ -51,6 +51,7 @@ export interface EncTrip {
 export interface EncTripUpdate {
   trip: EncTrip;
   vehicleId?: string;
+  timestamp?: number;
   /** Relationship 1 is skipped. */
   stops: { stopId: string; arrival?: number; departure?: number; relationship?: number; sequence?: number }[];
 }
@@ -136,6 +137,7 @@ export function encodeFeed(timestamp: number, opts: { tripUpdates?: EncTripUpdat
       u.msg(2, stu);
     }
     if (tu.vehicleId) u.msg(3, new Writer().string(1, tu.vehicleId));
+    if (tu.timestamp !== undefined) u.uint(4, tu.timestamp);
     feed.msg(2, new Writer().string(1, `e${n++}`).msg(3, u));
   }
   for (const v of opts.vehicles ?? []) {
