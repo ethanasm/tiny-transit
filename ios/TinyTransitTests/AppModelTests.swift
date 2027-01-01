@@ -208,6 +208,21 @@ struct AppModelTests {
     #expect(next.recents == m.recents)
   }
 
+  @Test func signingOutForgetsTheRecentPlacesAndTheLastTrip() async throws {
+    let d = freshDefaults()
+    let m = try await model(launch: [:], defaults: d)
+    m.setTrip(from: try #require(m.place("powell")), to: try #require(m.place("castro")))
+    // Kept by an older version, and not read yet.
+    d.set("[\"church\"]", forKey: Recents.marketKey)
+    #expect(!m.recents.isEmpty)
+    let ended = try #require(m.access.ended)
+    ended()
+    #expect(m.recents.isEmpty)
+    let next = try await model(launch: [:], defaults: d)
+    #expect(next.recents.isEmpty)
+    #expect(next.dest == nil)
+  }
+
   @Test func serviceFiltersApplyBeforeRankingAndLeaveActiveRidesIntact() async throws {
     let m = try await model(launch: ["from": "powell", "to": "embarcadero"], defaults: freshDefaults())
     await m.store.tick()

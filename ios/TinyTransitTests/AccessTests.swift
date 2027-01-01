@@ -307,6 +307,23 @@ struct AccessTests {
     #expect(access.currentPass() == nil && access.locked)
   }
 
+  @Test func onlyASessionThatEndsSaysSo() async throws {
+    let server = Server(["GET /api/account": (200, Self.member), "POST /api/auth/sign-out": (503, "{}"), "POST /api/pass": (402, "{}")])
+    let (access, vault) = access(server, token: "t")
+    var ends = 0
+    access.ended = { ends += 1 }
+    await #expect(throws: (any Error).self) { try await access.signOut() }
+    #expect(ends == 0 && vault.token == "t")
+    server.answer("POST /api/auth/sign-out", 200)
+    try await access.signOut()
+    #expect(ends == 1 && vault.token == nil)
+    // The server ended it, as after signing out everywhere.
+    vault.token = "u"
+    server.answer("GET /api/account", 200, Self.stranger)
+    await access.loadAccount()
+    #expect(ends == 2)
+  }
+
   @Test func plansWaitForTheAccount() async {
     let (access, _) = access(Server(["GET /api/account": (503, "{}")]), token: "t")
     await #expect(throws: ShopError.offline) { try await access.plans() }

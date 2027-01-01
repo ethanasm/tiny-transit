@@ -243,7 +243,9 @@ for either yet. A bus too far ahead to be predicted comes from
 `shared/data/city-timetable.json`, which neither app loads until then. Rebuild it
 from the same 511 file whenever `bus.json` or Muni's schedule changes, after
 `muni-stops.py`. A line whose stops changed is left out until it is, a test fails,
-and past the last day of the schedule there are no timetable buses at all.
+and past the last day of the schedule there are no timetable buses at all. It
+stops if a trip has a stop where riders can't board or can't get off: the planner
+doesn't know about those, and Muni's feed had none on 2027-01-01.
 
 ```sh
 python3 tools/city/timetable.py .local/coverage/SF.zip

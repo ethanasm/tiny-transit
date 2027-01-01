@@ -83,6 +83,12 @@ def place(calls, places):
     return out
 
 
+def restricted(sequence):
+    """A trip's stops, in order, where nobody can board or nobody can get off. At its first and last that changes nothing."""
+    ordered = sorted(sequence)
+    return [c for i, c in enumerate(ordered) if (i < len(ordered) - 1 and c[3] != "0") or (i and c[4] != "0")]
+
+
 def compile_times(routes, codes, feed):
     lists = {r["line"]: r["stops"] for r in routes if r.get("stops") and ":" not in r["line"]}
     code = {s["stop_id"]: s["stop_code"] for s in rows(feed, "stops")}
@@ -94,8 +100,15 @@ def compile_times(routes, codes, feed):
     trips = {t["trip_id"]: t for t in rows(feed, "trips") if t["route_id"] in lists}
     calls = defaultdict(list)
     for r in rows(feed, "stop_times"):
-        if r["trip_id"] in trips and (r["pickup_type"], r["drop_off_type"]) != ("1", "1"):
-            calls[r["trip_id"]].append((int(r["stop_sequence"]), code[r["stop_id"]], seconds(r["departure_time"])))
+        # No value means a regular stop, as 0 does. 2 and 3 have to be arranged, which the planner can't do.
+        kinds = (r.get("pickup_type") or "0", r.get("drop_off_type") or "0")
+        if r["trip_id"] in trips and kinds != ("1", "1"):
+            calls[r["trip_id"]].append((int(r["stop_sequence"]), code[r["stop_id"]], seconds(r["departure_time"]), *kinds))
+    # Neither the timetable nor Muni's predictions tell the planner about these, so it would send riders there.
+    found = Counter((trips[tid]["route_id"], c[1]) for tid, sequence in calls.items() for c in restricted(sequence))
+    if found:
+        raise SystemExit("Riders can't always board or get off here, and the trip planner doesn't know that. Teach it first:\n" +
+                         "\n".join(f"{line} at stop {stop}: {n} trips" for (line, stop), n in sorted(found.items())))
     days = service_days(rows(feed, "calendar"), rows(feed, "calendar_dates"))
     services = sorted({s for _, each in days for s in each})
     runs = defaultdict(lambda: defaultdict(list))
@@ -105,7 +118,7 @@ def compile_times(routes, codes, feed):
         if t["service_id"] not in services:
             continue
         line, direction = t["route_id"], int(t["direction_id"])
-        at = place([(c, s) for _, c, s in sorted(sequence)], places[line, direction])
+        at = place([(c, s) for _, c, s, *_ in sorted(sequence)], places[line, direction])
         if len(at) < 2:
             continue
         steps = [round(s / STEP) for _, s in at]

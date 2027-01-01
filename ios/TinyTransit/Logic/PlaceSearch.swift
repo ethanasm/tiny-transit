@@ -123,6 +123,11 @@ enum Recents {
     return next
   }
 
+  /// Includes the lists from before one search covered both maps.
+  static func clear(_ store: KeyValueStore) {
+    for key in [key, marketKey, cityKey] { store.set(nil, forKey: key) }
+  }
+
   private static func decode<T: Decodable>(_ type: [T].Type, _ data: Data?) -> [T] {
     data.flatMap { try? JSONDecoder().decode(type, from: $0) } ?? []
   }

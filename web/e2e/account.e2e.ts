@@ -329,6 +329,57 @@ test("someone who turned back from paying isn't thanked later", async ({ page })
   expect(await page.evaluate(() => localStorage.getItem("tt-paying"))).toBeNull();
 });
 
+const PLACES = "tiny-transit:recent-places";
+const visited = [{ name: "555 Market St", detail: "Address", x: 1010, y: 400 }, "powell"];
+const kept = (page: Page) => page.evaluate((key) => localStorage.getItem(key), PLACES);
+const recent = (page: Page) => page.getByRole("button", { name: /555 Market St/ });
+
+test("signing out takes the recent places with it, here and in another tab, once it has worked", async ({ page, context }) => {
+  const leave = { status: 503, json: {} };
+  const extra = { "/api/auth/sign-out": leave };
+  await server(page, member, extra);
+  await page.goto("/?signin=ok");
+  await expect(page.getByRole("button", { name: "Account", exact: true })).toBeVisible();
+  await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [PLACES, JSON.stringify(visited)]);
+  await page.goto("/");
+  await expect(recent(page).first()).toBeVisible();
+  const other = await context.newPage();
+  await server(other, member);
+  await other.goto("/");
+  await expect(recent(other).first()).toBeVisible();
+
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await dialog(page).getByRole("button", { name: "Sign out" }).click();
+  await expect(dialog(page)).toContainText("Couldn’t sign out.");
+  // Still theirs, also after a normal reload.
+  await other.reload();
+  await expect(recent(other).first()).toBeVisible();
+
+  leave.status = 200;
+  await dialog(page).getByRole("button", { name: "Sign out" }).click();
+  await expect.poll(() => kept(page).catch(() => "loading")).toBeNull();
+  await expect(recent(page)).toHaveCount(0);
+  await expect(recent(other)).toHaveCount(0);
+  // Nor does the next person see them.
+  await page.goto("/?signin=ok");
+  await expect(page.getByRole("button", { name: "Account", exact: true })).toBeVisible();
+  await expect(recent(page)).toHaveCount(0);
+});
+
+test("a session that ended by itself takes the recent places too, and someone never signed in keeps theirs", async ({ page }) => {
+  await server(page, signedOut);
+  await page.goto("/");
+  const set = (key: string, value: string) => page.evaluate(([k, v]) => localStorage.setItem(k!, v!), [key, value]);
+  await set(PLACES, JSON.stringify(visited));
+  await page.goto("/?signin=cancelled");
+  await expect(dialog(page)).toContainText("cancelled");
+  expect(await kept(page)).not.toBeNull();
+  await set("tt-account", "1");
+  await page.goto("/");
+  await expect.poll(() => kept(page)).toBeNull();
+  await expect(recent(page)).toHaveCount(0);
+});
+
 test("deleting an account takes a second step and says what is lost", async ({ page }) => {
   const apple = { ...member.subscriptions[0], store: "app_store" };
   const calls = await server(page, { ...member, subscriptions: [...member.subscriptions, apple] });
@@ -341,8 +392,10 @@ test("deleting an account takes a second step and says what is lost", async ({ p
   await dialog(page).getByRole("button", { name: "Keep my account" }).click();
   await expect(dialog(page).getByRole("heading", { name: "Your account" })).toBeVisible();
   await dialog(page).getByRole("button", { name: "Delete account" }).click();
+  await page.evaluate((key) => localStorage.setItem(key, "[\"powell\"]"), "tiny-transit:recent-places");
   await dialog(page).getByRole("button", { name: "Delete account" }).click();
   await expect.poll(() => calls).toContain("DELETE /api/account");
+  await expect.poll(() => kept(page).catch(() => "loading")).toBeNull();
 });
 
 test("someone who pays elsewhere gets the live map on coming back", async ({ page }) => {

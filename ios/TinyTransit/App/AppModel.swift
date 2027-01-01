@@ -157,6 +157,7 @@ final class AppModel {
     self.launch = launch ?? ["from", "to"].reduce(into: [:]) { out, k in
       if let v = args[k] as? String { out[k] = v }
     }
+    access.ended = { [weak self] in self?.forgetPlaces() }
   }
 
   var opensAllSF: Bool {
@@ -348,6 +349,14 @@ final class AppModel {
 
   func remember(_ used: [SearchPlace]) {
     recents = Recents.save(defaults, recents: recents, used: used)
+  }
+
+  /// Where someone has been is not for whoever uses this iPhone next. A trip on the screen stays until it is closed.
+  func forgetPlaces() {
+    Recents.clear(defaults)
+    recents = []
+    defaults.removeObject(forKey: Self.savedFromKey)
+    defaults.removeObject(forKey: Self.savedToKey)
   }
 
   /// A station's Departures in the search: its board, with the map on it.
