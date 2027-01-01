@@ -64,17 +64,17 @@ const waiting = (trip: Trip): Trip => ({
 const unconfirmed = (trip: Trip): Trip => ({ ...trip, legs: trip.legs.map(l => l.kind === "ride" ? { ...l, predicted: false } : l) });
 
 /**
- * The same way on a later vehicle, with the rest of the trip after it. Only on vehicles that are all in sight: `follow`
- * doesn't know which feeds can be trusted to list every train, so its guess at a wait can beat what `trips` knows.
+ * The same way on a later vehicle, with the rest of the trip after it. Not with a wait for a BART train that its feed
+ * would list: `follow` doesn't know which feeds work, so its guess at the wait can beat what `trips` knows.
  */
-function onLater(trip: Trip, vehicles: Vehicle[], now: number): Trip[] {
+function onLater(trip: Trip, vehicles: Vehicle[], now: number, known?: Working): Trip[] {
   const [ride] = rides(trip);
   return (ride?.later ?? []).flatMap((boarding, i, all) => {
     if (!boarding.vehicleId) return [];
     const next = follow(waiting({
       ...trip, legs: trip.legs.map(l => l === ride ? { ...l, ...boarding, scheduled: undefined, later: all.slice(i + 1) } : l),
     }), 0, false, vehicles, now);
-    return rides(next).every(seen) && rides(next)[0]!.vehicleId === boarding.vehicleId ? [next] : [];
+    return rides(next).every(l => seen(l) || !(l.mode === "bart" && known?.bart)) && rides(next)[0]!.vehicleId === boarding.vehicleId ? [next] : [];
   });
 }
 
@@ -82,11 +82,12 @@ function onLater(trip: Trip, vehicles: Vehicle[], now: number): Trip[] {
 function held(trip: Trip, here: Place | null, now: number): Trip | null {
   const [ride] = rides(trip), first = trip.legs[0]!;
   if (!ride || !seen(ride)) return null;
-  if (first === ride) return ride.startAt! >= now ? trip : null;
+  const minutes = Math.max(0, Math.round((trip.legs.at(-1)!.endAt! - now) / 60));
+  if (first === ride) return ride.startAt! >= now ? { ...trip, minutes } : null;
   const walk = here ? follow(waiting(trip), 0, false, [], now, here).legs[0]! : first;
   const startAt = ride.startAt! - (walk.minutes + (ride.platform ?? 0)) * 60;
   return startAt < now ? null : {
-    ...trip, minutes: Math.max(0, Math.round((trip.legs.at(-1)!.endAt! - now) / 60)), walking: trip.walking - first.minutes + walk.minutes,
+    ...trip, minutes, walking: trip.walking - first.minutes + walk.minutes,
     legs: trip.legs.map((l, i) => i ? l : { ...walk, startAt, endAt: startAt + walk.minutes * 60 }),
   };
 }
@@ -98,7 +99,8 @@ function held(trip: Trip, here: Place | null, now: number): Trip | null {
 export function commuteNow(commute: Commute, here: Place | null, vehicles: Vehicle[], now: number,
   { known, down = false, before, buses = false }: { known?: Working; down?: boolean; before?: CommuteNow; buses?: boolean } = {}): CommuteNow {
   const from = commute.from === "here" ? here : placeOf(commute.from), to = placeOf(commute.to);
-  if (from && metres([from, to]) <= APART) return { state: "there" };
+  // Two saved places are never this close, but on a steep slope the map can draw them so.
+  if (commute.from === "here" && from && metres([from, to]) <= APART) return { state: "there" };
   const answer = (ways: Way[]): CommuteNow => {
     const [first, ...others] = ways;
     if (!first) return { state: "none" };
@@ -120,7 +122,7 @@ export function commuteNow(commute: Commute, here: Place | null, vehicles: Vehic
   const found = (buses ? journeys : trips)(from, to, vehicles, now, commute.avoid, known);
   const reported = new Map<string, number>();
   for (const v of vehicles) reported.set(v.id, Math.max(v.time, reported.get(v.id) ?? 0));
-  return answer([...found, ...(found[0] ? onLater(found[0], vehicles, now) : [])].map(trip => {
+  return answer([...found, ...(found[0] ? onLater(found[0], vehicles, now, known) : [])].map(trip => {
     const times = rides(trip).flatMap(l => reported.get(l.vehicleId) ?? []);
     return way(down ? unconfirmed(trip) : trip, times.length ? Math.min(...times) : undefined);
   }));

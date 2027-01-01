@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
-import { commuteEnd, commuteNow, type CommuteNow, locate, search, setBuses, setTimetable, type Vehicle } from "./city-planner";
+import { commuteEnd, commuteNow, type CommuteNow, locate, routeKey, search, setBuses, setTimetable, type Vehicle } from "./city-planner";
 import { network, point, project, unproject } from "./city-places";
 import type { Commute } from "./commutes";
 
@@ -58,6 +58,16 @@ describe.each([false, true])("commutes across a recorded morning, with buses: %s
     }
   });
 
+  it("offers a later vehicle whose change isn't in sight, but not where BART would list it", () => {
+    const unseen = all.flatMap(c => c.next ? [c.next] : []).filter(n => n.confidence!.arrive === "guess");
+    expect(unseen.length).toBeGreaterThan(0);
+    for (const c of all) {
+      // Ways of `trips` own know about BART. Only the later vehicles of the same way are in question.
+      const way = c.next && ridden(c.next.trip);
+      if (way && routeKey(c.next!.trip) === routeKey(c.trip)) expect(way.some(l => l.mode === "bart" && !l.vehicleId)).toBe(false);
+    }
+  });
+
   it("keeps every time through an outage, timetable buses included", () => {
     const soon = morning + 20, held = all.filter(c => (c.leaveAt ?? 0) >= soon);
     expect(held.length).toBeGreaterThan(20);
@@ -66,6 +76,7 @@ describe.each([false, true])("commutes across a recorded morning, with buses: %s
       const now = going(commuteNow(c.commute, null, [], soon, { known, buses, down: true, before: c }));
       expect([now.leaveAt, now.arriveAt, now.next?.leaveAt, now.next?.arriveAt, now.updated])
         .toEqual([c.leaveAt, c.arriveAt, c.next?.leaveAt, c.next?.arriveAt, c.updated]);
+      expect(now.trip.minutes).toBe(Math.round((c.arriveAt - soon) / 60));
       expect([now.confidence!.leave, now.confidence!.arrive]).not.toContain("live");
     }
   });
@@ -119,6 +130,14 @@ describe("a commute now", () => {
   it("asks for a place, or says that the rider is there", () => {
     expect(commuteNow(work, null, [first], now)).toEqual({ state: "locate" });
     expect(commuteNow(work, { ...ferry, name: "My location" }, [first], now)).toEqual({ state: "there" });
+  });
+
+  it("never takes two saved places for one, however close a slope draws them", () => {
+    const [a, b] = [{ name: "A", detail: "", lat: 37.76, lon: -122.44 }, { name: "B", detail: "", lat: 37.76, lon: -122.44 + 41 / 87_800 }];
+    for (let lat = 37.75; lat < 37.765; lat += 0.001) {
+      const near: Commute = { ...work, from: { ...a!, lat }, to: { ...b!, lat: lat + 0.0002 } };
+      expect(commuteNow(near, null, [], now).state).not.toBe("there");
+    }
   });
 
   it("calls a vehicle nobody can see a guess, with no time to leave", () => {
