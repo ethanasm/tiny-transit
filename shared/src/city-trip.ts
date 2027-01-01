@@ -360,7 +360,8 @@ export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehi
       const off = buses && i === step ? legs.slice(0, i).filter(l => l.kind === "ride").at(-1) : undefined;
       // Off a train, the way up to the street comes first. Out there already, it is behind the rider.
       const up = off && !(here && metres([here, off.path.at(-1)!]) > PLATFORM) ? stairs(off, "end") : 0;
-      clock = walking ? Math.max(clock, legs[i]!.endAt! + up) : clock + onFoot(legs, i) + up;
+      // On a trip with a bus, the times of a later walk are from before this report.
+      clock = walking && (!buses || i === step) ? Math.max(clock, legs[i]!.endAt! + up) : clock + onFoot(legs, i) + up;
       continue;
     }
     const on = onRun(leg);

@@ -106,8 +106,9 @@ export function busesOf(trip: Trip, vehicles: Vehicle[], now: number) {
     own(leg: Leg): (Own & Partial<Times>) | undefined {
       if (!leg.vehicleId) {
         if (!leg.scheduled || leg.startAt === undefined) return;
-        const on = onRoute(leg), off = (f: Found) => Math.abs(starts(f) - leg.startAt!);
-        const [found] = between(leg, -Infinity).filter(f => f.sailing.run === on?.run && off(f) <= SAME)
+        // By the trip's own order of stops, as a branch's come last in the route's list.
+        const off = (f: Found) => Math.abs(starts(f) - leg.startAt!);
+        const [found] = between(leg, -Infinity).filter(f => f.sailing.line === leg.line && off(f) <= SAME)
           .sort((a, b) => Number(a.sailing.scheduled) - Number(b.sailing.scheduled) || off(a) - off(b));
         return found && times(found);
       }
