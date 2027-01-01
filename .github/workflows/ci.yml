@@ -26,6 +26,15 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Keep the map metadata and fixtures. Only the build and browser
+          # jobs below need the generated SF tiles. Match codeql.yml.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/web/public/sf/z[0-6]/[0-9]*_[0-9]*.jpg
+            !/web/public/sf/z[0-6]/[0-9]*_[0-9]*.webp
+            */
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
