@@ -36,7 +36,7 @@ export interface TrackedTrip {
   card?: Card;
   /** Updates sent so far. */
   sent: number;
-  /** When it ends if no train comes into sight. */
+  /** When it ends if the train that the rider waits for doesn't come into sight. */
   giveUp?: number;
 }
 
@@ -246,7 +246,7 @@ export class TripPushes {
     let why: string | undefined, waiting = false;
     try {
       const { vehicles, stale } = await this.deps.trains(now, trips.some((t) => t.trip.legs.some((l) => l.mode === "train")));
-      const { advance, cardOf, contentState, finished, giveUp, worthTelling } = await import("./trip-card");
+      const { advance, cardOf, contentState, finished, giveUp, waitsBlind, worthTelling } = await import("./trip-card");
       const due: { trip: TrackedTrip; urgent: boolean; over: boolean }[] = [];
       for (const was of trips) {
         try {
@@ -260,7 +260,8 @@ export class TripPushes {
             continue;
           }
           const next: TrackedTrip = { ...was, trip: behind ? was.trip : bare(trip), progress, card };
-          if (!card.guess) delete next.giveUp;
+          // Only while the ride that the rider waits for now is the one out of sight.
+          if (!waitsBlind(card)) delete next.giveUp;
           else if (!behind) next.giveUp ??= giveUp(card);
           const over = finished(trip, progress, vehicles, now) || now >= (next.giveUp ?? Infinity);
           const tell = behind ? null : worthTelling(has, card, now);

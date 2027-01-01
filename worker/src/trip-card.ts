@@ -89,6 +89,9 @@ export function advance(trip: Trip, progress: Progress, vehicles: Vehicle[], now
 /** When a ride is over. One whose train runs late is not, even past its time. */
 const over = (leg: Leg) => Math.max(leg.endAt ?? 0, ...(leg.calls ?? []).slice(-1).map(passed));
 
+/** Whether there is no train in sight for the ride that the rider waits for now. */
+export const waitsBlind = (card: Card) => !!card.guess && card.now.unit === "to arrive";
+
 /** When to give up on a trip whose next train never came into sight, from the first arrival guessed. */
 export const giveUp = (card: Card) => card.arrive + LATE;
 

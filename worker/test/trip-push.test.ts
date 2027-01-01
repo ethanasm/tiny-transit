@@ -273,6 +273,24 @@ describe("what the phone is told", () => {
     expect(last().body.aps.event).toBe("end");
   });
 
+  it("isn't that it is over while a late train is on its way, with none in sight for the change", async () => {
+    const yellow = { ...RIDE, from: "Powell", to: "Glen Park", line: "Yellow", mode: "bart", destination: "Millbrae", vehicleId: "", startAt: undefined, endAt: T + 2000, calls: undefined };
+    pushes.track(tracked({}, { legs: [LEGS[0], RIDE, yellow] }));
+    const LATE = 2100;
+    for (let t = 30; t < 960 + LATE; t += TICK) {
+      // Later and later, as a stuck train is.
+      vehicles = [train(Math.min(LATE, t * 2))];
+      expect(await tick(T + t)).toBe(TICK);
+    }
+    expect(store.get("hash")!.progress).toMatchObject({ step: 1, aboard: true });
+    // Off it, the wait for the change has its own end.
+    let t = 960 + LATE;
+    while (await tick(T + t)) t += TICK;
+    expect(t).toBeGreaterThan(960 + LATE + 600);
+    expect(last().body.aps.event).toBe("end");
+    expect(t).toBeLessThan(960 + LATE + 2400);
+  });
+
   it("asks for Caltrain only for a trip with one", async () => {
     pushes.track(tracked({}, { legs: [{ ...RIDE, mode: "train", line: "Caltrain", from: "22nd Street", to: "San Francisco" }] }));
     await tick(T + 30);
