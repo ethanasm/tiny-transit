@@ -57,7 +57,7 @@ const MOVED = 1;
 const REST_MS = 200, AT_RIDER = 10, AT_RIDER_PX = 30;
 
 /** Where the map was before the list became a strip, and where that put it. */
-interface Lifted { from: Spot; to: Spot }
+interface Lifted { from: Spot; scale: number; to: Spot }
 /** A view as it was left, and what was pressed there, which gets the focus back. */
 interface Step { view: View; spot: Spot; scale: number; touches: number; framed: boolean; scroll: [number, number]; expanded: boolean; small?: boolean; lifted?: Lifted; settled?: Point; origin: string }
 /** What the browser's history has for each view. `forgotten` is when it was last cleared of a rider's places. */
@@ -828,6 +828,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
   }
   function remember() { history.replaceState(saved(stepNow("")), ""); }
   function open(next: View, asStrip = next.is === "home" && homeSmall) {
+    // What is opened at its usual height leaves the map as it was before the strip, but for a trip, which is framed.
+    const still = asStrip || framing ? undefined : unlifted();
     view = next;
     small = asStrip;
     scrolled = [0, 0];
@@ -839,6 +841,10 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
     panel.textContent = "";
     update(true);
     panel.scrollTop = sheet.scrollTop = 0;
+    if (!still) return;
+    map.fit();
+    map.camera.put(still.from, still.scale);
+    map.queue();
   }
   /** To a view that there is no way back from, as what was before it is over. */
   function leave(next: View) {
@@ -937,30 +943,34 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
   }
   const overMap = () => getComputedStyle(sheet).getPropertyValue("--layout").trim() !== "rail";
   const isStrip = () => small && overMap();
+  /** Where the map was before the strip, if nobody moved it since. */
+  function unlifted() {
+    const { x, y, zoom } = map.camera.spot;
+    return lifted && Math.hypot(lifted.to.x - x, lifted.to.y - y) < 0.01 && Math.abs(lifted.to.zoom - zoom) < 0.0001 ? lifted : undefined;
+  }
   /** Makes the list a strip, or brings it back. The map stays where it is, but for what camera.hold() says, and so does what the list is about. */
   function shrink(to: boolean) {
     if (to === small) return;
     if (to) scrolled = [panel.scrollTop, sheet.scrollTop];
     small = to;
     if (view.is === "home") homeSmall = to;
-    const { camera } = map, was = camera.spot;
-    // Nobody moved the map since.
-    const still = !to && lifted && Math.hypot(lifted.to.x - was.x, lifted.to.y - was.y) < 0.01 && Math.abs(lifted.to.zoom - was.zoom) < 0.0001 ? lifted.from : undefined;
+    const { camera } = map, { spot: was, scale } = camera;
+    const still = to ? undefined : unlifted();
     render();
     // A point that is being chosen is the middle, which stays the middle. So does that of a map that the rider moved, as the list comes up over the rest.
     map.fit(to && !map.scene.choosing);
-    if (still) camera.spot = still;
-    lifted = to ? { from: was, to: camera.spot } : undefined;
+    if (still) camera.put(still.from, still.scale);
+    lifted = to ? { from: was, scale, to: camera.spot } : undefined;
     if (settled) settled = { x: settled.x + camera.spot.x - was.x, y: settled.y + camera.spot.y - was.y };
     map.queue();
     if (!to) [panel.scrollTop, sheet.scrollTop] = scrolled;
     remember();
   }
-  /** What is open already comes back up when it is asked for again. */
-  const orRaise = (ask: () => void) => {
-    const was = view;
-    ask();
-    if (view === was && view.is !== "home") shrink(false);
+  /** What is open as a strip comes back up when it is asked for again. */
+  const orRaise = (is: View["is"], ask: () => void) => {
+    if (view.is !== is || !isStrip()) return ask();
+    shrink(false);
+    focusOn("");
   };
 
   // ---------- dialogs ----------
@@ -999,12 +1009,12 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
     dialog.querySelector<HTMLElement>("[data-plan]")!.onclick = () => {
       dialog.close();
       if (guest) offer("h-layers");
-      else orRaise(() => plans.plan("h-layers"));
+      else orRaise("plan", () => plans.plan("h-layers"));
     };
     dialog.querySelector<HTMLElement>("[data-commutes]")!.onclick = () => {
       dialog.close();
       if (guest) offer("h-layers");
-      else orRaise(() => { if (view.is !== "commutes") commutes.all("h-layers"); });
+      else orRaise("commutes", () => { if (view.is !== "commutes") commutes.all("h-layers"); });
     };
     const list = dialog.querySelector<HTMLElement>("[data-list]");
     if (list) list.onclick = () => {
@@ -1122,7 +1132,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
       // The list is where it was, also where that is further down than the title.
       panel.querySelector("h1")!.focus({ preventScroll: true });
     },
-    "h-find": showSearch, "h-account": () => orRaise(openAccount), "h-layers": showLayers, "h-in": () => zoom(STEP), "h-out": () => zoom(1 / STEP), "h-pin": () => screen().pressPin?.(view),
+    "h-find": showSearch, "h-account": () => orRaise("account", openAccount), "h-layers": showLayers, "h-in": () => zoom(STEP), "h-out": () => zoom(1 / STEP), "h-pin": () => screen().pressPin?.(view),
     "h-locate": () => {
       if (map.scene.journey) {
         map.frame();

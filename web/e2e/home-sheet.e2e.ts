@@ -188,12 +188,52 @@ test("what is open as a strip comes back when it is asked for again", async ({ p
   await expect(page.locator("#h-query")).toBeFocused();
   await expect(strip(page)).toBeHidden();
   await page.goBack();
+  for (const button of ["#h-account", "[data-plan]"]) {
+    const press = async () => {
+      if (button === "[data-plan]") await page.locator("#h-layers").click();
+      await page.locator(button).click();
+    };
+    await press();
+    await less(page);
+    const pages = await page.evaluate(() => history.length);
+    await press();
+    await expect(strip(page)).toBeHidden();
+    expect(await page.evaluate(() => history.length)).toBe(pages);
+    await page.goBack();
+    await expect(title(page)).toContainText("Nearby stops");
+  }
   for (const n of [1, 2]) {
     await page.locator("#h-layers").click();
     await page.locator("[data-commutes]").click();
     await expect(title(page)).toHaveText("Saved commutes");
     if (n === 1) await less(page);
   }
+});
+
+test("what is opened from the strip leaves the rider where they were on the map", async ({ page }) => {
+  await resize(page, "phone");
+  await open(page);
+  const before = await at(page), plan = async () => {
+    await page.locator("#h-layers").click();
+    await page.locator("[data-plan]").click();
+    await expect(title(page)).toHaveText("Plan a trip");
+    await page.waitForTimeout(300);
+    return at(page);
+  };
+  const planning = await plan();
+  await page.goBack();
+  await same(page, before);
+  await less(page);
+  await page.locator("#h-find").click();
+  await same(page, before);
+  await page.goBack();
+  await expect(strip(page)).toBeVisible();
+  // Planning has a height of its own, so it is as from the usual list.
+  await plan();
+  await same(page, planning);
+  await page.goBack();
+  await strip(page).click();
+  await same(page, before);
 });
 
 for (const [size, text] of [["phone", 100], ["narrow", 200], ["upright", 100]] as const) test(`the strip fits: ${size}, text at ${text}%`, async ({ page }) => {
