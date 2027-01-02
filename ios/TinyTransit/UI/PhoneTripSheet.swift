@@ -47,13 +47,15 @@ struct PhoneTripSheet: View {
 
   private var form: PhoneLayout.Form { layout.form }
   private var height: Double { layout.trip(content: content) }
+  /// An iPad has no Island.
+  private var card: String { UIDevice.current.userInterfaceIdiom == .pad ? "Lock Screen" : "Lock Screen & Island" }
   private var name: String { journey.pair?.to.name ?? "" }
   /// While they are asked for again, the saved times stay.
   private var old: Bool { lost || (tried == .waiting && journey.feed == .waiting) }
 
   var body: some View {
     PhoneSheet(form: form, onTop: true, top: safe.top, height: height, range: nil, dragged: { if !$0 { back() } }) {
-      header
+      header.modifier(OneColumn(on: form == .tall))
     } content: {
       VStack(alignment: .leading, spacing: 0) {
         switch page {
@@ -63,6 +65,7 @@ struct PhoneTripSheet: View {
         }
       }
       .padding(.bottom, 12)
+      .modifier(OneColumn(on: form == .tall))
       .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { content = $0 + PhoneSheetMetrics.top + PhoneSheetMetrics.stopHeader + 45 + max(8, safe.bottom - 10) }
     } footer: {
       VStack(spacing: 0) {
@@ -192,9 +195,9 @@ struct PhoneTripSheet: View {
 
   @ViewBuilder private var updatesRow: some View {
     switch updates {
-    case .on: PhoneChoice(symbol: "iphone", title: "Lock Screen & Island", id: "phone-updates", action: changeUpdates)
+    case .on: PhoneChoice(symbol: UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone", title: card, id: "phone-updates", action: changeUpdates)
     case .refused: PhoneChoice(symbol: "bell", title: "Trip updates", sub: "Notifications are off", id: "phone-updates", action: changeUpdates)
-    case .local(let shown): PhoneChoice(symbol: "iphone", title: "Lock Screen & Island", sub: shown ? "On" : "Off", id: "phone-updates", action: changeUpdates)
+    case .local(let shown): PhoneChoice(symbol: UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone", title: card, sub: shown ? "On" : "Off", id: "phone-updates", action: changeUpdates)
     }
   }
 
@@ -275,6 +278,15 @@ struct PhoneTripSheet: View {
 }
 
 // MARK: - Its parts
+
+/// In the middle of an upright iPad's wide sheet, no wider than is easy to read.
+private struct OneColumn: ViewModifier {
+  let on: Bool
+
+  func body(content: Content) -> some View {
+    if on { content.frame(maxWidth: 620).frame(maxWidth: .infinity) } else { content }
+  }
+}
 
 /// What counts now, with a check, or with a warning when it is from before the signal went.
 private struct PhoneFact: View {

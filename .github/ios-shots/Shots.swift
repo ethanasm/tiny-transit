@@ -169,4 +169,28 @@ final class Shots: XCTestCase {
       tap("city-track"); lock("before"); 
     }
   }
+
+  // MARK: - iPad, upright and on its side
+
+  private func turn(_ to: UIDeviceOrientation) { XCUIDevice.shared.orientation = to; sleep(3) }
+
+  private func pad(_ n: String) {
+    ride(); shot("\(n)-depart"); audit("\(n)-depart"); words()
+    tap("phone-onward", "on board"); shot("\(n)-aboard")
+    sleep(1); tap("phone-onward", "At my stop"); shot("\(n)-transfer"); words()
+    ride(2, aboard: true, off: true); tap("phone-onward"); shot("\(n)-finished")
+    ride(1, aboard: true); server("late"); sleep(20); shot("\(n)-late")
+    if tap("phone-connection") { shot("\(n)-change"); tap("phone-see"); shot("\(n)-change-next") }
+    server("up")
+  }
+  func testC1PadTall() { turn(.portrait); pad("tall") }
+  func testC2PadSide() { turn(.landscapeLeft); pad("side") }
+  /// A trip keeps its place as the iPad turns, and its Lock Screen card.
+  func testC3PadTurn() {
+    turn(.portrait); ride(); tap("phone-onward", "on board"); turn(.landscapeLeft); shot("turned-side"); words()
+    turn(.portrait); shot("turned-back"); words()
+    ride(size: "UICTContentSizeCategoryAccessibilityL"); shot("large-tall"); turn(.landscapeLeft); shot("large-side"); turn(.portrait)
+    ride(night: true); shot("night-tall"); tap("phone-updates"); app.alerts.buttons["Allow updates"].firstMatch.tap(); sleep(2)
+    lock("pad")
+  }
 }

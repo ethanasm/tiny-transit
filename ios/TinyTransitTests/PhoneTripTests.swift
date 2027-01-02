@@ -210,4 +210,20 @@ struct PhoneTripTests {
     let full = PhoneMarks.tripNames(stops, avoiding: [area], buttons: buttons, in: area)
     #expect(full[0] == nil && full[1] == nil && full[2] != nil)
   }
+
+  /// On an iPad, upright with the sheet under the map and on its side with the page beside it.
+  @Test(arguments: [CGSize(width: 834, height: 1194), CGSize(width: 1194, height: 834), CGSize(width: 1024, height: 1366), CGSize(width: 1133, height: 744)])
+  func aTripIsWholeOnAnIPadsMap(_ size: CGSize) {
+    let layout = PhoneLayout(screen: size, safeTop: 24), sheet = layout.trip(content: 900), open = layout.open(over: sheet)
+    #expect(layout.form == (size.width > size.height ? .side : .tall) && sheet == layout.home)
+    var camera = CityCamera()
+    camera.resize(CGSize(width: size.width - layout.page, height: size.height))
+    camera.keepCover(layout.tripMap(over: sheet))
+    let stops = [(745.0, 535.0), (901, 463), (633, 897)]
+    camera.focus(stops.map { CityPlanner.Point(x: $0.0, y: $0.1) }, in: open, maxScale: 12)
+    for (x, y) in stops { #expect(open.insetBy(dx: -1, dy: -1).contains(camera.screen(x, y))) }
+    // None of the map's edges shows over the sheet.
+    #expect(camera.screen(0, 0).x <= 0.5 && camera.screen(CityCamera.extent.width, 0).x >= size.width - layout.page - 0.5)
+    #expect(camera.screen(0, CityCamera.extent.height).y >= size.height - (layout.form == .side ? 0 : sheet) - 0.5)
+  }
 }
