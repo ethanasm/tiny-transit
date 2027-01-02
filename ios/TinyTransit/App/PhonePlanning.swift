@@ -14,6 +14,13 @@ final class PhonePlanning {
     var from, to: Place?
     var time: TripTime?
     var kind = TripKind.all
+    /// The saved commute that they are the ends of. Its trips go by its preferences, as on its row on the home.
+    var commute: Commute?
+    /// Its time to leave after, in Unix seconds. A time that the rider chose comes before it.
+    var after: Double?
+
+    /// That time, while it is still to come.
+    func later(than now: Double) -> Double? { time == nil ? after.flatMap { $0 > now ? $0 : nil } : nil }
   }
   struct Found: Equatable {
     let ask: Ask
@@ -81,13 +88,22 @@ final class PhonePlanning {
   var choosing = false
   /// They have chosen the start themselves, or taken it out.
   private var startChosen = false
+  /// A commute waits for the place that it starts from. Also once the phone has found where it is.
+  private var needsStart = false
 
   // MARK: - Around the pages
 
   func begin(here: Place?) {
     ask = Ask(from: here)
-    (hint, waiting, startChosen, found, failed, open, returned) = ("", false, false, nil, nil, nil, nil)
+    (hint, waiting, startChosen, needsStart, found, failed, open, returned) = ("", false, false, false, nil, nil, nil, nil)
     steps = [Step(page: .plan, origin: "")]
+  }
+
+  /// A saved commute's trips, or where it starts when that isn't known: then `pair` is nil.
+  func begin(_ commute: Commute, to: Place, pair: CityJourney.Pair?, after: Double?) {
+    begin(here: nil)
+    ask = Ask(from: pair?.from, to: to, commute: commute, after: after)
+    if pair == nil { needsStart = true } else { (steps, startChosen) = ([Step(page: .trips, origin: "")], true) }
   }
 
   func close() {
@@ -115,11 +131,18 @@ final class PhonePlanning {
   // MARK: - What to look for
 
   func set(from: Place, to: Place) {
-    (ask.from, ask.to, hint, waiting, startChosen) = (from, to, "", false, true)
+    // Where the rider is stays the same end as they move.
+    func same(_ a: Place, _ b: Place?) -> Bool { a == b || (a.isLocation && b?.isLocation == true) }
+    // A commute that had no start yet has all it needs now.
+    let complete = needsStart && page == .plan && same(to, ask.to)
+    // Between other places it isn't that commute any more.
+    if !same(to, ask.to) || !(complete || same(from, ask.from)) { (ask.commute, ask.after) = (nil, nil) }
+    (ask.from, ask.to, hint, waiting, startChosen, needsStart) = (from, to, "", false, true, false)
+    if complete { go(.trips, from: "find") }
   }
 
   func swap() {
-    (ask.from, ask.to, hint, waiting, startChosen) = (ask.to, ask.from, "", false, true)
+    (ask.from, ask.to, hint, waiting, startChosen, needsStart) = (ask.to, ask.from, "", false, true, false)
   }
 
   func show(_ kind: TripKind) { ask.kind = kind }
@@ -140,6 +163,7 @@ final class PhonePlanning {
       return
     }
     guard let (a, b) = ends(ask, here: here), hypot(a.x - b.x, a.y - b.y) >= 1 else { return hint = "Choose two different places." }
+    needsStart = false
     if page != .trips { go(.trips, from: "find") }
   }
 
@@ -161,7 +185,7 @@ final class PhonePlanning {
   /// Takes the time in the editor. On the first page with both ends, the trips are what the rider wants next.
   func applyTime(here: Place?, problem: String?, now: Double) {
     guard draft.problem(now: now) == nil else { return }
-    ask.time = draft.time(now: now)
+    (ask.time, ask.after) = (draft.time(now: now), nil)
     back()
     // A trip for another time is another trip.
     if page == .trip { steps.removeLast() }
@@ -169,7 +193,7 @@ final class PhonePlanning {
   }
 
   func leaveNow() {
-    ask.time = nil
+    (ask.time, ask.after) = (nil, nil)
     if page == .trip { steps.removeLast() }
     returned = nil
   }
@@ -199,7 +223,7 @@ final class PhonePlanning {
 
   /// Whether the open trip can begin: soon, and with a vehicle on its way for each train and the first bus.
   func canStart(_ open: Open, now: Double) -> Bool {
-    guard !open.gone, !isOld(open, now: now) else { return false }
+    guard !open.gone, !isOld(open, now: now), ask.later(than: now) == nil else { return false }
     guard ask.time != nil else { return true }
     let rides = open.trip.rides
     return open.trip.sets < now + Self.soon && !rides.isEmpty && rides.enumerated().allSatisfy { i, ride in !ride.vehicleId.isEmpty || (ride.mode == "bus" && i > 0) }
@@ -218,13 +242,15 @@ final class PhonePlanning {
     let ask = ask, now = world.now
     // The timetable of another day is no different a few seconds later.
     if let time = ask.time, time.at > now + Self.far * 2, failed != ask, let found, found.ask == ask, found.hidden == world.hidden, found.isAbout(from, to), now - found.at < Self.old / 2 { return }
-    let answer: CityPlanner.Timed?
+    var answer: CityPlanner.Timed?
+    let avoid = ask.commute?.avoid ?? []
     if let time = ask.time {
-      answer = try? await planner.timedJourneys(from: from, to: to, time: time, vehicles: world.vehicles, now: now, kind: ask.kind, hidden: world.hidden, stale: world.stale, off: world.off)
+      answer = try? await planner.timedJourneys(from: from, to: to, time: time, vehicles: world.vehicles, now: now, kind: ask.kind, hidden: world.hidden, avoid: avoid, stale: world.stale, off: world.off)
     } else {
-      let trips = try? await planner.journeys(from: from, to: to, vehicles: world.vehicles, now: now, kind: ask.kind, hidden: world.hidden, stale: world.stale, keeping: shown)
+      let trips = try? await planner.journeys(from: from, to: to, vehicles: world.vehicles, now: now, kind: ask.kind, hidden: world.hidden, avoid: avoid, stale: world.stale, keeping: shown, after: ask.later(than: now))
       answer = trips.map { .init(trips: $0, missing: []) }
     }
+    if ask.commute?.direct == true { answer = answer.map { .init(trips: CityPlanner.directFirst($0.trips), missing: $0.missing) } }
     // The rider has gone on to something else, or a newer question is being asked.
     guard !Task.isCancelled, ask == self.ask, hidden == world.hidden else { return }
     guard let answer else { return failed = ask }
@@ -257,7 +283,7 @@ final class PhonePlanning {
     if [ask.from, ask.to].contains(where: { $0?.isLocation == true }), here == nil { return problem.map(Empty.lost) ?? .finding }
     if let time = ask.time, time.at < now { return .passed("\(time.said) has passed.") }
     guard let found = trips(now: now) else { return failed == ask ? .offline : .finding }
-    guard let time = ask.time else { return .none("No \(ask.kind == .direct ? "direct trips" : ask.kind == .mixed ? "trips by bus and rail" : "trips") between these places right now.") }
+    guard let time = ask.time else { return .none("No \(ask.kind == .direct ? "direct trips" : ask.kind == .mixed ? "trips by bus and rail" : "trips") between these places \(ask.later(than: now) == nil ? "right now" : "then").") }
     let gaps = PlanWords.gaps(found.missing)
     if !gaps.isEmpty { return .untimed("There is no \(gaps) timetable for this time yet, so these trips can’t be checked. Try another date or route.") }
     return .none("No trips \(time.mode == .leave ? "leave in the 75 minutes before this time" : "get there by this time"). Try another time\(ask.kind == .all ? "" : " or all routes").")

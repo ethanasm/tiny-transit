@@ -154,7 +154,7 @@ struct PhonePlanTests {
 
   // MARK: - What was called off
 
-  @Test @MainActor func aCommuteTakesThePlaceOfWhatIsBeingPlanned() {
+  @Test @MainActor func aTripFromElsewhereTakesThePlaceOfWhatIsBeingPlanned() {
     let journey = CityJourney(), place = CityPlanner.Place(name: "A", detail: "", x: 1, y: 1)
     journey.planning.begin(here: nil)
     journey.plan(nil)
