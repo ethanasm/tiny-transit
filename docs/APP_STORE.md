@@ -257,11 +257,11 @@ After the purchase the app offers sign-in with Apple or Google. Its only use is
 to open the same subscription on our website or a new phone. Not now skips it.
 A test purchase, such as yours, opens the app but not the website.
 Someone who signs in can delete their account on the account page: the person
-button beside Where to?.
+button beside the search.
 
-On the live map, choose Where to? and select Church as the starting point and
+On the live map, tap Search stops or lines, choose Plan a trip and select Church as the starting point and
 Ferry Building as the destination. Choose a trip to see the walk and ride, and
-Start this trip to begin. The x ends it. Select Church station and choose a
+Start this trip to begin. The x ends it. Then search for Church, open it and choose a
 direction. Live trains
 depend on the time of day and current service in San Francisco.
 

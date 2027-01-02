@@ -7,9 +7,11 @@ struct MapMenu: View {
   @Binding var allSF: Bool
   @Binding var lighting: Lighting
   let credits: () -> Void
-  /// Nil in every release, as the widget isn't in one yet.
+  /// Nil without the new home, whose screen chooses the widget's stops.
   let widget: (() -> Void)?
   @AppStorage("zoomButtons") private var zoomButtons = false
+  @AppStorage(AppConfig.oldHomeKey) private var oldHome = false
+  @Environment(\.verticalSizeClass) private var height
   @Environment(\.dismiss) private var dismiss
   @Environment(\.colorScheme) private var scheme
 
@@ -23,6 +25,12 @@ struct MapMenu: View {
         VStack(spacing: 0) {
           Toggle("Zoom buttons", isOn: $zoomButtons).modifier(SwitchRow())
           Hairline()
+          // A phone on its side, Market Street and recorded data have one home only.
+          if allSF, model.fixture == nil, height != .compact {
+            Toggle("New home screen", isOn: Binding(get: { !oldHome }, set: { oldHome = !$0 })).modifier(SwitchRow())
+              .accessibilityIdentifier("new-home")
+            Hairline()
+          }
           if let widget {
             link("Widget & Live Activities", widget).accessibilityIdentifier("map-menu-widget")
             Hairline()

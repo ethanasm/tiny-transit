@@ -185,8 +185,10 @@ final class CityJourney {
   /// The place that `nearby` is about, when it isn't where the rider is.
   private(set) var nearbyPlace: Place?
   private(set) var look = CityLook()
-  /// The phone's home also lists what the rider can't reach any more, and the timetable's buses.
+  /// The phone's home and a stop opened from it also have the timetable's buses.
   private(set) var timetable = false
+  /// Whether `nearby` counts to each departure, as the phone's home does, and not to when the rider has to set off.
+  private var nearbyDepartures = false
   /// Where `nearby` was made, also while lines from then are kept in it.
   private var nearbyFrom: Place?
   /// The timetable's buses at each stop of `nearby`, and at the open stop.
@@ -276,8 +278,9 @@ final class CityJourney {
     return vehicles.filter { ids.contains($0.key) }
   }
 
-  /// The last list stands while the feed has yet to answer, unless the rider has no place on the map.
-  func refreshNearby(vehicles: [CitySnapshot.Vehicle], now: Double) async {
+  /// The last list stands while the feed has yet to answer, unless the rider has no place on the map or it counts to
+  /// something else. With `departures` it also has what the rider can't reach any more.
+  func refreshNearby(vehicles: [CitySnapshot.Vehicle], now: Double, departures: Bool = false) async {
     let looking = look.place
     guard looking != nil || location.place != nil else {
       nearby = nil
@@ -285,17 +288,20 @@ final class CityJourney {
     }
     // Opening the app again somewhere else, wait a little for a new position before trusting the old one.
     guard let here = looking ?? location.current ?? (nearby != nil || !location.locating ? location.place : nil) else { return }
-    guard feed != .waiting else { return }
+    guard feed != .waiting else {
+      if departures != nearbyDepartures { nearby = nil }
+      return
+    }
     let hidden = hiddenAgencies
-    var next = try? await planner.nearby(here, vehicles: vehicles, now: now, hidden: hidden, looking: looking != nil || timetable)
+    var next = try? await planner.nearby(here, vehicles: vehicles, now: now, hidden: hidden, looking: looking != nil || departures)
     var from = here
-    if timetable, let last = nearby, let made = nearbyFrom, stillNear(made, here),
+    if departures, nearbyDepartures, let last = nearby, let made = nearbyFrom, stillNear(made, here),
        !PhoneFresh(vehicles, now: now, answered: reportedAt, stale: stale).isFresh("N") {
       let kept = keeping(last, with: next ?? [], hidden: hidden)
       if kept != next { from = made }
       next = kept
     }
-    let planned = await self.planned((next ?? []).map { ($0.name, $0.x, $0.y) }, vehicles: vehicles, now: now)
+    let planned = !departures ? [] : await self.planned((next ?? []).map { ($0.name, $0.x, $0.y) }, vehicles: vehicles, now: now)
     var more: [[CityPlanner.Arrival]] = []
     for (stop, ways) in zip(next ?? [], unlisted(next ?? [], planned: planned)) {
       let here = CityRail.Stop(name: stop.name, x: stop.x, y: stop.y, lines: [])
@@ -304,6 +310,7 @@ final class CityJourney {
     }
     guard !Task.isCancelled, hidden == hiddenAgencies, looking == look.place else { return }
     nearby = next ?? []
+    nearbyDepartures = departures
     nearbyFrom = from
     nearbyPlanned = planned
     nearbyMore = more

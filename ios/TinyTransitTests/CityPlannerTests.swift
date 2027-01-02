@@ -50,6 +50,22 @@ struct CityPlannerTests {
     #expect(journey.nearby == nil)
   }
 
+  @Test func onlyTheNewHomeCountsToTheDepartureItself() async throws {
+    let journey = CityJourney()
+    let here = try #require(try await journey.planner.locate(LatLon(lat: 37.7675, lon: -122.431)))
+    let train = CitySnapshot.Vehicle(id: "near", destination: "Embarcadero", mode: "metro", line: "M", x: 543, y: 685, angle: 55, time: 1000)
+    await journey.useTimetable()
+    #expect(journey.timetable)
+    journey.location.place = here
+    for departures in [true, false, true] {
+      await journey.refreshNearby(vehicles: [train], now: 1000, departures: departures)
+      let stop = try #require(journey.nearby?.first { $0.name == "Church" })
+      let line = try #require(stop.lines.first { $0.times.contains { $0.id == "near" } })
+      let time = try #require(line.times.first { $0.id == "near" })
+      if departures { #expect(time.minutes - line.leave <= 1) } else { #expect(stop.walk > 0 && time.minutes - line.leave >= stop.walk) }
+    }
+  }
+
   @Test func listsWhatLeavesWhereTheMapWasMovedTo() async throws {
     let journey = CityJourney()
     let train = CitySnapshot.Vehicle(id: "near", destination: "Embarcadero", mode: "metro", line: "M", x: 543, y: 685, angle: 55, time: 1000)

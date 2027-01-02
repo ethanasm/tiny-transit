@@ -29,7 +29,7 @@ with Swift 6 strict concurrency and a plain Xcode project.
 - `Shared/` code compiled into both the app and the widget extension (activity attributes, line badge, the
   departures widget's storage, requests and timing)
 - `TinyTransitWidgets/` the widget extension with the Lock Screen and Dynamic Island views, and the
-  departures widget in Debug builds
+  departures widget
 - `TinyTransitTests/` unit tests; they read `shared/fixtures/` from the repo in place
 - `screenshots/` the All SF map, trip options and preview on an iPhone 18 Pro Max simulator
   using recorded and sample positions, plus older Market Street and Live Activity examples
@@ -94,7 +94,8 @@ and report age. BART train length is illustrative. Vehicles move between reports
 along available route shapes unless Reduce Motion is enabled. The fit button shows the whole network. Switching back
 restores the trip, camera and planner.
 
-**Where to?** opens the same search on either map: San Francisco stations, landmarks,
+The phone's home has a search for stops and lines. Its **Plan a trip** opens the trip's own search, which is **Where to?**
+on Market Street, on a phone on its side and with "New home screen" off in the map menu: San Francisco stations, landmarks,
 street addresses and intersections, with one list of recent places. On **Market Street** its own
 places come first, in order along it, with the ride from your start, and a trip between two of them
 is planned there. Any other trip opens on **All SF**. **Departures** beside a station opens its
@@ -149,10 +150,9 @@ the app, so it keeps working offline.
 - `-paywall welcome` shows the first screen with sample prices in the simulator, and `map` its demo. `failed` and
   `failed-web` show it after a failed payment; `plans`, `account`, `paid` and `thanks` open the screens after it.
 
-### Departures widget (not in releases yet)
+### Departures widget
 
-The widget is only in Debug builds until it has been tried on a phone. `-home phone` has the screen that chooses its
-stops, under the map menu's "Widget & Live Activities". What it is built on:
+The new home has the screen that chooses its stops, under the map menu's "Widget & Live Activities". What it is built on:
 
 - **Data:** it downloads the same feed as All SF and works out its stops on the phone with
   `shared/data/stop-departures.js`, so the server never learns which stop is on a widget. That script is the station
@@ -258,9 +258,9 @@ Release. Pass launch arguments in the scheme or with `simctl launch`.
 | Argument | Effect |
 |:--|:--|
 | `-allSF 1` or `-allSF 0` | Start on All SF or Market Street explicitly |
-| `-home phone` | On All SF, the phone's new home with a stop and one way from it, also laid out for an iPad both ways (the project itself is still iPhone only). Needs a server, not a fixture. Off in every release |
-| `-tripUpdatesShown 1` | With `-home phone`, ask about trip updates as a trip starts. Sends nothing, as updates themselves stay off |
-| `-phoneTrip "<hex>"` | With `-home phone`, take up this kept trip (`KeptTrip` as JSON, in hex between angle brackets), as after closing the app on the way |
+| `-home phone`, `-home old` | All SF's first screen: the new one, with a stop and one way from it, or the one before it. Without either, the new one shows unless "New home screen" is off in the map menu. Recorded data always has the old one |
+| `-tripUpdatesShown 1` | On the new home, ask about trip updates as a trip starts. Sends nothing, as updates themselves stay off |
+| `-phoneTrip "<hex>"` | On the new home, take up this kept trip (`KeptTrip` as JSON, in hex between angle brackets), as after closing the app on the way |
 | `-fixture recorded` | Replay the recorded corridor snapshot on Market Street (like the page's `?fixture=1`) |
 | `-fixture sample` | The hand-placed Market Street sample |
 | `-fixtureAt 120` | Start the replay this many seconds in |

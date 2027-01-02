@@ -718,6 +718,11 @@ struct PhoneSearch: View {
   let here: CityPlanner.Point?
   let badge: (String) -> CityBadge
   let choose: (CityRail.Stop) -> Void
+  /// Places to go to from where the rider is.
+  var recents: [SearchPlace] = []
+  var go: (SearchPlace) -> Void = { _ in }
+  /// Every station, for when there are no stops nearby to list.
+  var stations: [CityRail.Station] = []
   /// Nil where only a stop is wanted.
   let plan: (() -> Void)?
   var saved: (() -> Void)? = nil
@@ -730,14 +735,28 @@ struct PhoneSearch: View {
     let found = asked ? finder.find(query, near: here) : nearby.map { PhoneFinder.Found(stop: $0) }
     NavigationStack {
       List {
-        if !asked, let plan {
+        // Also while typing: a place or an address is found there.
+        if let plan {
           Button(action: plan) { Label("Plan a trip", systemImage: "arrow.triangle.turn.up.right.diamond") }.accessibilityIdentifier("phone-plan")
+        }
+        if !asked {
           if let saved { Button(action: saved) { Label("Saved commutes", systemImage: "bookmark") }.accessibilityIdentifier("phone-saved") }
+          ForEach(recents.prefix(3)) { place in
+            Button { go(place) } label: { Label(place.name, systemImage: "clock") }
+              .accessibilityLabel("Go to \(place.name)").accessibilityIdentifier("phone-recent")
+          }
         }
         ForEach(found) { item in
           Button { choose(item.stop) } label: { row(item.stop) }.accessibilityIdentifier("phone-found")
         }
-        if asked, found.isEmpty { Text("No matching stops or lines").foregroundStyle(Theme.muted) }
+        if asked, found.isEmpty { Text(plan == nil ? "No matching stops or lines" : "No matching stops or lines. For a place or an address, plan a trip.").foregroundStyle(Theme.muted) }
+        if !asked, !stations.isEmpty {
+          Section("Stations") {
+            ForEach(stations) { station in
+              Button { choose(station.platform) } label: { row(station.platform) }.accessibilityIdentifier("phone-station")
+            }
+          }
+        }
       }
       .foregroundStyle(Theme.ink)
       .safeAreaInset(edge: .top) {
