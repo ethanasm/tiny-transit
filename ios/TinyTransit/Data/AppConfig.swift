@@ -69,7 +69,9 @@ enum AppConfig {
   }
 
   /// `-home phone` opens the phone's new first screen, with a stop and one way from it. No release has a way to turn it on.
-  static var phoneHome: Bool { fixtureValue("home") == "phone" }
+  static var phoneHome: Bool { fixtureValue("home") == "phone" || freeMap }
+  /// `-home free` shows it as someone without a subscription has it, to a subscriber too.
+  static var freeMap: Bool { fixtureValue("home") == "free" }
 
   /// `-paywall map` shows the screen for someone without a subscription, with sample prices. `plans`,
   /// `account`, `paid` and `thanks` open what comes after it. `failed` and `failed-web` have a payment to fix.

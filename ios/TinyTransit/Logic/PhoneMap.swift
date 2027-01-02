@@ -25,6 +25,8 @@ struct PhoneMap: Equatable {
   var pin: Pin?
   /// One way: the routes have arrows on them, and the pin opens both.
   var oneWay = false
+  /// An open vehicle leaves the other lines on the map.
+  var whole = false
   /// Where the rider is, and the stop that their dot opens.
   var here: CityPlanner.Point?
   var nearest: String?

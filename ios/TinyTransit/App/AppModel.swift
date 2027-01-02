@@ -172,8 +172,14 @@ final class AppModel {
     Access(api: AccountAPI(baseURL: AppConfig.baseURL), shop: AppConfig.samplePaywall != nil ? SampleShop() : RevenueCatShop())
   }
 
+  /// The new home is a free map for someone without a subscription, for as long as the server has one.
+  var guest: Bool {
+    AppConfig.phoneHome && AppConfig.samplePaywall == nil && fixture == nil && !freeMapClosed && (access.locked || AppConfig.freeMap)
+  }
+  /// The server has no free map, so the paywall shows instead. Asked again the next time the app opens.
+  var freeMapClosed = false
   /// Someone without a subscription sees the recorded demo and the offer in place of the maps.
-  var showsPaywall: Bool { AppConfig.samplePaywall != nil || (access.locked && fixture == nil) }
+  var showsPaywall: Bool { AppConfig.samplePaywall != nil || (access.locked && fixture == nil && !guest) }
 
   private static func makeStore(fixture: FixtureKind?, access: Access) -> TransitStore {
     let bundledStatic = try? BundleData.staticData(fixture ?? .recorded)
@@ -241,7 +247,8 @@ final class AppModel {
   /// While the app is active: poll, and refresh the sheet and map twice a second.
   func start() {
     // There is nothing to poll for behind the paywall.
-    guard !showsPaywall else { return stop() }
+    // The free map asks for its own data.
+    guard !showsPaywall, !guest else { return stop() }
     store.start()
     guard refreshTask == nil else { return }
     refreshTask = Task { [weak self] in

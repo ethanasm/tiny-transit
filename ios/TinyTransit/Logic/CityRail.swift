@@ -257,6 +257,8 @@ struct CitySnapshot: Decodable, Sendable {
   let stale: Snapshot.Stale?
   /// Muni's buses that won't run, for the timetable. Nil when there are none.
   let cancelled: Cancelled?
+  /// Unix seconds. Only the free map's data has it.
+  let generatedAt: Double?
 
   struct Cancelled: Codable, Sendable, Equatable {
     struct Trip: Codable, Sendable, Equatable {
@@ -268,7 +270,7 @@ struct CitySnapshot: Decodable, Sendable {
     let trips: [Trip]
   }
 
-  private enum CodingKeys: String, CodingKey { case vehicles, upcoming, stale, cancelled }
+  private enum CodingKeys: String, CodingKey { case vehicles, upcoming, stale, cancelled, generatedAt }
 
   init(from decoder: any Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -276,6 +278,7 @@ struct CitySnapshot: Decodable, Sendable {
     upcoming = (try? c.decode(Readable<Upcoming>.self, forKey: .upcoming).elements) ?? []
     stale = try? c.decode(Snapshot.Stale.self, forKey: .stale)
     cancelled = try? c.decode(Cancelled.self, forKey: .cancelled)
+    generatedAt = try? c.decode(Double.self, forKey: .generatedAt)
   }
 }
 

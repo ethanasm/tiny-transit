@@ -15,7 +15,8 @@ struct MapMenu: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 18) {
         SheetHeader(title: "Map", closeLabel: "Close map menu", closeID: "map-menu-close", close: { dismiss() }) {}
-        maps
+        // Market Street's map is all about times.
+        if !model.guest { maps }
         light
         services
         VStack(spacing: 0) {

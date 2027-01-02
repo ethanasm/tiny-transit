@@ -233,6 +233,39 @@ actor CityPlanner {
     }
   }
 
+  /// A line that calls at a stop whatever is running now. `direction` is as an arrival has it. See shared/src/stop-lines.ts.
+  struct Calling: Decodable, Sendable, Equatable {
+    let line, mode, destination: String
+    let direction: Int
+  }
+
+  /// Each line each way from a stop, with the streetcar over a station.
+  func calling(at stop: CityRail.Stop, rail: CityRail) throws -> [Calling] {
+    func ask(_ stop: CityRail.Stop) throws -> [Calling] { try call("calling", [["name": stop.name, "x": stop.x, "y": stop.y]]) }
+    var found = try ask(stop)
+    guard found.contains(where: { $0.mode == "metro" || $0.mode == "bart" }), !found.contains(where: { $0.line == "F" }) else { return found }
+    // Map units, about 120 m.
+    for over in rail.stops where over.lines.contains("F") && hypot(over.x - stop.x, over.y - stop.y) <= 10 {
+      for more in try ask(over) where more.line == "F" && !found.contains(where: { $0.line == "F" && $0.direction == more.direction }) { found.append(more) }
+    }
+    return found
+  }
+
+  /// The vehicles that have yet to reach the stop on each of its rows, by the row's way, the nearest first.
+  func coming(to stop: CityRail.Stop, rows: [PhoneRow], vehicles: [CitySnapshot.Vehicle], bus: CityBus, now: Double) throws -> [String: [String]] {
+    var out: [String: [String]] = [:]
+    for row in rows {
+      var found: [(id: String, at: Double)] = []
+      for vehicle in vehicles where FreeMap.goes(vehicle, as: row) && FreeMap.isRecent(vehicle, now: now) {
+        // One that isn't on a known run is left out.
+        let next = (try? nextStops(of: vehicle, bus: bus, now: now)) ?? []
+        if let call = next.first(where: { $0.name == stop.name && hypot($0.x - stop.x, $0.y - stop.y) < 30 }) { found.append((vehicle.key, call.at)) }
+      }
+      out[row.key.way] = found.sorted { $0.at < $1.at }.map(\.id)
+    }
+    return out
+  }
+
   /// The web and iPhone maps use the same directed route projections. Send
   /// only the selected line to JavaScriptCore, off the drawing thread.
   func followers(of leader: CitySnapshot.Vehicle, rail: CityRail, bus: CityBus,

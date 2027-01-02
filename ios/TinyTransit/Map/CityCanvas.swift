@@ -444,7 +444,7 @@ final class CityCanvas: UIView {
       self.modeFilter = modeFilter
       routeMask = nil
     }
-    selectLine(for: vehicle, details: vehicle == nil ? nil : followers)
+    selectLine(for: phone?.whole == true ? nil : vehicle, details: vehicle == nil ? nil : followers)
     fleet.modeFilter = modeFilter
     // An open stop's buses show at any scale.
     fleet.onlyRegionalBuses = onlyRegionalBuses || phone?.pin != nil
