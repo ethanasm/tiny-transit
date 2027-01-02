@@ -152,4 +152,41 @@ struct PhoneTripTests {
     #expect(journey.places.map(\.name) == ["Church", "Powell", "Ferry Building", "Van Ness"])
     #expect(journey.places.filter(\.way).map(\.name) == ["Van Ness"])
   }
+
+  /// From Haight & Pierce by way of Civic Center to Balboa Park.
+  @Test(arguments: [CGSize(width: 375, height: 667), CGSize(width: 393, height: 852), CGSize(width: 440, height: 956)])
+  func aTripToTheSouthIsAllOverItsSheet(_ size: CGSize) {
+    let layout = PhoneLayout(screen: size, safeTop: size.height < 700 ? 20 : 59), sheet = layout.trip(content: 2000), top = size.height - sheet
+    var camera = CityCamera()
+    camera.resize(size)
+    camera.cover(layout.map)
+    camera.keepCover(layout.tripMap(over: sheet))
+    let places = [CityPlanner.Point(x: 700, y: 517), .init(x: 855, y: 461), .init(x: 610, y: 895)]
+    camera.focus(places, in: layout.open(over: sheet), maxScale: 12)
+    for place in places {
+      let at = camera.screen(place.x, place.y)
+      #expect(at.x > 20 && at.x < size.width - 20 && at.y > layout.top + PhoneLayout.search && at.y < top - 8)
+    }
+    #expect(camera.screen(0, 0).x <= 0.5 && camera.screen(1500, 0).x >= size.width - 0.5)
+    #expect(camera.screen(0, 0).y <= layout.map.area.minY + 0.5)
+  }
+
+  /// "Trip complete" has little in its sheet, so there is more map over it than the whole city fills.
+  @Test(arguments: [CGSize(width: 375, height: 667), CGSize(width: 393, height: 852), CGSize(width: 440, height: 956)])
+  func noEdgeOfTheMapShowsOverALowSheet(_ size: CGSize) {
+    let layout = PhoneLayout(screen: size, safeTop: size.height < 700 ? 20 : 59)
+    var camera = CityCamera()
+    camera.resize(size)
+    camera.cover(layout.map)
+    for content in [2000.0, 100, 2000, 100] {
+      let sheet = layout.trip(content: content)
+      camera.keepCover(layout.tripMap(over: sheet))
+      for move in [0.0, -900, 1800] {
+        camera.pan(CGPoint(x: move, y: move))
+        #expect(camera.screen(0, 1080).y >= size.height - sheet + 29)
+        #expect(camera.screen(0, 0).y <= layout.map.area.minY + 0.5)
+        #expect(camera.screen(0, 0).x <= 0.5 && camera.screen(1500, 0).x >= size.width - 0.5)
+      }
+    }
+  }
 }

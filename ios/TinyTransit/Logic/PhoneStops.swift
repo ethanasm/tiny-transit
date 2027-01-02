@@ -484,6 +484,15 @@ struct PhoneLayout: Equatable, Sendable {
     let most = screen.height - max(205, min(screen.height * 0.4, screen.height - 535))
     return min(most, max(340, content))
   }
+  /// The map over that sheet: as far out as it goes without an edge of the art in view, and free to come up from under the sheet.
+  func tripMap(over height: Double) -> CityCover {
+    guard form == .phone, height > 0 else { return map }
+    let edge = map.area.minY, art = CityCamera.extent
+    // To under the sheet's corners.
+    let open = max(1, screen.height - height + 30 - edge)
+    let scale = max(screen.width / art.width, open / art.height)
+    return CityCover(area: CGRect(x: 0, y: edge, width: screen.width, height: open), span: screen.width / scale, middle: 750, slides: true)
+  }
   /// What a sheet of this height leaves to show a stop in, clear of the search.
   func open(over height: Double) -> CGRect {
     let start = top + Self.search + 24, side = form == .phone ? 22.0 : 84

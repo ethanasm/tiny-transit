@@ -216,6 +216,10 @@ struct AllSFView: View {
   private var browsing: Bool { phase == .active && fixture == nil && rail != nil && !focused && state.vehicleID == nil }
   /// The list has no place to be about: neither the rider's nor one they moved the map to.
   private var placeless: Bool { journey.look.place == nil && journey.location.place == nil }
+  private struct MapRoom: Equatable {
+    let open: CGRect
+    let cover: CityCover?
+  }
   private struct Request: Equatable {
     var stop: CityRail.Stop?
     var trip: String
@@ -303,7 +307,7 @@ struct AllSFView: View {
     .onChange(of: mapSize, initial: true) { _, size in
       state.camera.resize(size)
       if phone {
-        state.camera.keepCover(phoneLayout.map)
+        state.camera.keepCover(phoneCover)
         frameSelection()
         return
       }
@@ -322,10 +326,12 @@ struct AllSFView: View {
       if let rail { stations = rail.stations(hidden: hiddenAgencies) }
     }
     .onChange(of: SheetContent(kind: kind, id: contentID)) { _, _ in openSnap = .half }
-    .onChange(of: openMap, initial: true) { _, open in
+    .onChange(of: MapRoom(open: openMap, cover: phone ? phoneCover : nil), initial: true) { _, room in
+      let open = room.open, moved = framed.map { state.camera != $0 } ?? false
+      if let cover = room.cover { state.camera.keepCover(cover) }
       // A rider who moved the map keeps their view of it when the sheet changes height.
       if phoneShown, !flow.isHome { return keepStopOpen() }
-      if focused, let framed, state.camera != framed { state.camera.keepOpen(open) } else { frameSelection() }
+      if focused, moved { state.camera.keepOpen(open) } else { frameSelection() }
     }
     .task(id: NearbyRequest(place: journey.location.place, current: journey.location.current, looking: journey.look.place, revision: revision, hidden: journey.hiddenAgencies,
                             on: nearbyOn)) {
@@ -773,6 +779,8 @@ struct AllSFView: View {
   /// A trip under way, or the word that it is over.
   private var tripShown: Bool { phone && (kind == .trip || (kind == .home && tripPage == .finished)) }
   private var phoneLayout: PhoneLayout { PhoneLayout(screen: screen, safeTop: safe.top) }
+  /// A trip's map has its own, as its sheet has another height than the home's.
+  private var phoneCover: CityCover { tripShown ? phoneLayout.tripMap(over: tripHeight) : phoneLayout.map }
   /// Under the other buttons. Beside a page it has a corner of its own.
   private var phoneZooms: Bool { phoneLayout.zoom == nil && (showsZoom || voiceOver || switchControl) }
   private var phoneControls: CGRect {
@@ -1002,7 +1010,7 @@ struct AllSFView: View {
 
   private func locatePhone() {
     if journey.location.place == nil { journey.location.request(center: true) }
-    state.camera.fit()
+    if tripShown, journey.selected != nil { frameSelection() } else { state.camera.fit() }
   }
 
   private func keepStopOpen() {
@@ -1069,8 +1077,13 @@ struct AllSFView: View {
     PhoneSearch(finder: finder, nearby: homeStops.compactMap(platform), here: journey.location.place?.point,
                 badge: { CityBadge(line: $0, styles: styles) }, choose: { stop in
       searching = false
-      if tripShown { (tripPage, journey.aside) = (.ride, journey.pair != nil) }
-      if stop != flow.stop { flow.openBoth(stop, from: "map", camera: state.camera) }
+      // The way back from a stop is to the home's map, not the trip's.
+      var before = state.camera
+      if tripShown {
+        if let phoneCamera { before = phoneCamera } else { before.cover(phoneLayout.map) }
+        (tripPage, journey.aside) = (.ride, journey.pair != nil)
+      }
+      if stop != flow.stop { flow.openBoth(stop, from: "map", camera: before) }
       select(stop)
     }, plan: {
       planning = true
@@ -1117,7 +1130,7 @@ struct AllSFView: View {
   }
 
   private func returnHome() {
-    if kind == .home, let camera = flow.close() { restore(camera) } else if let phoneCamera { restore(phoneCamera) }
+    if kind == .home, let camera = flow.close() { restore(camera) } else if let phoneCamera { restore(phoneCamera) } else if !tripShown { wholeCity() }
   }
 
   // MARK: - A vehicle

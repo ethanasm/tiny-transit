@@ -284,6 +284,8 @@ struct CityCover: Equatable, Sendable {
   let area: CGRect
   /// How much of the art's width the window shows, and what is in the middle of it.
   let span, middle: Double
+  /// The art is taller than the area, which it only has to fill. It can go up until its bottom edge is at the area's.
+  var slides = false
 }
 
 struct CityCamera: Equatable {
@@ -326,7 +328,10 @@ struct CityCamera: Equatable {
   /// side and its top edge stays at or above this one's, so the map has no edges to show. Nil for every other map.
   private(set) var cover: CityCover?
   /// As far out as the map goes.
-  var least: Double { cover == nil ? fitScale : max(0.284, size.width / (cover?.span ?? Self.extent.width)) }
+  var least: Double {
+    guard let cover else { return fitScale }
+    return max(cover.slides ? 0 : 0.284, size.width / cover.span)
+  }
   /// The whole city is in view, or nearly, where there is only room for a few names and vehicles.
   var isOverview: Bool { cover != nil && scale < least * 1.6 }
 
@@ -477,7 +482,7 @@ struct CityCamera: Equatable {
       // The art's left and top edges on the screen.
       let left = min(0, max(size.width - Self.extent.width * scale, size.width / 2 - centre.x * scale))
       let whole = cover.area.minY + Self.extent.height * least
-      let end = scale > least * 1.001 ? min(whole, cover.area.maxY) : whole
+      let end = scale > least * 1.001 || cover.slides ? min(whole, cover.area.maxY) : whole
       let top = min(cover.area.minY, max(end - Self.extent.height * scale, size.height / 2 - centre.y * scale))
       centre = CGPoint(x: (size.width / 2 - left) / scale, y: (size.height / 2 - top) / scale)
       return
