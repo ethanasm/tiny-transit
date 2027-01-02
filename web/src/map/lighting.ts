@@ -1,7 +1,12 @@
 import type { MapManifest } from "@tms/shared";
 import type { TileRef } from "./tiles";
 
-export type Lighting = "auto" | "day" | "night";
+export const LIGHTINGS = ["auto", "day", "night"] as const;
+export type Lighting = typeof LIGHTINGS[number];
+
+/** What the rider chose, on every page with a map. */
+export const LIGHTING_KEY = "mapLighting";
+export const lightingFrom = (saved: string | null | undefined): Lighting => saved === "day" || saved === "night" ? saved : "auto";
 
 /** Solar altitude at San Francisco from the UTC instant. This follows local
  * sunrise/sunset through Pacific daylight saving changes even on a device

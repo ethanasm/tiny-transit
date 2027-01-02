@@ -159,6 +159,13 @@ export function thanksText(s: Pick<Subscription, "store" | "trial" | "willRenew"
   return `Your subscription is running and renews on ${day(s.expiresAt)}.`;
 }
 
+// The home and the demo can open in the same document. Share only the in-flight
+// startup check. User actions and later refreshes always ask for a fresh answer.
+let opening: Promise<Account | null> | undefined;
+export function openingAccount(outcome?: Outcome): Promise<Account | null> {
+  return opening ??= readAccount(outcome).finally(() => { opening = undefined; });
+}
+
 /** `outcome` is said again if the page has to start over. */
 export async function readAccount(outcome?: Outcome): Promise<Account | null> {
   const res = await fetch("/api/account", { cache: "no-store", signal: AbortSignal.timeout(20_000) });
