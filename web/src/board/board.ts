@@ -15,6 +15,7 @@ import type { BusNetwork, Fix, Network } from "../map/sf";
 import { SF_ART } from "../map/sf";
 import { CityFleet } from "../map/sf-fleet";
 import { openAccount } from "../ui/account";
+import { MOTION_KEY } from "../ui/account-key";
 import { endsAt } from "../ui/city-board";
 import { loadCommutes } from "../ui/commutes";
 import { CORNER_CREDIT, CORNER_OSM } from "../ui/credits";
@@ -120,6 +121,10 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
   let fixes: Fix[] = [];
   const map = new HomeMap(ground, network, fleet, () => fixes, serverNow, () => { moved = true; });
   map.scene = NOTHING;
+  /** Less motion, as the device or the rider asks. */
+  const still = () => calm.matches || store?.getItem(MOTION_KEY) === "1";
+  map.still = still;
+  calm.addEventListener("change", () => recalculate());
 
   const settings: Settings = readSettings(store);
   const usual = network.stops.find((s) => s.name === "Embarcadero")!;
@@ -188,7 +193,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
     const now = serverNow();
     if (!feed || !answered) return render();
     fresh = new Fresh(fixes, now, answered, feed.stale, ALLOW);
-    fleet.update(fixes, now, performance.now(), calm.matches);
+    fleet.update(fixes, now, performance.now(), still());
     map.queue();
     if (cutOff()) {
       rows = paused(rows);
@@ -450,6 +455,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
     sheet.hidden = display;
     sheet.inert = ground.inert = display;
     app.dataset.board = display ? "display" : "sheet";
+    app.toggleAttribute("data-still", still());
     if (display) put(face, facePage());
     else put(panel, view === "source" ? sourcePage() : view === "pair" ? pairPage() : view === "confirm" ? confirmPage() : setup());
     awake.want(live);

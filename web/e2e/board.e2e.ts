@@ -295,6 +295,22 @@ test("a commute shows its lines, and nothing of its name or ends", async ({ page
   await expect(page.locator("body")).not.toContainText(/My flat|My clinic|doctor/);
 });
 
+for (const asks of ["nobody", "the rider", "the device"]) {
+  test(`vehicles glide unless less motion is asked for (${asks})`, async ({ page }) => {
+    await open(page, { token: true, size: [1280, 800], store: asks === "the rider" ? { "tiny-transit:reduce-motion": "1" } : {} });
+    await expect(rows(page)).toHaveCount(4);
+    // While the display is open, as on a TV that stays on.
+    if (asks === "the device") await page.emulateMedia({ reducedMotion: "reduce" });
+    const places = () => page.locator(".h-marks > button").evaluateAll((all) => all.map((e) => (e as HTMLElement).style.transform).join());
+    // Those that were under way stop where they are.
+    await page.waitForTimeout(500);
+    const there = await places();
+    await page.waitForTimeout(3000);
+    expect(await places() === there).toBe(asks !== "nobody");
+    await expect(page.locator("#app")).toHaveJSProperty("dataset.still", asks === "nobody" ? undefined : "");
+  });
+}
+
 test("says so when the screen may sleep, and asks again when it is looked at", async ({ page }) => {
   await open(page, { token: true, lock: "refused" });
   await expect(page.locator(".b-wake")).toHaveText("Wake lock unavailable · Screen may sleep");

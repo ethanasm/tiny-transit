@@ -12,6 +12,8 @@ export const RIDES_KEY = "tiny-transit:shared-rides";
 export const BOARD_VIEW_KEY = "tiny-transit:board-view";
 /** The trip that a rider has started, until they finish or stop it. */
 export const ACTIVE_TRIP_KEY = "tiny-transit:active-trip";
+/** Set to "1" by a rider who wants less motion here than the device asks for. */
+export const MOTION_KEY = "tiny-transit:reduce-motion";
 export const PLACE_KEYS = [RECENTS_KEY, COMMUTES_KEY, RIDES_KEY, BOARD_VIEW_KEY, ACTIVE_TRIP_KEY];
 /** When a rider's places were last forgotten here. A page that started before then may still show their trip. */
 export const FORGOTTEN_KEY = "tt-forgotten";
