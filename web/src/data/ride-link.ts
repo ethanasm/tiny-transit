@@ -231,17 +231,22 @@ function keep(store: KeyValue | null, rides: readonly Kept[]): void {
 }
 
 /** False when the server couldn't be told, so people with the link can still see the vehicle. */
-export async function endRide(key: string, store: KeyValue | null, now: number): Promise<boolean> {
-  try {
-    const res = await fetch(PATH, { method: "DELETE", headers: { "ride-key": key }, keepalive: true, signal: AbortSignal.timeout(TIMEOUT) });
-    // 410: it had ended already.
-    if (!res.ok && res.status !== 410) return false;
-  } catch {
-    return false;
-  }
+export async function endRide(key: string, store: KeyValue | null, now: number, told = tell(key)): Promise<boolean> {
+  if (!(await told)) return false;
   const left = read(store).filter((r) => !isLink(r) || (r.key !== key && r.expiresAt > now));
   if (left.length < read(store).length) keep(store, left);
   return true;
+}
+
+/** Whether the server has heard that the link is over. */
+async function tell(key: string): Promise<boolean> {
+  try {
+    const res = await fetch(PATH, { method: "DELETE", headers: { "ride-key": key }, keepalive: true, signal: AbortSignal.timeout(TIMEOUT) });
+    // 410: it had ended already.
+    return res.ok || res.status === 410;
+  } catch {
+    return false;
+  }
 }
 
 /** Whether the server makes ride links. While that is switched off, the address doesn't exist. Undefined when it doesn't say. */
@@ -260,15 +265,20 @@ export async function sharingIsOn(): Promise<boolean | undefined> {
  * server couldn't be told of stays, marked as over, so that it isn't offered any more and `endOver` can tell of it later.
  * It doesn't wait its turn, which is for when the page is about to go.
  */
-export async function endNow(store: KeyValue | null, now: number, which: (ride: Partial<Shared>) => boolean = () => true): Promise<boolean> {
+export async function endNow(store: KeyValue | null, now: number, which: (ride: Partial<Shared>) => boolean = () => true, told?: Map<string, Promise<boolean>>): Promise<boolean> {
   const mine = read(store).filter((r) => which(r)), links = mine.filter(isLink).filter((r) => r.expiresAt > now);
   if (mine.some((r) => !isLink(r) || !r.over)) keep(store, read(store).flatMap((r) => !which(r) ? r : isLink(r) ? { ...r, over: true as const } : []));
-  return (await Promise.all(links.map((r) => endRide(r.key, store, now)))).every(Boolean);
+  return (await Promise.all(links.map((r) => endRide(r.key, store, now, told?.get(r.key))))).every(Boolean);
 }
-/** The same, once no other tab is making or ending a link. */
-export const endRides: typeof endNow = async (store, now, which = () => true) =>
+
+/** The same, but what is stored changes once no other tab is making or ending a link. The server is told at once. */
+export async function endRides(store: KeyValue | null, now: number, which: (ride: Partial<Shared>) => boolean = () => true): Promise<boolean> {
+  const mine = read(store).filter((r) => which(r));
   // Mostly there is nothing to end, and nobody has to wait for that.
-  !read(store).some((r) => which(r)) || alone(() => endNow(store, now, which));
+  if (!mine.length) return true;
+  const told = new Map(mine.filter(isLink).filter((r) => r.expiresAt > now).map((r) => [r.key, tell(r.key)]));
+  return alone(() => endNow(store, now, which, told));
+}
 export const endOver = (store: KeyValue | null, now: number): Promise<boolean> => endRides(store, now, (r) => !!r.over);
 
 /** Seconds for which a vehicle is still shown after the server was last heard. */

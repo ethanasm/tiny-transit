@@ -308,6 +308,19 @@ describe("sharing a ride", () => {
       expect([...live]).toEqual([]);
     });
 
+    it("ends the link to a ride that is over at once, though another tab is still making one", async () => {
+      const store = memory({ [RIDES_KEY]: JSON.stringify([{ link: LINK, key: "d".repeat(22), expiresAt: T + 7200, line: "N", stop: "Powell", leg: LEG }]) });
+      const { live, waiting } = server(), made = shareRide(N, store, T, NEXT);
+      live.add("d".repeat(22));
+      await settled();
+      const ended = endRides(store, T, (r) => r.leg === LEG);
+      expect([...live]).toEqual([]);
+      waiting[0]!();
+      await made;
+      expect(await ended).toBe(true);
+      expect(sharedRides(store, T).map((r) => r.leg)).toEqual([NEXT]);
+    });
+
     it("isn't done while one of two that are left can still be followed, and makes no other", async () => {
       const shared = { link: LINK, expiresAt: T + 7200, line: "N", stop: "Powell", leg: LEG };
       const store = memory({ [RIDES_KEY]: JSON.stringify([{ ...shared, key: KEY }, { ...shared, key: B }, { ...shared, key: "d".repeat(22), leg: NEXT }]) });
