@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tiny Transit · Downtown development</title>
+  <style>
+    body {
+      margin: 0;
+      background: #b7dae0;
+      font: 16px system-ui;
+      color: #193644;
+    }
+    main {
+      position: fixed;
+      inset: 0;
+    }
+    img {
+      height: 100%;
+      width: 100%;
+      object-fit: contain;
+    }
+    p {
+      position: fixed;
+      bottom: 5%;
+      left: 5%;
+      background: #fff;
+      padding: 1em;
+      border-radius: 1em;
+    }
+  </style>
+  <main>
+    <img src="/sf/overview.jpg" alt="San Francisco flat map" />
+    <p role="status">Opening Downtown…</p>
+  </main>
+  <script type="module">
+    import { mountDowntown } from "./mount.mjs";
+    const teardown = mountDowntown(document.querySelector("main"), {
+      unavailable() {
+        document.querySelector("p").textContent = "Downtown unavailable · San Francisco overview";
+      },
+    });
+    if (import.meta.hot) import.meta.hot.dispose(teardown);
+  </script>
+</html>

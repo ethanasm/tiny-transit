@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Tiny Transit · Downtown San Francisco</title>
+  <link rel="icon" href="data:," /><link rel="stylesheet" href="base.css" /><link
+    rel="stylesheet"
+    href="downtown.css"
+  />
+  <main>
+    <div id="fallback" hidden>
+      <img src="data/city.jpg" alt="San Francisco flat map" />
+      <p role="status">Downtown unavailable · San Francisco overview</p>
+    </div>
+    <div id="surface">
+      <canvas
+        tabindex="0"
+        aria-label="San Francisco map. Drag to pan, pinch or use plus and minus to zoom. Arrow keys rotate. Home resets."
+      ></canvas>
+      <div id="labels"></div>
+    </div>
+    <header>
+      <div class="brand"><span>SF</span> Tiny Transit</div>
+      <select id="search" aria-label="Find a stop or vehicle">
+        <option value="">Find on map</option>
+      </select>
+    </header>
+    <nav aria-label="Map controls">
+      <button id="home" aria-label="Fit downtown, north up" title="Fit downtown">N↑</button>
+      <button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button>
+      <button id="left" aria-label="Turn left">↶</button
+      ><button id="right" aria-label="Turn right">↷</button> <button hidden id="phone">Phone</button>
+    </nav>
+    <dialog id="pair">
+      <h2>Open on iPhone</h2>
+      <p>Scan with Camera on the same Wi-Fi.</p>
+      <img id="code" alt="Local preview QR code" width="228" height="228" />
+      <form method="dialog"><button>Done</button></form>
+    </dialog>
+    <section>
+      <div id="selection" hidden>
+        <strong id="name"></strong><button id="follow">Follow</button
+        ><button id="clear" aria-label="Clear selection">×</button>
+      </div>
+      <div id="fix" hidden></div>
+      <div id="levels" class="row" hidden>
+        <button id="metro">Muni Metro</button><button id="bart">BART</button
+        ><button id="central">Central Subway</button>
+      </div>
+      <div class="row access">
+        <div id="readout" role="status" hidden></div>
+        <select id="entrances" aria-label="Station access" hidden></select>
+      </div>
+      <div role="status" hidden id="outage"></div>
+      <details id="accessInfo" hidden>
+        <summary>Station access and sources</summary>
+        <p id="connection"></p>
+        <p>
+          Mapped entrances and landings are approximate. Signs do not confirm a step-free path or current
+          service. Depths are schematic.
+        </p>
+        <div id="doorList"></div>
+      </details>
+      <div class="row places">
+        <button id="ferry">Ferry</button><button id="streetcar">F turn</button
+        ><button id="cross">4th &amp; Market</button><button id="tower">Tower</button>
+      </div>
+      <div class="row">
+        <button id="play">Pause</button><button id="light">Dusk</button><button id="station">Station</button
+        ><button id="train">Ride N</button>
+      </div>
+      <div class="row note">
+        <span id="source">Recording · estimated motion 2×</span><output id="time"></output>
+      </div>
+      <div role="status" id="status">Loading downtown…</div>
+    </section>
+    <footer>DataSF · USGS · © OpenStreetMap · Powered by 511.org · BART</footer>
+  </main>
+  <script src="app.js"></script>
+</html>

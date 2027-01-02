@@ -1,0 +1,24 @@
+Tiny Transit · Downtown development build
+Independent review only
+
+From the extracted Downtown folder on a Mac with Python 3.9 or newer
+
+    python3 launch.py --local
+
+The map opens in your browser. Stop the server with Control-C.
+Without --local, the launcher also offers Phone on a supported private
+Wi-Fi network. Only share with trusted devices. No telemetry or uploads.
+
+Find a station or train. Choose Muni Metro, BART or Central Subway where
+shown. Use Station access for offscreen entrances and the disclosure for
+a text list. Depth is schematic. Access signs do not establish a step-free
+route or equipment availability. No live outage feed is included.
+
+Drag, pinch, scroll, use +/-, arrow keys to turn and WASD to pan.
+Home returns north. Escape clears selection. Ride N follows one
+recorded train. F turn selects car 1052. Dusk changes lighting.
+Reduce Motion keeps a flat map and prevents playback and Follow.
+
+Recorded observations and estimated movement to matching forecasts at
+double speed. Timing is Pacific time. Each symbol represents one observed
+vehicle or run. Train length and live service are not implied.
