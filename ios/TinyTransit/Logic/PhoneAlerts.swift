@@ -115,6 +115,9 @@ extension PhoneFact {
 }
 
 extension PhoneRow {
+  /// A line that has stopped running here while its row was open. It still has its line's way.
+  init(gone key: Key, mode: String?) { self.init(key: key, mode: mode ?? "bus", times: []) }
+
   /// The route's direction.
   var way: Int { routeDirection(line: key.line, mode: mode, arrival: key.direction) }
 }
@@ -183,7 +186,7 @@ func serviceFacts(_ service: PublicService?, _ s: ServiceSummary, lines: Set<Str
         if let at = notice.onlyAt { fact.source += " · \(at)" }
         out.append(fact.opening())
       }
-      if !feeds.isEmpty, !service.toldAll(feed, lines: lines) {
+      if !feeds.isEmpty, !places.toldAll(service, feed, lines: lines) {
         out.append(.init(id: "unknown-\(feed.agency)", kind: .neutral, title: "\(feed.agency) notices unavailable",
                          text: "There may be changes that \(feed.agency) hasn’t been able to tell us.", source: "Check before you travel"))
       }

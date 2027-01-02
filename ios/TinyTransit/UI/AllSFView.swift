@@ -823,12 +823,18 @@ struct AllSFView: View {
     if flow.isHome { return shown.union(servicePlaces.flatMap { places.changes(service, at: $0, now: store.serverNow) }.map(\.line)) }
     return detailKey == nil ? shown.union(servicePlaces.flatMap(places.lines)) : shown
   }
-  private var shownRows: [PhoneRow] { flow.isHome ? homeStops.flatMap(\.rows) : stopRows.filter { detailKey == nil || $0.key == detailKey } }
+  private var shownRows: [PhoneRow] {
+    if flow.isHome { return homeStops.flatMap(\.rows) }
+    guard let key = detailKey else { return stopRows }
+    return [stopRows.first { $0.key == key } ?? PhoneRow(gone: key, mode: places?.modes[key.line])]
+  }
   private func summary(_ rows: [PhoneRow]) -> ServiceSummary {
     places?.summary(service, stops: servicePlaces, lines: serviceLines(rows), now: store.serverNow) ?? .unknown
   }
 
   private var need: PhoneNews.Need {
+    // Not under a vehicle's card or a trip.
+    guard phoneShown else { return .none }
     if case .spacing = over { return .spacing }
     guard let stop = flow.stop, places?.station(stop) != nil, detailKey.map({ TransitFeed(line: $0.line) == .bart }) ?? true else { return .none }
     return .trains
@@ -836,7 +842,8 @@ struct AllSFView: View {
 
   private func train(_ row: PhoneRow, at stop: CityRail.Stop, _ fresh: PhoneFresh) -> PhoneTrain? {
     guard let places, TransitFeed(line: row.key.line) == .bart else { return nil }
-    return PhoneTrain(row, at: stop, answer: news.trains, got: news.trainsAt, failed: news.trainsFailed, fresh: fresh.isFresh(row.key.line), places: places,
+    return PhoneTrain(row, at: stop, answer: news.trains, got: news.trainsAt, failed: news.trainsFailed,
+                      fresh: fresh.isFresh(row.key.line) || journey.feed == .waiting, places: places,
                       now: store.serverNow)
   }
   private func trainPlatform(_ row: PhoneRow, at stop: CityRail.Stop) -> String? {
@@ -864,7 +871,7 @@ struct AllSFView: View {
     let changes = places?.changes(service, at: stop, now: now) ?? []
     return PhoneStopContent(
       name: stop.name, rows: rows, state: journey.failed ? .failed : journey.board == nil ? .loading : .ready, status: fresh.status(rows),
-      service: summary(shownRows), way: way,
+      service: summary(shownRows), way: way, mode: { modes[$0] },
       facts: { rowFacts($0, changes: changes, service: service, modes: modes, stop: stop.name, now: now) }, train: { train($0, at: stop, fresh) }, platform: { trainPlatform($0, at: stop) },
       unpredicted: { unpredictedFact($0, fresh: fresh, modes: modes) }, showHidden: hiddenAgencies.isEmpty ? nil : { showServices(stop, rail) })
   }

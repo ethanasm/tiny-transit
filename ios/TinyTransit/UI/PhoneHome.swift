@@ -24,6 +24,8 @@ struct PhoneStopContent {
   let status: PhoneFresh.Status
   let service: ServiceSummary
   let way: (PhoneRow.Key) -> PhoneWay?
+  /// What a line runs on.
+  let mode: (String) -> String?
   /// The cards under each row, and under all of them.
   let facts: ([PhoneRow]) -> [PhoneRow.Key?: [PhoneFact]]
   /// A BART row's train.
@@ -283,7 +285,7 @@ struct PhoneSheets: View {
 
   private func detail(_ stop: PhoneStopContent, _ key: PhoneRow.Key) -> some View {
     // A line that has stopped running keeps its place, with nothing to say.
-    let row = stop.rows.first { $0.key == key } ?? PhoneRow(key: key, mode: "", times: [])
+    let row = stop.rows.first { $0.key == key } ?? PhoneRow(gone: key, mode: stop.mode(key.line))
     let label = switch flow.before {
     case .both: "Back to both directions"
     case .home: "Back to nearby stops"

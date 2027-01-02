@@ -214,6 +214,22 @@ struct ServicePlaces: Sendable {
     return key
   }
 
+  /// Whether an agency has told all that it knows for these lines, and the app could read it. The server may have a newer
+  /// list of a route's stops than this version of the app, and then can't say here which of them a trip misses.
+  func toldAll(_ service: PublicService, _ feed: TransitFeed, lines: Set<String>) -> Bool {
+    guard service.toldAll(feed, lines: lines) else { return false }
+    guard feed == .muni, let trips = service.trips else { return true }
+    return !(trips.cancelled ?? []).contains { trip in lines.contains(trip.line) && trip.stops == nil && trip.due.flatMap { unpack($0, line: trip.line) } == nil }
+      && !(trips.skipping ?? []).contains { trip in lines.contains(trip.line) && trip.stops.contains { !isNamed($0, on: trip.line) } }
+  }
+
+  /// A skipped stop that is where the app has it on the route.
+  private func isNamed(_ stop: PublicService.Trips.Skipping.Stop, on line: String) -> Bool {
+    guard let index = stop.index else { return true }
+    guard let all = buses[line]?.stops, all.indices.contains(index) else { return false }
+    return all[index].name == stop.stop
+  }
+
   /// Nil when they were packed for another list of stops. See unpackTimes there.
   func unpack(_ due: [Double?], line: String) -> [(index: Int, at: Double)]? {
     guard due.count >= 3, let key = due[0], let first = due[1], let start = due[2], keys[line].map(Double.init) == key else { return nil }
@@ -265,7 +281,12 @@ struct ServicePlaces: Sendable {
       }
     }
     for trip in service.trips?.skipping ?? [] {
-      let here = trip.stops.first { $0.at != nil && ($0.index.map { calls(trip.line, $0, at: stop) } ?? ($0.stop == stop.name)) }
+      // By its name where the app has another list of the route's stops.
+      let here = trip.stops.first { call in
+        guard call.at != nil else { return false }
+        if let index = call.index, isNamed(call, on: trip.line) { return calls(trip.line, index, at: stop) }
+        return call.stop == stop.name
+      }
       guard let at = here?.at else { continue }
       let last = trip.direction.flatMap { way in buses[trip.line]?.stops?.last { $0.direction == way && $0.variant != true }?.name }
       add("\(trip.tripId):\(trip.serviceDay):skips", .muni, trip.line, trip.direction, at, skips: true, toward: last, time: service.trips?.time)
@@ -296,7 +317,7 @@ struct ServicePlaces: Sendable {
         lifts.append(.init(code: code, is: service.elevators.lift(at: code)))
       }
     }
-    let known = feeds.allSatisfy { service.toldAll($0, lines: lines) } && lifts.allSatisfy { !$0.isUnknown }
+    let known = feeds.allSatisfy { toldAll(service, $0, lines: lines) } && lifts.allSatisfy { !$0.isUnknown }
     return ServiceSummary(notices: notices, lifts: lifts, changes: changes, known: known)
   }
 }

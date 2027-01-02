@@ -69,6 +69,33 @@ struct PhoneAlertsTests {
     #expect(fact.title == "9:48 AM bus skips this stop" && fact.text == "It continues toward Ocean Beach.")
   }
 
+  /// The server can have a newer list of a route's stops than an app that was installed before it.
+  @Test func aTripThatCantBeReadIsNotAllClear() throws {
+    func told(_ trips: String, _ lines: Set<String> = ["7"]) throws -> [String] {
+      let s = try service(trips: "\"known\":true,\(trips)")
+      let sum = places.summary(s, stops: [pierce], lines: lines, now: now)
+      #expect(sum.clear == serviceFacts(s, sum, lines: lines, rows: [], stop: pierce.name, places: places, now: now).facts.contains { $0.title == "No active notices" })
+      return serviceFacts(s, sum, lines: lines, rows: [], stop: pierce.name, places: places, now: now).facts.map(\.title)
+    }
+    let other = run("d", "7", 0, ",\"due\":[1,1,\(now + 5 * m)]")
+    #expect(try told("\"cancelled\":[\(other)]") == ["Muni notices unavailable"])
+    #expect(try told("\"cancelled\":[\(other)]", ["22"]) == ["No active notices"])
+    #expect(try told("\"cancelled\":[\(run("a", "7", 0, due(0, now + 90 * m, now + 95 * m)))]") == ["No active notices"])
+    func skip(_ stop: String, _ index: Int) -> String { "\"skipping\":[" + run("s", "7", 0, ",\"stops\":[{\"stop\":\"\(stop)\",\"index\":\(index),\"at\":\(now + 18 * m)}]") + "]" }
+    #expect(try told(skip("Ocean Beach", 2)) == ["No active notices"])
+    #expect(try told(skip("A new stop", 1)) == ["Muni notices unavailable"])
+    #expect(try told(skip(pierce.name, 9)) == ["7 · 9:48 AM bus skips this stop", "Muni notices unavailable"])
+  }
+
+  @Test func aLineThatHasGoneFromTheBoardKeepsItsWay() throws {
+    let gone = PhoneRow(gone: .init(line: "Yellow", sign: "Antioch", direction: 0), mode: places.modes["Yellow"])
+    let s = try service(trains: "\"time\":\(now - 14),\"known\":true,\"cancelled\":[{\"station\":\"POWL\",\"sign\":\"Antioch\",\"line\":\"Yellow\",\"direction\":0,\"time\":\(now + 15 * m)}]")
+    #expect(train(gone, answer).under == "East Bay · Yellow Line" && train(gone, answer).stats == nil)
+    #expect(rowFacts([gone], changes: places.changes(s, at: powell, now: now), service: s, modes: places.modes, stop: "Powell", now: now)[gone.key]?.first?.title == "9:45 AM train canceled")
+    // The board's directions are the other way around for a bus.
+    #expect(PhoneRow(gone: .init(line: "7", sign: "Ocean Beach", direction: 1), mode: nil).way == 0)
+  }
+
   @Test func bartsAreForItsStationOnly() throws {
     func train(_ station: String, _ at: Double) -> String { #"{"station":"\#(station)","sign":"Antioch","line":"Yellow","direction":0,"time":\#(at)}"# }
     let s = try service(trains: "\"time\":\(now - 14),\"known\":true,\"cancelled\":[\(train("POWL", now + 15 * m)),\(train("MONT", now + 15 * m)),\(train("POWL", now + 90 * m))]")
