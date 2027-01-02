@@ -9,7 +9,8 @@ struct WidgetStopEntity: AppEntity {
   static let typeDisplayRepresentation: TypeDisplayRepresentation = "Stop"
   static let defaultQuery = WidgetStopQuery()
   let id: String
-  let title, detail: String
+  let title: String
+  let detail: String
   var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(title)", subtitle: "\(detail)") }
 
   init(_ stop: WidgetStop) { (id, title, detail) = (stop.id, stop.title, stop.detail ?? "") }
