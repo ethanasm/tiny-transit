@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedRides } from "../data/ride-link";
+import { RIDES_KEY } from "../ui/account-key";
 import { RideShare } from "./share";
 
 vi.mock("./share.css", () => ({}));
@@ -80,6 +81,22 @@ describe("the sheet that shares a ride", () => {
     done(new Response(null, { status: 409 }));
     await new Promise((r) => setTimeout(r, 0));
     expect(text()).toMatch(/Create ride link This vehicle isn’t on its way to your stop any more/);
+  });
+
+  it("ends the link that another tab has made, also while this one still asks for it", async () => {
+    let done = (_: Response) => {};
+    answer = (method) => method === "POST" ? new Promise((r) => (done = r)) : Response.json({ ended: true });
+    await press("h-link");
+    const key = "d".repeat(22);
+    store.setItem(RIDES_KEY, JSON.stringify([...JSON.parse(store.values[RIDES_KEY]!), { link: "c".repeat(22), key, expiresAt: T + 7200, line: "22", stop: "16th St & Mission St", leg: "trip 1" }]));
+    await press("h-revoke");
+    expect(calls.at(-1)).toEqual(["DELETE", key]);
+    expect(dialogs).toHaveLength(1);
+    done(made());
+    await new Promise((later) => setTimeout(later, 0));
+    expect(calls.at(-1)).toEqual(["DELETE", KEY]);
+    expect(text()).toMatch(/Create ride link $/);
+    expect(sharedRides(store, now)).toEqual([]);
   });
 
   it("keeps the link when the server couldn't be told to end it", async () => {

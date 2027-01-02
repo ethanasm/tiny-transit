@@ -362,3 +362,56 @@ it("says how asking for live times again went, and asks once at a time", () => {
   expect(tab.focused).toEqual(["h-onward"]);
   expect(tab.show()).not.toContain("h-reconnect");
 });
+
+describe("a ride that an agency has called off", () => {
+  const train = recorded.trip.legs[3]!, other = (id: string) => (leg: { vehicleId: string }) => leg.vehicleId === id ? "off" as const : "runs" as const;
+  const gone = { vehicles: feed.filter((v) => v.id !== train.vehicleId), said: other(train.vehicleId) };
+  const change = (tab: ReturnType<ReturnType<typeof browser>["open"]>, of: "own" | "connection", next = false) => tab.ride.screens.change.html({ is: "change", of, next });
+  it("warns of the connection, promises no arrival and asks before it changes", () => {
+    const b = browser(kept({ step: 1, on: true })), tab = b.open(gone);
+    tab.ride.follow();
+    const html = tab.show();
+    expect(html).toMatch(/h-fact warn.*Get off at 16th St &amp; Mission St.*Connecting 8:52 AM train canceled.*Arrival depends on your connection/s);
+    expect(html).not.toContain("Arrive about");
+    expect(html).toMatch(/Check my connection<small>Next train · \d+:\d\d AM/);
+    expect(tab.ride.homeRow()).toContain("8:52 AM train canceled");
+    expect(change(tab, "connection")).toMatch(/8:52 AM train canceled.*This train won’t run\..*Canceled · 16th Street \/ Mission.*See next train/s);
+    expect(change(tab, "connection", true)).toMatch(/Your trip changes only if you use this one\..*Use the \d+:\d\d AM train/s);
+    expect(tab.ride.active!.trip.legs[3]!.vehicleId).toBe(train.vehicleId);
+    tab.press("h-use");
+    expect(tab.ride.active!.trip.legs[3]!.vehicleId).not.toBe(train.vehicleId);
+    expect(tab.show()).toMatch(/h-fact good.*Arrive about/s);
+  });
+  it("hears of it between two reports, without answering the rider's Reconnect", () => {
+    const tab = browser(kept({ step: 1, on: true })).open();
+    tab.ride.follow();
+    expect(tab.show()).toContain("h-fact good");
+    tab.known.said = other(train.vehicleId);
+    tab.ride.heard();
+    expect(tab.show()).toContain("train canceled");
+    tab.known.fresh = () => false;
+    tab.ride.follow();
+    tab.show();
+    tab.press("h-reconnect");
+    tab.ride.heard();
+    expect(tab.show()).toContain("Reconnecting…");
+  });
+  it("still says so without reports, after a reload, and when nothing else is in sight", () => {
+    const b = browser(kept({ step: 1, on: true })), first = b.open(gone);
+    first.ride.follow();
+    const tab = b.open({ vehicles: [], fresh: () => false });
+    tab.ride.follow();
+    expect(tab.show()).toMatch(/Using saved times.*Connecting 8:52 AM train canceled/s);
+    expect(change(tab, "connection")).toContain("No later train is in sight yet.");
+    expect(change(tab, "connection", true)).not.toContain("h-use");
+  });
+  it("has the rider who waits for it take another", () => {
+    const tab = browser(kept({ step: 3 })).open({ ...gone, vehicles: gone.vehicles.map((v) => ({ ...v, time: train.startAt! - 60 })), now: train.startAt! - 60 });
+    tab.ride.shareWith({ isOn: () => true, open() {} });
+    tab.ride.follow();
+    const html = tab.show();
+    expect(html).toMatch(/h-fact warn.*8:52 AM train canceled.*Arrival depends on another train.*Take another train/s);
+    expect(html).not.toMatch(/Board at about|Watch My Train|Missed the/);
+    expect(change(tab, "own")).toContain("This train won’t run.");
+  });
+});
