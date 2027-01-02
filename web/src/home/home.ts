@@ -9,11 +9,13 @@ import { CityFleet, POLL_MS } from "../map/sf-fleet";
 import { endsAt } from "../ui/city-board";
 import { creditList, CORNER_CREDIT, CORNER_OSM } from "../ui/credits";
 import { badgeShape } from "../ui/format";
-import { type Outcome, leaveWhenForgotten, offerAccount, openSession } from "../ui/session";
+import { type Outcome, leaveWhenForgotten, openSession } from "../ui/session";
+import { Access, type PageId } from "./account/access";
 import type { Spot } from "./camera";
 import { Finder, type Stop, allStops } from "./finder";
 import { esc, icon, put } from "./html";
 import { HomeMap, NOTHING, badgeOf, titleOf } from "./map";
+import { openAccount, setAccess } from "./offer";
 import { busCalls, railHeading, routesFor } from "./routes";
 import { type Service, type Summary, countOf, summary, summaryText } from "./service";
 import { Fresh, PATIENCE, type ListedStop, type Row, type Way, clockAndHalf, heading, large, listStops, note, routeDirection, rowsFor, spoken, tone, wayFor } from "./times";
@@ -27,7 +29,7 @@ const MOVED = 1;
 
 type Named = Point & { name: string };
 type RowId = Pick<Row, "key" | "line" | "mode" | "sign" | "direction">;
-type View = { is: "home" } | { is: "both"; stop: Named } | { is: "detail"; stop: Named; row: RowId };
+type View = { is: "home" } | { is: "both"; stop: Named } | { is: "detail"; stop: Named; row: RowId } | { is: "page"; page: PageId };
 /** A view as it was left, and what was pressed there, which gets the focus back. */
 interface Step { view: View; spot: Spot; scroll: [number, number]; expanded: boolean; origin: string }
 /** What the browser's history has for each view. `forgotten` is when it was last cleared of a rider's places. */
@@ -58,7 +60,7 @@ const SHELL = `
     <nav class="h-nav" aria-label="Search and account">
       <div class="h-brand"><img alt="" src="${import.meta.env.BASE_URL}front/mark.svg">Tiny Transit</div>
       <button type="button" class="h-find" id="h-find" aria-label="Search stops or lines">${icon("find", 22, 2.3)}<span>Search stops or lines</span></button>
-      <button type="button" class="h-account map-account" id="h-account" aria-label="Account">${icon("person", 23)}</button>
+      <button type="button" class="h-account" id="h-account" aria-label="Account">${icon("person", 23)}</button>
     </nav>
     <section class="h-sheet" aria-label="Departures"><div class="h-panel"></div><div class="h-foot"></div></section>
   </div>
@@ -187,7 +189,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       );
       listedAt = me;
     }
-    if (view.is === "home") return void (rows = []);
+    if (view.is === "home" || view.is === "page") return void (rows = []);
     const { stop } = view, { arrivals } = city.board({ name: stop.name, x: stop.x, y: stop.y }, vehicles, now);
     rows = rowsFor(arrivals.filter(leaves(stop)), city.timetabled([stop], muni, now)[0]!.filter(leaves(stop)), fresh, 4);
     ways = new Map((view.is === "detail" ? [view.row, ...rows] : rows).flatMap((r): [string, Way][] => {
@@ -210,7 +212,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
 
   /** The open row, which stays open when nothing more is coming. */
   const openRow = (): Row | undefined => view.is === "detail" ? rows.find((r) => r.key === (view as { row: RowId }).row.key) ?? { ...view.row, times: [] } : undefined;
-  const shownRows = () => view.is === "home" ? stops.flatMap((s) => s.rows) : view.is === "both" ? rows : [openRow()!];
+  const shownRows = () => view.is === "home" ? stops.flatMap((s) => s.rows) : view.is === "both" ? rows : view.is === "detail" ? [openRow()!] : [];
 
   function status(): string {
     const list = shownRows();
@@ -277,12 +279,25 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     return `<p class="h-empty">${fresh.status([]).is === "old" ? "Live departures are unavailable right now. Search for a stop to see its timetable." : "Nothing leaves near here right now."}</p>`;
   }
 
+  const access = new Access(app, {
+    store, calm: () => calm.matches,
+    show: (page, origin) => go({ is: "page", page }, origin),
+    update: () => { if (view.is === "page") render(); },
+    home: () => go({ is: "home" }, "h-a-map"),
+    credits: () => showCredits(), layers: () => showLayers(), notices: () => showNotices(),
+  });
+  setAccess(access);
+
   function render() {
     presses = new Map();
+    app.toggleAttribute("data-still", access.still);
     sheet.dataset.view = view.is;
     sheet.toggleAttribute("data-expanded", view.is === "home" && expanded);
     if (view.is === "home") {
       put(panel, `<header class="h-head"><h1 tabindex="-1"><button class="h-narrow" ${act("h-size", resize)} aria-expanded="${expanded}">Nearby stops</button><span class="h-wide">Nearby stops</span></h1>${status()}</header>${stops.length ? `<div class="h-groups">${stops.map(homeRows).join("")}</div>` : nothing()}`);
+    } else if (view.is === "page") {
+      const nested = steps.at(-1)?.view.is === "page";
+      put(panel, access.page(view.page, act, `<button class="h-round" ${act("h-back", back)} aria-label="${nested ? "Back" : "Close"}">${icon(nested ? "back" : "close")}</button>`));
     } else {
       const { stop } = view, last = steps.at(-1)?.view.is, close = view.is === "both" && (last === "home" || !last);
       const leave = `<button class="h-round" ${act("h-back", back)} aria-label="${close ? "Close stop" : last === "both" ? "Back" : "Back to nearby stops"}">${icon(close ? "close" : "back")}</button>`;
@@ -295,7 +310,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
 
   /** What the map shows with the view that is open. */
   function picture() {
-    if (view.is === "home") {
+    if (view.is === "home" || view.is === "page") {
       const [nearest] = stops;
       map.scene = { ...NOTHING, ...(me ? { me: { at: me, label: nearest ? `${nearest.name}, both directions` : "You are here" } } : {}) };
       return;
@@ -330,6 +345,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   function open(next: View) {
     view = next;
     panel.textContent = "";
+    if (next.is === "page") access.entered();
     update(true);
     panel.scrollTop = sheet.scrollTop = 0;
   }
@@ -458,7 +474,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     }
   }
   const fixed: Record<string, () => void> = {
-    "h-find": showSearch, "h-layers": showLayers, "h-in": () => zoom(1.4), "h-out": () => zoom(1 / 1.4), "h-pin": pressPin,
+    "h-find": showSearch, "h-account": openAccount, "h-layers": showLayers, "h-in": () => zoom(1.4), "h-out": () => zoom(1 / 1.4), "h-pin": pressPin,
     "h-locate": () => {
       whole();
       if (!me) watch();
@@ -528,7 +544,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   // ---------- keeping up ----------
   let polling: ReturnType<typeof setTimeout> | undefined, asking: ReturnType<typeof setTimeout> | undefined;
   const seen = () => {
-    fleet.update(fixes, serverNow(), performance.now(), calm.matches);
+    fleet.update(fixes, serverNow(), performance.now(), access.still);
     update();
   };
   let asks = 0;
@@ -579,7 +595,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     update();
     history.replaceState(saved(stepNow("")), "");
   }
-  offerAccount(app, store, outcome);
+  void access.start(outcome);
   seen();
   polling = setTimeout(poll, answered === undefined ? 1000 : POLL_MS);
   void askService();
@@ -612,7 +628,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
 
 /** Only what says which stop or row it is, for the browser's history. */
 function kept(view: View): View {
-  if (view.is === "home") return view;
+  if (view.is === "home" || view.is === "page") return view;
   const { name, x, y } = view.stop, stop = { name, x, y };
   if (view.is === "both") return { is: "both", stop };
   const { key, line, mode, sign, direction } = view.row;

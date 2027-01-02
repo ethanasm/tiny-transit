@@ -1,7 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-
-vi.mock("./account.css", () => ({}));
-const { planTerms, signedInWith, subscriptionText, thanksText } = await import("./account");
+import { describe, expect, it } from "vitest";
+import { planTerms, signedInWith, subscriptionText, thanksText } from "./account-api";
 
 const NOW = Date.UTC(2027, 0, 1, 20) / 1000;
 const DAY = 86_400;

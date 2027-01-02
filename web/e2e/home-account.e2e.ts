@@ -1,0 +1,257 @@
+// The account and the offer in the new home (/?home=new), against a stand-in for the Worker's account and payment routes.
+import { readFileSync } from "node:fs";
+import { type Page, expect, test } from "@playwright/test";
+
+const recording = JSON.parse(readFileSync(new URL("../public/demo/sf.json", import.meta.url), "utf8")), [frame] = recording.frames;
+const DAY = 86_400, now = Math.floor(Date.now() / 1000);
+const providers = ["google", "apple"];
+const guest = { signedIn: false, providers, currency: "usd" };
+const yearly = { store: "stripe", plan: "yearly", trial: false, expiresAt: now + 90 * DAY, willRenew: true, paymentProblem: false, currency: "usd", withdrawUntil: null };
+const member = { signedIn: true, providers, currency: "usd", identities: [{ provider: "google", email: "rider@example.com" }], access: true, free: false, trialUsed: true, canSubscribe: true, subscriptions: [yearly] };
+const unpaid = { ...member, access: false, trialUsed: false, subscriptions: [] };
+
+type Answers = Record<string, { status?: number; json: object }>;
+/** The map has its data whoever asks, as the free map will. `state` is read with every request. */
+async function open(page: Page, account: object | null, { url = "/?home=new", answers = {} as Answers, before = {} as Record<string, string> } = {}) {
+  const state = { account, answers, calls: [] as string[] };
+  // Only the first page finds it: what a later one has is for the page to say.
+  await page.addInitScript((kept) => {
+    if (sessionStorage.getItem("began")) return;
+    sessionStorage.setItem("began", "1");
+    for (const [key, value] of Object.entries(kept)) localStorage.setItem(key, value);
+  }, before);
+  await page.route("**/api/**", (route) => {
+    const request = route.request(), path = new URL(request.url()).pathname, call = `${request.method()} ${path}`;
+    state.calls.push(call + (request.postData() ?? ""));
+    const own = state.answers[call] ?? state.answers[path];
+    if (own) return route.fulfill(own);
+    if (path === "/api/sf-vehicles") return route.fulfill({ json: { vehicles: frame.changed, upcoming: frame.upcoming, stale: { muni: false, bart: false } } });
+    if (path === "/api/account" && state.account) return route.fulfill({ json: state.account });
+    if (path === "/api/pass" || path === "/api/snapshot" || path === "/api/auth/sign-out") return route.fulfill({ json: {} });
+    return route.fulfill({ status: 404, json: {} });
+  });
+  await page.goto(url);
+  await expect(page.locator(".h-panel h1")).toBeVisible();
+  return state;
+}
+const title = (page: Page) => page.locator(".h-panel h1");
+const dialog = (page: Page) => page.locator(".a-dialog");
+const heading = (page: Page) => dialog(page).getByRole("heading", { level: 2 });
+const press = (at: ReturnType<typeof dialog> | Page, name: string) => at.getByRole("button", { name }).click();
+const account = (page: Page) => page.getByRole("button", { name: "Account", exact: true }).click();
+
+test("the offer starts on yearly, says what each plan costs and goes to the payment page", async ({ page }) => {
+  const state = await open(page, unpaid, { answers: { "/api/billing/checkout": { json: { url: "/?subscribe=cancelled" } } } });
+  await account(page);
+  await press(page, "Commuter Pro");
+  await expect(heading(page)).toBeFocused();
+  await expect(dialog(page).getByRole("heading", { level: 3 })).toHaveText("14 days free, then $19.99/year");
+  await expect(dialog(page).getByRole("button", { name: "Yearly" })).toHaveAttribute("aria-pressed", "true");
+  await press(dialog(page), "Monthly");
+  await expect(dialog(page)).toContainText(/We’ll charge your payment method \$1\.99, plus tax where it applies, on \w+ \d+, \d{4}\. Renews every month/);
+  await expect(dialog(page)).not.toContainText(/%|save/i);
+  await press(dialog(page), "Start free trial, then $1.99/month");
+  // Back from the payment page, on the home they left.
+  await expect(heading(page)).toHaveText("Checkout canceled");
+  await expect(page).toHaveURL(/\/\?home=new$/);
+  expect(state.calls).toContain('POST /api/billing/checkout{"plan":"monthly","trial":true,"currency":"usd","amount":199}');
+  await press(dialog(page), "Back to map");
+  await expect(dialog(page)).toBeHidden();
+});
+
+test("a guest signs in first, and finds the plan they chose", async ({ page }) => {
+  const state = await open(page, guest);
+  await account(page);
+  await expect(page.locator(".h-panel")).toContainText("Exploring without sign-in");
+  await expect(page.getByRole("button", { name: /Sign out|Delete account|Switch rider/ })).toHaveCount(0);
+  await press(page, "Commuter Pro");
+  await press(dialog(page), "Monthly");
+  await press(dialog(page), "Start free trial");
+  await expect(heading(page)).toHaveText("Sign in");
+  expect(state.calls.join()).not.toContain("checkout");
+  const google = dialog(page).getByRole("link", { name: "Continue with Google" });
+  await expect(google).toHaveAttribute("href", "/api/auth/google?return=%2F%3Fhome%3Dnew");
+  await page.route("**/api/auth/google*", (r) => r.fulfill({ status: 302, headers: { location: "/?home=new&signin=new" } }));
+  state.account = { ...unpaid, trialUsed: true };
+  await google.click();
+  await expect(heading(page)).toHaveText("Commuter Pro");
+  await expect(page).toHaveURL(/\/\?home=new$/);
+  await expect(dialog(page)).toContainText("You’ve had your free trial");
+  await expect(dialog(page).getByRole("button", { name: "Subscribe and pay $1.99/month" })).toBeVisible();
+});
+
+test("closing the offer leaves the page, its place and the focus as they were", async ({ page }) => {
+  await open(page, unpaid);
+  await account(page);
+  const row = page.getByRole("button", { name: "Commuter Pro" });
+  await row.click();
+  await expect(dialog(page).getByRole("button", { name: "Yearly" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(row).toBeFocused();
+  await expect(title(page)).toHaveText("Account & settings");
+  await page.goBack();
+  await expect(title(page)).toContainText("Nearby stops");
+  await expect(page.getByRole("button", { name: "Account", exact: true })).toBeFocused();
+});
+
+test("restoring finds a subscription, or says there is none", async ({ page }) => {
+  const state = await open(page, unpaid, { answers: { "/api/billing/refresh": { json: { access: false } } } });
+  await account(page);
+  await press(page, "Commuter Pro");
+  await press(dialog(page), "Restore purchases");
+  await expect(heading(page)).toHaveText("Restore purchases");
+  await expect(dialog(page)).toContainText("No purchase found for this account.");
+  await press(dialog(page), "Check another account");
+  await expect(heading(page)).toHaveText("Sign in");
+  await page.keyboard.press("Escape");
+  await press(page, "Commuter Pro");
+  state.answers = { "/api/billing/refresh": { json: { access: true } } };
+  state.account = member;
+  await Promise.all([page.waitForEvent("load"), press(dialog(page), "Restore purchases")]);
+  expect(state.calls).toContain("POST /api/pass");
+});
+
+test("a payment page that won't open charges nothing and can be tried again", async ({ page }) => {
+  const state = await open(page, unpaid, { answers: { "/api/billing/checkout": { status: 503, json: {} } } });
+  await account(page);
+  await press(page, "Commuter Pro");
+  await press(dialog(page), "Monthly");
+  await press(dialog(page), "Start free trial");
+  await expect(heading(page)).toHaveText("Payment failed");
+  await expect(dialog(page)).toContainText("Nothing was charged.");
+  await press(dialog(page), "Try again");
+  await expect(dialog(page).getByRole("button", { name: "Monthly" })).toHaveAttribute("aria-pressed", "true");
+  // The price or the trial changed since.
+  state.answers = { "/api/billing/checkout": { status: 409, json: {} } };
+  state.account = { ...unpaid, trialUsed: true };
+  await press(dialog(page), "Start free trial");
+  await expect(dialog(page)).toContainText("Something changed since this opened.");
+  await expect(dialog(page).getByRole("button", { name: "Subscribe and pay $1.99/month" })).toBeVisible();
+});
+
+test("a payment that is still on its way is not one to make again", async ({ page }) => {
+  const state = await open(page, unpaid, { url: "/?home=new&subscribe=checking", answers: { "/api/billing/refresh": { json: { access: false } } }, before: { "tt-paying": "1" } });
+  await expect(heading(page)).toHaveText("Purchase pending");
+  await press(dialog(page), "Check purchase");
+  await expect(dialog(page)).toContainText("Don’t pay again.");
+  state.answers = { "/api/billing/refresh": { json: { access: true } } };
+  state.account = { ...member, subscriptions: [{ ...yearly, trial: true }] };
+  await press(dialog(page), "Check purchase");
+  await expect(heading(page)).toHaveText("Thank you for subscribing");
+  await expect(dialog(page)).toContainText("Your free trial has started.");
+  await Promise.all([page.waitForEvent("load"), press(dialog(page), "Done")]);
+  expect(await page.evaluate(() => localStorage.getItem("tt-paying"))).toBeNull();
+});
+
+test("the subscription can be managed, whoever sold it", async ({ page }) => {
+  const state = await open(page, member, { answers: { "/api/billing/portal": { status: 503, json: {} } } });
+  await account(page);
+  await expect(page.locator(".h-panel")).toContainText("Signed in · rider@example.com");
+  await press(page, "Commuter Pro");
+  await expect(title(page)).toHaveText("Commuter Pro");
+  await expect(page.locator(".h-title")).toContainText("$19.99 yearly");
+  await press(page, "Cancel renewal");
+  await expect(page.getByRole("alert")).toContainText("Couldn’t open the billing page.");
+  state.account = { ...member, subscriptions: [{ ...yearly, store: "app_store", currency: null }] };
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await press(page, "Commuter Pro");
+  await expect(page.getByRole("link", { name: "Manage with Apple" })).toHaveAttribute("href", /apps\.apple\.com/);
+  await expect(page.getByRole("button", { name: "Cancel renewal" })).toHaveCount(0);
+});
+
+test("a failed renewal is fixed and not bought again, and one that ended can be renewed", async ({ page }) => {
+  const state = await open(page, { ...member, access: false, subscriptions: [{ ...yearly, paymentProblem: true, expiresAt: now - DAY }] });
+  await account(page);
+  await press(page, "Commuter Pro");
+  await expect(page.getByRole("button", { name: "Fix payment" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "See plans" })).toHaveCount(0);
+  state.account = { ...member, access: false, subscriptions: [{ ...yearly, willRenew: false, expiresAt: now - DAY }] };
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await press(page, "Commuter Pro");
+  await expect(page.locator(".h-panel")).toContainText("Renew to use live departures and trip planning.");
+  await press(page, "See plans");
+  await expect(dialog(page).getByRole("button", { name: "Subscribe and pay $19.99/year" })).toBeVisible();
+});
+
+for (const [button, call, after] of [["Sign out", "POST /api/auth/sign-out", "Nearby stops"], ["Switch rider", "POST /api/auth/sign-out", "Sign in"], ["Delete account", "DELETE /api/account", "Nearby stops"]] as const) {
+  test(`${button.toLowerCase()} asks first, then leaves nothing of the rider here`, async ({ page }) => {
+    const state = await open(page, member, { answers: { "DELETE /api/account": { json: { deleted: true } } } });
+    await page.evaluate(() => localStorage.setItem("tiny-transit:commutes", "[1]"));
+    await account(page);
+    await press(page, button);
+    if (button === "Delete account") await expect(dialog(page)).toContainText("Your web subscription is canceled at once");
+    await press(dialog(page), "Keep account");
+    await expect(page.getByRole("button", { name: button })).toBeFocused();
+    expect(state.calls).not.toContain(call);
+    await press(page, button);
+    state.account = guest;
+    await Promise.all([page.waitForEvent("load"), press(dialog(page), button === "Delete account" ? "Delete permanently" : "Continue")]);
+    expect(state.calls).toContain(call);
+    await expect(title(page)).toContainText(after);
+    await expect(page).toHaveURL(/\/\?home=new$/);
+    expect(await page.evaluate(() => localStorage.getItem("tiny-transit:commutes"))).toBeNull();
+  });
+}
+
+test("a sign-in that went wrong says so where they can try again", async ({ page }) => {
+  await open(page, guest, { url: "/?home=new&signin=failed" });
+  await expect(title(page)).toHaveText("Sign in");
+  await expect(page.getByRole("alert")).toContainText("We couldn’t sign you in.");
+  await expect(page.getByRole("link", { name: "Continue with Apple" })).toBeVisible();
+});
+
+test("settings are kept on this device", async ({ page }) => {
+  await open(page, member, { before: { "tiny-transit:recent-places": "[1]" } });
+  await account(page);
+  await press(page, "Privacy & settings");
+  const motion = page.getByRole("switch", { name: /Reduce motion/ });
+  await expect(motion).toHaveAttribute("aria-checked", "false");
+  await motion.click();
+  await expect(motion).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator("#app")).toHaveAttribute("data-still", "");
+  await press(page, "Clear recent searches");
+  await expect(page.getByRole("status").filter({ hasText: "Recent searches cleared." })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("tiny-transit:recent-places"))).toBeNull();
+});
+
+test("without an answer from the server it offers another try, and nothing for sale", async ({ page }) => {
+  const state = await open(page, null, { answers: { "/api/account": { status: 503, json: {} } } });
+  await account(page);
+  await expect(page.locator(".h-panel")).toContainText("Couldn’t reach your account.");
+  await expect(page.getByRole("button", { name: "Commuter Pro" })).toHaveCount(0);
+  state.answers = {};
+  state.account = member;
+  await press(page, "Try again");
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+});
+
+test("where nothing is for sale there is no price, and a subscriber can still sign in", async ({ page }) => {
+  await open(page, { ...guest, currency: null });
+  await account(page);
+  await press(page, "Commuter Pro");
+  await expect(dialog(page)).toContainText("Not sold on our website in your country yet.");
+  await expect(dialog(page)).not.toContainText(/[$€£]\d/);
+  await press(dialog(page), "Sign in");
+  await expect(dialog(page).getByRole("link", { name: "Continue with Apple" })).toBeVisible();
+});
+
+for (const [width, height, size] of [[390, 844, 100], [320, 690, 200], [1440, 900, 200], [820, 1180, 100]] as const) {
+  test(`everything fits, ${width}x${height} with text at ${size}%`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, unpaid);
+    await page.addStyleTag({ content: `html { font-size: ${size}%; }` });
+    const fits = (what: string) => expect.poll(() => page.locator(what).evaluate((root) => [root, ...root.querySelectorAll("*")]
+      .filter((e) => !e.closest("svg") && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline").map((e) => e.className || e.tagName))).toEqual([]);
+    const reach = (what: string) => expect.poll(() => page.locator(`${what} :is(button, a)`).evaluateAll((all) => all.filter((e) => (e as HTMLElement).offsetWidth && Math.min(e.getBoundingClientRect().width, e.getBoundingClientRect().height) < 43.9).map((e) => e.textContent))).toEqual([]);
+    await account(page);
+    await expect(page.getByRole("button", { name: "Delete account" })).toBeAttached();
+    await fits(".h-panel");
+    await reach(".h-panel");
+    await press(page, "Commuter Pro");
+    await expect(dialog(page).getByRole("button", { name: "Yearly" })).toBeVisible();
+    await fits(".a-dialog");
+    await reach(".a-dialog");
+    await dialog(page).getByRole("button", { name: "Restore purchases" }).scrollIntoViewIfNeeded();
+    await expect(dialog(page).getByRole("button", { name: "Restore purchases" })).toBeInViewport();
+  });
+}
