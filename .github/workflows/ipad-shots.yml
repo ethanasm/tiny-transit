@@ -20,7 +20,7 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_26.6.app
           which xcodegen || brew install xcodegen
           mkdir -p /tmp/shots
-          mkdir /tmp/kit && cp .github/ios-shots/{serve.py,tape.json} .github/ipad-shots/* /tmp/kit/
+          mkdir /tmp/kit && cp .github/ios-shots/{serve.py,tape.json,snapshot.json} .github/ipad-shots/* /tmp/kit/
           set -o pipefail
           xcodebuild build -quiet -project ios/TinyTransit.xcodeproj -scheme TinyTransit -destination "generic/platform=iOS Simulator" \
             -derivedDataPath "$RUNNER_TEMP/app" CODE_SIGNING_ALLOWED=NO ARCHS=arm64 "TARGETED_DEVICE_FAMILY=1,2" 2>&1 | tee /tmp/shots/build.txt | grep -E "error|warning: .*Phone|FAILED" || true

@@ -12,6 +12,7 @@ final class Shots: XCTestCase {
       + ["-baseURL", "http://localhost:8787", "-mapLighting", night ? "night" : "day", "-fixture", "", "-allSF", "1", "-zoomButtons", "0"] + args
     app.launch()
     sleep(wait)
+    if args.contains("phone"), !one("phone-nearby").waitForExistence(timeout: 15) { say("MISSING phone home"); shot("no-home") }
   }
   func shot(_ n: String) {
     sleep(1)
