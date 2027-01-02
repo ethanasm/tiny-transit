@@ -38,15 +38,19 @@ describe("where the rider is along a trip", () => {
     const presses = [at(0)];
     for (let n = 0; n < 4; n++) presses.push(advance(presses.at(-1)!, say(presses.at(-1)!).does, T) as Active);
     const words = (a: Active) => say(a).title;
-    expect(canUndo(presses[0]!, T)).toBe(false);
-    // Once it has left, the clock has them on board whatever they said.
-    expect(canUndo(at(1, true), bus.startAt! + 300)).toBe(false);
+    expect(canUndo(presses[0]!)).toBe(false);
     // The walk to the stop isn't over yet, so the rider is on that again.
     expect(undo(presses[1]!, T)).toMatchObject({ step: 0, on: false });
     for (let n = 2; n < 5; n++) {
-      expect(canUndo(presses[n]!, T)).toBe(true);
+      expect(canUndo(presses[n]!)).toBe(true);
       expect(words(undo(presses[n]!, T))).toBe(words(presses[n - 1]!));
     }
+  });
+  it("offers the next one again to a rider who takes back that they are on the one that left", () => {
+    const now = bus.startAt! + 40, then = known({ now, vehicles: vehicles.map((v) => ({ ...v, time: now })) }), on = at(1, true);
+    expect(canUndo(on)).toBe(true);
+    expect(keepUp(on, then, follow).changes.own).toBeUndefined();
+    expect(keepUp(undo(on, now), then, follow).changes.own).toMatchObject({ why: "missed", trip: expect.anything() });
   });
   it("says when to board, what comes next and how many stops are left", () => {
     expect(say(at(0)).small).toMatch(/^Depart \d+:\d\d AM · 5 min walk$/);

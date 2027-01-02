@@ -231,6 +231,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   let looking: Place | undefined;
   /** The middle of the map when that was last decided. */
   let settled: Point | undefined, resting = 0;
+  /** The map was moved before the rider was found, so that is still to be judged. */
+  let unsure = false;
   /** The same place in the world. */
   let spot: { lat: number; lon: number } | undefined;
   /** What each thing on the page does, by its id. */
@@ -244,6 +246,17 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   /** Every vehicle, with the trips that haven't begun. */
   const everything = () => [...fixes, ...(upcoming ?? []).map((t) => ({ ...t, x: 0, y: 0, angle: 0 }))] as Parameters<CityPlanner["nearby"]>[1];
   const leavesFrom = (stop: Named) => (a: Arrival) => !endsAt(a.destination.replace(/ via .*/i, ""), stop.name);
+  /** What leaves from around a place, with the walk to each when it's the rider's own. */
+  function around(at: Place, own: boolean) {
+    const now = serverNow(), vehicles = everything(), near = city.nearby(at, vehicles, now, [], true);
+    // Without recent reports there is no last live bus to go on from, so the timetable has them all.
+    const muni = fresh.has("N") ? vehicles : [];
+    return listStops(
+      near.map((s) => ({ ...s, lines: s.lines.map((l) => ({ ...l, times: l.times.filter(leavesFrom(s)) })) })),
+      city.timetabled(near, muni, now).map((list, i) => list.filter(leavesFrom(near[i]!))), fresh,
+      (i) => city.board(near[i]!, vehicles, now).arrivals.filter(leavesFrom(near[i]!)),
+    ).map((s) => ({ ...s, rows: own ? s.rows.map((r) => walked(s, r)) : s.rows }));
+  }
   /** Works out the departures again. They change with the time, the feed and the place. */
   function recalculate() {
     const now = serverNow();
@@ -254,18 +267,13 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       rows = [];
       return screen().refresh?.(view);
     }
-    const vehicles = everything();
-    // Without recent reports there is no last live bus to go on from, so the timetable has them all.
-    const muni = fresh.has("N") ? vehicles : [];
     if (!checking && !gathering) {
       // Everything that leaves is listed, as the timetable's are: what can still be caught is for the rider to judge.
-      const at = looking ?? me, near = at ? city.nearby(at, vehicles, now, [], true) : [];
-      stops = listStops(
-        near.map((s) => ({ ...s, lines: s.lines.map((l) => ({ ...l, times: l.times.filter(leavesFrom(s)) })) })),
-        city.timetabled(near, muni, now).map((list, i) => list.filter(leavesFrom(near[i]!))), fresh,
-        (i) => city.board(near[i]!, vehicles, now).arrivals.filter(leavesFrom(near[i]!)),
-      ).map((s) => ({ ...s, rows: looking ? s.rows : s.rows.map((r) => walked(s, r)) }));
+      const at = looking ?? me;
+      stops = at ? around(at, !looking) : [];
       if (!looking) mine = stops;
+      // Search goes by the rider's own stops, which a page opened on another place doesn't have yet.
+      else if (me && !mine.length) mine = around(me, true);
       listedAt = me;
     }
     rows = [];
@@ -782,7 +790,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     }
     [panel.scrollTop, sheet.scrollTop] = now.scroll;
     // Until the rider is found there is no telling whether the map is where they are.
-    if (view.is === "home" && map.touches && whereabouts !== "finding") rest();
+    if (view.is === "home" && map.touches) whereabouts === "finding" ? unsure = true : rest();
     replan();
   }
   function back() {
@@ -941,12 +949,14 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     settled = map.camera.spot;
     const was = looking;
     looking = undefined;
+    if (was && checking) stops = mine;
     return !!was;
   }
   /** The rider moved the map at home. Once it rests somewhere else, the list is about that, as on the older home. */
   function rest() {
     clearTimeout(resting);
     if (guest) return;
+    if (whereabouts === "finding") unsure = true;
     resting = window.setTimeout(() => {
       if (view.is !== "home") return;
       const at = map.camera.spot, away = (p: Point) => Math.hypot(p.x - at.x, p.y - at.y), all = at.zoom <= 1;
@@ -963,15 +973,14 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   }
   /** The rider's place has become known, or won't. A map that they moved before is judged by that. */
   function judge() {
-    if (!map.touches) return;
+    if (!unsure) return;
+    unsure = false;
     settled = undefined;
     rest();
   }
   function toRider(at: Point) {
     lookTo(() => map.camera.near(at));
-    if (!settle()) return;
-    if (checking) stops = mine;
-    update();
+    if (settle()) update();
   }
   const whole = () => lookTo(() => map.camera.reset());
 
@@ -1092,7 +1101,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     replan();
     if (now !== "finding") {
       plans.placed();
-      if (!me && !settled) judge();
+      judge();
     }
   }
 
