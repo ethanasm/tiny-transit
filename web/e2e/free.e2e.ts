@@ -243,6 +243,32 @@ test("access without live times is explained, and not passed over", async ({ pag
   await expect(page.locator(".h-panel")).toContainText("You have access, but");
 });
 
+test("notices are free, without saying when a vehicle was due, and nothing that needs a pass is asked for", async ({ page }) => {
+  const state = await free(page), now = recording.recordedAt + 5;
+  await page.route("**/api/public/service", (r) => r.fulfill({ json: {
+    generatedAt: now, notices: { muni: { time: now, known: true, items: [{ id: "1", header: "7 Haight on detour", about: [{ line: "7" }] }] }, bart: { time: now, known: true, items: [] } },
+    elevators: { time: now, known: true, text: "", stations: [] },
+    trips: { time: now, known: true, cancelled: [{ tripId: "x", serviceDay: "20261231", line: "7", direction: 0, stops: { "Haight St & Pierce St": now + 600 } }], skipping: [] },
+  } }));
+  await page.reload();
+  await row(page, "Haight St & Pierce St").click();
+  await expect(page.locator(".h-panel")).toContainText("7 Haight on detour");
+  await expect(page.locator(".h-panel")).not.toContainText(/cancell?ed/i);
+  await noTimes(page);
+  await page.getByRole("button", { name: /Service & accessibility/ }).click();
+  await expect(page.locator(".h-panel")).toContainText("7 Haight on detour");
+  await expect(page.locator(".h-panel")).not.toContainText(/cancell?ed|\d:\d\d/i);
+  await page.goBack();
+  await page.goBack();
+  await row(page, "Embarcadero").click();
+  await row(page, "BART").click();
+  await page.locator(".h-compare").first().click();
+  await expect(page.locator(".h-next")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Service spacing|Next stop/ })).toHaveCount(0);
+  await noTimes(page);
+  expect(state.asked.filter((p) => /bart-trains|muni-spacing/.test(p))).toEqual([]);
+});
+
 test("the offer opens over the stop", async ({ page }) => {
   await free(page);
   await row(page, "Haight St & Pierce St").click();

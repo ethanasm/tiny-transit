@@ -339,6 +339,21 @@ test("a sign-in that went wrong says so where they can try again", async ({ page
   await expect(page.getByRole("link", { name: "Continue with Apple" })).toBeVisible();
 });
 
+test("someone whose plan has ended still reads the agencies' notices, and comes back to their account", async ({ page }) => {
+  const at = Date.now() / 1000, known = { time: at, known: true, items: [] };
+  await open(page, { ...member, access: false, subscriptions: [{ ...yearly, willRenew: false, expiresAt: now - DAY }] }, { answers: { "/api/public/service": { json: {
+    generatedAt: at, notices: { muni: known, bart: known }, elevators: { time: at, known: true, text: "", stations: [] },
+  } } } });
+  await account(page);
+  await press(page, "Commuter Pro");
+  await press(page, "Public notices");
+  await expect(title(page)).toHaveText("Service & accessibility");
+  await expect(page.locator(".h-facts .h-card").first()).toBeVisible();
+  await page.goBack();
+  await expect(title(page)).toHaveText("Commuter Pro");
+  await expect(page.getByRole("button", { name: "Public notices" })).toBeFocused();
+});
+
 test("settings are kept on this device", async ({ page }) => {
   await open(page, member, { before: { "tiny-transit:recent-places": "[1]" } });
   await account(page);

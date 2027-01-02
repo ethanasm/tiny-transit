@@ -11,6 +11,8 @@ export const feedOf = (line: string): Feed => line === "Caltrain" ? "caltrain" :
 
 /** A feed that stopped answering this many seconds ago says nothing about now. */
 export const PATIENCE = 60;
+/** Seconds without an answer that a page stands, and how much older than on the map a report may be. */
+export interface Allowance { silence: number; age: number }
 
 /** What the line under a title says about the times below it. Ages are in seconds. */
 export type Status = { is: "live" | "estimated"; age: number } | { is: "quiet"; checked: number } | { is: "old"; last?: number };
@@ -22,16 +24,16 @@ export class Fresh {
 
   /** `answered` is when the server last did. */
   constructor(vehicles: readonly Pick<Fix, "line" | "time">[], readonly now: number, private readonly answered?: number,
-    private readonly stale?: { muni: boolean; bart: boolean }) {
+    private readonly stale?: { muni: boolean; bart: boolean }, private readonly allow: Allowance = { silence: PATIENCE, age: 0 }) {
     for (const { line, time } of vehicles) this.reported.set(feedOf(line), Math.max(this.reported.get(feedOf(line)) ?? 0, time));
   }
 
-  private get answers() { return this.answered !== undefined && this.now - this.answered < PATIENCE; }
+  private get answers() { return this.answered !== undefined && this.now - this.answered < this.allow.silence; }
 
   has(line: string): boolean {
     const feed = feedOf(line), time = this.reported.get(feed);
     if (!this.answers || time === undefined || (feed !== "caltrain" && this.stale?.[feed])) return false;
-    return this.now - time < liveSeconds(line);
+    return this.now - time < liveSeconds(line) + this.allow.age;
   }
 
   status(rows: readonly Row[]): Status {
@@ -58,6 +60,9 @@ const pacificHour = new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycl
 export const half = (t: number) => Number(pacificHour.format(new Date(t * 1000))) % 24 < 12 ? "AM" : "PM";
 /** "9:48 AM", in San Francisco. */
 export const clockAndHalf = (t: number) => `${clockTime(t)} ${half(t)}`;
+
+/** How long ago, in words. */
+export const ago = (seconds: number) => seconds < 60 ? `${Math.max(0, Math.floor(seconds))}s ago` : `${Math.floor(seconds / 60)} min ago`;
 
 /** The large time on a row: minutes, or the clock for a timetable's. */
 export function large(a: Arrival): { number: string; unit: string; clock: boolean } {
@@ -146,6 +151,7 @@ export function listStops(stops: readonly NearbyStop[], planned: readonly Arriva
 }
 
 export type Way = "north" | "east" | "south" | "west";
+export const bound = (way: Way) => `${way[0]!.toUpperCase()}${way.slice(1)}bound`;
 /** Degrees clockwise from up, to the nearest of four. */
 export const wayFor = (angle: number): Way => (["north", "east", "south", "west"] as const)[Math.round((((angle % 360) + 360) % 360) / 90) % 4]!;
 
@@ -166,8 +172,6 @@ export function heading(calls: readonly (Point & { name: string })[], stop: Poin
   return Math.atan2(b.x - a.x, a.y - b.y) * 180 / Math.PI;
 }
 
-export const bound = (way: Way) => `${way[0]!.toUpperCase()}${way.slice(1)}bound`;
-export const ago = (seconds: number) => seconds < 60 ? `${Math.floor(seconds)}s ago` : `${Math.floor(seconds / 60)} min ago`;
 type Named = Point & { name: string };
 export const byName = (stop: Named) => `${stop.name}@${stop.x},${stop.y}`;
 /** Only what says which stop it is, for the browser's history. */

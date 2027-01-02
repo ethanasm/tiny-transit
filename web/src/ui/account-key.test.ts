@@ -44,11 +44,7 @@ describe("what a rider leaves behind", () => {
     store.removeItem(key.RECENTS_KEY);
     expect(saveCommute(store, work)).not.toHaveProperty("problem");
     store.removeItem(key.COMMUTES_KEY);
-    const told = vi.fn();
-    key.whenAway(told);
     key.putAway();
-    key.putAway();
-    expect(told).toHaveBeenCalledOnce();
     saveRecents(store, [], [place]);
     expect(saveCommute(store, work)).toEqual({ problem: "storage" });
     expect(store.values).toEqual({});

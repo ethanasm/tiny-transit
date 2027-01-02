@@ -6,7 +6,7 @@ import {
   type Account, APPLE_SUBSCRIPTIONS, FIX_PAYMENT, forget, LOGO, type Member, NAME, note, PAYING_KEY, type Provider,
   readAccount, type Said, send, SIGN_IN_RESULT, signedInWith, type Subscription, subscriptionText, thanksText, toThank, unsoldText,
 } from "../../ui/account-api";
-import { ACCOUNT_KEY, RECENTS_KEY } from "../../ui/account-key";
+import { ACCOUNT_KEY, MOTION_KEY, RECENTS_KEY } from "../../ui/account-key";
 import { type Outcome, returnHere } from "../../ui/session";
 import { type Icon, esc, icon, put } from "../html";
 import type { OfferAsk } from "../offer";
@@ -42,7 +42,6 @@ const TITLES: Record<Pop, string> = {
 /** Kept while this tab is away to sign in: where to go on. */
 const RESUME_KEY = "tt-resume";
 interface Resume { at: "offer" | "account"; plan?: Plan; trial?: boolean }
-const MOTION_KEY = "tiny-transit:reduce-motion";
 
 const UNREACHED = "Couldn’t reach your account. Check your connection and try again.";
 const para = (text: string) => `<p>${esc(text)}</p>`;

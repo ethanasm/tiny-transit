@@ -6,6 +6,7 @@ import { priceText } from "../../shared/src/prices";
 import { accountsConfig } from "./accounts/config";
 import { cookie, reason, SESSION } from "./accounts/http";
 import type { Log } from "./axiom";
+import { on as boardOn } from "./board";
 import { type BillingDeps, currencyFor, mayEnter } from "./billing/routes";
 import type { ServeEnv } from "./serve";
 
@@ -20,6 +21,8 @@ const SAID: Record<string, string> = {
 const SAID_OPEN: Record<string, string> = { ...SAID, uninvited: "That account can’t sign in here. Please use a different one." };
 /** An address with one of these is for the map: the demo, or a trip someone shared. */
 const FOR_THE_MAP = ["demo", "from", "to"];
+/** A screen that shows Metro Board is never signed in itself. It gets the page, and its data has its own check. */
+const FOR_A_SCREEN = "board";
 /** In web/public/open.html, and what it says while sales are stopped. */
 const UNSOLD = "Not sold on our website in your country yet.";
 const STOPPED = "Subscriptions aren’t on sale here right now.";
@@ -39,6 +42,7 @@ export async function frontDoor(request: Request, env: ServeEnv, log: Log, overr
     const accounts = accountsConfig(env);
     if (!accounts) return null;
     open = accounts.open;
+    if (!worker && boardOn(env) && url.searchParams.has(FOR_A_SCREEN)) return null;
     if (open) {
       if (worker || cookie(request, SESSION) || FOR_THE_MAP.some((name) => url.searchParams.has(name))) return null;
       const currency = currencyFor(request, env, accounts);

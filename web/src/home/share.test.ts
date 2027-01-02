@@ -22,6 +22,8 @@ const press = async (id: string) => {
 const made = () => Response.json({ link: LINK, key: KEY, expiresAt: now + 7200 }, { status: 201 });
 
 beforeEach(() => {
+  // No locks, as in an old browser, so that no test waits for what the one before left. Those in ride-link.test.ts and the browser tests have them.
+  vi.stubGlobal("navigator", {});
   [now, leg] = [T, "trip 1"];
   const values: Record<string, string> = {};
   store = { values, getItem: (k) => values[k] ?? null, setItem: (k, v) => void (values[k] = v) };
@@ -95,7 +97,7 @@ describe("the sheet that shares a ride", () => {
     expect(sharedRides(store, now)).toEqual([]);
   });
 
-  it("ends the links with the trip, also one that was still being made or that couldn't be kept", async () => {
+  it("ends the links with the trip, also one that was still being made", async () => {
     await press("h-link");
     share.over("trip 1");
     await new Promise((r) => setTimeout(r, 0));
@@ -112,24 +114,26 @@ describe("the sheet that shares a ride", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(calls.slice(before)).toEqual([["DELETE", KEY]]);
     expect(sharedRides(store, now)).toEqual([]);
+  });
 
-    answer = (method) => method === "POST" ? made() : Response.json({ ended: true });
+  it("makes no link that another tab couldn't end", async () => {
     store.setItem = () => { throw new Error("quota"); };
-    leg = "trip 1";
     await press("h-link");
-    expect(text()).toContain("Copy existing link");
-    share.over("trip 1");
-    expect(calls.at(-1)).toEqual(["DELETE", KEY]);
+    expect(text()).toMatch(/Create ride link This browser has no room/);
+    expect(calls).toEqual([]);
+  });
+
+  it("goes by what another tab has done with the link", async () => {
+    await press("h-link");
+    expect(text()).toContain("Link ready");
+    const other = new RideShare({ ...nothing, store, now: () => now });
+    share.changed();
+    presses = new Map();
+    other.html(ride, true, act);
+    presses.get("h-revoke")!();
     await settled();
-    // One that is still to be ended stays when there is another.
-    await press("h-link");
-    answer = (method) => method === "POST" ? Response.json({ link: LINK, key: "c".repeat(22), expiresAt: now + 7200 }, { status: 201 }) : Promise.reject(new TypeError("offline"));
-    share.over("trip 1");
-    await settled();
-    await press("h-link");
-    calls = [];
-    share.away();
-    expect(calls).toEqual([["DELETE", KEY], ["DELETE", "c".repeat(22)]]);
+    share.changed();
+    expect(text()).toMatch(/Create ride link $/);
   });
 
   it("ends a link later when the server couldn't be told as the ride ended, and doesn't offer it", async () => {
