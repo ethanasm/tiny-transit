@@ -14,10 +14,12 @@ import type { Spot } from "./camera";
 import { Finder, type Stop, allStops } from "./finder";
 import { esc, icon, put } from "./html";
 import { HomeMap, NOTHING, badgeOf, titleOf } from "./map";
-import { busCalls, railHeading, routesFor } from "./routes";
+import { busCalls, journeyOf, railHeading, routesFor } from "./routes";
 import { type Service, type Summary, countOf, summary, summaryText } from "./service";
+import { type RideView, rideScreen } from "./ride-screen";
 import { Fresh, PATIENCE, type ListedStop, type Row, type Way, clockAndHalf, heading, large, listStops, note, routeDirection, rowsFor, spoken, tone, wayFor } from "./times";
 import "./home.css";
+import "./ride.css";
 
 const SERVICE_MS = 60_000;
 /** Away for longer, the rider is somewhere else: the whole city shows again. */
@@ -27,7 +29,7 @@ const MOVED = 1;
 
 type Named = Point & { name: string };
 type RowId = Pick<Row, "key" | "line" | "mode" | "sign" | "direction">;
-type View = { is: "home" } | { is: "both"; stop: Named } | { is: "detail"; stop: Named; row: RowId };
+type View = { is: "home" } | { is: "both"; stop: Named } | { is: "detail"; stop: Named; row: RowId } | RideView;
 /** A view as it was left, and what was pressed there, which gets the focus back. */
 interface Step { view: View; spot: Spot; scroll: [number, number]; expanded: boolean; origin: string }
 /** What the browser's history has for each view. `forgotten` is when it was last cleared of a rider's places. */
@@ -76,7 +78,7 @@ const SHELL = `
   </section>
   <dialog class="h-dialog" aria-labelledby="h-heading"></dialog>`;
 
-function badge({ line, mode }: RowId) {
+function badge({ line, mode }: Pick<RowId, "line" | "mode">) {
   const { text, bg, fg } = badgeOf(line, mode);
   return `<span class="h-badge" data-shape="${badgeShape(text)}" style="background:${esc(bg)};color:${esc(fg)}">${esc(text)}</span>`;
 }
@@ -157,6 +159,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
 
   let view: View = { is: "home" };
   let steps: Step[] = [];
+  /** The map is to show the whole of a trip that has just opened. */
+  let framing = false;
   let expanded = false;
   let stops: ListedStop[] = [];
   /** The open stop's. */
@@ -169,11 +173,13 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
 
   const map = new HomeMap(find(".h-map"), network, fleet, () => fixes, serverNow, () => {});
 
+  /** With those that have yet to come onto the map. */
+  const everything = () => [...fixes, ...(upcoming ?? []).map((t) => ({ ...t, x: 0, y: 0, angle: 0 }))] as Parameters<CityPlanner["nearby"]>[1];
   /** Works out the departures again. They change with the time, the feed and the place. */
   function recalculate() {
     const now = serverNow();
     fresh = new Fresh(fixes, now, answered, stale);
-    const vehicles = [...fixes, ...(upcoming ?? []).map((t) => ({ ...t, x: 0, y: 0, angle: 0 }))] as Parameters<CityPlanner["nearby"]>[1];
+    const vehicles = everything();
     // Without recent reports there is no last live bus to go on from, so the timetable has them all.
     const muni = fresh.has("N") ? vehicles : [];
     const leaves = (stop: Named) => (a: Arrival) => !endsAt(a.destination.replace(/ via .*/i, ""), stop.name);
@@ -187,7 +193,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       );
       listedAt = me;
     }
-    if (view.is === "home") return void (rows = []);
+    if (!("stop" in view)) return void (rows = []);
     const { stop } = view, { arrivals } = city.board({ name: stop.name, x: stop.x, y: stop.y }, vehicles, now);
     rows = rowsFor(arrivals.filter(leaves(stop)), city.timetabled([stop], muni, now)[0]!.filter(leaves(stop)), fresh, 4);
     ways = new Map((view.is === "detail" ? [view.row, ...rows] : rows).flatMap((r): [string, Way][] => {
@@ -210,7 +216,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
 
   /** The open row, which stays open when nothing more is coming. */
   const openRow = (): Row | undefined => view.is === "detail" ? rows.find((r) => r.key === (view as { row: RowId }).row.key) ?? { ...view.row, times: [] } : undefined;
-  const shownRows = () => view.is === "home" ? stops.flatMap((s) => s.rows) : view.is === "both" ? rows : [openRow()!];
+  const shownRows = () => view.is === "home" ? stops.flatMap((s) => s.rows) : view.is === "both" ? rows : view.is === "detail" ? [openRow()!] : [];
 
   function status(): string {
     const list = shownRows();
@@ -222,6 +228,22 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       : `Live times unavailable${"last" in s && s.last ? ` · Last update ${clockAndHalf(s.last)}` : ""}`;
     return `<span class="h-fresh">${text}</span>`;
   }
+
+  // ---------- the trip under way ----------
+  const ride = rideScreen({
+    store, follow: city.follow, badge, ago,
+    known: () => ({ vehicles: everything(), fixes, buses, checking, times: fresh, fresh: (line) => fresh.has(line), here: me,
+      now: serverNow(), answers: answered !== undefined && serverNow() - answered < PATIENCE }),
+    act: (id, press) => act(id, press), go: (next, origin) => go(next, origin), back: () => back(), update: () => update(), leave: (next) => leave(next),
+    reconnect: () => void poll(),
+    confirm(title, body, press, then, grave) {
+      pop(title, `<p>${esc(body)}</p><button type="button" class="h-do${grave ? " grave" : ""}" id="h-yes">${esc(press)}</button>`);
+      dialog.querySelector<HTMLElement>("#h-yes")!.onclick = () => {
+        dialog.close();
+        then();
+      };
+    },
+  });
 
   const act = (id: string, press: () => void) => {
     presses.set(id, press);
@@ -279,10 +301,12 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
 
   function render() {
     presses = new Map();
-    sheet.dataset.view = view.is;
+    sheet.dataset.view = view.is === "home" || "stop" in view ? view.is : "ride";
     sheet.toggleAttribute("data-expanded", view.is === "home" && expanded);
     if (view.is === "home") {
-      put(panel, `<header class="h-head"><h1 tabindex="-1"><button class="h-narrow" ${act("h-size", resize)} aria-expanded="${expanded}">Nearby stops</button><span class="h-wide">Nearby stops</span></h1>${status()}</header>${stops.length ? `<div class="h-groups">${stops.map(homeRows).join("")}</div>` : nothing()}`);
+      put(panel, `${ride.homeRow()}<header class="h-head"><h1 tabindex="-1"><button class="h-narrow" ${act("h-size", resize)} aria-expanded="${expanded}">Nearby stops</button><span class="h-wide">Nearby stops</span></h1>${status()}</header>${stops.length ? `<div class="h-groups">${stops.map(homeRows).join("")}</div>` : nothing()}`);
+    } else if (!("stop" in view)) {
+      put(panel, `<div class="h-trip">${ride.panel(view)}</div>`);
     } else {
       const { stop } = view, last = steps.at(-1)?.view.is, close = view.is === "both" && (last === "home" || !last);
       const leave = `<button class="h-round" ${act("h-back", back)} aria-label="${close ? "Close stop" : last === "both" ? "Back" : "Back to nearby stops"}">${icon(close ? "close" : "back")}</button>`;
@@ -298,6 +322,13 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     if (view.is === "home") {
       const [nearest] = stops;
       map.scene = { ...NOTHING, ...(me ? { me: { at: me, label: nearest ? `${nearest.name}, both directions` : "You are here" } } : {}) };
+      return;
+    }
+    if (!("stop" in view)) {
+      const shown = ride.picture(view);
+      map.scene = { ...NOTHING, ...(shown && { journey: journeyOf(shown.trip, shown.now, network) }), ...(me && { me: { at: me, label: "You are here" } }) };
+      if (shown && framing) map.frame();
+      framing = false;
       return;
     }
     const { stop } = view, list = shownRows(), row = openRow();
@@ -322,6 +353,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     const now = stepNow(origin);
     history.replaceState(saved(now), "");
     steps = [...steps, now];
+    framing = next.is === "ride";
     open(kept(next));
     map.reveal();
     focusOn("");
@@ -332,6 +364,16 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     panel.textContent = "";
     update(true);
     panel.scrollTop = sheet.scrollTop = 0;
+  }
+  /** To a view that there is no way back from, as what was before it is over. */
+  function leave(next: View) {
+    history.replaceState(saved(stepNow("")), "");
+    steps = [];
+    framing = next.is === "ride";
+    open(next);
+    if (next.is === "home") whole();
+    focusOn("");
+    history.pushState(saved(stepNow("")), "");
   }
   function restore({ now, steps: before }: NonNullable<Saved["home"]>) {
     if (dialog.open) dialog.close();
@@ -440,6 +482,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     pop(titleOf(fix), `${fix.destination ? `<p>To ${esc(fix.destination)}</p>` : ""}<p>${placed}</p>`);
   }
   const zoom = (by: number) => {
+    map.free();
     map.camera.zoomBy(by);
     map.queue();
   };
@@ -457,12 +500,14 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       else go({ is: "both", stop: view.stop }, "h-pin");
     }
   }
+  const locate = () => {
+    if (map.scene.journey) map.frame();
+    else whole();
+    if (!me) watch();
+  };
   const fixed: Record<string, () => void> = {
     "h-find": showSearch, "h-layers": showLayers, "h-in": () => zoom(1.4), "h-out": () => zoom(1 / 1.4), "h-pin": pressPin,
-    "h-locate": () => {
-      whole();
-      if (!me) watch();
-    },
+    "h-locate": locate,
   };
   app.addEventListener("click", (e) => {
     const id = (e.target as Element).closest("button")?.id ?? "";
@@ -529,13 +574,20 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   let polling: ReturnType<typeof setTimeout> | undefined, asking: ReturnType<typeof setTimeout> | undefined;
   const seen = () => {
     fleet.update(fixes, serverNow(), performance.now(), calm.matches);
+    fresh = new Fresh(fixes, serverNow(), answered, stale);
+    ride.follow();
+    update();
+  };
+  const failed = () => {
+    fresh = new Fresh(fixes, serverNow(), answered, stale);
+    ride.follow();
     update();
   };
   let asks = 0;
   /** Asks now and then again, for as long as the page is looked at. */
   const poll = async () => {
     clearTimeout(polling);
-    const own = ++asks, answer = await look().then(() => seen, () => update);
+    const own = ++asks, answer = await look().then(() => seen, () => failed);
     // One from before the page was hidden says nothing about now.
     if (own !== asks) return;
     checking = false;
@@ -612,7 +664,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
 
 /** Only what says which stop or row it is, for the browser's history. */
 function kept(view: View): View {
-  if (view.is === "home") return view;
+  if (!("stop" in view)) return view;
   const { name, x, y } = view.stop, stop = { name, x, y };
   if (view.is === "both") return { is: "both", stop };
   const { key, line, mode, sign, direction } = view.row;

@@ -1,0 +1,140 @@
+// A trip under way on the signed-in home behind /?home=new. Nothing starts one yet, so these put a recorded one where
+// the page keeps it: the 22 from Fillmore & Haight, then BART to Balboa Park.
+import { readFileSync } from "node:fs";
+import { type Page, expect, test } from "@playwright/test";
+
+const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+const recording = read("../public/demo/sf.json"), [frame] = recording.frames, recorded = read("./active-trip.json");
+const [, bus] = recorded.trip.legs;
+
+/** `late` holds the rider's own 22 up by that many seconds. `feed` can be changed while the page is open. */
+async function open(page: Page, { trip = recorded as object | null, late = 0, view = "trip" }: { trip?: object | null; late?: number; view?: "trip" | "home" } = {}) {
+  const feed = { up: true, late }, began = Date.now(), now = () => recording.recordedAt + 5 + Math.floor((Date.now() - began) / 1000);
+  const since = () => now() - recording.recordedAt - 5;
+  await page.route("**/api/account", (r) => r.fulfill({ json: { signedIn: true, access: true, free: true, subscriptions: [] } }));
+  await page.route("**/api/sf-vehicles?buses=1", (r) => feed.up ? r.fulfill({ headers: { date: new Date(now() * 1000).toUTCString() }, json: {
+    vehicles: frame.changed.map((v: { id: string; time: number; due?: number[] }) => ({ ...v, time: v.time + since(), ...(v.id === bus.vehicleId && { due: v.due!.map((n, i) => i === 2 ? n + feed.late : n) }) })),
+    upcoming: frame.upcoming, stale: { muni: false, bart: false },
+  } }) : r.abort());
+  await page.route("**/api/public/service", (r) => feed.up ? r.fulfill({ json: {
+    generatedAt: now(), notices: { muni: { time: now(), known: true, items: [] }, bart: { time: now(), known: true, items: [] } }, elevators: { time: now(), known: true, text: "", stations: [] }, trips: {},
+  } }) : r.abort());
+  await page.addInitScript((trip) => {
+    if (sessionStorage.getItem("put")) return;
+    sessionStorage.setItem("put", "1");
+    if (trip) localStorage.setItem("tiny-transit:active-trip", JSON.stringify(trip));
+  }, trip);
+  await page.goto("/?home=new");
+  if (view === "trip") {
+    await page.getByRole("button", { name: /Return to your trip/ }).click();
+    await expect(title(page)).toHaveText("Balboa Park");
+    await expect(page.locator(".h-vehicle").first()).toBeVisible();
+  }
+  return feed;
+}
+const title = (page: Page) => page.locator(".h-panel h1");
+const fact = (page: Page) => page.locator(".h-fact");
+const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
+const kept = (page: Page) => page.evaluate(() => localStorage.getItem("tiny-transit:active-trip"));
+
+for (const [name, width, height] of [["phone", 390, 844], ["desktop", 1440, 900]] as const) {
+  test(`leads through a trip to its end (${name})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    await expect(title(page)).toBeFocused();
+    await expect(page.locator(".h-head .h-fresh")).toContainText(/Live · \d+(s| min) ago · Local guidance/);
+    await expect(page.locator(".h-identity")).toContainText(/22\s*UCSF Mission Bay\s*Depart \d+:\d\d AM/);
+    await expect(fact(page)).toContainText(/Board at Fillmore St & Haight St\s*Arrive about \d+:\d\d AM/);
+    await expect(page.locator(".h-end", { hasText: "Balboa Park" })).toBeInViewport();
+    await press(page, "I’m on board");
+    await expect(fact(page)).toContainText("Get off at 16th St & Mission St");
+    await expect(page.locator(".h-identity")).toContainText("Then transfer to Daly City");
+    await press(page, "At my stop");
+    await expect(fact(page)).toContainText("Transfer at 16th Street / Mission");
+    await press(page, "I’m on board");
+    await expect(page.locator(".h-identity")).toContainText("stops to go");
+    await press(page, "At my stop");
+    await expect(page.locator(".h-identity")).toContainText("Check for your belongings");
+    await press(page, "Finish trip");
+    await expect(title(page)).toHaveText("Trip complete");
+    expect(await kept(page)).toBeNull();
+    // What was before it is over.
+    await page.goBack();
+    await expect(title(page)).toHaveText("No active trip");
+    await press(page, "Back to map");
+    await expect(title(page)).toContainText("Nearby stops");
+    await expect(page.locator("#h-trip")).toHaveCount(0);
+  });
+}
+
+test("closing the trip leaves it under way, and a reload finds it again", async ({ page }) => {
+  await open(page);
+  await press(page, "I’m on board");
+  await press(page, "Close trip");
+  const row = page.locator("#h-trip");
+  await expect(row).toBeFocused();
+  await expect(row).toContainText("Balboa Park · In progress");
+  await row.click();
+  await page.reload();
+  await expect(fact(page)).toContainText("Get off at 16th St & Mission St");
+});
+
+test("without reports it keeps to the saved times, and says when it is live again", async ({ page }) => {
+  await page.clock.install();
+  const feed = await open(page);
+  feed.up = false;
+  // The page's own clock runs on; the server's follows it.
+  await page.clock.runFor(90_000);
+  await expect(fact(page)).toContainText(/Using saved times\s*Board at Fillmore St & Haight St\s*Last confirmed · Check station displays/);
+  await expect(page.locator(".h-head .h-fresh")).toContainText(/^Offline · Last update \d+ min ago$/);
+  // The rider can still go on.
+  await press(page, "I’m on board");
+  await expect(fact(page)).toContainText("Get off at 16th St & Mission St");
+  feed.up = true;
+  await press(page, "Reconnect");
+  await expect(page.locator(".h-head .h-fresh")).toContainText(/^Trip restored ·/);
+});
+
+test("a connection changes only when the rider takes the next train", async ({ page }) => {
+  await open(page, { trip: { ...recorded, step: 1, on: true }, late: 480 });
+  await page.getByRole("button", { name: /Check my connection/ }).click();
+  await expect(page.locator(".h-change")).toContainText("Connection missed");
+  const train = async () => JSON.parse((await kept(page))!).trip.legs[3].vehicleId, before = await train();
+  await page.getByRole("button", { name: /See next train · \d+:\d\d AM/ }).click();
+  await expect(page.locator(".h-arrival")).toContainText(/Arrive at Balboa Park\s*\d+:\d\d AM/);
+  await press(page, "Close trip");
+  await expect(page.locator(".h-change")).toContainText("Connection missed");
+  expect(await train()).toBe(before);
+  await page.getByRole("button", { name: /See next train/ }).click();
+  await page.getByRole("button", { name: /Use the \d+:\d\d AM train/ }).click();
+  await expect(fact(page)).toContainText("Get off at 16th St & Mission St");
+  await expect(page.locator("#h-change")).toHaveCount(0);
+  expect(await train()).not.toBe(before);
+});
+
+test("stopping asks first, and another tab's end is the end here", async ({ page, context }) => {
+  await open(page);
+  await press(page, "Stop trip");
+  await expect(page.getByRole("dialog")).toContainText("Stop tracking?");
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await expect(fact(page)).toBeVisible();
+  const other = await context.newPage();
+  await open(other, { trip: null, view: "home" });
+  await expect(other.locator("#h-trip")).toBeVisible();
+  await press(page, "Stop trip");
+  await page.getByRole("dialog").getByRole("button", { name: "Stop trip" }).click();
+  await expect(title(page)).toContainText("Nearby stops");
+  expect(await kept(page)).toBeNull();
+  await expect(other.locator("#h-trip")).toHaveCount(0);
+});
+
+test("fits large text and a narrow phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 690 });
+  await open(page);
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  const over = await page.evaluate(() => [...document.querySelectorAll(".h-trip *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length);
+  expect(over).toBe(0);
+  await page.getByRole("button", { name: "Stop trip" }).scrollIntoViewIfNeeded();
+  await expect(page.getByRole("button", { name: "Stop trip" })).toBeInViewport();
+  for (const b of await page.locator(".h-trip button").all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});

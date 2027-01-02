@@ -1,0 +1,64 @@
+/* The trip under way: "Release UX v1" in the design notes. Everything else is the home's own. */
+#app[data-home] { --action: #005b95; --well: #eef2f5; --danger: #992d32; }
+@media (max-width: 679px), (orientation: portrait) {
+  #app[data-home]:has([data-view="ride"]) { --roof: clamp(205px, min(40dvh, 100dvh - 518px), 92vw); }
+}
+.h-trip { padding-bottom: 12px; }
+[data-view="ride"] .h-round { margin-left: 8px; }
+.h-identity, .h-leg { display: flex; align-items: center; gap: 13px; min-height: 78px; padding: 13px 0; }
+.h-identity .h-badge, .h-leg .h-badge { min-width: 2.5rem; height: 2.4rem; font-size: 1.35rem; }
+:is(.h-identity, .h-leg) .h-badge[data-shape="circle"] { height: 2.5rem; }
+:is(.h-identity, .h-leg) .h-dest { font-size: 1.19rem; font-weight: 740; }
+:is(.h-identity, .h-leg) .h-sub { margin-top: 4px; font-size: 0.91rem; }
+.h-onfoot { flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.4rem; border-radius: 12px; background: var(--well); }
+
+.h-fact { display: flex; gap: 11px; margin: 6px 0 12px; padding: 15px 14px; border-radius: 17px; background: #e1f5ee; color: #005b4d; }
+.h-fact > div { flex: 1; min-width: 0; }
+.h-fact :is(b, span, small) { display: block; overflow-wrap: anywhere; }
+.h-fact b { font-size: 1.06rem; font-weight: 740; letter-spacing: -0.022em; }
+.h-fact span { margin-top: 5px; font-size: 0.97rem; font-weight: 560; }
+.h-fact small { margin-top: 7px; font-size: 0.875rem; font-weight: 620; }
+.h-fact.warn { background: #fff0d8; color: #813c00; }
+
+#app[data-home] .h-do {
+  display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 54px; margin: 12px 0; padding: 14px;
+  border: 0; border-radius: 17px; background: var(--action); color: #fff; font-size: 1.04rem; font-weight: 710; letter-spacing: -0.018em; text-align: center;
+}
+#app[data-home] .h-do:is(.soft, .grave) { min-height: 52px; background: var(--well); color: var(--action); }
+#app[data-home] .h-do.grave { color: var(--danger); }
+#app[data-home] .h-do:not(.soft, .grave):focus-visible { outline-color: #fff; outline-offset: -5px; }
+
+.h-choice {
+  display: flex; align-items: center; gap: 13px; width: 100%; min-height: 64px; padding: 12px 1px; border-bottom: 1px solid var(--rule);
+  font-size: 1.06rem; font-weight: 705; line-height: 1.2; letter-spacing: -0.019em; text-align: left;
+}
+.h-choice > span { flex: 1; min-width: 0; }
+.h-choice small { display: block; margin-top: 4px; color: var(--sub); font-size: 0.91rem; font-weight: 530; letter-spacing: -0.012em; }
+.h-choice > svg:first-child { color: var(--action); }
+.h-choice > svg:last-child { color: var(--sub); }
+
+/* A connection that may have to change. */
+.h-legs { position: relative; isolation: isolate; font-variant-numeric: tabular-nums; }
+.h-legs::before { content: ""; position: absolute; z-index: -1; top: 30px; bottom: 30px; left: 18px; width: 5px; background: #193659; }
+.h-leg { gap: 11px; min-height: 71px; padding: 8px 0; }
+.h-leg strong, .h-change strong, .h-arrival strong { flex: none; font-size: 1.1rem; font-weight: 760; letter-spacing: -0.025em; }
+.h-change { margin: 6px 0; padding: 13px 15px; border-radius: 17px; background: #fff0d8; }
+.h-change > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px; }
+.h-change b { font-size: 1.13rem; font-weight: 700; }
+.h-change p { display: flex; align-items: center; gap: 6px; margin: 6px 0 3px; color: #813c00; font-size: 1.04rem; font-weight: 770; }
+.h-change[data-why="unsure"] { background: #eaf0f6; }
+.h-change[data-why="unsure"] p { color: #384e62; }
+.h-change[data-why="next"] { background: #e1f5ee; }
+.h-change[data-why="next"] p { color: #006655; }
+.h-arrival { display: flex; align-items: center; gap: 11px; min-height: 46px; font-weight: 660; letter-spacing: -0.02em; }
+.h-arrival span { flex: 1; }
+.h-arrival i { flex: none; width: 17px; height: 17px; margin: 0 12px; border: 4px solid #193659; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px var(--paper); }
+
+@media (min-width: 680px) and (orientation: portrait) {
+  .h-trip { max-width: 620px; margin: 0 auto; }
+}
+/* Larger text. */
+@container (max-width: 20.5rem) {
+  .h-identity, .h-leg { flex-wrap: wrap; }
+  .h-trip .h-head { flex-wrap: nowrap; }
+}
