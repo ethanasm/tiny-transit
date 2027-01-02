@@ -21,7 +21,7 @@ const ICONS: Record<Fact["kind"], Icon> = { warn: "warn", good: "check", neutral
 /** With `press`, the attributes of a button, it opens something. Long words are cut short there, so that it has to show them. */
 export function card(fact: Fact, press?: string): string {
   const tag = press ? "button" : "div";
-  return `<${tag} class="h-fact" data-kind="${fact.kind}" ${press ?? ""}>${icon(fact.icon ?? ICONS[fact.kind])}<span class="h-copy"><b>${esc(fact.title)}</b>${fact.text ? `<span>${esc(fact.text)}</span>` : ""}<small>${esc(fact.source)}</small></span>${press ? icon("chevron", 16, 2.5) : ""}</${tag}>`;
+  return `<${tag} class="h-card" data-kind="${fact.kind}" ${press ?? ""}>${icon(fact.icon ?? ICONS[fact.kind])}<span class="h-copy"><b>${esc(fact.title)}</b>${fact.text ? `<span>${esc(fact.text)}</span>` : ""}<small>${esc(fact.source)}</small></span>${press ? icon("chevron", 16, 2.5) : ""}</${tag}>`;
 }
 /** Only the web's own addresses: a feed's could be anything. */
 export const more = (url: string | undefined, words = "More about this") =>

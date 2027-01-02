@@ -68,7 +68,10 @@ test("coming back restores the list's place and the map's", async ({ page }) => 
   // The timetable adds rows once it is there.
   await expect(page.locator(".h-row", { hasText: "scheduled" }).first()).toBeAttached();
   const panel = page.locator(".h-panel"), scroll = () => panel.evaluate((e) => e.scrollTop);
+  const whole = await art(page);
   await page.getByRole("button", { name: "Zoom in" }).click();
+  // The map draws it a frame later.
+  await expect.poll(() => art(page)).not.toBe(whole);
   await panel.evaluate((e) => { e.scrollTop = 200; });
   const before = { scroll: await scroll(), at: await art(page) };
   expect(before.scroll).toBe(200);
@@ -272,8 +275,8 @@ test("notices say how many there are, in the agency's words, and have a screen o
   await expect(page.locator(".h-notice")).toContainText("1 active notice");
   await page.locator(".h-notice").click();
   await expect(title(page)).toHaveText("Service & accessibility");
-  const notice = page.locator(".h-fact", { hasText: "<b>Reroute</b> on Haight" });
-  await expect(page.locator(".h-fact", { hasText: "Other" })).toHaveCount(0);
+  const notice = page.locator(".h-card", { hasText: "<b>Reroute</b> on Haight" });
+  await expect(page.locator(".h-card", { hasText: "Other" })).toHaveCount(0);
   await expect(notice).toHaveCSS("background-color", "rgb(255, 240, 216)");
   await notice.click();
   await expect(page.getByRole("dialog")).toContainText("Until noon.");
@@ -287,11 +290,11 @@ test("a notice for another stop of the line says which, and without any stops th
   const at = (id: string, stop: string) => ({ id, header: `${id} closed`, description: `${id} closed`, about: [{ line: "7", stopId: id, stop }] });
   await open(page, { notices: [at("a", "Haight St & Pierce St"), at("b", "Haight St & Stanyan St")] });
   await page.locator(".h-stop").first().click();
-  await expect(page.locator(".h-fact")).toHaveCount(1);
-  await expect(page.locator(".h-fact")).toHaveText(/^a closed\s*Muni · \d+s ago$/);
+  await expect(page.locator(".h-card")).toHaveCount(1);
+  await expect(page.locator(".h-card")).toHaveText(/^a closed\s*Muni · \d+s ago$/);
   await page.locator(".h-notice").click();
-  await expect(page.locator(".h-fact")).toHaveCount(2);
-  await page.locator(".h-fact", { hasText: "b closed" }).click();
+  await expect(page.locator(".h-card")).toHaveCount(2);
+  await page.locator(".h-card", { hasText: "b closed" }).click();
   await expect(page.getByRole("dialog")).toContainText("Haight St & Stanyan St");
   await expect(page.getByRole("dialog")).not.toContainText("Pierce");
   await page.context().clearPermissions();
@@ -300,7 +303,7 @@ test("a notice for another stop of the line says which, and without any stops th
   await page.evaluate(() => history.replaceState(null, ""));
   await page.reload();
   await page.locator(".h-notice").click();
-  await expect(page.locator(".h-fact")).toContainText("Open a stop to see the notices for its lines");
+  await expect(page.locator(".h-card")).toContainText("Open a stop to see the notices for its lines");
 });
 
 /** The 7 at Haight & Pierce to Ocean Beach, and its stops there: see bus.json. */
@@ -313,11 +316,11 @@ test("a skipped stop stands under its line, at the stop and one way from it", as
   await open(page, { service: { trips: { time: T0 - 12, known: true, skipping: [away(T0 + 15 * 60)] } } });
   await expect(page.locator(".h-notice")).toContainText("1 active notice");
   await page.locator(".h-stop").first().click();
-  const card = ocean(page).locator("+ .h-fact");
+  const card = ocean(page).locator("+ .h-card");
   await expect(card).toContainText(/AM bus skips this stop\s*It continues toward Ocean Beach/);
   await ocean(page).click();
-  await expect(page.locator(".h-next ~ .h-fact")).toContainText("bus skips this stop");
-  await page.locator(".h-fact").click();
+  await expect(page.locator(".h-next ~ .h-card")).toContainText("bus skips this stop");
+  await page.locator(".h-card").click();
   await expect(page.getByRole("dialog")).toContainText(PIERCE);
 });
 
@@ -333,17 +336,17 @@ test("a Muni line's spacing never claims that nothing is canceled", async ({ pag
     await expect(title(page)).toHaveText("Service spacing");
   };
   await look();
-  await expect(page.locator(".h-fact")).toHaveCount(1);
-  await expect(page.locator(".h-fact")).toContainText(/7 · Close together\s*Two buses are due at Haight St & Pierce St in \d and \d min/);
+  await expect(page.locator(".h-card")).toHaveCount(1);
+  await expect(page.locator(".h-card")).toContainText(/7 · Close together\s*Two buses are due at Haight St & Pierce St in \d and \d min/);
   spacing = {};
   await page.reload();
-  await expect(page.locator(".h-fact")).toContainText("Muni doesn’t report every missing bus");
+  await expect(page.locator(".h-card")).toContainText("Muni doesn’t report every missing bus");
   await expect(page.locator(".h-sheet")).not.toContainText(/cancel/i);
   // The feed works, and the line has too few vehicles, or the last that was said of it has run out.
   for (const unknown of [{ known: false }, { judged: [] }, { late: [{ ...event, ...who("3"), expires: T0 }] }]) {
     spacing = unknown;
     await page.reload();
-    await expect(page.locator(".h-fact")).toContainText("Spacing unavailable");
+    await expect(page.locator(".h-card")).toContainText("Spacing unavailable");
   }
 });
 
@@ -366,7 +369,7 @@ test("a BART train has its platform, and its cars and delay when it is told from
     return r.fulfill({ json: { time: T0, known: true, cancelled: [], ...trains } });
   });
   await expect(antioch(page)).toContainText(/Platform 2 · Estimated/);
-  await expect(page.locator(".h-fact", { hasText: /train canceled/ })).toHaveCount(1);
+  await expect(page.locator(".h-card", { hasText: /train canceled/ })).toHaveCount(1);
   await antioch(page).click();
   const stats = page.locator(".h-stats");
   await expect(stats).toContainText(/Platform\s*2\s*Cars\s*10\s*Delay\s*3 min late/);
@@ -393,7 +396,7 @@ test("without BART's train list it says so, and a Muni stop doesn't ask for it",
   await page.getByRole("searchbox").fill("16th mission");
   await page.locator("[data-found]", { hasText: "16th Street / Mission" }).first().click();
   await antioch(page).click();
-  await expect(page.locator(".h-fact")).toContainText("Live train details unavailable");
+  await expect(page.locator(".h-card")).toContainText("Live train details unavailable");
   expect(asked).toBeGreaterThan(0);
 });
 
@@ -406,7 +409,7 @@ test("an elevator is only said to work when BART says so", async ({ page }) => {
   ] as const) {
     await atMission(page, { service });
     await page.locator(".h-notice").click();
-    await expect(page.locator(".h-fact", { hasText: "levator" })).toContainText(said);
+    await expect(page.locator(".h-card", { hasText: "levator" })).toContainText(said);
     await expect(page.getByText("No step-free alternative has been verified.")).toHaveCount(said === "No elevator outages reported" ? 0 : 1);
     await expect(page.getByRole("link", { name: "Check BART elevator status" })).toBeVisible();
     await page.goto("about:blank");
@@ -469,7 +472,7 @@ for (const size of Object.keys(SIZES) as (keyof typeof SIZES)[]) for (const text
     await expect(page.locator(".h-next")).toBeVisible();
     await check();
     await page.getByRole("button", { name: "Service spacing" }).click();
-    await expect(page.locator(".h-fact")).toBeVisible();
+    await expect(page.locator(".h-card")).toBeVisible();
     await check();
   });
   test(`a BART train and the notices fit: ${size}, text at ${text}%`, async ({ page }) => {
