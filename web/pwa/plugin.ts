@@ -13,15 +13,19 @@ const isCity = (path: string) => path.startsWith("sf/");
 const SHELL_MAP_FILES = ["manifest.json", "extent.json", "water.json", "water.png", "windows.json", "occlusion.json", "occlusion.png"];
 /** Only for crawlers, link previews and iOS, so not worth a rider's download. */
 const NOT_FOR_RIDERS = ["_headers", ".well-known/apple-app-site-association", "robots.txt", "share.jpg", "fonts/hanken-grotesk-LICENSE.txt"];
+/** The new home has it beside its name. */
+const LOGO = "front/mark.svg";
+/** The stops and the tracks, without which neither map can open. */
+const RAIL = "sf/rail.json";
 /** Shown only to people who haven't subscribed, and fetched when it is: the demo and the front page. */
-const isDemo = (path: string) => path.startsWith("demo/") || path.startsWith("front/") || ["front.css", "help.css"].includes(path);
-/** Parts of the new home, its trip search and Metro Board, which nobody gets without asking for them. Goes once everyone has them. */
-const isUnreleased = (name: string) => /^assets\/(home|board|city-timetable|hanken-grotesk-wide|trip-worker)-/.test(name);
+const isDemo = (path: string) => path.startsWith("demo/") || (path.startsWith("front/") && path !== LOGO) || ["front.css", "help.css"].includes(path);
+/** Parts of Metro Board, which nobody gets without asking for it. */
+const isUnreleased = (name: string) => /^assets\/board-/.test(name);
 /** The page that a shared ride's link opens. It is for people without the app, and needs the network anyway. */
 const isRide = (name: string) => name === "r.html" || /^assets\/(ride-page|(day|dusk)(-tall)?)-/.test(name);
 const isShellPublicFile = (path: string) =>
   !isDemo(path) && !NOT_FOR_RIDERS.includes(path) && !path.endsWith(".html") &&
-  !isCity(path) && (!isLidar(path) || SHELL_MAP_FILES.includes(path.slice("lidar/".length)));
+  (!isCity(path) || path === RAIL) && (!isLidar(path) || SHELL_MAP_FILES.includes(path.slice("lidar/".length)));
 
 async function listFiles(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { recursive: true, withFileTypes: true });

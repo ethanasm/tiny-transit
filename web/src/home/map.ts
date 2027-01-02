@@ -63,7 +63,7 @@ export class HomeMap {
   private beside = false;
   private wide = false;
   /** The whole trip shows, and goes on doing so as the page changes shape, until the rider moves the map. */
-  private framed = false;
+  framed = false;
 
   /** Nothing glides: the device asks for that, or the rider here. */
   still = () => false;

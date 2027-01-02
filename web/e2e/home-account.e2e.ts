@@ -441,3 +441,11 @@ for (const [width, height, size] of [[390, 844, 100], [320, 690, 200], [1440, 90
     await expect(dialog(page).getByRole("button", { name: "Restore purchases" })).toBeInViewport();
   });
 }
+
+test("someone who can still withdraw finds the button, which the older page has", async ({ page }) => {
+  await open(page, { ...member, subscriptions: [{ ...yearly, currency: "eur", withdrawUntil: now + 9 * DAY }] });
+  await account(page);
+  await press(page, "Commuter Pro");
+  await expect(page.locator(".h-panel")).toContainText("You can withdraw until");
+  await expect(page.getByRole("link", { name: "Withdraw from contract here" })).toHaveAttribute("href", "/?home=old");
+});
