@@ -1,0 +1,128 @@
+// The list as a strip, so that a phone shows the map. By mouse in home.e2e.ts, and here with a finger.
+import { type Page, expect, test } from "@playwright/test";
+import { open, resize } from "./home-page";
+
+test.use({ hasTouch: true, isMobile: true });
+const title = (page: Page) => page.locator(".h-panel h1"), strip = (page: Page) => page.locator("#h-strip");
+const sheet = async (page: Page) => (await page.locator(".h-sheet").boundingBox())!;
+const at = (page: Page) => page.locator(".h-map").evaluate((e) => ({ ox: Number((e as HTMLElement).dataset.ox), oy: Number((e as HTMLElement).dataset.oy), scale: Number((e as HTMLElement).dataset.scale) }));
+/** The same place at the same size, but for rounding. */
+async function same(page: Page, was: Awaited<ReturnType<typeof at>>) {
+  await page.waitForTimeout(200);
+  const now = await at(page);
+  for (const key of ["ox", "oy", "scale"] as const) expect(now[key]).toBeCloseTo(was[key], 4);
+}
+/** One finger, as the browser itself gets it, so that it can also take it for scrolling. */
+async function swipe(page: Page, x: number, from: number, to: number) {
+  const phone = await page.context().newCDPSession(page), send = (type: string, y?: number) =>
+    phone.send("Input.dispatchTouchEvent", { type: type as "touchStart", touchPoints: y === undefined ? [] : [{ x, y }] });
+  await send("touchStart", from);
+  for (let n = 1; n <= 6; n++) await send("touchMove", from + (to - from) * n / 6);
+  await send("touchEnd");
+}
+
+test("a finger pulls the list down to a strip from anywhere on it, and up again", async ({ page }) => {
+  await resize(page, "phone");
+  await open(page);
+  const usual = await sheet(page), name = await title(page).locator(".h-narrow").innerText(), before = await at(page);
+  const row = (await page.locator(".h-row").nth(1).boundingBox())!;
+  await swipe(page, 150, row.y + 20, row.y + 140);
+  await expect(strip(page)).toBeVisible();
+  await expect(strip(page)).toHaveText(name);
+  expect((await sheet(page)).height).toBeLessThan(90);
+  // The press that the pull began on opened nothing, and the map hasn't moved under it.
+  await same(page, before);
+  await expect(page.locator(".h-map")).toHaveJSProperty("clientHeight", Math.round(844 - (await sheet(page)).height + 30));
+  // The sources stay in sight.
+  await expect(page.getByRole("link", { name: "Powered by 511.org" })).toBeInViewport();
+  await expect(page.getByRole("link", { name: "© OpenStreetMap" })).toBeInViewport();
+  await page.waitForTimeout(500);
+  await expect(strip(page)).toHaveText(name);
+  const low = await sheet(page);
+  await swipe(page, 150, low.y + 30, low.y - 90);
+  await expect(strip(page)).toBeHidden();
+  expect((await sheet(page)).height).toBe(usual.height);
+  await same(page, before);
+  await expect(title(page)).toContainText("Nearby stops");
+});
+
+test("a list that is scrolled scrolls back before it can be pulled down", async ({ page }) => {
+  await resize(page, "short");
+  await open(page);
+  const panel = page.locator(".h-panel"), row = (await page.locator(".h-row").nth(1).boundingBox())!;
+  await swipe(page, 150, row.y + 20, row.y - 60);
+  await expect.poll(() => panel.evaluate((e) => e.scrollTop)).toBeGreaterThan(20);
+  await swipe(page, 150, row.y, row.y + 150);
+  await expect.poll(() => panel.evaluate((e) => e.scrollTop)).toBe(0);
+  await expect(strip(page)).toBeHidden();
+});
+
+test("a stop gets out of the map's way too, and only its back button closes it", async ({ page }) => {
+  await resize(page, "phone");
+  await open(page);
+  await page.locator(".h-stop").first().click();
+  const name = await title(page).innerText(), head = (await page.locator(".h-head").boundingBox())!;
+  await page.waitForTimeout(500);
+  const before = await at(page);
+  await swipe(page, 200, head.y + 20, head.y + 100);
+  await expect(strip(page)).toHaveText(name);
+  // No empty sky over the city, and the stop is in sight.
+  expect((await at(page)).oy).toBeLessThanOrEqual(0.001);
+  await expect(page.locator("#h-pin")).toBeInViewport();
+  // Live times go on coming in behind it, and it stays so.
+  await page.waitForTimeout(1500);
+  await strip(page).click();
+  await expect(title(page)).toHaveText(name);
+  await expect(title(page)).toBeFocused();
+  await same(page, before);
+  await page.locator("#h-back").click();
+  await expect(title(page)).toContainText("Nearby stops");
+  await expect(strip(page)).toBeHidden();
+});
+
+test("home stays a strip, and what is opened from it has its usual size", async ({ page }) => {
+  await resize(page, "phone");
+  await open(page);
+  const head = (await page.locator(".h-head").boundingBox())!;
+  await swipe(page, 150, head.y + 10, head.y + 90);
+  await expect(strip(page)).toBeVisible();
+  await page.locator("#h-find").click();
+  await expect(page.locator("#h-query")).toBeVisible();
+  await expect(strip(page)).toBeHidden();
+  await page.goBack();
+  await expect(strip(page)).toHaveText("Nearby stops");
+  await page.reload();
+  await expect(strip(page)).toHaveText("Nearby stops");
+  await strip(page).click();
+  await expect(page.locator(".h-row").first()).toBeVisible();
+});
+
+test("the map menu does it too, where the list is over the map", async ({ page }) => {
+  await resize(page, "phone");
+  await open(page);
+  await page.locator("#h-layers").click();
+  await page.getByRole("button", { name: "Show more of the map" }).click();
+  await expect(strip(page)).toBeVisible();
+  await page.locator("#h-layers").click();
+  await page.getByRole("button", { name: "Show the list", exact: true }).click();
+  await expect(strip(page)).toBeHidden();
+  await resize(page, "desktop");
+  await page.locator("#h-layers").click();
+  await expect(page.getByRole("button", { name: "Whole city" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show more of the map" })).toHaveCount(0);
+});
+
+for (const [size, text] of [["phone", 100], ["narrow", 200], ["upright", 100]] as const) test(`the strip fits: ${size}, text at ${text}%`, async ({ page }) => {
+  await resize(page, size);
+  await open(page);
+  await page.addStyleTag({ content: `:root { font-size: ${text}% !important; }` });
+  await page.locator("#h-layers").click();
+  await page.getByRole("button", { name: "Show more of the map" }).click();
+  await expect(strip(page)).toBeVisible();
+  const { width, height } = page.viewportSize()!, box = (await strip(page).boundingBox())!, credits = (await page.locator(".h-credits").boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(box.y + box.height).toBeLessThanOrEqual(height);
+  expect(credits.x + credits.width).toBeLessThanOrEqual(width);
+  expect(credits.y + credits.height).toBeLessThanOrEqual(box.y);
+  for (const name of ["Powered by 511.org", "© OpenStreetMap"]) await expect(page.getByRole("link", { name })).toBeInViewport({ ratio: 1 });
+});

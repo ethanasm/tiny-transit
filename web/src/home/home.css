@@ -139,6 +139,7 @@ body[data-night] #app[data-home] :focus-visible { outline-color: #8fc2ff; }
   border-radius: 30px 30px 0 0; background: var(--paper); box-shadow: 0 -3px 22px #162c4229, 0 -1px 2px #162c4211;
 }
 .h-sheet::before { content: ""; flex: none; width: 38px; height: 5px; margin: 9px auto 0; border-radius: 5px; background: var(--n-grab, #cbd0d2); }
+.h-strip { display: none; }
 .h-panel {
   flex: 1; min-height: 0; margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter);
   overflow: auto; overscroll-behavior: contain; scrollbar-width: none;
@@ -236,6 +237,7 @@ button:is(.h-next, .h-later) > svg { flex: none; color: var(--sub); }
 .h-other .h-badge { min-width: 34px; height: 30px; border-radius: 8px; font-size: 1.06rem; }
 .h-other .h-badge[data-shape="circle"] { min-width: 31px; height: 31px; border-radius: 50%; }
 .h-other .h-walk { font-size: 0.91rem; }
+.h-end { flex: none; display: flex; align-items: center; gap: inherit; }
 
 /* Nothing to list yet, or no location */
 .h-empty { padding: 18px 0; color: var(--sub); font-weight: 560; }
@@ -479,6 +481,21 @@ button:is(.h-next, .h-later) > svg { flex: none; color: var(--sub); }
   .h-row .h-sub { font-size: 0.9rem; }
 }
 
+/* Pulled down, the list is a strip with its title, and the credits float on the map. */
+@media (max-width: 679px), (orientation: portrait) {
+  #app[data-home]:has(.h-sheet[data-small][data-small][data-small]) { --roof: calc(100% - max(58px, 2.3rem + 14px) - var(--safe)); }
+  #app[data-home] .h-sheet[data-small] { display: flex; height: calc(max(58px, 2.3rem + 14px) + var(--safe)); overflow: visible; }
+  .h-sheet[data-small] .h-strip {
+    flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; height: max(44px, 2.3rem); touch-action: none;
+    font-size: 1.3rem; font-weight: 760; letter-spacing: -0.035em; text-align: left;
+  }
+  .h-strip span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .h-strip svg { color: var(--sub); transform: rotate(-90deg); }
+  .h-sheet[data-small] :is(.h-panel, .h-foot > :not(.h-credits)) { display: none; }
+  .h-sheet[data-small] .h-foot { position: absolute; bottom: 100%; left: 12px; right: 12px; display: flex; border: 0; box-shadow: none; padding: 0 0 8px; pointer-events: none; }
+  .h-sheet[data-small] .h-credits { flex: 0 1 auto; margin: 0; padding: 0 12px; gap: 12px; border-radius: 14px; background: var(--paper); box-shadow: 0 1px 5px #112d4440; pointer-events: auto; }
+}
+
 /* ---------- larger text ---------- */
 /* Rows go onto more lines, and the whole list scrolls with its credits at the end. */
 @container (max-width: 20.5rem) {
@@ -509,7 +526,7 @@ button:is(.h-next, .h-later) > svg { flex: none; color: var(--sub); }
   .h-credits { justify-content: start; }
   .h-other { gap: 8px; }
   .h-other > .h-badge + span { flex: 1 1 60%; }
-  .h-other .h-walk { margin-left: auto; }
+  .h-end { margin-left: auto; }
 }
 @container (max-width: 43rem) {
   @media (min-width: 680px) and (orientation: portrait) {

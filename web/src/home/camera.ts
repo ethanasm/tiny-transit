@@ -43,6 +43,15 @@ export class HomeCamera {
     this.bound();
   }
 
+  /** What shows stays where it is on the screen. A map that grows comes closer where the city would leave it half empty. */
+  hold(width: number, height: number, beside: boolean) {
+    const at = this.fit.middle, point = this.world(at), scale = Math.max(this.scale, height > this.height ? height / SF_ART.height : 0);
+    [this.width, this.height, this.beside] = [width, height, beside];
+    this.zoom = clamp(scale / this.fit.least, 1, this.closest);
+    const now = this.screen(point);
+    this.pan(at.x - now.x, at.y - now.y);
+  }
+
   /** The scale at which the city fills the view, and the sky left over it where the view is too tall. */
   private get fit() {
     const { width: w, height: h } = this;

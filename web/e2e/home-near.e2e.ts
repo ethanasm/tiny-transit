@@ -440,3 +440,15 @@ test("after a while away the title and the list stay about the same place", asyn
   // Without the minutes from before.
   await expect(page.locator(".h-row").first()).toContainText("Checking…");
 });
+
+test("with large text, a nearby stop's arrow stays beside its walk", async ({ page }) => {
+  await resize(page, "desktop");
+  await open(page);
+  await page.addStyleTag({ content: ":root { font-size: 24px !important; }" });
+  await page.locator(".h-stop").first().click();
+  await expect(page.locator(".h-other").first()).toBeVisible();
+  for (const other of await page.locator(".h-other").all()) {
+    const walk = (await other.locator(".h-walk").boundingBox())!, arrow = (await other.locator("svg").last().boundingBox())!;
+    expect(Math.abs(walk.y + walk.height / 2 - arrow.y - arrow.height / 2)).toBeLessThan(4);
+  }
+});

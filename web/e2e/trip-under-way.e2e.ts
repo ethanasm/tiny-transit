@@ -316,6 +316,25 @@ test("fits large text and a narrow phone", async ({ page }) => {
   for (const b of await page.locator(".h-trip button").all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 });
 
+test("a trip's map fills the page when its list is pulled down, and is as it was when that is back", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  const at = async () => { await page.waitForTimeout(300); return page.locator(".h-map").evaluate((e) => [e.dataset.scale, e.dataset.ox, e.dataset.oy].map(Number)); };
+  const same = (now: number[], was: number[]) => now.forEach((n, i) => expect(n).toBeCloseTo(was[i]!, 4));
+  const before = await at(), head = (await page.locator(".h-head").first().boundingBox())!;
+  await page.mouse.move(head.x + 100, head.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(head.x + 100, head.y + 90, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.locator("#h-strip")).toHaveText("Balboa Park");
+  const [scale, , oy] = await at();
+  expect(scale).toBeGreaterThan(before[0]!);
+  expect(oy).toBeLessThanOrEqual(0.001);
+  await page.locator("#h-strip").click();
+  await expect(title(page)).toBeVisible();
+  same(await at(), before);
+});
+
 test("a trip that the rider never moved is framed again after the page changed size on another screen", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page);
