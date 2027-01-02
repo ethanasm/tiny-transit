@@ -246,11 +246,13 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     reconnect: () => polls[0]!.start(),
     focus: (from, to) => { if (document.activeElement?.id === from) queueMicrotask(() => focusOn(to)); },
     confirm(title, body, press, then, grave) {
-      pop(title, `<p>${esc(body)}</p><button type="button" class="h-do${grave ? " grave" : ""}" id="h-yes">${esc(press)}</button>`)
-        .querySelector<HTMLElement>("#h-yes")!.onclick = () => {
-          dialog.close();
-          then();
-        };
+      const yes = pop(title, `<p>${esc(body)}</p><button type="button" class="h-do${grave ? " grave" : ""}" id="h-yes">${esc(press)}</button>`).querySelector<HTMLElement>("#h-yes")!;
+      yes.onclick = () => {
+        dialog.close();
+        then();
+      };
+      // Another may be open by then.
+      return () => { if (yes.isConnected) dialog.close(); };
     },
   });
 
