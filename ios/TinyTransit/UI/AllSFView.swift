@@ -310,7 +310,10 @@ struct AllSFView: View {
       .task(id: rail != nil) {
         guard let rail else { return }
         let names = styles.mapValues { [$0.name] }.merging(bus.routes.map { ($0.line, [$0.name]) }) { $0 + $1 }
-        places = ServicePlaces(rail: rail, bus: bus)
+        let all = ServicePlaces(rail: rail, bus: bus)
+        places = all
+        journey.said = { [news] ride, now in all.said(news.service, ride, now: now) }
+        journey.due = { all.due($0, on: $1) }
         let stops = rail.aligningStops().stops + corners
         platforms = Dictionary(grouping: stops, by: \.name)
         finder = await Task.detached(priority: .utility) { PhoneFinder(stops, lineNames: names) }.value
@@ -717,7 +720,7 @@ struct AllSFView: View {
   private var cityActivity: CityActivity? {
     guard let trip = journey.selected else { return nil }
     return CityActivity(id: journey.id, trip: trip, progress: journey.progress, now: store.serverNow, clock: store.clock, styles: styles,
-                        phone: phone, unconfirmed: phone && journey.change(.connection, now: store.serverNow) != nil)
+                        phone: phone, unconfirmed: phone && journey.change(.connection, now: store.serverNow) != nil, warning: phone ? journey.warning : nil)
   }
 
   private func updateActivity() {
@@ -978,7 +981,7 @@ struct AllSFView: View {
 
   private var tripRow: PhoneHomeContent.Trip? {
     guard journey.aside, let pair = journey.pair else { return nil }
-    return .init(title: "Return to your trip", sub: "\(pair.to.name) · \(journey.isLost(fresh) ? "Offline" : "In progress")") {
+    return .init(title: "Return to your trip", sub: "\(pair.to.name) · \(journey.offWords ?? (journey.isLost(fresh) ? "Offline" : "In progress"))") {
       state.clearSelection()
       tripPage = .ride
       journey.aside = false

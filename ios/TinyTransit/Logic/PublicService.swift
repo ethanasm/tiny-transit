@@ -53,6 +53,7 @@ struct PublicService: Decodable, Sendable, Equatable {
       }
       let tripId, line, serviceDay: String
       var direction: Int? = nil
+      var vehicle: String? = nil
       let stops: [Stop]
     }
     var time: Double? = nil
@@ -194,6 +195,7 @@ struct ServicePlaces: Sendable {
   /// Map units: as far as a stop's two sides are from each other, and as far as a board takes platforms with its name.
   private static let here = phoneHere, platforms = 20.0
 
+  private let rail: CityRail
   let stops: [CityRail.Stop]
   let modes: [String: String]
   let buses: [String: CityBus.Route]
@@ -202,6 +204,7 @@ struct ServicePlaces: Sendable {
   private let calls: [String: [(line: String, call: CityBus.Stop)]]
 
   init(rail: CityRail, bus: CityBus) {
+    self.rail = rail
     stops = rail.stops
     modes = Dictionary(rail.routes.map { ($0.line, $0.mode) }) { a, _ in a }
     buses = Dictionary(bus.routes.map { ($0.line, $0) }) { a, _ in a }
@@ -334,6 +337,115 @@ struct ServicePlaces: Sendable {
     }
     let known = feeds.allSatisfy { toldAll(service, $0, lines: lines) } && lifts.allSatisfy { !$0.isUnknown }
     return ServiceSummary(notices: notices, lifts: lifts, changes: changes, known: known)
+  }
+}
+
+/// What an agency says of one ride: that it won't run, or not to one of the rider's stops, or by a recent and whole answer
+/// nothing of the kind.
+enum RideSaid: Equatable, Sendable {
+  case off, skips([String]), runs
+
+  /// No use to the rider.
+  var isOff: Bool { self != .runs }
+}
+
+extension ServicePlaces {
+  /// Seconds between a train's time in BART's two feeds, one of which has whole minutes.
+  private static let sameTrain = 90.0
+  /// Seconds between two times of one trip that are both from Muni's timetable.
+  private static let sameTrip = 60.0
+  /// Seconds that a live bus can be off its timetable and still be the one that skips a stop. Its next trip there is later than that.
+  private static let sameLap = 1200.0
+
+  /// The page's `saidOf` in web/src/home/service.ts. Muni says which trips it has called off but not which vehicle each was
+  /// for, so that is told only of a ride from the timetable, by its time. Which bus skips a stop it does say.
+  func said(_ service: PublicService?, _ ride: CityPlanner.Leg, now: Double) -> RideSaid? {
+    guard let service, !ride.walking, let start = ride.startAt, let from = ride.path.first, let to = ride.path.last else { return nil }
+    let tracked = !ride.vehicleId.isEmpty
+    var off = false, all = false
+    switch TransitFeed(line: ride.line) {
+    case .bart where tracked:
+      let way = way(of: ride), stop = CityRail.Stop(name: ride.from, x: from.x, y: from.y, lines: [])
+      off = changes(service, at: stop, now: now).contains { c in
+        c.line == ride.line && abs(c.at - start) <= Self.sameTrain && (c.direction == nil ? c.toward == ride.destination : c.direction == way)
+      }
+      all = service.trains?.known == true
+    case .muni where tracked || ride.scheduled == true:
+      let stops = buses[ride.line]?.stops, way = stops == nil ? way(of: ride) : nil
+      let ends: [(name: String, at: Double?, p: CityPlanner.Point)] = [(ride.from, start, from), (ride.to, ride.endAt, to)]
+      var skips: [String] = [], unsure = false
+      for run in service.trips?.skipping ?? [] where run.line == ride.line && !(tracked && run.vehicle != nil && run.vehicle != ride.vehicleId) {
+        // It may skip the rider's, so this is no word that it doesn't.
+        if stops == nil, way == nil {
+          unsure = true
+          continue
+        }
+        // A train's two platforms have one name, so there only its way tells them apart.
+        if stops == nil, let direction = run.direction, direction != way { continue }
+        for stop in run.stops {
+          let call = stop.index.flatMap { i in stops.flatMap { $0.indices.contains(i) && $0[i].name == stop.stop ? $0[i] : nil } }
+          for end in ends {
+            if let call { guard Self.isNearest(call, end.name, end.p, stops) else { continue } } else if stop.stop != end.name { continue }
+            let apart = stop.at.flatMap { at in end.at.map { abs(at - $0) } }, most = tracked ? Self.sameLap : Self.sameTrip
+            // It may still be theirs when it lacks something, or when a live one is this far from its timetable.
+            if stops != nil ? call != nil : run.direction != nil, let apart {
+              if apart <= most, !tracked || run.vehicle != nil {
+                if !skips.contains(end.name) { skips.append(end.name) }
+                continue
+              }
+              if !(tracked && run.vehicle != nil), apart > most { continue }
+            }
+            unsure = true
+          }
+        }
+      }
+      if !skips.isEmpty { return .skips(skips) }
+      let own = tracked ? [] : (service.trips?.cancelled ?? []).filter { $0.line == ride.line }
+      off = own.contains { trip in
+        // Where it was to call and when tell it from the other way's, whose stops can have the same names across the street.
+        if let stops, trip.due != nil || trip.branch != nil {
+          let calls = (dueAt(trip) ?? []).filter { stops.indices.contains($0.index) }
+          return calls.contains { a in
+            abs(a.at - start) <= Self.sameTrip && Self.isNearest(stops[a.index], ride.from, from, stops)
+              && calls.contains { b in b.at > a.at && Self.isNearest(stops[b.index], ride.to, to, stops) }
+          }
+        }
+        guard let a = trip.stops?[ride.from], let b = trip.stops?[ride.to] else { return false }
+        return abs(a - start) <= Self.sameTrip && b > a
+      }
+      all = service.trips?.known == true && !unsure && !own.contains { $0.due != nil || $0.branch != nil ? dueAt($0) == nil : $0.stops == nil }
+    default: break
+    }
+    if off { return .off }
+    return all && now - service.generatedAt < PublicService.lasts ? .runs : nil
+  }
+
+  /// When a ride's vehicle will be where the rider gets on, by its own times. Muni has none for stops off a bus line's usual
+  /// way, so there it is what the trip had last.
+  func due(_ ride: CityPlanner.Leg, on vehicle: CitySnapshot.Vehicle) -> Double? {
+    guard ride.mode == "bus" else { return vehicle.stops?[ride.from] }
+    guard let stops = buses[ride.line]?.stops, let at = ride.path.first, let start = ride.startAt else { return nil }
+    if stops.first(where: { Self.isNearest($0, ride.from, at, stops) })?.variant == true { return start }
+    // It may still be on the trip before the rider's.
+    return [vehicle.due, vehicle.later?.due].compactMap { due in
+      due.flatMap { unpack($0, line: ride.line) }?.first { stops.indices.contains($0.index) && Self.isNearest(stops[$0.index], ride.from, at, stops) }?.at
+    }.min { abs($0 - start) < abs($1 - start) }
+  }
+
+  /// Whether it is the stop of that name nearest to the rider's, as the two sides of a street can have one name.
+  private static func isNearest(_ call: CityBus.Stop, _ name: String, _ p: CityPlanner.Point, _ stops: [CityBus.Stop]?) -> Bool {
+    func far(_ s: CityBus.Stop) -> Double { hypot(s.x - p.x, s.y - p.y) }
+    return call.name == name && stops?.contains { $0.name == name && far($0) < far(call) } != true
+  }
+
+  /// Which way a ride on a train goes on its line, as the feeds number them.
+  func way(of ride: CityPlanner.Leg) -> Int? {
+    guard let a = ride.path.first, let b = ride.path.last else { return nil }
+    return [0, 1].first { way in
+      guard let marks = rail.mainPath(ride.line, way: way) else { return false }
+      func nearest(_ p: CityPlanner.Point) -> Int { marks.indices.min { hypot(marks[$0].x - p.x, marks[$0].y - p.y) < hypot(marks[$1].x - p.x, marks[$1].y - p.y) } ?? 0 }
+      return nearest(a) < nearest(b)
+    }
   }
 }
 
