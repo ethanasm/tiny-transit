@@ -5,6 +5,7 @@ import busTimes from "../data/city-timetable.json";
 import railTimes from "../data/rail-timetable.json";
 import { type BusRoute, follow, journeys, locate, type CalledOff, type Place, type RailTimetable, search, setBuses, setCancelled, setRailTimetable, setTimetable, type Timetable, timedJourneys, type Trip, type Vehicle, type When } from "./city-planner";
 import { runs } from "./city-lines";
+import { scheduledTrains } from "./city-timetable";
 import { PACE } from "./city-walk";
 
 const buses = busTimes as unknown as Timetable, trains = railTimes as unknown as RailTimetable;
@@ -82,6 +83,11 @@ describe("a trip to leave by a time, or to be there by one", () => {
       expect([has(ends(trip) - 1), has(ends(trip)), has(ends(trip) + 1)]).toEqual([false, true, true]);
     }
   });
+  it("is there when it said once started, where a train stops on the street", () => {
+    const trip = find("arrive", time(17, 43), "direct", at("Duboce Park"), at("4th St & King St")).trips.find(t => t.legs.at(-1)!.platform === 0)!, off = trip.legs.length - 1, ride = trip.legs[off - 1]!;
+    expect(trip.legs[off]!.metres % PACE).toBeGreaterThan(0);
+    expect(ends(follow(trip, off - 1, true, [], ride.startAt! + 60))).toBe(ends(trip));
+  });
   it("keeps that minute once started, until the rider is out on the street", () => {
     const trip = find("arrive", time(17, 43), "direct", at("Duboce Park"), at("Ferry Building")).trips.find(t => t.legs.at(-1)!.platform)!;
     const off = trip.legs.length - 1, ride = trip.legs[off - 1]!, walk = trip.legs[off]!;
@@ -90,8 +96,8 @@ describe("a trip to leave by a time, or to be there by one", () => {
     const then = ride.endAt! + 20, left = (here?: Place) => follow(trip, off, false, [], then, here).legs.at(-1)!;
     expect(left().endAt).toBe(walk.endAt);
     expect(left(down)).toMatchObject({ platform: 1 });
-    expect(left(out).platform).toBeUndefined();
-    expect(left(out).endAt).toBe(then + left(out).minutes * 60);
+    expect(left(out).platform).toBe(0);
+    expect(left(out).endAt).toBe(then + Math.round(left(out).metres / PACE * 60));
   });
   it("gets there by leaving the latest first, with an earlier one among the rest", () => {
     const { trips } = find("arrive", time(17, 43));
@@ -169,6 +175,20 @@ describe("what an agency has called off", () => {
     expect(skips([all.at(-1)!]).some(r => r.to === to && r.endAt === all.at(-1)!.at)).toBe(false);
     expect(has(search([{ line: "other", direction: null, whole: false, calls: all }]))).toBe(true);
   });
+});
+
+it("keeps a short trip that runs beside the one that won't, and the other way round", () => {
+  const cars = scheduledTrains(time(0), time(24)).filter(t => t.run.line === "PM").map(t => ({ direction: t.run.direction, calls: t.stops.map((i, k) => ({ name: t.run.calls[i]!.name, at: t.at[k]! })) }));
+  const beside = (short: (typeof cars)[number], long: (typeof cars)[number]) => short.direction === long.direction && short.calls.length < long.calls.length &&
+    short.calls.every(c => long.calls.some(d => d.name === c.name && Math.abs(d.at - c.at) <= 90));
+  const [short, long] = cars.flatMap(a => cars.filter(b => beside(a, b)).map(b => [a, b] as const))[0]!;
+  const [board, exit] = [short.calls[0]!, short.calls.at(-1)!], leaves = (off: CalledOff[]) =>
+    timedJourneys(at(board.name), at(exit.name), { mode: "arrive", at: exit.at + 240 }, [], board.at - 86400, "direct", [], undefined, off).trips.flatMap(rides).filter(r => r.line === "PM").map(r => r.startAt);
+  const then = long.calls.find(c => c.name === board.name)!.at, whole = (car: typeof short): CalledOff[] => [{ line: "PM", direction: car.direction, whole: true, calls: car.calls }];
+  expect(leaves(whole(long))).toContain(board.at);
+  expect(leaves(whole(long))).not.toContain(then);
+  expect(leaves(whole(short))).toContain(then);
+  expect(leaves(whole(short))).not.toContain(board.at);
 });
 
 it("leaving now, finds the trips of one kind where none is among the best of all", () => {

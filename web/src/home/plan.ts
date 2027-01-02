@@ -101,7 +101,7 @@ export function planning(page: Host) {
   let aside: typeof typed = {};
   let editing: Side | undefined, offered: End[] = [];
   let hint = "";
-  let found: { id: string; trips: Trip[]; at: number; missing: Timed["missing"] } | undefined;
+  let found: { id: string; from: Place; to: Place; trips: Trip[]; at: number; missing: Timed["missing"] } | undefined;
   let failed: string | undefined;
   /** The open trip, as it was last found, and when that was. */
   let open: { id: string; key: string; trip: Trip; at: number; gone: boolean } | undefined;
@@ -164,13 +164,13 @@ export function planning(page: Host) {
       return;
     }
     // The timetable of another day is no different a few seconds later.
-    if (when && when.at > now + FAR * 2 && !checking && failed !== id && found?.id === id && now - found.at < OLD / 2) return;
+    if (when && when.at > now + FAR * 2 && !checking && failed !== id && found?.id === id && same(found.from, asked.from) && same(found.to, asked.to) && now - found.at < OLD / 2) return;
     try {
       const answer = when ? await timed(asked, when, kind, vehicles, now) : await (await search()).ask("plan", "journeys", asked.from, asked.to, vehicles, now, [], city.working(vehicles, now, page.stale()), keep, asked.after, kind);
       // A newer question took its place.
       if (!answer || elsewhere(id)) return;
       const trips = "trips" in answer ? answer.trips : answer;
-      found = { id, trips: direct ? [...trips.filter((t) => !changes(t)), ...trips.filter(changes)] : trips, at: now, missing: "trips" in answer ? answer.missing : [] };
+      found = { id, from: asked.from, to: asked.to, trips: direct ? [...trips.filter((t) => !changes(t)), ...trips.filter(changes)] : trips, at: now, missing: "trips" in answer ? answer.missing : [] };
       failed = undefined;
       checking = false;
     } catch {

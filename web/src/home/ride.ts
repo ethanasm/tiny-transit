@@ -246,8 +246,9 @@ export function advance(active: Active, does: Does, now: number): Active | "fini
   if (does === "finish" || !currentRide(active)) return "finished";
   if (does === "board") return { ...active, step: indexOf(active), on: true };
   const step = active.step + 1;
-  // A walk after a ride starts when they say that they are off it, whenever that was due.
-  const legs = active.trip.legs.map((l, i) => i === step && l.kind === "walk" ? { ...l, startAt: now, endAt: now + (l.minutes + (l.platform ?? 0)) * 60 } : l);
+  // A walk after a ride starts when they say that they are off it, whenever that was due. A timed trip's has its length to the second.
+  const long = (l: Leg) => l.platform !== undefined && l.startAt !== undefined && l.endAt !== undefined ? l.endAt - l.startAt : l.minutes * 60;
+  const legs = active.trip.legs.map((l, i) => i === step && l.kind === "walk" ? { ...l, startAt: now, endAt: now + long(l) } : l);
   return { ...active, trip: { ...active.trip, legs }, step, on: false };
 }
 

@@ -87,6 +87,11 @@ const last = () => sent.at(-1)!;
 const SWIFT = 978_307_200;
 
 describe("the address", () => {
+  it("keeps the way up to the street on a walk, and refuses one that isn't a number", () => {
+    const way = (platform: unknown) => readTrip(body({ legs: [RIDE, { ...walk({}), platform }] }));
+    expect(way(1)?.trip.legs.at(-1)).toMatchObject({ kind: "walk", platform: 1 });
+    expect(way("1")).toBeNull();
+  });
   it("doesn't exist until it is switched on with a key", async () => {
     const { token } = await person();
     for (const off of [{ TRIP_UPDATES: undefined }, { APNS_PRIVATE_KEY: undefined }, { APNS_KEY_ID: undefined }]) {
@@ -106,7 +111,7 @@ describe("the address", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ expiresAt: T + TRIP_SECONDS });
     const kept = [...rows.values()].join();
-    for (const secret of ["Secret", "doctor", "123", KEY, id, "example.com"]) expect(kept).not.toContain(secret);
+    for (const secret of ["Secret", "doctor", '"x"', KEY, id, "example.com"]) expect(kept).not.toContain(secret);
     expect(lines.join()).not.toMatch(/abab|Church|muni:1|kkkk/);
     expect((await send("DELETE", { "trip-key": KEY })).status).toBe(200);
     expect(rows.size).toBe(0);
