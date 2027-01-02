@@ -405,7 +405,7 @@ private struct Pinned<Content: View>: View {
 }
 
 /// Paper on the bottom edge, or beside the map. Its header and what is under its list stay in view, but for the largest text, when all of it scrolls.
-private struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
+struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
   let form: PhoneLayout.Form
   let onTop: Bool
   /// The window's safe area over a page.
@@ -477,7 +477,7 @@ private struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
   }
 }
 
-private struct PhoneRound: View {
+struct PhoneRound: View {
   let symbol, label: String
   let action: () -> Void
 
