@@ -347,7 +347,7 @@ struct PhonePlanSheet: View {
             // The picker shortens a date that is wider than today's, to one side. It stays for the presses, under these words.
             .colorMultiply(.clear)
             .background {
-              Text(draft.at.formatted(Self.date)).phoneType(16).lineLimit(1).fixedSize()
+              Text(draft.at.formatted(Self.date)).phoneType(16).lineLimit(1).fixedSize().dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(PhoneTheme.well, in: Capsule()).accessibilityHidden(true)
             }
@@ -381,6 +381,7 @@ struct PhonePlanSheet: View {
   private static let date: Date.FormatStyle = {
     var style = Date.FormatStyle(date: .abbreviated, time: .omitted)
     style.timeZone = CityTime.zone
+    style.calendar = CityTime.calendar
     return style
   }()
 
