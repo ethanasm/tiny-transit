@@ -355,7 +355,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   });
 
   const page: Page = {
-    go, back, act, head, pop, live, city, network, update: () => update(), now: serverNow,
+    go, back, act, head, pop, live, store, city, network, update: () => update(), now: serverNow,
     list(stop) {
       listRows(stop);
       return rows;
