@@ -210,7 +210,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
   }
   const cutOff = () => offline || !navigator.onLine || (answered !== undefined && serverNow() - answered >= ALLOW.silence);
   /** Rows that there is room for without scrolling. */
-  const most = () => innerHeight >= Math.max(1300, innerWidth * 1.5) ? 6 : 4;
+  const most = () => innerHeight >= Math.max(1400, innerWidth * 1.5) ? 6 : innerHeight > innerWidth && innerHeight < 620 ? 3 : 4;
 
   // ---------- the map's view ----------
   let moved = false;

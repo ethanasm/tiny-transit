@@ -121,7 +121,7 @@ label.b-line { cursor: pointer; }
   .b-board { margin: 45px auto 20px; }
   .b-board li { padding: 0.5em 0; }
 }
-@media (max-height: 780px) and (orientation: portrait) {
+@media (max-height: 820px) and (orientation: portrait) {
   .b-face[data-is="board"] { padding-block: 8px; }
   .b-clock { font-size: 2.4rem; }
   .b-board { margin: 10px auto; }
