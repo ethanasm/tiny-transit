@@ -91,11 +91,17 @@ export interface Row {
   ready?: number;
 }
 
-/** When to set off for the first of the two listed that the rider can still walk to. Further off than an hour, it says nothing. */
+/**
+ * When to set off for the first of the two listed that the rider can still walk to. Further off than an hour, it says
+ * nothing. It counts in the whole minutes that the page shows, so that a 5 minute walk never catches what is 4 minutes off.
+ */
 function setOff({ times, ready }: Row, now: number): { for: Arrival; minutes: number } | undefined {
   if (!ready) return;
-  const first = times.slice(0, 2).find((a) => a.at - now >= ready * 60), minutes = first && Math.floor((first.at - now) / 60 - ready);
-  return minutes !== undefined && minutes <= 60 ? { for: first!, minutes } : undefined;
+  const walk = Math.max(1, Math.round(ready));
+  for (const a of times.slice(0, 2)) {
+    const minutes = (a.scheduled ? Math.floor((a.at - now) / 60) : a.minutes) - walk;
+    if (minutes >= 0) return minutes <= 60 ? { for: a, minutes } : undefined;
+  }
 }
 const about = (a: Arrival) => tone(a) === "estimated";
 

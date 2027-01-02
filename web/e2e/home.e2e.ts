@@ -361,7 +361,7 @@ test("a BART train has its platform, and its cars and delay when it is told from
     asked++;
     return r.fulfill({ json: { time: T0, known: true, cancelled: [], ...trains } });
   });
-  await expect(antioch(page)).toContainText(/Platform 2 · Estimated/);
+  await expect(antioch(page)).toContainText(/Platform 2 · Leave in ~\d+ min · then ~\d+ min/);
   await expect(page.locator(".h-card", { hasText: /train canceled/ })).toHaveCount(1);
   await antioch(page).click();
   const stats = page.locator(".h-stats");
