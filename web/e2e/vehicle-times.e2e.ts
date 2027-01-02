@@ -28,6 +28,9 @@ test("following the N keeps its place but loses live times and gaps until Muni a
   await refresh(true, false);
   await expect(vanNess).toContainText("Last prediction");
   await expect(expanded).toHaveAccessibleName(/Last prediction/);
+  const montgomery = panel.locator(".h-call", { hasText: "Montgomery" });
+  await expect(montgomery).toHaveAccessibleName(/Find Montgomery on the map, Last prediction/);
+  await expect(panel).not.toContainText("Tap one to ride there");
   await expect(panel.locator(".h-call strong, .h-line strong")).toHaveCount(0);
   await expect(behind).toContainText("Behind");
   await expect(panel.locator(".h-train button").first()).toBeAttached();
@@ -39,7 +42,19 @@ test("following the N keeps its place but loses live times and gaps until Muni a
   await refresh(false, true);
   await expect(behind).toContainText("Expected 9 min behind");
   await expect(expanded.locator("strong")).toBeAttached();
+  await expect(montgomery).toHaveAccessibleName(/Ride to Montgomery/);
   await expect(vanNess.locator("strong")).toBeAttached();
   await expect(panel.locator("#h-own")).toBeAttached();
   await expect(panel.locator("#h-stop-follow")).toBeVisible();
+
+  // A stale clock can locate the stop, but must never open a trip based on the old fix.
+  await refresh(true, false);
+  await expect(montgomery).toHaveAccessibleName(/Find Montgomery/);
+  await montgomery.click();
+  await expect(panel.locator(".h-identity")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start trip" })).toHaveCount(0);
+  await refresh(false, false);
+  await expect(montgomery).toHaveAccessibleName(/Ride to Montgomery/);
+  await montgomery.click();
+  await expect(page.getByRole("button", { name: "Start trip" })).toBeVisible();
 });

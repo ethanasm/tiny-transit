@@ -81,12 +81,13 @@ export const vehicleScreen = (page: Page): Screen<View<"vehicle">> => {
     };
     const stops = model.stops.map((s, i) => {
       const at = { name: s.name, ...stopAt(s.placeId) }, id = `h-c-${s.placeId}`, time = vehicleTime(next[i]!, mode === "bart", fresh);
-      return `<li><button class="h-call" ${page.act(id, s.rideable ? () => page.ride(fix.id, at, id) : find(at))} aria-label="${esc(`${s.rideable ? `Ride to ${s.name}` : `Find ${s.name} on the map`}, ${time.spoken}`)}"><span>${esc(s.name)}</span>${time.html}</button></li>`;
+      const rideable = fresh && s.rideable;
+      return `<li><button class="h-call" ${page.act(id, rideable ? () => page.ride(fix.id, at, id) : find(at))} aria-label="${esc(`${rideable ? `Ride to ${s.name}` : `Find ${s.name} on the map`}, ${time.spoken}`)}"><span>${esc(s.name)}</span>${time.html}</button></li>`;
     });
     const back = model.line?.back;
     return `${back ? `<button class="h-more h-opened" ${page.act("h-opened", () => step(v, back.id))}>${icon("back", 21)}<span>${esc(back.text)}${back.where ? `<small>${esc(back.where)}</small>` : ""}</span></button>` : ""}
       ${model.statusNote ? `<p class="h-copyline">${esc(model.statusNote)}</p>` : ""}
-      ${stops.length ? `<h2 class="h-part">Next stops<small>${bus ? "Tap one to find it on the map" : model.stops.some((s) => s.rideable) ? "Tap one to ride there" : ""}</small></h2><ol class="h-calling">${stops.join("")}</ol>` : model.noStops ? `<p class="h-none">${esc(model.noStops)}</p>` : ""}
+      ${stops.length ? `<h2 class="h-part">Next stops<small>${bus || !fresh ? "Tap one to find it on the map" : model.stops.some((s) => s.rideable) ? "Tap one to ride there" : ""}</small></h2><ol class="h-calling">${stops.join("")}</ol>` : model.noStops ? `<p class="h-none">${esc(model.noStops)}</p>` : ""}
       ${model.footer ? `<p class="h-copyline">${esc(model.footer)}</p>` : ""}${selection?.stops.length ? whole(v, fix, mode, selection, fresh, (id) => id === fix.id ? next : ahead(fixes.find((f) => f.id === id)!, city, network, buses, now), find) : ""}`;
   }
   /** Every stop, in the order that it goes, with the line's other vehicles between the stops where they are. */

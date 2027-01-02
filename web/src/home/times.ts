@@ -2,6 +2,7 @@
 // The iPhone's rules are the same: PhoneStops.swift.
 import { liveSeconds } from "@tms/shared";
 import type { Arrival, NearbyStop, Point } from "@tms/shared/city-planner";
+import { type MapAgency, busAgency } from "../map/agencies";
 import type { Fix } from "../map/sf";
 import { shortSign } from "../ui/departures";
 import { BART_BADGES, clockTime, isLive } from "../ui/format";
@@ -17,22 +18,31 @@ export interface Allowance { silence: number; age: number }
 /** What the line under a title says about the times below it. Ages are in seconds. */
 export type Status = { is: "live" | "estimated"; age: number } | { is: "quiet"; checked: number } | { is: "old"; last?: number };
 
+// Regional buses report separately. A Muni outage doesn't age their positions or vice versa.
+const reportingAgency = (line: string): MapAgency => {
+  const feed = feedOf(line);
+  return feed === "muni" ? busAgency(line) : feed;
+};
+
 /** Which agencies' times are recent enough to show as minutes. */
 export class Fresh {
   /** When each agency last reported anything, in Unix seconds. */
-  private readonly reported = new Map<Feed, number>();
+  private readonly reported = new Map<MapAgency, number>();
 
   /** `answered` is when the server last did. */
   constructor(vehicles: readonly Pick<Fix, "line" | "time">[], readonly now: number, private readonly answered?: number,
     private readonly stale?: { muni: boolean; bart: boolean }, private readonly allow: Allowance = { silence: PATIENCE, age: 0 }) {
-    for (const { line, time } of vehicles) this.reported.set(feedOf(line), Math.max(this.reported.get(feedOf(line)) ?? 0, time));
+    for (const { line, time } of vehicles) {
+      const agency = reportingAgency(line);
+      this.reported.set(agency, Math.max(this.reported.get(agency) ?? 0, time));
+    }
   }
 
   private get answers() { return this.answered !== undefined && this.now - this.answered < this.allow.silence; }
 
   has(line: string): boolean {
-    const feed = feedOf(line), time = this.reported.get(feed);
-    if (!this.answers || time === undefined || (feed !== "caltrain" && this.stale?.[feed])) return false;
+    const feed = reportingAgency(line), time = this.reported.get(feed);
+    if (!this.answers || time === undefined || ((feed === "muni" || feed === "bart") && this.stale?.[feed])) return false;
     return this.now - time < liveSeconds(line) + this.allow.age;
   }
 
@@ -42,10 +52,10 @@ export class Fresh {
       return known.length ? { last: Math.max(...known) } : {};
     };
     const lines = [...new Set(rows.map((r) => r.line))];
-    if (lines.length && !lines.some((l) => this.has(l))) return { is: "old", ...last(lines.map((l) => this.reported.get(feedOf(l)))) };
+    if (lines.length && !lines.some((l) => this.has(l))) return { is: "old", ...last(lines.map((l) => this.reported.get(reportingAgency(l)))) };
     if (!this.answers) return { is: "old", ...last([...this.reported.values()]) };
     for (const is of ["live", "estimated"] as const) {
-      const feeds = new Set(rows.filter((r) => r.times.some((t) => tone(t) === is)).map((r) => feedOf(r.line)));
+      const feeds = new Set(rows.filter((r) => r.times.some((t) => tone(t) === is)).map((r) => reportingAgency(r.line)));
       // The oldest of the agencies that the times are from, so that none is older than it says.
       if (feeds.size) return { is, age: Math.max(0, ...[...feeds].map((f) => this.now - (this.reported.get(f) ?? this.now))) };
     }
