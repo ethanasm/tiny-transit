@@ -4,7 +4,7 @@ import { marketLanes, marketPoint, strokeTrack, trackInk, trackStrokes, trackUni
 import { EdgeFog } from "./fog";
 import { gradeNight } from "./lighting";
 import { type BusNetwork, type Label, type Mode, type Network, type RailRoute, type Stop, BUS_ROUTES, VEHICLE_DETAIL, SF, SF_ART, SF_DRAWN, SfCamera, clamp, isStreetRail, nameScale } from "./sf";
-import { BASE_LEVEL, type CityTile, type DetailIndex, cityTiles, detailIndex } from "./sf-tiles";
+import { BASE_LEVEL, type CityTile, type CityView, type DetailIndex, cityTiles, detailIndex } from "./sf-tiles";
 import type { CityStations } from "./sf-stations";
 import type { Pt } from "./view";
 
@@ -59,7 +59,7 @@ export class CityArt {
     ctx.fillRect(0, 0, cam.width, cam.height);
     ctx.save();
     clipCity(ctx, cam);
-    this.drawTiles(ctx, cam, dpr, night);
+    this.paint(ctx, cam, dpr, night);
     stations?.drawHalls(ctx, cam);
     rail?.draw(ctx, cam, night);
     ctx.restore();
@@ -67,7 +67,8 @@ export class CityArt {
     this.fog.draw(ctx, cam, 0);
   }
 
-  private drawTiles(ctx: CanvasRenderingContext2D, cam: SfCamera, dpr: number, night: boolean) {
+  /** The art alone. */
+  paint(ctx: CanvasRenderingContext2D, cam: CityView, dpr: number, night: boolean) {
     const ready = loaded(this.overview);
     if (ready) {
       ctx.drawImage(this.overview, cam.ox, cam.oy, SF_ART.width * cam.scale, SF_ART.height * cam.scale);
