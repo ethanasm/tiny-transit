@@ -1,0 +1,15 @@
+/* The map menu's settings. */
+.h-dialog .h-maps { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 4px 0 14px; }
+#app[data-home] .h-maps button { display: block; width: auto; border: 0; border-radius: 17px; }
+.h-maps img { display: block; width: 100%; height: 86px; margin-bottom: 7px; object-fit: cover; border: 3px solid var(--paper); border-radius: 17px; box-shadow: 0 0 0 1px var(--rule); }
+.h-maps [aria-pressed="true"] img { box-shadow: 0 0 0 3px var(--ink); }
+#app[data-home] .h-dialog .h-switch { gap: 12px; min-height: 52px; padding: 6px 0; border-top: 1px solid var(--rule); font-size: 1rem; }
+.h-dialog .h-switch input { width: 46px; height: 28px; }
+.h-switch img, .h-sample { flex: none; }
+#app[data-home] .h-dialog [data-all] { justify-content: center; }
+#app[data-home] .h-dialog [data-all][hidden] { display: none; }
+#app[data-home] .h-dialog [data-key] { justify-content: space-between; }
+[data-key][aria-expanded="true"] svg { transform: rotate(90deg); }
+#h-map-key { padding: 2px 0 12px; }
+#h-layers[data-filtered]::after { content: ""; position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border: 2px solid var(--paper); border-radius: 50%; background: #c5373f; }
+@media (forced-colors: active) { .h-maps [aria-pressed="true"] img { outline: 3px solid Highlight; } }

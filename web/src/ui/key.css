@@ -1,0 +1,26 @@
+/* How vehicles are drawn. */
+.key-row { display: flex; gap: 12px; align-items: center; padding: 7px 0; font-size: 15px; line-height: 1.35; color: var(--muted); }
+.key-row strong { color: var(--ink); font-weight: 650; }
+/* Icons sit on a map-colored tile so they look as they do on the map. */
+.key-icon {
+  flex: none; width: 44px; height: 28px; border-radius: 8px; background: #9aa0aa;
+  position: relative; overflow: hidden;
+}
+/* Sprites are drawn nose-down; turn them to run across the tile. */
+.key-icon img {
+  position: absolute; left: 50%; top: 50%; width: 8px; height: 34px;
+  transform: translate(-50%, -50%) rotate(90deg); filter: drop-shadow(1px 1px 1px rgba(0, 0, 0, 0.4));
+}
+.key-icon.faded img { opacity: 0.45; }
+/* Out of sight: 45% strength, a white outline over a dark edge, no shadow (see BEHIND_DIM in layer.ts). */
+.key-icon.hidden img, .key-icon.estimated img {
+  opacity: 0.45; filter: none; border-radius: 2px; outline-offset: 1px;
+  outline: 1.5px solid rgba(255, 255, 255, 0.95); box-shadow: 0 0 0 4px rgba(14, 19, 32, 0.45);
+}
+/* BART: estimated (0.88) and always underground (x 0.45), so its one outline is dashed. */
+.key-icon.estimated img { opacity: 0.4; outline-style: dashed; }
+.key-icon.hidden, .key-icon.estimated {
+  background:
+    linear-gradient(transparent 6px, rgba(14, 19, 32, 0.68) 6px, rgba(14, 19, 32, 0.68) 22px, transparent 22px),
+    #9aa0aa;
+}

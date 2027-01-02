@@ -247,6 +247,8 @@ export class RailLayer {
   tracksAndAreas = true;
   /** Whether stops have their names beside them. */
   names = true;
+  /** Whether a station has a service that the rider has not switched off. */
+  shows: (stop: Stop) => boolean = () => true;
   private drawn: { track: TrackPath; width: number }[] = [];
   private platforms = new Map<Stop, Pt>();
   private readonly stops: { stop: Stop; scale: number }[];
@@ -335,7 +337,7 @@ export class RailLayer {
 
   includes(stop: Stop) {
     if (this.highlight && this.lines.has(this.highlight.line)) return stop.lines.includes(this.highlight.line);
-    return !this.filter || stop.lines.some(line => this.byLine.get(line) === this.filter);
+    return this.shows(stop) && (!this.filter || stop.lines.some(line => this.byLine.get(line) === this.filter));
   }
 
   hit(cam: CityView, tap: Pt, radius = 22) {

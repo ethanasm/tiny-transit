@@ -7,7 +7,7 @@ import { type CityPlanner, cityPlanner } from "../data/city";
 import { tripSearch } from "../data/trip-search";
 import { clock, serverNow } from "../data/clock";
 import type { BusNetwork, BusRoute, Fix, Network } from "../map/sf";
-import { CityFleet, POLL_MS } from "../map/sf-fleet";
+import { CityFleet, POLL_MS, hiddenModes } from "../map/sf-fleet";
 import { readAccount } from "../ui/account-api";
 import { isAway } from "../ui/account-key";
 import { endsAt } from "../ui/city-board";
@@ -33,6 +33,7 @@ import { keepRecent } from "./recents";
 import { type RideViews, rideScreen } from "./ride-screen";
 import { busCalls, railHeading, routesFor } from "./routes";
 import type { Named, Page, RowId, Screen, Screens, View } from "./screens";
+import { Services, keyRow, settings, wire } from "./settings";
 import type { ShareViews } from "./share";
 import { type Service, type Summary, busDue, changesAt, countOf, current, linesAt, saidOf, summaryText, withoutTimes } from "./service";
 import { summaryAt } from "./service-screen";
@@ -227,9 +228,18 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   /** What each thing on the page does, by its id. */
   let presses = new Map<string, () => void>();
 
+  const services = new Services(store);
   const map = new HomeMap(find(".h-map"), network, fleet, () => fixes, serverNow, (panned) => {
     if (panned && screen().dragged?.(view)) update(false);
   }, { vehicle: pressVehicle, stop: pressStop });
+
+  map.hidden = services.hidden;
+  const layers = find("#h-layers");
+  const filtered = () => {
+    layers.toggleAttribute("data-filtered", services.hidden.size > 0);
+    layers.setAttribute("aria-label", `Map menu and layers${services.hidden.size ? ", some services are hidden" : ""}`);
+  };
+  filtered();
 
   /** Every vehicle, with the trips that haven't begun. */
   const everything = () => [...fixes, ...(upcoming ?? []).map((t) => ({ ...t, x: 0, y: 0, angle: 0 }))] as Parameters<CityPlanner["nearby"]>[1];
@@ -249,11 +259,12 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     const muni = fresh.has("N") ? vehicles : [];
     if (!checking && !gathering) {
       // Everything that leaves is listed, as the timetable's are: what can still be caught is for the rider to judge.
-      const near = me ? city.nearby(me, vehicles, now, [], true) : [];
+      const leaves = (stop: Named) => (a: Arrival) => services.shows(a) && leavesFrom(stop)(a);
+      const near = me ? city.nearby(me, vehicles, now, hiddenModes(services.hidden), true) : [];
       stops = listStops(
-        near.map((s) => ({ ...s, lines: s.lines.map((l) => ({ ...l, times: l.times.filter(leavesFrom(s)) })) })),
-        city.timetabled(near, muni, now).map((list, i) => list.filter(leavesFrom(near[i]!))), fresh,
-        (i) => city.board(near[i]!, vehicles, now).arrivals.filter(leavesFrom(near[i]!)),
+        near.map((s) => ({ ...s, lines: s.lines.map((l) => ({ ...l, times: l.times.filter(leaves(s)) })) })),
+        city.timetabled(near, muni, now).map((list, i) => list.filter(leaves(near[i]!))), fresh,
+        (i) => city.board(near[i]!, vehicles, now).arrivals.filter(leaves(near[i]!)),
       ).map((s) => ({ ...s, rows: s.rows.map((r) => walked(s, r)) }));
       listedAt = me;
     }
@@ -272,7 +283,9 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   function listRows(stop: Named, open: RowId[] = [], only?: string) {
     if (guest) rows = linesOf(stop, city, network, fixes).filter((r) => !only || r.mode === only);
     else {
-      const now = serverNow(), vehicles = everything(), muni = fresh.has("N") ? vehicles : [], leaves = leavesFrom(stop);
+      const now = serverNow(), vehicles = everything(), muni = fresh.has("N") ? vehicles : [];
+      // What is open stays so, whatever the map shows.
+      const leaves = (a: Arrival) => (services.shows(a) || open.some((r) => r.line === a.line)) && leavesFrom(stop)(a);
       const { arrivals } = city.board({ name: stop.name, x: stop.x, y: stop.y }, vehicles, now);
       rows = rowsFor(arrivals.filter(leaves), city.timetabled([stop], muni, now)[0]!.filter(leaves), fresh, 4).map((r) => walked(stop, r));
     }
@@ -373,6 +386,18 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     return (key) => (all.get(key) ?? []).map(({ id, fact }) => card(fact, act(`h-f-${id}`, () => void pop(fact.title, wholeFact(fact, stop.name))))).join("");
   }
 
+  const servicesAt = (stop: Named) => linesAt(stop, network, buses).map((line) => ({ line, mode: network.routes.find((r) => r.line === line)?.mode ?? "bus" }));
+  const allHidden = (stop: Named) => {
+    const here = servicesAt(stop);
+    return here.length > 0 && !here.some(services.shows);
+  };
+  function showServices(stop: Named) {
+    services.show(servicesAt(stop));
+    filtered();
+    update();
+    focusOn("");
+  }
+
   function rowsWithFacts(stop: Named): string {
     const under = facts(stop, rows);
     return rows.map((r) => compareRow(stop, r) + under(r.key)).join("") + under("");
@@ -428,7 +453,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       outside: "You’re outside San Francisco. Search for a stop to see its departures.", unknown: "Your location isn’t available. Search for a stop to see its departures." };
     const stations = `<div class="h-stations">${everyStation(page).map((s) => stopRow(page, s, "h-a")).join("")}</div>`;
     if (whereabouts) return `<div class="h-empty">${words[whereabouts]}${whereabouts === "ask" || whereabouts === "unknown" ? `<button ${act("h-use", () => go({ is: "permit" }, "h-use"))}>Use my location</button>` : ""}</div>${stations}`;
-    return `<p class="h-empty">${fresh.status([]).is === "old" ? "Live departures are unavailable right now. Search for a stop to see its timetable." : "Nothing leaves near here right now."}</p>${stations}`;
+    return `<p class="h-empty">${fresh.status([]).is === "old" ? "Live departures are unavailable right now. Search for a stop to see its timetable." : services.hidden.size ? "Nothing leaves near here with the services that are switched on." : "Nothing leaves near here right now."}</p>${stations}`;
   }
 
   // ---------- the free map, and where the rider is ----------
@@ -621,7 +646,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     account: { html: (v) => access.html(v.page), ...wholeCity },
     both: {
       refresh: ({ stop, only }) => listRows(stop, [], only),
-      html: ({ stop }) => atStop(stop, rowsWithFacts(stop) || `<p class="h-none">${checking ? "Checking live times…" : guest && !finder ? "The lines are still loading." : guest ? "No lines are running here right now." : "Nothing leaves here right now."}</p>`),
+      html: ({ stop }) => atStop(stop, rowsWithFacts(stop) || (!guest && allHidden(stop) ? `<div class="h-empty">The services here are hidden.<button ${act("h-show", () => showServices(stop))}>Show them</button></div>`
+        : `<p class="h-none">${checking ? "Checking live times…" : guest && !finder ? "The lines are still loading." : guest ? "No lines are running here right now." : "Nothing leaves here right now."}</p>`)),
       asks: [trains.ask],
       scene: ({ stop }) => sceneAt(stop, rows),
       kept: ({ is, stop, only }) => ({ is, stop: keptStop(stop), ...(only && { only }) }),
@@ -823,12 +849,14 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     dialog.querySelector(":scope > div")!.append(...creditList(true));
   }
   function showLayers() {
-    pop("Map menu", `<button type="button" data-plan>${icon("route", 21)}Plan a trip</button><button type="button" data-commutes>${icon("save", 21)}Saved commutes</button><h3>Map layers</h3><label><input type="checkbox" id="h-rail" ${map.rail ? "checked" : ""}>Rail network</label><label><input type="checkbox" id="h-names" ${map.names ? "checked" : ""}>Place names</label>
-      <button type="button" data-map="in">Zoom in</button><button type="button" data-map="out">Zoom out</button><button type="button" data-map="all">All San Francisco</button>`);
-    dialog.onchange = ({ target }) => {
-      const box = target as HTMLInputElement;
-      if (box.id === "h-rail") map.rail = box.checked;
-      if (box.id === "h-names") map.names = box.checked;
+    pop("Map menu", `<button type="button" data-plan>${icon("route", 21)}Plan a trip</button><button type="button" data-commutes>${icon("save", 21)}Saved commutes</button>${settings(services.hidden)}
+      <label class="h-switch"><span>Place names</span><input type="checkbox" role="switch" id="h-names"${map.names ? " checked" : ""}></label>${keyRow}<button type="button" data-map="in">Zoom in</button><button type="button" data-map="out">Zoom out</button><button type="button" data-map="all">Whole city</button>`);
+    wire(dialog, services, () => {
+      filtered();
+      update();
+    });
+    dialog.querySelector<HTMLInputElement>("#h-names")!.onchange = ({ target }) => {
+      map.names = (target as HTMLInputElement).checked;
       map.queue();
     };
     dialog.querySelector<HTMLElement>("[data-plan]")!.onclick = () => {

@@ -1,12 +1,13 @@
 // The map menu: which map, day or night, which services, zoom buttons, how to read the map and where
 // its data comes from. The lines beside the services are drawn as on the map, so it is the legend too.
-import { type MapFilter, agencies, muniModes, regional } from "../map/agencies";
+import { type MapFilter, agencies, muniModes } from "../map/agencies";
 import { type Lighting, isNight } from "../map/lighting";
 import { strokeTrack, trackStrokes } from "../map/sf-tracks";
 import type { Mode } from "../map/sf";
 import { BottomSheet } from "./bottom-sheet";
 import { creditList } from "./credits";
 import { mapKey } from "./key";
+import { services } from "./services";
 import type { MapControls } from "./map-controls";
 import { button, el } from "./sf-elements";
 import cityURL from "./maps/city.webp";
@@ -14,17 +15,6 @@ import marketURL from "./maps/market.webp";
 import "./lighting.css";
 
 const LIGHT_KEY = "mapLighting", ZOOM_KEY = "mapZoom";
-
-const services: { id: MapFilter; name: string; icon: string; line?: Mode }[] = [
-  { id: "metro", name: "Muni Metro", icon: "muni", line: "metro" },
-  { id: "bus", name: "Muni buses", icon: "muni_bus" },
-  { id: "cablecar", name: "Cable cars", icon: "muni_cablecar", line: "cable" },
-  { id: "streetcar", name: "Streetcars", icon: "muni_streetcar", line: "f" },
-  { id: "bart", name: agencies.bart, icon: "bart", line: "bart" },
-  { id: "caltrain", name: agencies.caltrain, icon: "caltrain", line: "train" },
-  { id: "ggt", name: agencies.ggt, icon: regional.ggt.sprite },
-  { id: "samtrans", name: agencies.samtrans, icon: regional.samtrans.sprite },
-];
 
 function read(key: string): string | null {
   try { return localStorage.getItem(key); } catch { return null; }
