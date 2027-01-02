@@ -39,6 +39,23 @@ struct PhoneHomeTests {
     #expect(row.times.first?.id == "7-7")
   }
 
+  @Test func theHomeSaysWhenToLeave() throws {
+    func row(_ a: CityPlanner.Arrival...) throws -> PhoneRow { try #require(phoneRows(a, planned: [], fresh: try fresh(), limit: 2).first) }
+    func leave(_ minutes: Int, _ a: CityPlanner.Arrival) -> PhoneRow.Leave? { .init(.init(leave: minutes, times: [a])) }
+    let first = arrival("7", 7), next = arrival("7", 34), third = arrival("7", 50)
+    #expect(try row(first, next).note(leave(2, first)) == "Leave in 2 min · then 34 min")
+    #expect(try row(first).note(leave(0, first)) == "Leave now")
+    #expect(try row(first, next).note(leave(29, next)) == "Then 34 min · leave in 29 min")
+    #expect(try row(first, next, third).note(leave(45, third)) == "Then 34 min, 50 min · leave in 45 min")
+    #expect(try row(first, next).spokenTimes(leave(2, first)) == "7 minutes, then 34 minutes, leave in 2 minutes for the one in 7 minutes")
+    // Nothing for a walk that is too late for all of them, or a trip that is hours off.
+    #expect(try row(first, next).note(nil) == "Then 34 min")
+    #expect(leave(90, next) == nil)
+    let stops = phoneStops([.init(name: "A", x: 0, y: 0, walk: 5, lines: [.init(leave: 7, times: [first, next])])], planned: [], leaves: [try #require(leave(2, first))], fresh: try fresh())
+    let stop = try #require(stops.first), shown = try #require(stop.rows.first)
+    #expect(stop.leave(shown)?.minutes == 2)
+  }
+
   @Test func aScheduledTimeIsAClockNeverMinutes() throws {
     let rows = phoneRows([arrival("7", 19)], planned: [arrival("7", 34, scheduled: true)], fresh: try fresh())
     #expect(rows.first?.note == "\(clockTime(now + 34 * 60)) scheduled")
@@ -164,15 +181,41 @@ struct PhoneHomeTests {
     #expect(flow.screen == .detail(key) && flow.stop == pierce && flow.returned == "other" && flow.before == .both)
   }
 
-  @Test func afterTenMinutesHomeIsTheWholeCity() {
+  @Test func afterTenMinutesHomeOpensAgain() {
     var flow = PhoneFlow(), near = CityCamera(), whole = CityCamera()
     near.resize(size)
     near.zoom(4)
     whole.resize(size)
     whole.cover(PhoneLayout(screen: size, safeTop: 59).map)
     flow.openBoth(pierce, from: "a", camera: near)
+    #expect(flow.homeCamera == near)
     flow.forget(home: whole)
-    #expect(flow.close() == whole)
+    #expect(flow.close() == whole && flow.homeCamera == nil)
+  }
+
+  @Test func homeIsUntouchedUntilTheRiderMovesItsMap() {
+    let layout = PhoneLayout(screen: size, safeTop: 59)
+    var flow = PhoneFlow(), opened = CityCamera()
+    opened.resize(size)
+    opened.open(layout.map, at: .init(x: 743, y: 540), in: layout.uncovered(over: layout.home))
+    var moved = opened
+    moved.pan(CGPoint(x: 40, y: 0))
+    #expect(flow.homeIs(nil, now: moved) && flow.homeIs(opened, now: nil) && flow.homeIs(opened, now: opened) && !flow.homeIs(opened, now: moved))
+    // What is done to an open stop's map says nothing about home's.
+    flow.openBoth(pierce, from: "a", camera: opened)
+    #expect(flow.homeIs(opened, now: moved))
+    #expect(flow.close() == opened)
+    flow.openBoth(pierce, from: "a", camera: moved)
+    #expect(!flow.homeIs(opened, now: opened))
+    // A sheet of another height leaves the map its room. A trip's sheet and another window don't.
+    var next = opened
+    next.keepCover(PhoneLayout(screen: size, safeTop: 59).map)
+    #expect(next == opened && next.hasRoom(of: moved))
+    next.keepCover(layout.tripMap(over: 400))
+    #expect(!next.hasRoom(of: opened))
+    next = opened
+    next.resize(CGSize(width: 844, height: 390))
+    #expect(!next.hasRoom(of: opened))
   }
 
   @Test func aStopClosedOrOpenedByOtherSheetsIsFollowed() {
@@ -194,12 +237,49 @@ struct PhoneHomeTests {
 
   // MARK: - The map
 
+  @Test(arguments: [CGSize(width: 375, height: 667), CGSize(width: 390, height: 844), CGSize(width: 834, height: 1194), CGSize(width: 1194, height: 834)])
+  func itOpensAroundTheRiderWithTheBuses(_ size: CGSize) {
+    let layout = PhoneLayout(screen: size, safeTop: size.height < 700 ? 20 : 59)
+    let seen = layout.uncovered(over: layout.home)
+    var camera = CityCamera()
+    camera.resize(CGSize(width: layout.map.area.width, height: size.height))
+    camera.open(layout.map, at: .init(x: 743, y: 540), in: seen)
+    let rider = camera.screen(743, 540)
+    #expect(abs(rider.x - seen.midX) < 1 && abs(rider.y - seen.midY) < 1)
+    #expect(camera.scale == 3 && camera.showBuses && camera.cover == layout.map)
+    // At the city's southern edge they are still clear of the sheet.
+    camera.open(layout.map, at: .init(x: 1000, y: 994), in: seen)
+    #expect(seen.contains(camera.screen(1000, 994)))
+    // Until they are found it is downtown, as on the older home, and not the whole city.
+    camera.open(layout.map, at: nil, in: seen)
+    let downtown = camera.screen(880, 520)
+    #expect(abs(downtown.x - seen.midX) < 1 && abs(downtown.y - seen.midY) < 1)
+    #expect(!camera.showBuses && camera.scale > camera.least)
+  }
+
+  /// Upright, so that the home that opens there isn't taken for a view of everything.
+  @Test(arguments: [CGSize(width: 375, height: 667), CGSize(width: 390, height: 844), CGSize(width: 430, height: 932), CGSize(width: 440, height: 956),
+                    CGSize(width: 1024, height: 1366)])
+  func downtownIsNotTheWholeCity(screen: CGSize) {
+    let layout = PhoneLayout(screen: screen, safeTop: 47)
+    var camera = CityCamera()
+    camera.resize(screen)
+    camera.open(layout.map, at: nil, in: layout.uncovered(over: layout.home))
+    #expect(!camera.isWhole)
+  }
+
+  @Test func theWholeCityHasAButtonWhereThereIsRoom() {
+    let room = { (width: Double, height: Double, top: Double) in PhoneLayout(screen: CGSize(width: width, height: height), safeTop: top).hasRoomForWhole }
+    #expect(room(390, 844, 47) && room(393, 852, 59) && room(440, 956, 62))
+    #expect(!room(375, 667, 20))
+  }
+
   @Test func theWholeCityCoversTheScreenWithoutEdges() {
     let layout = PhoneLayout(screen: size, safeTop: 59)
     var camera = CityCamera()
     camera.resize(size)
     camera.cover(layout.map)
-    #expect(camera.isOverview)
+    #expect(camera.isOverview && camera.isWhole)
     #expect(camera.screen(0, 0).x <= 0.5 && camera.screen(0, 0).y <= layout.map.area.minY + 0.5)
     #expect(camera.screen(CityCamera.extent.width, 0).x >= 389.5)
     // Haight & Pierce is over the sheet and under the search.

@@ -165,4 +165,50 @@ struct CityFollowersTests {
     #expect(line.ahead == ["lead"] && line.behind == ["near", "far"])
     #expect(line.stops.first?.name == "Castro" && line.stops.last?.placeId == data.places.first { $0.name == "Embarcadero & Folsom" }?.id)
   }
+
+  /// A loop can call at two stops of one name. The later one is the one still ahead.
+  @Test func stopsAheadKeepTheirOrderAndTimes() {
+    func stop(_ name: String, _ x: Double, _ at: Double, sure: Bool = true) -> CityPlanner.NextStop {
+      .init(name: name, x: x, y: 0, minutes: Int(at / 60), at: at, predicted: sure)
+    }
+    let stops = [("Loop", 0.0), ("A", 10), ("B", 20), ("Loop", 0)].map { CityPlanner.Followers.Stop(name: $0.0, x: $0.1, y: 0) }
+    let next = [stop("B", 20, 120), stop("Loop", 0, 300)]
+    #expect(LineAlong.places(next, in: stops).mapValues(\.at) == [2: 120, 3: 300])
+    #expect(LineAlong.places([stop("Loop", 0, 60), stop("A", 10, 90)] + next, in: stops).mapValues(\.at) == [0: 60, 1: 90, 2: 120, 3: 300])
+    // One that ends before it comes by again, past a corner whose two stops share a name.
+    let corner = [("Corner", 0.0), ("A", 10), ("Corner", 5)].map { CityPlanner.Followers.Stop(name: $0.0, x: $0.1, y: 0) }
+    #expect(LineAlong.places([stop("Corner", 0, 60)], in: corner).mapValues(\.at) == [0: 60])
+    // Ahead by what it is earlier at the first stop that both still have, and nothing without one.
+    let front = LineAlong.gap(next, [stop("Loop", 0, 60)], estimated: false)
+    #expect(front?.minutes == -4)
+    #expect(front?.about == false)
+    let back = LineAlong.gap(next, [stop("A", 10, 300), stop("B", 20, 600, sure: false)], estimated: false)
+    #expect(back?.minutes == 8)
+    #expect(back?.about == true)
+    #expect(LineAlong.gap(next, [stop("A", 10, 300)], estimated: false) == nil)
+    // The other still passes the loop twice, so the first of those isn't the one to compare.
+    #expect(LineAlong.gap([stop("Loop", 0, 300)], [stop("Loop", 0, 600), stop("A", 10, 660), stop("Loop", 0, 1200)], estimated: false) == nil)
+  }
+
+  @Test func theLineHasThisVehicleAndThoseAroundItInTheirPlaces() {
+    func fix(_ id: String, _ x: Double) -> CitySnapshot.Vehicle {
+      .init(id: id, destination: "End", mode: "metro", line: "N", x: x, y: 0, angle: 90, time: 1000)
+    }
+    func stop(_ name: String, _ x: Double, _ at: Double) -> CityPlanner.NextStop {
+      .init(name: name, x: x, y: 0, minutes: Int((at - 1000) / 60), at: at, predicted: true)
+    }
+    let lead = fix("lead", 24), front = fix("front", 41), back = fix("back", 1), all = [lead, front, back]
+    let line = CityPlanner.Followers(direction: 0, stops: [.init(name: "A", x: 0, y: 0), .init(name: "B", x: 20, y: 0), .init(name: "C", x: 40, y: 0), .init(name: "D", x: 60, y: 0)],
+                                     ids: [back.key], ahead: [front.key])
+      .line(of: lead, in: all, opened: nil, next: [stop("C", 40, 1180), stop("D", 60, 1300)],
+            beside: [front.key: [stop("D", 60, 1060)], back.key: [stop("B", 20, 1400), stop("C", 40, 1660)]], now: 1000)
+    #expect(line.here == 2)
+    #expect(line.times.keys.sorted() == [2, 3])
+    #expect(line.times[2]?.minutes == "3 min")
+    #expect(line.ahead.first?.gap == "4 min ahead")
+    #expect(line.ahead.first?.after == 2)
+    #expect(line.behind.first?.gap == "8 min behind")
+    #expect(line.behind.first?.after == 0)
+    #expect(line.ahead.first?.toward == "To End")
+  }
 }

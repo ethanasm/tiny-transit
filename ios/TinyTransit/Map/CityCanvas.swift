@@ -6,6 +6,8 @@ import UIKit
 @MainActor @Observable
 final class CityMapState {
   var camera = CityCamera()
+  /// The map of the phone's home as it opened, for as long as the rider leaves it there.
+  var homeOpened: CityCamera?
   var selected: CityRail.Stop?
   var vehicleID: String?
   /// The vehicle whose card was opened first, kept while stepping along its line.

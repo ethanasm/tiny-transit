@@ -68,9 +68,17 @@ enum AppConfig {
     return FixtureKind(rawValue: raw)
   }
 
-  /// `-home phone` opens the phone's new first screen, with a stop and one way from it. No release has a way to turn it on.
-  static var phoneHome: Bool { fixtureValue("home") == "phone" || freeMap }
-  /// `-home free` shows it as someone without a subscription has it, to a subscriber too.
+  /// Set by the map menu for a rider who wants the home from before.
+  static let oldHomeKey = "oldHome"
+  /// All SF's first screen, with a stop and one way from it. `-home old` or `-home phone` picks one whatever the map menu says.
+  /// `-home free` shows the new one as someone without a subscription has it, to a subscriber too.
+  static func phoneHome(old: Bool, launch: String? = fixtureValue("home")) -> Bool {
+    switch launch {
+    case "old": false
+    case "phone", "free": true
+    default: !old
+    }
+  }
   static var freeMap: Bool { fixtureValue("home") == "free" }
 
   /// `-paywall map` shows the screen for someone without a subscription, with sample prices. `plans`,

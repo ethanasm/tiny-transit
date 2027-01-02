@@ -17,6 +17,7 @@ struct TinyTransitApp: App {
         .onChange(of: [model.showsPaywall, model.guest]) { _, _ in
           if phase == .active { model.start() }
         }
+        .task(id: phase == .active && model.access.locked) { if phase == .active { await model.askFreeMap() } }
     }
   }
 }

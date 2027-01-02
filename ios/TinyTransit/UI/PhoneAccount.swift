@@ -11,6 +11,8 @@ struct PhoneAccount: View {
   let menu: () -> Void
   let notices: () -> Void
   let credits: () -> Void
+  /// Whether this phone has a ride link open, which ends when the account leaves it.
+  let sharing: () -> Bool
   /// Connecting a display, on a sheet of the map's: this view goes when a phone is turned on its side.
   @Binding var pairing: Bool
   /// The last page was closed, and VoiceOver goes back to the button that opened the first.
@@ -39,7 +41,7 @@ struct PhoneAccount: View {
           .transition(reduceMotion ? .identity : .opacity)
       }
       if let pop = desk.pop {
-        PhoneDialog(desk: desk, pop: pop, screen: layout.screen, safe: safe, manage: { managing = true })
+        PhoneDialog(desk: desk, pop: pop, screen: layout.screen, safe: safe, sharing: sharing, manage: { managing = true })
           .transition(reduceMotion ? .identity : .opacity)
       }
     }
@@ -257,6 +259,7 @@ private struct PhoneDialog: View {
   let pop: PhoneDesk.Pop
   let screen: CGSize
   let safe: EdgeInsets
+  let sharing: () -> Bool
   let manage: () -> Void
   @State private var height = 0.0
   @AccessibilityFocusState private var onTitle: Bool
@@ -357,7 +360,7 @@ private struct PhoneDialog: View {
   }
 
   @ViewBuilder private func leaving(_ label: String, _ look: AccountAction.Look) -> some View {
-    AccountWords("Clears this device’s recent places, saved commutes and trip.")
+    AccountWords("Clears this device’s recent places, saved commutes and trip." + (sharing() ? " Active ride links will end." : ""))
     Button(label) { Task { await desk.leave(pop) } }.buttonStyle(AccountAction(look)).disabled(desk.busy)
     Button("Keep account", action: desk.dismiss).buttonStyle(AccountAction(.soft))
   }

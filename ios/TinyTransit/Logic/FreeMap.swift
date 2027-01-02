@@ -190,6 +190,8 @@ struct FreeFlow: Equatable, Sendable {
   private(set) var returned: String?
 
   var isHome: Bool { page == .explore }
+  /// The first page's map, or nil on it.
+  var homeCamera: CityCamera? { steps.first?.camera }
   /// Whether going back shows the first page.
   var closes: Bool { steps.count < 2 }
   var stop: CityRail.Stop? {

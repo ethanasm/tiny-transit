@@ -1067,6 +1067,14 @@ struct CitySelectionTests {
     #expect(seen.count == 3)
   }
 
+  @Test func aGlideHasFewerFramesFurtherOut() {
+    #expect(CityVehicles.glide(at: 6) == 40)
+    #expect(CityVehicles.glide(at: 0.8) == 40)
+    #expect(CityVehicles.glide(at: 0.4) == 80)
+    #expect(CityVehicles.glide(at: 0.284) == 112)
+    #expect(CityVehicles.glide(at: 0.1) == 160)
+  }
+
   /// The home's station names fade in as it zooms, but never those of an open vehicle.
   @Test func anOpenVehiclesStopsShowOverTheWholeCity() {
     let size = CGSize(width: 390, height: 844)

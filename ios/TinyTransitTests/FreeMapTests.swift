@@ -172,6 +172,33 @@ struct FreeMapTests {
 
   // MARK: - The server
 
+  @MainActor @Test func thePaywallStaysUntilTheServerHasAFreeMap() async throws {
+    let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+    defaults.set(true, forKey: "accountsInstalled")
+    let access = Access(api: Server([:]).api, shop: FakeShop(), vault: MemoryVault(), defaults: defaults, record: { nil }, recordFailing: { false })
+    func open() -> AppModel {
+      AppModel(store: TransitStore(source: LiveSource(baseURL: URL(string: "https://example.test")!)), defaults: defaults, launch: [:], access: access)
+    }
+    let model = open()
+    // A subscriber is not asked about.
+    await model.askFreeMap {}
+    #expect(!model.guest && !model.freeMapOpen)
+    _ = try? await access.newPass(after: nil)
+    #expect(access.locked && model.showsPaywall)
+    await model.askFreeMap { throw SubscriptionNeeded() }
+    #expect(model.showsPaywall)
+    await model.askFreeMap {}
+    #expect(model.guest && !model.showsPaywall)
+    // Kept for the next launch, and through a lost connection.
+    let next = open()
+    #expect(next.guest)
+    await next.askFreeMap { throw URLError(.notConnectedToInternet) }
+    #expect(next.guest)
+    await next.askFreeMap { throw HTTPError(status: 404) }
+    #expect(next.showsPaywall)
+    #expect(open().showsPaywall)
+  }
+
   @Test func theFreeVehiclesHaveAnAddressOfTheirOwn() throws {
     let source = LiveSource(baseURL: URL(string: "https://example.test")!)
     #expect(source.url("public/sf-vehicles").absoluteString == "https://example.test/api/public/sf-vehicles?buses=1")

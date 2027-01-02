@@ -156,6 +156,7 @@ final class AppModel {
     share = RideShare(access: access, defaults: defaults)
     self.store = store ?? Self.makeStore(fixture: AppConfig.fixture, access: access)
     self.defaults = defaults
+    freeMapOpen = AppConfig.freeMap || defaults.bool(forKey: Self.freeMapKey)
     hiddenAgencies = HiddenAgencies(rawValue: defaults.integer(forKey: Self.hiddenAgenciesKey)).intersection(.all)
     recents = Recents.load(defaults, places: [])
     let args = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
@@ -175,12 +176,27 @@ final class AppModel {
     Access(api: AccountAPI(baseURL: AppConfig.baseURL), shop: AppConfig.sampleShop ? SampleShop() : RevenueCatShop())
   }
 
-  /// The new home is a free map for someone without a subscription, for as long as the server has one.
+  /// The new home is a free map for someone without a subscription, once the server has said that it has one.
   var guest: Bool {
-    AppConfig.phoneHome && AppConfig.samplePaywall == nil && fixture == nil && !freeMapClosed && (access.locked || AppConfig.freeMap)
+    AppConfig.samplePaywall == nil && fixture == nil && freeMapOpen && (access.locked || AppConfig.freeMap)
   }
-  /// The server has no free map, so the paywall shows instead. Asked again the next time the app opens.
-  var freeMapClosed = false
+  /// What the server said last. Until it has one, the paywall shows as before.
+  var freeMapOpen: Bool {
+    didSet { if freeMapOpen != oldValue { defaults.set(freeMapOpen, forKey: Self.freeMapKey) } }
+  }
+  static let freeMapKey = "freeMapOpen"
+
+  /// Each time the app opens without a subscription. `ask` is for tests.
+  func askFreeMap(_ ask: (() async throws -> Void)? = nil) async {
+    guard access.locked, fixture == nil, let source = store.source as? LiveSource else { return }
+    do {
+      if let ask { try await ask() } else { _ = try await source.loadPublicVehicles() }
+      freeMapOpen = true
+    } catch where error is SubscriptionNeeded || (error as? HTTPError)?.status == 404 {
+      freeMapOpen = false
+    } catch {}  // No answer says nothing.
+  }
+
   /// Someone without a subscription sees the recorded demo and the offer in place of the maps.
   var showsPaywall: Bool { AppConfig.samplePaywall != nil || (access.locked && fixture == nil && !guest) }
 

@@ -329,6 +329,8 @@ struct CityCamera: Equatable {
   /// Streetcars and cable cars come in one zoom step from the opening view, and never after buses.
   var showStreetRail: Bool { scale >= min(2.5, openingScale * 1.25) }
   var showBuses: Bool { scale >= 2.5 }
+  /// How near the map goes to the rider: their street, with the buses.
+  static let nearby = 3.0
   var pulseOpacity: Double { max(0, min(1, (6 - scale) / 0.3)) }
   var showBusRoutes: Bool { scale >= 9 }
   private var initial = true
@@ -347,6 +349,8 @@ struct CityCamera: Equatable {
   }
   /// The whole city is in view, or nearly, where there is only room for a few names and vehicles.
   var isOverview: Bool { cover != nil && scale < least * 1.6 }
+  /// All of it is in view, rather than a small screen's first look at downtown.
+  var isWhole: Bool { scale <= least * 1.02 }
   /// The city's names fade out before that ends, and the stations fade in after it.
   var overviewNames: Double { max(0, min(1, (1.6 - scale / least) / 0.25)) }
   var stationNames: Double { cover == nil ? 1 : max(0, min(1, (scale / least - 1.6) / 0.25)) }
@@ -362,6 +366,9 @@ struct CityCamera: Equatable {
     centre = CGPoint(x: next.middle, y: (size.height / 2 - next.area.minY) / scale)
     constrain()
   }
+
+  /// In the same window, with as much of it left to the map.
+  func hasRoom(of other: CityCamera) -> Bool { size == other.size && cover == other.cover }
 
   /// The list takes another part of the window. The map stays where it was, or the whole city stays whole.
   mutating func keepCover(_ next: CityCover) {
@@ -408,7 +415,18 @@ struct CityCamera: Equatable {
 
   /// Until the rider or a place moves the map, show downtown and the Mission in the part that the sheet leaves open.
   mutating func open(in area: CGRect) {
-    guard initial, size != .zero, area.width > 0, area.height > 0 else { return }
+    guard initial else { return }
+    showDowntown(in: area)
+  }
+
+  /// The phone's home as it opens: around the rider, or where the other home opens until they are found.
+  mutating func open(_ next: CityCover, at rider: CityPlanner.Point?, in area: CGRect) {
+    cover(next)
+    if let rider { focus([rider], in: area, maxScale: Self.nearby) } else { showDowntown(in: area) }
+  }
+
+  private mutating func showDowntown(in area: CGRect) {
+    guard size != .zero, area.width > 0, area.height > 0 else { return }
     focusArea = area
     scale = max(fitScale, min(openingScale, area.height / 560, area.width / 420))
     centre = CGPoint(x: 880 + (size.width / 2 - area.midX) / scale, y: 520 + (size.height / 2 - area.midY) / scale)

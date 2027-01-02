@@ -23,6 +23,8 @@ struct TripActivityAttributes: ActivityAttributes {
     var sign: String? = nil
     var first: String? = nil
     var second: String? = nil
+    /// The ride has been called off, so there is nothing to count down to. Only the new home's card says so.
+    var off: Bool? = nil
   }
 
   /// An All SF trip on the Lock Screen. `next` takes over by itself at `turn`, with no signal and
@@ -117,19 +119,19 @@ struct TripActivityAttributes: ActivityAttributes {
   var destinationName: String
   /// "train", "bus", "car" or "BART".
   var vehicleKind: String
-  /// The new home's card, off in every release. Nil in an activity from before there was one.
+  /// The new home's card. Nil in an activity from before there was one.
   var phone: Bool? = nil
 }
 
 extension TripActivityAttributes.CityStage {
   func at(_ until: Date) -> Self {
     .init(badge: badge, background: background, foreground: foreground, kicker: kicker, title: title, detail: detail,
-          until: until, unit: unit, leg: leg, sign: sign, first: first, second: second)
+          until: until, unit: unit, leg: leg, sign: sign, first: first, second: second, off: off)
   }
 
   func titled(_ title: String) -> Self {
     .init(badge: badge, background: background, foreground: foreground, kicker: kicker, title: title, detail: detail,
-          until: until, unit: unit, leg: leg, sign: sign, first: first, second: second)
+          until: until, unit: unit, leg: leg, sign: sign, first: first, second: second, off: off)
   }
 }
 

@@ -6,6 +6,7 @@ import SwiftUI
 struct ContentView: View {
   @Bindable var model: AppModel
   @AppStorage("mapLighting") private var lighting = Lighting.auto
+  @AppStorage(AppConfig.oldHomeKey) private var oldHome = false
   @State private var allSF: Bool
   @State private var city = CityMapState()
   @State private var journey = CityJourney()
@@ -44,7 +45,8 @@ struct ContentView: View {
       let screen = CGSize(width: geo.size.width + safe.leading + safe.trailing, height: geo.size.height + safe.top + safe.bottom)
       let home = PhoneLayout(screen: screen, safeTop: safe.top)
       // The free map has no page beside it but its own.
-      let book = (model.guest ? nil : BookLayout.read(geo)) ?? (AppConfig.phoneHome && home.form == .side ? BookLayout(page: home.page) : nil)
+      let phoneHome = model.guest || (allSF && model.fixture == nil && AppConfig.phoneHome(old: oldHome))
+      let book = (model.guest ? nil : BookLayout.read(geo)) ?? (phoneHome && home.form == .side ? BookLayout(page: home.page) : nil)
       let layout = ChromeLayout(screen: screen, safe: .init(leading: safe.leading, trailing: safe.trailing), book: book)
       ZStack(alignment: .topLeading) {
         if model.showsPaywall {
@@ -54,7 +56,7 @@ struct ContentView: View {
                     hiddenAgencies: model.hiddenAgencies, activities: model.activities, share: model.share, book: book, layout: layout,
                     recents: model.recents, desk: desk, clearRecents: model.clearRecents, billing: model.access.billing, go: goCity, menu: { showMenu = true },
                     account: { showAccount = true }, credits: { showCredits = true }, showServices: showServices,
-                    guest: model.guest, closed: { model.freeMapClosed = true }, widgets: model.access.widgets, choosingWidget: $showWidget)
+                    guest: model.guest, closed: { model.freeMapOpen = false }, widgets: model.access.widgets, choosingWidget: $showWidget)
         } else {
           marketStreet(SheetFrame(screen: screen, safe: safe, layout: layout, notes: noteHeight), night: night)
         }
@@ -78,7 +80,7 @@ struct ContentView: View {
     // From the widget. A trip under way stays, as its stop is what matters now.
     .onOpenURL { url in
       let stop = model.access.widgets.stop(for: url)
-      guard stop != nil || (url == WidgetStop.setup && AppConfig.phoneHome && !model.guest), journey.phase != .active, model.followed == nil else { return }
+      guard stop != nil || (url == WidgetStop.setup && !model.guest), journey.phase != .active, model.followed == nil else { return }
       (showMenu, showAccount, showCredits, showWidget, journey.picker) = (false, false, false, false, nil)
       city.widgetTaps += 1
       allSF = true
@@ -106,6 +108,7 @@ struct ContentView: View {
       city.requestedWidget = nil
       showWidget = false
       if city.camera.size != .zero { city.camera.fit() }
+      city.homeOpened = nil
       journey.wanted = nil
       journey.picker = nil
       journey.plan(nil)
@@ -312,7 +315,7 @@ private struct Modals: ViewModifier {
         if widgetNext { (widgetNext, allSF, showWidget) = (false, true, true) }
       }) {
         MapMenu(model: model, allSF: $allSF, lighting: $lighting, credits: { creditsNext = true },
-                widget: AppConfig.phoneHome && !model.guest ? { widgetNext = true } : nil)
+                widget: { widgetNext = true })
       }
       .sheet(isPresented: $showAccount) { NavigationStack { AccountView(access: model.access, model: model, closes: true) } }
       .sheet(isPresented: $showCredits) { CreditsSheet() }
