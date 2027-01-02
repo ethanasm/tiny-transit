@@ -533,7 +533,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   };
 
   const fixed: Record<string, () => void> = {
-    "h-find": showSearch, "h-account": openAccount, "h-layers": showLayers, "h-in": () => zoom(1.4), "h-out": () => zoom(1 / 1.4), "h-pin": () => screen().pressPin?.(view),
+    "h-find": showSearch, "h-account": () => openAccount(), "h-layers": showLayers, "h-in": () => zoom(1.4), "h-out": () => zoom(1 / 1.4), "h-pin": () => screen().pressPin?.(view),
     "h-locate": () => {
       whole();
       if (!me) watch();
