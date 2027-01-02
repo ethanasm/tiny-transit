@@ -144,11 +144,11 @@ struct PhoneAccount: View {
       if access.unreached {
         VStack(alignment: .leading, spacing: 14) {
           PhoneSaid(said: .init(text: "Couldn’t reach your account. Check your connection and try again."))
-          Button(desk.busy ? "Checking…" : "Try again") { Task { await desk.reload() } }.buttonStyle(PhoneAction()).disabled(desk.busy)
+          Button(desk.busy ? "Checking…" : "Try again") { Task { await desk.reload() } }.buttonStyle(AccountAction()).disabled(desk.busy)
         }
         .padding(.bottom, 10)
       } else {
-        PhoneWords("Loading your account…").padding(.vertical, 14)
+        AccountWords("Loading your account…").padding(.vertical, 14)
       }
     } else if access.billing {
       if access.signedIn {
@@ -174,36 +174,36 @@ struct PhoneAccount: View {
 
   private var login: some View {
     VStack(alignment: .leading, spacing: 14) {
-      PhoneWords("Commutes stay on this device.")
+      AccountWords("Commutes stay on this device.")
       SignInButtons(access: access)
-      PhoneWords("Use the same one on the website. If you hide your email with Apple, sign in with Apple there too.")
+      AccountWords("Use the same one on the website. If you hide your email with Apple, sign in with Apple there too.")
     }
   }
 
   private var link: some View {
     VStack(alignment: .leading, spacing: 14) {
-      PhoneWords(PhoneDesk.link(access.account))
-      PhoneWords("Commutes are saved separately on each device.")
-      Button("Done", action: desk.back).buttonStyle(PhoneAction())
+      AccountWords(PhoneDesk.link(access.account))
+      AccountWords("Commutes are saved separately on each device.")
+      Button("Done", action: desk.back).buttonStyle(AccountAction())
     }
   }
 
   private var manage: some View {
     VStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: 14) {
-        if access.account?.free == true { PhoneWords("This account is free. You don’t need a subscription.") }
+        if access.account?.free == true { AccountWords("This account is free. You don’t need a subscription.") }
         ForEach(subscriptions, id: \.store) { s in
-          PhoneWords("\(AccountView.title(s)). \(AccountView.status(s))")
+          AccountWords("\(AccountView.title(s)). \(AccountView.status(s))")
         }
         if access.locked, access.failing == nil {
-          PhoneWords("Renew to use live departures and trip planning.")
-          Button("See plans") { desk.openOffer() }.buttonStyle(PhoneAction())
+          AccountWords("Renew to use live departures and trip planning.")
+          Button("See plans") { desk.openOffer() }.buttonStyle(AccountAction())
         } else if desk.paysApple {
-          Button(desk.managed) { managing = true }.buttonStyle(PhoneAction(access.failing == .apple ? .main : .soft))
+          Button(desk.managed) { managing = true }.buttonStyle(AccountAction(access.failing == .apple ? .main : .soft))
         }
         // No link: outside the US, Apple allows none to a page that takes payments.
         if desk.paysWebsite {
-          PhoneWords(access.failing == .website ? "You pay on the website. Fix the payment there, under Account." : "You pay on the website. Manage it there, under Account.")
+          AccountWords(access.failing == .website ? "You pay on the website. Fix the payment there, under Account." : "You pay on the website. Manage it there, under Account.")
         }
       }
       .padding(.bottom, 10)
@@ -226,15 +226,15 @@ struct PhoneAccount: View {
   }
 
   @ViewBuilder private var help: some View {
-    PhoneWords("Check the update age first. If an estimate disappears, use the station display or the agency timetable. For an account issue, include your device type and app version. Never send a password.")
+    AccountWords("Check the update age first. If an estimate disappears, use the station display or the agency timetable. For an account issue, include your device type and app version. Never send a password.")
       .padding(.bottom, 6)
     PhoneLink("Contact support", "envelope", AppConfig.defaultBaseURL.appending(path: "support"))
     line("Sources & licenses", "info.circle", press: credits)
-    PhoneWords("Version \(AccountView.version)").padding(.vertical, 14)
+    AccountWords("Version \(AccountView.version)").padding(.vertical, 14)
     if let id = access.supportID {
-      PhoneWords("Support ID \(id). It names your purchase if you email us, and isn’t tied to your name or email address.").textSelection(.enabled).padding(.bottom, 14)
+      AccountWords("Support ID \(id). It names your purchase if you email us, and isn’t tied to your name or email address.").textSelection(.enabled).padding(.bottom, 14)
     }
-    Button("Open the map", action: desk.close).buttonStyle(PhoneAction())
+    Button("Open the map", action: desk.close).buttonStyle(AccountAction())
   }
 }
 
@@ -306,69 +306,69 @@ private struct PhoneDialog: View {
     }
   }
 
-  private var toMap: some View { Button("Back to map", action: desk.dismiss).buttonStyle(PhoneAction(.soft)) }
+  private var toMap: some View { Button("Back to map", action: desk.dismiss).buttonStyle(AccountAction(.soft)) }
 
   @ViewBuilder private var inside: some View {
     switch pop {
     case .offer: offer
     case .signIn:
-      PhoneWords("Keep the same subscription on web and iOS. Commutes stay on this device.")
+      AccountWords("Keep the same subscription on web and iOS. Commutes stay on this device.")
       SignInButtons(access: access)
     case .none:
-      PhoneWords("No purchase found for this Apple Account." + (access.signedIn ? "" : " If you paid on the website, sign in with the same account as there."))
-      if !access.signedIn { Button("Check another account") { desk.show(.signIn) }.buttonStyle(PhoneAction()) }
+      AccountWords("No purchase found for this Apple Account." + (access.signedIn ? "" : " If you paid on the website, sign in with the same account as there."))
+      if !access.signedIn { Button("Check another account") { desk.show(.signIn) }.buttonStyle(AccountAction()) }
       toMap
     case .pending:
-      PhoneWords("Waiting for approval. Your plan hasn’t changed.")
-      Button(desk.busy ? "Checking…" : "Check purchase") { Task { await desk.check() } }.buttonStyle(PhoneAction()).disabled(desk.busy)
+      AccountWords("Waiting for approval. Your plan hasn’t changed.")
+      Button(desk.busy ? "Checking…" : "Check purchase") { Task { await desk.check() } }.buttonStyle(AccountAction()).disabled(desk.busy)
       toMap
     case .cancelled:
       // Apple also answers "cancelled" when it stops a purchase itself, and iOS 18 did so for some that went through.
-      PhoneWords("The purchase didn’t finish. Your selection is still here. If you were charged, use Restore purchases.")
-      Button("Try again", action: desk.tryAgain).buttonStyle(PhoneAction())
+      AccountWords("The purchase didn’t finish. Your selection is still here. If you were charged, use Restore purchases.")
+      Button("Try again", action: desk.tryAgain).buttonStyle(AccountAction())
       toMap
     case .failed:
-      PhoneWords("Your selection is still here. If you were charged, use Restore purchases.")
-      Button("Try again", action: desk.tryAgain).buttonStyle(PhoneAction())
+      AccountWords("Your selection is still here. If you were charged, use Restore purchases.")
+      Button("Try again", action: desk.tryAgain).buttonStyle(AccountAction())
       toMap
     case .out, .change: leaving("Continue", .main)
     case .delete:
-      PhoneWords("This permanently deletes the account.")
+      AccountWords("This permanently deletes the account.")
       if desk.paysWebsite {
         PhoneSaid(said: .init(text: "Your web subscription is canceled at once, and you lose the time you have left."))
       }
       if desk.appleCharges {
         PhoneSaid(said: .init(text: "Apple keeps charging for your subscription until you cancel it with Apple. Do that first."))
-        Button("Cancel with Apple", action: manage).buttonStyle(PhoneAction(.soft))
+        Button("Cancel with Apple", action: manage).buttonStyle(AccountAction(.soft))
       }
       leaving("Delete permanently", .danger)
     }
   }
 
-  @ViewBuilder private func leaving(_ label: String, _ look: PhoneAction.Look) -> some View {
-    PhoneWords("Clears this device’s recent places, saved commutes and trip.")
-    Button(label) { Task { await desk.leave(pop) } }.buttonStyle(PhoneAction(look)).disabled(desk.busy)
-    Button("Keep account", action: desk.dismiss).buttonStyle(PhoneAction(.soft))
+  @ViewBuilder private func leaving(_ label: String, _ look: AccountAction.Look) -> some View {
+    AccountWords("Clears this device’s recent places, saved commutes and trip.")
+    Button(label) { Task { await desk.leave(pop) } }.buttonStyle(AccountAction(look)).disabled(desk.busy)
+    Button("Keep account", action: desk.dismiss).buttonStyle(AccountAction(.soft))
   }
 
   @ViewBuilder private var offer: some View {
     if access.failing != nil {
       // Its store is still trying to get paid, so there is a payment to fix and nothing to buy.
-      PhoneWords(access.failing == .apple ? "Live departures open again once your payment goes through." : "You pay on the website. Fix the payment there, under Account, and live departures open again.")
-      if access.failing == .apple { Button("Fix payment", action: manage).buttonStyle(PhoneAction()) }
+      AccountWords(access.failing == .apple ? "Live departures open again once your payment goes through." : "You pay on the website. Fix the payment there, under Account, and live departures open again.")
+      if access.failing == .apple { Button("Fix payment", action: manage).buttonStyle(AccountAction()) }
     } else if let plan = desk.plan {
       // The price is as large as the trial, which App Review looks for.
       Text(whole(PhoneDesk.title(plan))).phoneType(21, .bold, tight: 0.03, as: .title3).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-      PhoneWords("Live departures, transfer guidance and Metro Board.")
+      AccountWords("Live departures, transfer guidance and Metro Board.")
       VStack(spacing: 8) { ForEach(desk.plans) { pick($0) } }
-      PhoneWords(PhoneDesk.terms(plan))
-      Button(whole(PhoneDesk.button(plan))) { Task { await desk.buy() } }.buttonStyle(PhoneAction()).disabled(desk.busy)
+      AccountWords(PhoneDesk.terms(plan))
+      Button(whole(PhoneDesk.button(plan))) { Task { await desk.buy() } }.buttonStyle(AccountAction()).disabled(desk.busy)
     } else if desk.loading {
       ProgressView().frame(maxWidth: .infinity, minHeight: 120)
     } else {
-      Button("Try again", action: desk.tryAgain).buttonStyle(PhoneAction())
+      Button("Try again", action: desk.tryAgain).buttonStyle(AccountAction())
     }
-    Button("Restore purchases") { Task { await desk.restore() } }.buttonStyle(PhoneAction(.soft)).disabled(desk.busy)
+    Button("Restore purchases") { Task { await desk.restore() } }.buttonStyle(AccountAction(.soft)).disabled(desk.busy)
     FlowRow(spacing: 24) {
       if !access.signedIn { Button("Sign in") { desk.show(.signIn) }.frame(minWidth: 44, minHeight: 44) }
       Link("Terms", destination: AppConfig.defaultBaseURL.appending(path: "terms")).frame(minWidth: 44, minHeight: 44)
@@ -400,7 +400,7 @@ private struct PhoneDialog: View {
 
 // MARK: - Parts
 
-private struct PhoneWords: View {
+private struct AccountWords: View {
   let text: String
   init(_ text: String) { self.text = text }
   var body: some View {
@@ -426,7 +426,7 @@ private struct PhoneSaid: View {
   }
 }
 
-private struct PhoneAction: ButtonStyle {
+private struct AccountAction: ButtonStyle {
   enum Look { case main, soft, danger }
   let look: Look
   init(_ look: Look = .main) { self.look = look }

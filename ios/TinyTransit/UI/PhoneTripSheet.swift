@@ -160,9 +160,9 @@ struct PhoneTripSheet: View {
     .accessibilityLabel([words.ride.map { "\(lines.name($0)) to \(shortSign($0.destination))" } ?? name, words.small].joined(separator: ", "))
     Group {
       if old {
-        PhoneFact(kind: .warn, title: "Using saved times", lines: [words.title, "Last confirmed · Check station displays"])
+        TripFact(kind: .warn, title: "Using saved times", lines: [words.title, "Last confirmed · Check station displays"])
       } else {
-        PhoneFact(kind: .good, title: words.title, lines: [
+        TripFact(kind: .good, title: words.title, lines: [
           connection == nil ? words.arrive : "Arrival depends on your connection", updates == .refused ? "Notifications off · Guidance stays here" : "Tracking this trip",
         ])
       }
@@ -240,9 +240,9 @@ struct PhoneTripSheet: View {
       }
     } else {
       if old {
-        PhoneFact(kind: .warn, title: "Using saved times", lines: ["Check station displays"])
+        TripFact(kind: .warn, title: "Using saved times", lines: ["Check station displays"])
       } else {
-        PhoneFact(kind: .good, title: "Nothing to change now", lines: ["Your trip has the latest times."])
+        TripFact(kind: .good, title: "Nothing to change now", lines: ["Your trip has the latest times."])
       }
       PhoneAction("Back to your trip", id: "phone-keep", action: back)
     }
@@ -291,7 +291,7 @@ private struct OneColumn: ViewModifier {
 }
 
 /// What counts now, with a check, or with a warning when it is from before the signal went.
-private struct PhoneFact: View {
+private struct TripFact: View {
   enum Kind { case good, warn }
   let kind: Kind
   let title: String
