@@ -6,6 +6,14 @@ import Foundation
 /// to riders who want updates, and shared/fixtures/golden/trip-cards.json holds the two together.
 struct CityActivity {
   typealias Stage = TripActivityAttributes.CityStage
+  /// What an agency has called off, in place of the card's own lines.
+  struct Warning: Equatable {
+    /// Nil leaves the first line as it is.
+    let first: String?
+    let second: String
+    /// The rider's next ride won't come, so the card doesn't take them aboard.
+    var waits = false
+  }
   let attributes: TripActivityAttributes
   let state: TripActivityAttributes.ContentState
 
@@ -17,7 +25,7 @@ struct CityActivity {
 
   /// nil once the trip is over, `lateGrace` after its arrival. `now` is server time, unix seconds.
   init?(id: String, trip: CityPlanner.Trip, progress: TripProgress, now: Double, clock: ServerClock, styles: [String: LineInfo],
-        phone: Bool = false, unconfirmed: Bool = false) {
+        phone: Bool = false, unconfirmed: Bool = false, warning: Warning? = nil) {
     guard trip.legs.indices.contains(progress.step), let arrive = trip.arriveAt, arrive + Self.lateGrace > now else { return nil }
 
     func date(_ t: Double) -> Date { clock.date(forServerTime: t).roundedToSecond }
@@ -36,10 +44,15 @@ struct CityActivity {
         // What the rider can look up in the app. The Worker's card leaves their connection as it is.
         if phone, unconfirmed { second = "Check your transfer · Off at \(clockTime(end))" }
       }
+      let warned = step == progress.step && aboard == progress.aboard ? warning : nil
+      if let warned { (first, second) = (warned.first ?? first, warned.second) }
+      let gone = warned?.waits == true
       func make(_ walk: Bool, _ kicker: String, _ title: String, _ detail: String, _ until: Double, _ unit: String) -> Stage {
-        Stage(badge: walk ? "" : badge.text, background: walk ? .neutral : RGB(hex: badge.color) ?? .neutral,
+        // Nothing comes after a ride that won't, so its line stays on the card also on the way to it.
+        let walk = walk && !gone
+        return Stage(badge: walk ? "" : badge.text, background: walk ? .neutral : RGB(hex: badge.color) ?? .neutral,
               foreground: walk ? .white : RGB(hex: badge.textColor) ?? .white,
-              kicker: kicker, title: title, detail: detail, until: date(until), unit: unit, leg: step, sign: sign, first: first, second: second)
+              kicker: kicker, title: title, detail: detail, until: date(until), unit: unit, leg: step, sign: sign, first: first, second: second, off: gone ? true : nil)
       }
       guard let ride else {
         return make(true, "Last part", "Walk to \(leg.to)", "\(leg.minutes) min · \(TripStage.miles(leg.metres))", leg.endAt ?? arrive, "to arrive")
@@ -69,7 +82,9 @@ struct CityActivity {
     guard let current = stage(progress.step, aboard: progress.aboard, from: now) else { return nil }
     let leg = trip.legs[progress.step]
     var next: Stage?
-    if progress.aboard {
+    if warning?.waits == true {
+      // Nothing comes after a ride that won't.
+    } else if progress.aboard {
       next = stage(progress.step + 1, aboard: false, from: leg.endAt ?? now)
     } else {
       let ride = leg.walking ? progress.step + 1 : progress.step

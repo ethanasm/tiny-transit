@@ -81,7 +81,7 @@ struct PairDisplayView: View {
     }
   }
 
-  private var entry: some View {
+  @ViewBuilder private var entry: some View {
     Section {
       TextField("Six-digit code", text: $desk.code, prompt: Text("000000"))
         .font(.system(.title, design: .rounded, weight: .bold).monospacedDigit())
@@ -91,19 +91,23 @@ struct PairDisplayView: View {
         .accessibilityFocused($spot, equals: .code)
         .accessibilityIdentifier("display-code")
       note
+    } header: {
+      Text("Six-digit code")
+    }
+    Section {
       Button(desk.work == .check ? "Checking…" : "Check code") {
         typing = false
         Task { await desk.check() }
       }
+      .buttonStyle(.action)
+      .modifier(ButtonRow())
       .disabled(desk.busy)
-    } header: {
-      Text("Six-digit code")
     } footer: {
       Text("On the display, open tiny-transit.ethanasm.me/?board and choose Show pairing code. Only approve a code you can see on your display.")
     }
   }
 
-  private func confirm(_ waiting: WaitingDisplay) -> some View {
+  @ViewBuilder private func confirm(_ waiting: WaitingDisplay) -> some View {
     Section {
       VStack(alignment: .leading, spacing: 4) {
         Text(Display.name(waiting.kind)).font(.rowTitle)
@@ -114,8 +118,10 @@ struct PairDisplayView: View {
       .accessibilityElement(children: .combine)
       .accessibilityFocused($spot, equals: .asked)
       note
-      Button(desk.work == .confirm ? "Connecting…" : "Confirm pairing") { Task { await desk.confirm() } }.disabled(desk.busy)
-      Button("Decline", role: .cancel) { desk.decline() }.disabled(desk.busy)
+    }
+    Section {
+      Button(desk.work == .confirm ? "Connecting…" : "Confirm pairing") { Task { await desk.confirm() } }.buttonStyle(.action).modifier(ButtonRow()).disabled(desk.busy)
+      Button("Decline", role: .cancel) { desk.decline() }.buttonStyle(.quiet).modifier(ButtonRow()).disabled(desk.busy)
     } footer: {
       Text("Share departure times and optional weather only. The display cannot access your account, location or billing.")
     }
@@ -140,5 +146,12 @@ struct PairDisplayView: View {
         .disabled(desk.busy)
         .accessibilityLabel("Revoke display, \(display.name), \(lastOn)")
     }
+  }
+}
+
+/// A full-width button under the rows of a form, off their background.
+private struct ButtonRow: ViewModifier {
+  func body(content: Content) -> some View {
+    content.listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 0, trailing: 0)).listRowBackground(Color.clear).listRowSeparator(.hidden)
   }
 }

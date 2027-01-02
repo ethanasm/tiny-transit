@@ -87,7 +87,11 @@ struct TripLiveActivity: Widget {
     } compactLeading: {
       card.badge(size: 12)
     } compactTrailing: {
-      Countdown(to: card.until).font(.caption.weight(.bold).monospacedDigit()).multilineTextAlignment(.trailing).frame(maxWidth: 44)
+      if stage.off == true {
+        Image(systemName: "exclamationmark.triangle.fill").font(.caption.weight(.bold)).foregroundStyle(PhoneTripCard.bar).accessibilityLabel(stage.first ?? "Canceled")
+      } else {
+        Countdown(to: card.until).font(.caption.weight(.bold).monospacedDigit()).multilineTextAlignment(.trailing).frame(maxWidth: 44)
+      }
     } minimal: {
       card.badge(size: 9)
     }
@@ -95,7 +99,7 @@ struct TripLiveActivity: Widget {
   }
 }
 
-/// The new home's card, off in every release: the line, what its train says, the time left and two lines
+/// The new home's card: the line, what its train says, the time left and two lines
 /// on where to board and get off. The approved design counts whole minutes, which iOS can't do by itself on
 /// a locked phone, so the time here runs as "4:32".
 struct PhoneTripCard: View {
@@ -116,10 +120,10 @@ struct PhoneTripCard: View {
 
   /// After the card has turned over by itself nobody has confirmed its times.
   private var first: String {
-    guard stale else { return stage.first ?? stage.kicker }
+    guard stale, stage.off != true else { return stage.first ?? stage.kicker }
     return stage.second ?? stage.detail
   }
-  private var second: String { stale ? "Saved times · Check station displays" : stage.second ?? stage.detail }
+  private var second: String { stale && stage.off != true ? "Saved times · Check station displays" : stage.second ?? stage.detail }
 
   var body: some View {
     if redaction.contains(.privacy) {
@@ -135,7 +139,11 @@ struct PhoneTripCard: View {
           badge(size: 17)
           Text(stage.sign ?? stage.title).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
           Spacer(minLength: 4)
-          Countdown(to: until).font(.title2.bold().monospacedDigit()).multilineTextAlignment(.trailing).frame(maxWidth: 84, alignment: .trailing)
+          if stage.off == true {
+            Image(systemName: "exclamationmark.triangle.fill").font(.title2).foregroundStyle(Self.bar).accessibilityHidden(true)
+          } else {
+            Countdown(to: until).font(.title2.bold().monospacedDigit()).multilineTextAlignment(.trailing).frame(maxWidth: 84, alignment: .trailing)
+          }
         }
         .foregroundStyle(.white)
         ProgressView(timerInterval: span, countsDown: false, label: { EmptyView() }, currentValueLabel: { EmptyView() })

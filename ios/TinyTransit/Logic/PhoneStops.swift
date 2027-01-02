@@ -126,6 +126,41 @@ struct PhoneRow: Sendable, Identifiable, Equatable {
     }
   }
 
+  /// When to set off for the first one that the rider can still walk to.
+  struct Leave: Equatable, Sendable {
+    let minutes: Int
+    let arrival: CityPlanner.Arrival
+    let stop: CityPlanner.Point
+
+    /// Nil without one, and for one that is over an hour off.
+    init?(_ line: CityPlanner.NearbyLine, at stop: CityPlanner.NearbyStop) {
+      guard let first = line.times.first, (0...60).contains(line.leave) else { return nil }
+      (minutes, arrival, self.stop) = (line.leave, first, .init(x: stop.x, y: stop.y))
+    }
+
+    func isFor(_ key: Key) -> Bool { arrival.line == key.line && arrival.direction == key.direction && signOf(arrival) == key.sign }
+    var text: String { minutes == 0 ? "leave now" : "leave in \(arrival.tone == .estimated ? "~" : "")\(minutes) min" }
+    var spoken: String { minutes == 0 ? "leave now" : "leave in \(arrival.tone == .estimated ? "about " : "")\(minutes) \(minutes == 1 ? "minute" : "minutes")" }
+  }
+
+  /// The home's, with when to leave. That comes first while it is for the large time.
+  func note(_ leave: Leave?) -> String {
+    guard let leave, let first = times.first else { return note }
+    let big = { (s: String) in s.prefix(1).uppercased() + s.dropFirst() }
+    if first.id == leave.arrival.id, first.tone != .scheduled {
+      let next = times.dropFirst().first.map { $0.tone == .scheduled ? clockTime($0.at) + " scheduled" : "then " + Time($0).text.lowercased() }
+      return [big(leave.text), next].compactMap { $0 }.joined(separator: " · ")
+    }
+    // One further on than those shown is named, so that it's clear which it is for.
+    let named = times.prefix(2).contains { $0.id == leave.arrival.id } ? "" : ", \(Time(leave.arrival).text)"
+    return note.isEmpty ? big(leave.text) : "\(note)\(named) · \(leave.text)"
+  }
+
+  func spokenTimes(_ leave: Leave?) -> String {
+    guard let leave else { return spokenTimes }
+    return "\(spokenTimes), \(leave.spoken)\(times.count > 1 || times.first?.id != leave.arrival.id ? (leave.arrival.tone == .scheduled ? " for the one " : leave.arrival.minutes == 0 ? " for the one here " : " for the one in ") + Self.spoken(leave.arrival) : "")"
+  }
+
   var spokenTimes: String {
     guard !times.isEmpty else { return "no prediction" }
     return times.prefix(2).map(Self.spoken).joined(separator: ", then ")
@@ -195,7 +230,10 @@ func wayID(_ a: CityPlanner.Arrival) -> String { "\(a.line):\(a.direction)" }
 struct PhoneStop: Sendable, Identifiable, Equatable {
   let stop: CityPlanner.NearbyStop
   let rows: [PhoneRow]
+  /// When to set off for its lines, from where the rider is.
+  var leaves: [PhoneRow.Leave] = []
   var id: String { stop.id }
+  func leave(_ row: PhoneRow) -> PhoneRow.Leave? { leaves.first { $0.isFor(row.key) } }
 }
 
 /// The ways that the timetable has at each stop and that are in no stop's live times, as their nearest stop is one that
@@ -210,14 +248,15 @@ func unlisted(_ stops: [CityPlanner.NearbyStop], planned: [[CityPlanner.Arrival]
 }
 
 /// `planned` has a list for each stop, in the same order, and `live` what is coming there on its `unlisted` ways.
-func phoneStops(_ stops: [CityPlanner.NearbyStop], planned: [[CityPlanner.Arrival]], live: [[CityPlanner.Arrival]] = [], fresh: PhoneFresh) -> [PhoneStop] {
+func phoneStops(_ stops: [CityPlanner.NearbyStop], planned: [[CityPlanner.Arrival]], live: [[CityPlanner.Arrival]] = [], leaves: [PhoneRow.Leave] = [], fresh: PhoneFresh) -> [PhoneStop] {
   var shown = Set(stops.flatMap { $0.lines.flatMap(\.times) }.map(wayID))
   return stops.enumerated().map { i, stop in
     let here = planned.indices.contains(i) ? planned[i] : []
     let more = live.indices.contains(i) ? live[i] : []
     let rows = phoneRows(stop.lines.flatMap(\.times) + more, planned: here, fresh: fresh, elsewhere: shown, limit: 2)
     shown.formUnion(here.map(wayID))
-    return PhoneStop(stop: stop, rows: rows)
+    // Only for times that are still shown, and for the walk to this stop.
+    return PhoneStop(stop: stop, rows: rows, leaves: leaves.filter { fresh.isFresh($0.arrival.line) && hypot($0.stop.x - stop.x, $0.stop.y - stop.y) < 10 })
   }
 }
 
@@ -377,7 +416,15 @@ struct PhoneFlow: Equatable, Sendable {
     return step.camera
   }
 
-  /// Away for so long that the rider is somewhere else: home comes back as it is when the app opens.
+  /// The map that home comes back to, or nil at home.
+  var homeCamera: CityCamera? { steps.first?.camera }
+  /// Whether home's map is still as it opened, or there is none yet. At home that map is `now`.
+  func homeIs(_ opened: CityCamera?, now: CityCamera?) -> Bool {
+    guard let opened, let map = homeCamera ?? now else { return true }
+    return map == opened
+  }
+
+  /// Home comes back as it is when the app opens: after so long away that the rider is somewhere else, or once they are found.
   mutating func forget(home camera: CityCamera) {
     guard let first = steps.first else { return }
     steps[0] = Step(screen: .home, stop: nil, camera: camera, origin: first.origin)
@@ -435,11 +482,13 @@ struct PhoneLayout: Equatable, Sendable {
 
   // Over the map, from its own left edge.
 
-  /// The map's menu and the way back to the whole city.
+  /// The map's menu and the way to where the rider is.
   var controls: CGRect {
     guard form == .phone else { return CGRect(x: mapWidth - edge - control, y: top, width: control, height: control * 2) }
     return CGRect(x: screen.width - 14 - control, y: top + (low ? 57 : 69), width: control, height: control * 2)
   }
+  /// Whether a third zoom button, for the whole city, is clear of the home's sheet under the other controls.
+  var hasRoomForWhole: Bool { form == .phone && controls.minY + controls.height * 2.5 + 8 <= uncovered(over: home).maxY + 2 }
   /// Zoom has its own corner beside the page, and is always there.
   var zoom: CGRect? {
     form == .side ? CGRect(x: mapWidth - edge - control, y: screen.height - edge - control * 2, width: control, height: control * 2) : nil
@@ -485,7 +534,7 @@ struct PhoneLayout: Equatable, Sendable {
   /// The sheet of a trip under way. It leaves the map the room that the design gives it, but for what its last button needs.
   func trip(content: Double) -> Double {
     guard form == .phone else { return form == .tall ? min(max(home, screen.height * 0.47), max(home, content)) : home }
-    let most = screen.height - max(205, min(screen.height * 0.4, screen.height - 560))
+    let most = screen.height - max(195, min(screen.height * 0.4, screen.height - 560))
     return min(most, max(340, content))
   }
   /// The map over that sheet: as far out as it goes without an edge of the art in view, and free to come up from under the sheet.

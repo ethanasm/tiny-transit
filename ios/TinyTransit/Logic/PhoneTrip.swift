@@ -59,6 +59,11 @@ struct PhoneTrip: Equatable {
     ride?.live == false && ride?.scheduled != true ? "about \(clockAndHalf(at))" : clockAndHalf(at)
   }
 
+  /// "8:52 AM train canceled", or "8:52 AM bus skips Haight St & Pierce St"
+  static func off(_ ride: CityPlanner.Leg, skips: String?) -> String {
+    "\(ride.startAt.map { "\(clockAndHalf($0)) " } ?? "")\(noun(ride)) \(skips.map { "skips \($0)" } ?? "canceled")"
+  }
+
   /// "train", "bus" or what the city calls it.
   static func noun(_ ride: CityPlanner.Leg) -> String {
     switch ride.mode {
@@ -80,6 +85,8 @@ struct TripChange: Equatable, Sendable {
   var arrive: Double? = nil
   /// The reports show that it is missed. Otherwise it may be.
   let missed: Bool
+  /// The agency has called it off.
+  var off = false
   var trip: CityPlanner.Trip? = nil
 
   /// Seconds after a ride was due to leave for which the rider may still be standing there.
@@ -88,8 +95,16 @@ struct TripChange: Equatable, Sendable {
   /// Until the rider is aboard the ride that it is for, or past it, or the other vehicle has gone as well.
   func isOpen(_ progress: TripProgress, now: Double) -> Bool {
     guard step > progress.step || (step == progress.step && !progress.sure) else { return false }
-    guard let trip, trip.legs.indices.contains(step), let at = trip.legs[step].startAt else { return true }
+    guard !off, let trip, trip.legs.indices.contains(step), let at = trip.legs[step].startAt else { return true }
     return at > now
+  }
+
+  /// One that is called off stays so when the one after it has left too.
+  func current(_ progress: TripProgress, now: Double) -> TripChange? {
+    guard isOpen(progress, now: now) else { return nil }
+    var change = self
+    if off, let trip, trip.legs.indices.contains(step), (trip.legs[step].startAt ?? 0) <= now { change.trip = nil }
+    return change
   }
 
   /// Seconds between the timetable and the live bus that it turns out to be, as the planner has it.
@@ -112,17 +127,21 @@ struct TripChange: Equatable, Sendable {
 
   /// The planner takes another vehicle as soon as a connection can't be made. Here the rider keeps the one they agreed
   /// to, with its own latest times from `alone`, and hears of the other.
-  static func keepingOwn(_ before: CityPlanner.Trip, latest: CityPlanner.Trip, step: Int, now: Double, seen: @Sendable (CityPlanner.Leg) -> Bool,
-                         alone: @Sendable (CityPlanner.Leg) async -> CityPlanner.Leg?) async -> (trip: CityPlanner.Trip, change: TripChange?) {
+  @MainActor static func keepingOwn(_ before: CityPlanner.Trip, latest: CityPlanner.Trip, step: Int, now: Double, off: Set<Int> = [], said: (CityPlanner.Leg) -> RideSaid? = { _ in nil },
+                         seen: (CityPlanner.Leg) -> Bool, alone: (CityPlanner.Leg) async -> CityPlanner.Leg?,
+                         go: (CityPlanner.Trip) async -> CityPlanner.Trip? = { $0 }) async -> (trip: CityPlanner.Trip, change: TripChange?) {
     guard before.legs.count == latest.legs.count,
           let current = before.legs.indices.first(where: { $0 >= step && !before.legs[$0].walking }),
           let at = latest.legs.indices.first(where: { i in
-            i >= current && !latest.legs[i].walking && !keeps(before.legs[i], latest.legs[i])
+            i >= current && !latest.legs[i].walking && (i == off.min() || !keeps(before.legs[i], latest.legs[i]))
           }) else { return (latest, nil) }
     var legs = Array(latest.legs[..<at])
     let arrive = legs.last?.endAt ?? now
-    for leg in before.legs[at...] {
-      if leg.walking {
+    for (i, leg) in before.legs.enumerated().dropFirst(at) {
+      // A live bus near its time is another.
+      if off.contains(i) {
+        legs.append(leg)
+      } else if leg.walking {
         var walk = leg
         let start = legs.last?.endAt ?? now
         (walk.startAt, walk.endAt) = (start, start + (leg.endAt ?? 0) - (leg.startAt ?? 0))
@@ -139,6 +158,9 @@ struct TripChange: Equatable, Sendable {
     }
     let end = legs.last?.endAt ?? now
     let trip = CityPlanner.Trip(legs: legs, minutes: max(0, Int(((end - now) / 60).rounded())), walking: latest.walking, live: latest.live)
+    if let called = off.min() {
+      return (trip, await instead(of: called, before: before, latest: latest, own: legs, step: step, now: now, said: said, alone: alone, go: go))
+    }
     guard let board = legs[at].startAt else { return (trip, nil) }
     let other = latest.legs[at], known = other.timed
     // A sooner one than theirs is no reason to change, and nor is one that is at the rider's stop just now.
@@ -158,6 +180,8 @@ struct KeptTrip: Codable, Equatable {
   let trip: CityPlanner.Trip
   let step: Int
   let aboard, sure, off: Bool
+  /// The rides that an agency has called off. An answer that is late or leaves one out doesn't bring it back.
+  var calledOff: [TripOff]? = nil
 
   func save(_ defaults: UserDefaults) {
     if let data = try? JSONEncoder().encode(self) { defaults.set(data, forKey: Self.key) }
