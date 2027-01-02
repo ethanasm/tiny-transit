@@ -215,3 +215,44 @@ test("shares the ride while sharing is on, and ends the link with the trip", asy
   // Once the server has answered.
   await expect.poll(() => page.evaluate(() => localStorage.getItem("tiny-transit:shared-rides"))).toBe("[]");
 });
+
+test("a link made after another tab stops the trip is revoked, even across reload", async ({ page, context }) => {
+  const key = "k".repeat(22), ended: string[] = [];
+  let finish!: () => void;
+  const reply = new Promise<void>((resolve) => { finish = resolve; });
+  await context.route("**/api/ride", async (route) => {
+    const request = route.request();
+    if (request.method() === "POST") {
+      await reply;
+      return route.fulfill({ status: 201, json: { link: "a".repeat(22), key, expiresAt: recording.recordedAt + 7200 } });
+    }
+    if (request.method() === "DELETE") {
+      ended.push(request.headers()["ride-key"]!);
+      return route.fulfill({ json: { ended: true } });
+    }
+    return route.fulfill({ status: 400 });
+  });
+
+  await open(page);
+  const other = await context.newPage();
+  await open(other, { trip: null });
+  await press(page, "Watch My Train");
+  try {
+    await Promise.all([
+      page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/ride"),
+      press(page, "Create ride link"),
+    ]);
+    await press(other, "Stop trip");
+    await other.getByRole("dialog").getByRole("button", { name: "Stop trip" }).click();
+    // The sharing tab must have observed Stop before the late answer arrives.
+    await expect(page.locator(".s-share")).toContainText("Start a trip before creating a link.");
+  } finally {
+    finish();
+  }
+  await expect.poll(() => ended).toContain(key);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("tiny-transit:shared-rides"))).toBe("[]");
+  await page.reload();
+  await expect(page.locator(".h-panel h1")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy existing link" })).toHaveCount(0);
+  expect(await kept(page)).toBeNull();
+});
