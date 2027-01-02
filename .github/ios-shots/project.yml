@@ -1,0 +1,13 @@
+name: Shots
+options: {bundleIdPrefix: me.ethanasm.shots}
+targets:
+  Shots:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources: [Shots.swift, PadShots.swift]
+    settings: {GENERATE_INFOPLIST_FILE: YES, TARGETED_DEVICE_FAMILY: "1,2", SWIFT_VERSION: "5.0"}
+schemes:
+  Shots:
+    build: {targets: {Shots: [test]}}
+    test: {targets: [Shots]}
