@@ -4,12 +4,12 @@ import Testing
 
 /// What the widget's setup offers, and what a tap on the widget opens.
 struct WidgetChoicesTests {
-  private func mission() throws -> CityRail.Stop {
-    try #require(BundleData.decode(CityRail.self, "sf/rail.json").stops.first { $0.name == "16th St Mission" })
+  private func station(_ name: String) throws -> CityRail.Stop {
+    try #require(BundleData.decode(CityRail.self, "sf/rail.json").stops.first { $0.name == name && $0.lines.contains("Yellow") })
   }
   /// A train that has times but is outside the city.
   private func feed() throws -> [CitySnapshot.Vehicle] {
-    let json = #"{"vehicles":[],"upcoming":[{"id":"bart:1","line":"Yellow","direction":0,"destination":"Antioch","time":1000,"stops":{"16th St Mission":1840}}]}"#
+    let json = #"{"vehicles":[],"upcoming":[{"id":"bart:1","line":"Yellow","direction":0,"destination":"Antioch","time":1000,"stops":{"16th Street / Mission":1840,"Powell":2200}}]}"#
     return try JSONDecoder().decode(CitySnapshot.self, from: Data(json.utf8)).upcoming.map(\.vehicle)
   }
   private func row(_ line: String, _ sign: String, _ direction: Int, at: Double) -> PhoneRow {
@@ -19,7 +19,7 @@ struct WidgetChoicesTests {
   }
 
   @Test func offersTrainsThatAreNotOnTheMapYet() async throws {
-    let stop = try mission(), trains = try feed()
+    let stop = try station("16th Street / Mission"), trains = try feed()
     let board = try await CityPlanner().board(stop, vehicles: trains, now: 1000)
     let fresh = PhoneFresh(trains, now: 1000, answered: 1000, stale: nil)
     #expect(widgetChoices(at: stop, board: board, planned: [], fresh: fresh).map(\.key) == [.init(line: "Yellow", sign: "Antioch", direction: 0)])
@@ -27,8 +27,9 @@ struct WidgetChoicesTests {
 
   /// Hiding services changes what a board calls its two ways.
   @Test func hidingServicesDoesNotTurnAWayAround() async throws {
-    let stop = try mission(), trains = try feed(), planner = CityPlanner()
+    let stop = try station("Powell"), trains = try feed(), planner = CityPlanner()
     let all = try await planner.board(stop, vehicles: trains, now: 1000), some = try await planner.board(stop, vehicles: trains, now: 1000, hidden: [.metro, .buses])
+    #expect(all.directions.map(\.name) != some.directions.map(\.name))
     #expect(all.arrivals.map(\.direction) == some.arrivals.map(\.direction) && !all.arrivals.isEmpty)
   }
 
