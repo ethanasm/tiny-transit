@@ -25,7 +25,7 @@ export interface Sighting {
   known: boolean;
   /** By the vehicle's own recent word, which goes before the predictions. Null when it gives none for this trip, and for BART. */
   along: Along | null;
-  /** The vehicle is heard from, but doesn't say which trip it is on. It may have ended this one, or say so again in some minutes. */
+  /** The vehicle was heard from last without saying which trip it is on, however long ago if Muni's positions are down. It may have ended this one, or say so again in some minutes. */
   unnamed: boolean;
   /** Null unless the vehicle was last seen on this very trip. It has no times of arrival in it. */
   vehicle: PublicCityVehicle | null;
@@ -46,8 +46,6 @@ export interface Ride {
 
 /** Seconds after the expected time at which it counts as there with no word of the trip, as after its last stop, or is no longer shown. */
 const SURELY_THERE = 300;
-/** The same for a vehicle that doesn't say which trip it is on. In recorded feeds that lasted up to eight minutes in the middle of one. */
-const UNNAMED = 900;
 /** Seconds by which a stop's time can be off and still be told from the one before it. */
 const SLACK = 120;
 
@@ -86,6 +84,7 @@ export function progress(ride: Ride, { calls, known, along, unnamed }: Pick<Sigh
   // The stop is gone, and the next is past it. One that is skipped is gone while stops before it are still to come.
   const past = next ? (ride.stopIndex !== null && next.index !== undefined ? next.index > ride.stopIndex : next.at >= ride.arrives - SLACK) : calls !== null;
   const due = now >= ride.arrives + SURELY_THERE;
-  // For a vehicle that has dropped its trip, Muni also takes stops off the list that it hasn't made.
-  return { over: unnamed ? known && now >= ride.arrives + UNNAMED : past || (due && known), due, arrives: ride.arrives };
+  // A vehicle that has dropped its trip can take it up again, in recorded feeds up to 40 minutes later, and meanwhile Muni also takes stops
+  // off the list that it hasn't made. So nothing says that it came, until it is on a trip again or the link's time is up.
+  return { over: !unnamed && (past || (due && known)), due, arrives: ride.arrives };
 }

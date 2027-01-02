@@ -164,10 +164,10 @@ The widget waits for its design, so it is only in Debug builds and no screen sav
 - **Refreshing:** about every 30 minutes, 15 after a failure, and not between 1 and 5 AM in San Francisco. All
   widgets share one answer.
 - **Old times:** minutes count down for 5 minutes, then only clock times show, and after 45 minutes nothing does.
-- **Still to do:** the design, a screen that saves stops (`commuteStop` in the planner gives a saved commute's; save
-  them again after an update, as the map's coordinates can move), and the App Group
-  `group.me.ethanasm.tinytransit`, which Apple has to know before both parts are signed with it. Without the group
-  nothing is shared, and the widget only says to choose a stop.
+- **Shared storage:** the App Group `group.me.ethanasm.tinytransit`, in both entitlements files and in `WidgetStore`.
+  Without it nothing is shared, and the widget only says to choose a stop.
+- **Still to do:** the design, and a screen that saves stops (`commuteStop` in the planner gives a saved commute's;
+  save them again after an update, as the map's coordinates can move).
 
 ### Parity with the TypeScript
 
@@ -269,8 +269,11 @@ The project is signed by Ethan's team (`DEVELOPMENT_TEAM = RWT3WVHZ4F`) with aut
 
 Someone without access to that team picks their own team in each target's Signing &
 Capabilities and changes the `me.ethanasm.tinytransit` bundle id prefix in every target. A free
-Apple account can't use Sign in with Apple, associated domains or Push Notifications, so with one, also clear the
-app target's `CODE_SIGN_ENTITLEMENTS`; sign-in then doesn't work.
+Apple account can't use Sign in with Apple, associated domains or Push Notifications, so with one, also take
+their three keys out of `TinyTransit.entitlements`; sign-in then doesn't work.
+
+The App Group needs a name of its own too: change it in both entitlements files and in
+`Shared/WidgetStore.swift`.
 
 ## Releases and TestFlight
 
