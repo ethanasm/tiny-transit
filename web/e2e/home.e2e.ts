@@ -131,7 +131,11 @@ test("the map's markers open what they stand for", async ({ page }) => {
   // The first of the vehicles that are coming, wherever it is on the map now.
   await expect.poll(() => shown(page)).toBeGreaterThan(1);
   await pressVehicle(page);
-  await expect(page.locator(".h-next")).toBeVisible();
+  // Its line and its stops, also with a stop open.
+  await expect(page.locator(".h-call").first()).toBeVisible();
+  await page.goBack();
+  await expect(ocean(page)).toBeVisible();
+  await ocean(page).click();
   await page.locator("#h-pin").click();
   await expect(ocean(page)).toBeVisible();
   await page.goBack();
@@ -573,7 +577,7 @@ test.describe("while the nearby stops load", () => {
     test(`nothing jumps without a location, at ${rem} px`, async ({ page }) => {
       await small(page, rem);
       await open(page, { located: false, rows: false });
-      await expect(page.locator(".h-empty")).toContainText(/Search for a stop|near you/);
+      await expect(page.locator(".h-empty")).toContainText(/Move the map|near you/);
       await page.waitForTimeout(700);
       expect(await moved(page)).toBeLessThan(0.1);
       await fits(page);

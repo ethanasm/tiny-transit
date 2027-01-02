@@ -6,10 +6,10 @@ import type { Ride } from "../data/ride-link";
 import type { BusRoute, Fix, Network } from "../map/sf";
 import { ACTIVE_TRIP_KEY, FORGOTTEN_KEY } from "../ui/account-key";
 import { shortSign } from "../ui/departures";
-import { rideOf } from "../ui/sf-guide";
+import { rideOf, trainNow } from "../ui/sf-guide";
 import { esc, icon } from "./html";
 import { type Scene, NOTHING } from "./map";
-import { type Active, type Ask, type Changes, type Does, type Known, accept, advance, aboard, begin, byTheClock, currentRide, heardOnly, keepActive, keepUp, offAt, readActive, sharedLeg, skipsExit, wordsOf } from "./ride";
+import { type Active, type Ask, type Changes, type Does, type Known, accept, advance, aboard, begin, byTheClock, canUndo, currentRide, heardOnly, keepActive, keepUp, offAt, readActive, sharedLeg, skipsExit, undo, wordsOf } from "./ride";
 import { journeyOf } from "./routes";
 import type { Screen } from "./screens";
 import { type Fresh, type Row, clockAndHalf } from "./times";
@@ -33,6 +33,8 @@ export interface Host {
     /** The bus lines and the timetable have loaded. Without them a trip by bus would lose its times. */
     ready: boolean };
   network: Network;
+  /** The stops ahead of a vehicle that the map has, nearest first. */
+  ahead?(vehicle: string): readonly { name: string }[];
   act(id: string, press: () => void): string;
   badge(leg: Pick<Leg, "line" | "mode">): string;
   ago(seconds: number): string;
@@ -155,6 +157,16 @@ export function rideScreen(host: Host) {
   /** On board one that skips where the rider gets off: "This bus skips 16th St & Mission St" */
   const passWords = (stop: string) => `This ${noun(currentRide(active!)!)} skips ${stop}`;
 
+  /** Where the rider's vehicle is. The planner says it of trains, and a bus has its next stop. */
+  function position(ride: Leg | undefined, on: boolean, now: number) {
+    const fix = ride?.mode === "bus" ? host.known().fixes.find((f) => f.id === ride.vehicleId) : undefined, calls = fix && host.ahead?.(fix.id);
+    if (!ride || !fix || !calls?.length) return trainNow(ride, on, now);
+    const away = calls.findIndex((c) => c.name === ride.from) + 1;
+    const next = `Next stop ${calls[0]!.name}`, seen = `seen ${host.ago(Math.max(0, now - fix.time))}`;
+    return on ? { where: next, detail: `You’re on the ${ride.line} · ${seen}` }
+      : { where: away ? `${ride.line} is ${away} stop${away === 1 ? "" : "s"} away` : `Where the ${ride.line} is`, detail: `${next} · ${seen}` };
+  }
+
   const isLost = (ride: Leg | undefined) => {
     const { checking, fresh } = host.known();
     return !!ride && !ride.scheduled && !checking && !fresh(ride.line);
@@ -238,6 +250,7 @@ export function rideScreen(host: Host) {
     const { id } = active, { now } = host.known(), words = wordsOf(active, now, signOf), { ride } = words, lost = isLost(currentRide(active));
     if (said === "board" && words.does === "exit") turned = performance.now();
     said = words.does;
+    const seen = position(currentRide(active), aboard(active, now), now);
     const own = change("own"), connection = change("connection"), next = own?.trip && rideOf(own.trip, own.step);
     const off = own?.why === "off" ? own : undefined, later = connection?.why === "off" ? connection : undefined, after = later?.trip?.legs[later.step];
     const passes = skipsExit(active, now);
@@ -248,6 +261,7 @@ export function rideScreen(host: Host) {
       : box("good", words.title, [connection ? "Arrival depends on your connection" : words.arrive, "Tracking this trip"]);
     return `${head(active.ask.to.name, status(ride))}
       <div class="h-identity">${ride ? host.badge(ride) : `<span class="h-onfoot">${icon("walk", 24)}</span>`}<div class="h-copy"><b class="h-dest">${esc(ride ? signOf(ride.destination) : active.ask.to.name)}</b><span class="h-sub">${esc(off ? `From ${ride!.from}` : words.small)}</span></div></div>
+      ${seen && !off ? `<p class="h-seen">${icon("signal", 18)}<span>${esc(seen.where)}<small>${esc(seen.detail)}</small></span></p>` : ""}
       <div aria-live="polite">${which}</div>
       ${lost ? `<p class="h-tried" role="status">${reconnecting ? "Reconnecting…" : failed ? "Still no live times. Your trip goes on by the saved ones." : ""}</p>${button("h-reconnect", "Reconnect", () => {
         if (reconnecting) return;
@@ -258,6 +272,14 @@ export function rideScreen(host: Host) {
       ${own && next ? row("h-own", "both", off ? `Take another ${noun(ride!)}` : `Missed the ${noun(ride!)}?`, `Next ${noun(next)} · ${clockAndHalf(next.startAt!)}`, () => host.go({ is: "change", of: "own", next: false }, "h-own")) : ""}
       ${connection ? row("h-change", "both", "Check my connection", !later ? `New arrival · ${clockAndHalf(connection.arrive!)}` : after ? `Next ${noun(after)} · ${clockAndHalf(after.startAt!)}` : "No later one in sight yet", () => host.go({ is: "change", of: "connection", next: false }, "h-change")) : ""}
       ${words.stage !== "off" && !off && share?.isOn() ? row("h-share", "share", "Watch My Train", "", () => share!.open("h-share")) : ""}
+      ${canUndo(active) ? row("h-undo", "back", "Undo last step", "", () => {
+        if (!active || !canUndo(active) || performance.now() - pressedAt < TWICE) return;
+        [pressedAt, turned, said] = [performance.now(), -Infinity, undefined];
+        changes = {};
+        set(undo(active, host.known().now));
+        follow();
+        host.update();
+      }) : ""}
       ${button("h-stop-trip", "Stop trip", stop, "grave")}`;
   }
 

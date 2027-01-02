@@ -177,6 +177,12 @@
 .h-first .h-when.clock { font-size: 1.34rem; }
 .h-first .h-sub { margin-top: 3px; }
 .h-later { display: flex; align-items: center; justify-content: space-between; column-gap: 12px; min-height: 49px; border-top: 1px solid var(--rule); font-size: 1.07rem; font-weight: 605; }
+/* A place's name can take the whole line. */
+.h-head.h-away { display: block; }
+.h-away .h-fresh { margin-top: 5px; }
+button:is(.h-next, .h-later) { width: 100%; text-align: left; }
+button.h-later > :nth-child(2) { margin-left: auto; }
+button:is(.h-next, .h-later) > svg { flex: none; color: var(--sub); }
 .h-later strong { font-size: 1.16rem; font-weight: 700; letter-spacing: -0.03em; }
 .h-later .h-sub { font-size: 1rem; }
 .h-none { padding: 4px 0 12px; color: var(--sub); }
@@ -296,6 +302,7 @@
   .h-next { padding: 8px 0; }
   .h-first .h-when:not(.clock) { font-size: 2.15rem; }
   .h-later { min-height: 42px; }
+  button.h-later { min-height: 44px; }
 }
 
 /* ---------- wider ---------- */

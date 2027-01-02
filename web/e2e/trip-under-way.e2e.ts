@@ -489,3 +489,24 @@ for (const [name, width, height] of [["phone", 390, 844], ["desktop", 1280, 720]
     await expect(page.getByRole("button", { name: "Create ride link" })).toBeVisible();
   });
 }
+
+test("says where the rider's vehicle is, and takes back a press that came too early", async ({ page }) => {
+  await open(page);
+  const undo = page.getByRole("button", { name: "Undo last step" }), seen = page.locator(".h-seen");
+  await expect(seen).toContainText(/22 is (\d+ stops? away|at your stop)/);
+  await expect(undo).toHaveCount(0);
+  const before = await fact(page).innerText();
+  await onward(page, "I’m on board");
+  await expect(fact(page)).not.toHaveText(before);
+  await expect(seen).toContainText("You’re on the 22");
+  await page.waitForTimeout(600);
+  await undo.click();
+  await expect(seen).toContainText(/22 is/);
+  await expect(undo).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "I’m on board", exact: true })).toBeVisible();
+  await onward(page, "I’m on board");
+  await onward(page, "At my stop");
+  await page.waitForTimeout(600);
+  await undo.click();
+  await expect(seen).toContainText("You’re on the 22");
+});

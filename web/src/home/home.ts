@@ -6,6 +6,7 @@ import { ClosedError, isClosed, liveFetch, whenClosed, wouldOpen } from "../data
 import { type CityPlanner, cityPlanner } from "../data/city";
 import { tripSearch } from "../data/trip-search";
 import { clock, serverNow } from "../data/clock";
+import { behindNote } from "../map/agencies";
 import type { BusNetwork, BusRoute, Fix, Network } from "../map/sf";
 import { CityFleet, POLL_MS } from "../map/sf-fleet";
 import { readAccount } from "../ui/account-api";
@@ -19,8 +20,8 @@ import { Access } from "./account/access";
 import type { Spot } from "./camera";
 import { Commutes } from "./commutes";
 import { Finder, type Stop, allStops } from "./finder";
-import { choice, coming, groupsOf, isStation, lineName, linesAt as linesOf, main, sheetOf, stopNote } from "./explore";
-import { everyStation, exploreList, stopRow } from "./free";
+import { ahead as stopsAhead, choice, coming, groupsOf, isStation, lineName, linesAt as linesOf, main, sheetOf, stopNote } from "./explore";
+import { BESIDE, everyStation, exploreList, stopRow } from "./free";
 import { STEP } from "./gestures";
 import { esc, icon, put } from "./html";
 import { HomeMap, NOTHING, type Scene, badge, badgeOf, titleOf } from "./map";
@@ -51,6 +52,8 @@ const LEFT_KEY = "tt-home-left";
 const TIMED: Record<keyof RideViews | keyof ShareViews | "spacing" | "plan" | "trips" | "trip" | "commutes" | "commute", true> = { spacing: true, plan: true, trips: true, trip: true, commutes: true, commute: true, ride: true, change: true, finished: true, share: true };
 /** Map units that the rider moves before the list is worked out again. */
 const MOVED = 1;
+/** As on the older home: how long the map rests before the list is about its middle, and how near the rider that still is. */
+const REST_MS = 200, AT_RIDER = 10, AT_RIDER_PX = 30;
 
 /** A view as it was left, and what was pressed there, which gets the focus back. */
 interface Step { view: View; spot: Spot; scale: number; touches: number; framed: boolean; scroll: [number, number]; expanded: boolean; origin: string }
@@ -222,6 +225,10 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   let byHand = false;
   let me: Place | undefined, listedAt: Place | undefined;
   let whereabouts: Whereabouts | undefined = "finding";
+  /** What the map was moved to, when the rider isn't there. The list at home is about it. */
+  let looking: Place | undefined;
+  /** The middle of the map when that was last decided. */
+  let settled: Point | undefined, resting = 0;
   /** The same place in the world. */
   let spot: { lat: number; lon: number } | undefined;
   /** What each thing on the page does, by its id. */
@@ -229,6 +236,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
 
   const map = new HomeMap(find(".h-map"), network, fleet, () => fixes, serverNow, (panned) => {
     if (panned && screen().dragged?.(view)) update(false);
+    rest();
   }, { vehicle: pressVehicle, stop: pressStop });
 
   /** Every vehicle, with the trips that haven't begun. */
@@ -249,12 +257,12 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     const muni = fresh.has("N") ? vehicles : [];
     if (!checking && !gathering) {
       // Everything that leaves is listed, as the timetable's are: what can still be caught is for the rider to judge.
-      const near = me ? city.nearby(me, vehicles, now, [], true) : [];
+      const at = looking ?? me, near = at ? city.nearby(at, vehicles, now, [], true) : [];
       stops = listStops(
         near.map((s) => ({ ...s, lines: s.lines.map((l) => ({ ...l, times: l.times.filter(leavesFrom(s)) })) })),
         city.timetabled(near, muni, now).map((list, i) => list.filter(leavesFrom(near[i]!))), fresh,
         (i) => city.board(near[i]!, vehicles, now).arrivals.filter(leavesFrom(near[i]!)),
-      ).map((s) => ({ ...s, rows: s.rows.map((r) => walked(s, r)) }));
+      ).map((s) => ({ ...s, rows: looking ? s.rows : s.rows.map((r) => walked(s, r)) }));
       listedAt = me;
     }
     rows = [];
@@ -330,6 +338,10 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     store, network, follow: city.follow, badge, ago,
     known: () => ({ vehicles: everything(), fixes, buses, checking, times: fresh, fresh: (line) => fresh.has(line), here: byHand ? undefined : me, ready,
       said: (leg) => saidOf(service, leg, network, buses, serverNow()), due: (leg) => busDue(leg, everything(), buses), now: serverNow(), answers: answered !== undefined && serverNow() - answered < PATIENCE }),
+    ahead(id) {
+      const fix = fixes.find((f) => f.id === id);
+      return fix ? stopsAhead(fix, city, network, buses, serverNow()) : [];
+    },
     act: (id, press) => act(id, press), go: (next, origin) => go(next, origin), back: () => back(), update: () => update(), leave: (next) => leave(next),
     reconnect: () => polls[0]!.start(),
     focus: (from, to) => { if (document.activeElement?.id === from) queueMicrotask(() => focusOn(to)); },
@@ -353,7 +365,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   function homeRows(stop: ListedStop): string {
     const at = byName(stop), id = `h-s-${at}`;
     return `<div class="h-group" id="h-g-${esc(at)}">
-      <button class="h-stop" ${act(id, () => go({ is: "both", stop }, id))} aria-label="${esc(`${stop.name}, ${walking(stop.walk)}`)}"><span>${esc(stop.name)} ${icon("chevron", 14, 2.5)}</span>${walk(stop.walk)}</button>
+      <button class="h-stop" ${act(id, () => go({ is: "both", stop }, id))} aria-label="${esc(`${stop.name}${looking ? "" : `, ${walking(stop.walk)}`}`)}"><span>${esc(stop.name)} ${icon("chevron", 14, 2.5)}</span>${looking ? "" : walk(stop.walk)}</button>
       ${stop.rows.map((row) => {
         const own = `h-r-${at}-${row.key}`;
         return `<button class="h-row" ${act(own, () => go({ is: "detail", stop, row }, own))} aria-label="${esc(describe(row))}">${badge(row)}<span class="h-copy"><span class="h-dest">${esc(row.sign)}</span><span class="h-sub">${esc(after(row))}</span></span>${when(row.times[0])}</button>`;
@@ -383,12 +395,22 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     const exact = first && (first.scheduled ? "Scheduled" : `${tone(first) === "estimated" ? "About " : ""}${clockAndHalf(first.at)}`);
     // The agency's feed works, and this one isn't in it.
     const unpredicted = !guest && !checking && answered !== undefined && feedOf(row.line) !== "caltrain" && fresh.has(row.line) && (!first || first.scheduled);
-    return `<div class="h-next">${badge(row)}<div class="h-copy"><h2 class="h-dest">${esc(row.sign)}</h2>${row.mode === "bart" ? `<span class="h-way">${trains.under(row)}</span>` : way ? `<span class="h-way">${icon(way, 17, 2.4)} ${bound(way)}</span>` : ""}</div>
-      ${first ? `<div class="h-first">${when(first)}<span class="h-sub">${exact}</span></div>` : ""}</div>
+    /** Opens the vehicle where the map has it, with its line and its stops, as on the older home. */
+    const opens = (a: Arrival | undefined, look: string, id: string, html: string) => {
+      const fix = a?.id ? fixes.find((f) => f.id === a.id) : undefined;
+      return fix ? `<button class="${look}" ${act(id, () => {
+        go({ is: "vehicle", id: fix.id, line: fix.line }, id);
+        map.free();
+        map.camera.close(fix, BESIDE);
+        map.queue();
+      })}>${html}${icon("chevron", 16, 2.5)}</button>` : `<div class="${look}">${html}</div>`;
+    };
+    return `${opens(first, "h-next", "h-next-v", `${badge(row)}<div class="h-copy"><h2 class="h-dest">${esc(row.sign)}</h2>${row.mode === "bart" ? `<span class="h-way">${trains.under(row)}</span>` : way ? `<span class="h-way">${icon(way, 17, 2.4)} ${bound(way)}</span>` : ""}</div>
+      ${first ? `<div class="h-first">${when(first)}<span class="h-sub">${exact}</span></div>` : ""}`)}
       ${first || unpredicted || guest ? "" : `<p class="h-none">${checking ? "Checking live times…" : "No prediction available"}</p>`}
       ${unpredicted ? card({ kind: "neutral", title: `No prediction for this ${wordOf(row.line)}`, text: "Check the posted schedule before boarding.", source: `${row.mode === "bart" ? "BART" : "Muni"} · Checked ${ago(serverNow() - answered!)}` }) : ""}
       ${row.mode === "bart" && !guest ? trains.html(row, stop) : ""}${facts(stop, [row])(row.key)}
-      ${later.map((a) => `<div class="h-later"><span>${clockAndHalf(a.at)}</span>${a.scheduled ? '<span class="h-sub">Scheduled</span>' : `<strong>${large(a).number} ${large(a).unit}</strong>`}</div>`).join("")}
+      ${later.map((a, i) => opens(a, "h-later", `h-later-${i}`, `<span>${clockAndHalf(a.at)}</span>${a.scheduled ? '<span class="h-sub">Scheduled</span>' : `<strong>${large(a).number} ${large(a).unit}</strong>`}`)).join("")}
       ${guest ? "" : row.mode === "bart" ? trains.next(row, stop) : feedOf(row.line) === "muni" ? `<button class="h-more" ${act("h-spacing", () => go({ is: "spacing", stop, line: row.line }, "h-spacing"))}>${icon("signal")}<span>Service spacing</span>${icon("chevron", 16, 2.5)}</button>` : ""}`;
   }
 
@@ -418,16 +440,16 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     if (!list.length) return "";
     return `<aside class="h-others"><h2>Other nearby stops</h2>${list.map((stop) => {
       const id = `h-o-${byName(stop)}`, [first] = stop.rows, lines = [...new Set(stop.rows.map((r) => r.line))];
-      return `<button class="h-other" ${act(id, () => go({ is: "both", stop }, id))} aria-label="${esc(`${stop.name}, ${walking(stop.walk)}, ${lines.join(", ")}`)}">${badge(first!)}<span>${esc(stop.name)}</span>${walk(stop.walk)}${icon("chevron", 16, 2.4)}</button>`;
+      return `<button class="h-other" ${act(id, () => go({ is: "both", stop }, id))} aria-label="${esc(`${stop.name}, ${looking ? "" : `${walking(stop.walk)}, `}${lines.join(", ")}`)}">${badge(first!)}<span>${esc(stop.name)}</span>${looking ? "" : walk(stop.walk)}${icon("chevron", 16, 2.4)}</button>`;
     }).join("")}</aside>`;
   }
 
   function nothing(): string {
-    if (whereabouts === "finding" || ((gathering || waiting || checking) && !whereabouts)) return '<p class="h-empty h-finding">Finding what’s leaving near you…</p>';
-    const words = { ask: "See what’s leaving near you.", off: "Location is off. Search for a stop to see its departures.",
-      outside: "You’re outside San Francisco. Search for a stop to see its departures.", unknown: "Your location isn’t available. Search for a stop to see its departures." };
+    if ((whereabouts === "finding" && !looking) || ((gathering || waiting || checking) && (!whereabouts || looking))) return '<p class="h-empty h-finding">Finding what’s leaving near you…</p>';
+    const words = { ask: "See what’s leaving near you.", off: "Location is off. Move the map to see what’s leaving there.",
+      outside: "You’re outside San Francisco. Move the map to look around.", unknown: "Your location isn’t available. Move the map to see what’s leaving there." };
     const stations = `<div class="h-stations">${everyStation(page).map((s) => stopRow(page, s, "h-a")).join("")}</div>`;
-    if (whereabouts) return `<div class="h-empty">${words[whereabouts]}${whereabouts === "ask" || whereabouts === "unknown" ? `<button ${act("h-use", () => go({ is: "permit" }, "h-use"))}>Use my location</button>` : ""}</div>${stations}`;
+    if (whereabouts && whereabouts !== "finding" && !looking) return `<div class="h-empty">${words[whereabouts]}${whereabouts === "ask" || whereabouts === "unknown" ? `<button ${act("h-use", () => go({ is: "permit" }, "h-use"))}>Use my location</button>` : ""}</div>${stations}`;
     return `<p class="h-empty">${fresh.status([]).is === "old" ? "Live departures are unavailable right now. Search for a stop to see its timetable." : "Nothing leaves near here right now."}</p>${stations}`;
   }
 
@@ -473,7 +495,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   }
   /** Where the rider is, on the map. */
   const around = (): Scene => {
-    const [nearest] = guest ? near : stops;
+    const [nearest] = guest ? near : looking ? [] : stops;
     return { ...NOTHING, ...(me ? { me: { at: me, label: nearest ? `${nearest.name}, both directions` : "You are here" } } : {}) };
   };
   /** The last try for the rider's place didn't work either, and there was no stop near the chosen point. */
@@ -490,7 +512,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   }
   /** Where the rider is has just become known, by their own doing. */
   function arrive() {
-    whereabouts = undefined;
+    whereabouts = looking = undefined;
     if (arriving !== undefined) return;
     // The pages that led here aren't worth going back to, so the home takes the place of the first.
     const led = (v: View | undefined) => !!v && ["permit", "nowhere", "manual", "search"].includes(v.is);
@@ -549,7 +571,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     },
     get guest() { return guest; },
     get finder() { return finder; },
-    get near() { return guest ? near : stops.map((s) => ({ ...s, lines: [...new Set(s.rows.map((r) => r.line))] })); },
+    get near() { return guest ? near : looking ? [] : stops.map((s) => ({ ...s, lines: [...new Set(s.rows.map((r) => r.line))] })); },
     get middle() { return map.camera.spot; },
     list(stop) {
       listRows(stop);
@@ -610,6 +632,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   const wholeCity = {
     scene: around,
     pressPin() {
+      // Their own stops, and not those of the place that the map is on.
+      if (looking) return fixed["h-locate"]!();
       const [nearest] = guest ? near : stops;
       if (nearest) openStop(nearest, "h-pin");
     },
@@ -617,9 +641,9 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   const screens: Screens = {
     home: {
       html() {
-        const title = guest ? "Explore San Francisco" : "Nearby stops";
+        const title = guest ? "Explore San Francisco" : looking ? `Near ${looking.name}` : "Nearby stops", late = behindNote(stale ?? { muni: false, bart: false }, new Set());
         const under = !guest ? status() : `<span class="h-fresh">${answered !== undefined && serverNow() - answered < PATIENCE ? "Choose a stop or tap a vehicle to follow." : "Vehicle positions aren’t available right now."}</span>`;
-        const top = `<header class="h-head"><h1 tabindex="-1"><button class="h-narrow" ${act("h-size", resize)} aria-expanded="${expanded}">${title}</button><span class="h-wide">${title}</span></h1>${under}</header>`;
+        const top = `<header class="h-head${looking ? " h-away" : ""}"><h1 tabindex="-1"><button class="h-narrow" ${act("h-size", resize)} aria-expanded="${expanded}">${esc(title)}</button><span class="h-wide">${esc(title)}</span></h1>${under}</header>${late && `<p class="h-copyline" role="status">${late}.</p>`}`;
         return guest ? sheetOf(top + exploreList(page)) : `${ride.homeRow() || commutes.home(checking || waiting)}${top}${stops.length ? `<div class="h-groups">${stops.map(homeRows).join("")}</div>` : nothing()}`;
       },
       foot: () => guest ? "" : noticeButton(),
@@ -632,11 +656,6 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       asks: [trains.ask],
       scene: ({ stop }) => sceneAt(stop, rows),
       kept: ({ is, stop, only }) => ({ is, stop: keptStop(stop), ...(only && { only }) }),
-      pressVehicle({ stop }, vehicle, origin) {
-        const row = rows.find((r) => r.times.some((t) => t.id === vehicle));
-        if (row) go({ is: "detail", stop, row }, origin);
-        return !!row;
-      },
     },
     detail: {
       refresh: ({ stop, row }) => listRows(stop, [row]),
@@ -760,6 +779,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       comeNear();
     }
     [panel.scrollTop, sheet.scrollTop] = now.scroll;
+    if (view.is === "home" && map.touches) rest();
     replan();
   }
   function back() {
@@ -881,12 +901,16 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     map.free();
     map.camera.zoomBy(by);
     map.queue();
+    // A button alone doesn't take the list away from the rider.
+    if (looking) rest();
+    else settled = map.camera.spot;
   };
   /** The rider looks somewhere else without dragging, which ends following a vehicle too. */
   const lookTo = (move: () => void) => {
     map.free();
     move();
     map.queue();
+    rest();
     if (!screen().dragged?.(view)) return;
     // The button that stopped it is gone, and the one in its place gets the focus.
     const held = document.activeElement?.id === "h-stop-follow";
@@ -898,6 +922,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     if (me) map.camera.near(me);
     else if (guest) map.camera.reset();
     else map.camera.open(innerWidth, innerHeight);
+    settle();
     map.queue();
   };
   /** The rider's place is known for the first time. A map that they moved stays. */
@@ -907,6 +932,30 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     cameNear = true;
     opening();
   };
+  /** The list is the rider's again, wherever the map is now. */
+  function settle() {
+    clearTimeout(resting);
+    settled = map.camera.spot;
+    const was = looking;
+    looking = undefined;
+    return !!was;
+  }
+  /** The rider moved the map at home. Once it rests somewhere else, the list is about that, as on the older home. */
+  function rest() {
+    clearTimeout(resting);
+    if (guest) return;
+    resting = window.setTimeout(() => {
+      if (view.is !== "home") return;
+      const at = map.camera.spot, away = (p: Point) => Math.hypot(p.x - at.x, p.y - at.y), all = at.zoom <= 1;
+      if (settled && away(settled) < MOVED && !(all && looking)) return;
+      settled = at;
+      // The whole city has nobody in its middle.
+      const next = me && (all || away(me) <= Math.max(AT_RIDER, AT_RIDER_PX / map.camera.scale)) ? undefined : city.placeAt(at);
+      if (!next && !looking) return;
+      looking = next;
+      update();
+    }, REST_MS);
+  }
   const whole = () => lookTo(() => map.camera.reset());
 
   const fixed: Record<string, () => void> = {
@@ -923,6 +972,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       if (!me || byHand) return view.is === "permit" ? undefined : go({ is: "permit" }, "h-locate");
       const at = me;
       lookTo(() => map.camera.near(at));
+      if (settle()) update();
     },
   };
   app.addEventListener("click", (e) => {

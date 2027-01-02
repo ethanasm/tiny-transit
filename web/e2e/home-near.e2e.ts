@@ -222,3 +222,41 @@ test("a ride on a train says so when there is no feed as the page opens again", 
   await expect(page.locator(".h-plan")).toContainText("Live departures are unavailable right now.");
   await expect(page.locator(".h-plan")).not.toContainText("no longer");
 });
+
+for (const size of ["phone", "desktop"] as const) test(`the list follows the map when it is moved, and the location button takes it back (${size})`, async ({ page }) => {
+  await resize(page, size);
+  await open(page);
+  await expect(title(page)).toContainText("Nearby stops");
+  const mine = await page.locator(".h-stop").first().innerText();
+  for (let n = 0; n < 4; n++) await page.keyboard.press("ArrowRight");
+  await expect(title(page)).toContainText("Near ");
+  await expect(title(page)).not.toContainText("Nearby stops");
+  const there = page.locator(".h-stop").first();
+  expect(await there.innerText()).not.toBe(mine);
+  // No walk from where the rider isn't, and no time to leave.
+  await expect(page.locator(".h-groups .h-walk")).toHaveCount(0);
+  await expect(page.locator(".h-groups")).not.toContainText(/leave/i);
+  const near = await title(page).innerText(), moved = await map(page);
+  await there.click();
+  await expect(title(page)).not.toContainText(near);
+  await page.goBack();
+  await expect(title(page)).toContainText(near);
+  expect((await map(page)).x).toBeCloseTo(moved.x, 0);
+  await page.locator("#h-locate").click();
+  await expect(title(page)).toContainText("Nearby stops");
+  await expect(page.locator(".h-stop").first()).toHaveText(mine);
+});
+
+test("a departure opens its vehicle, with its line and its stops, and back leads to the stop", async ({ page }) => {
+  await open(page);
+  await page.locator(".h-row").first().click();
+  const next = page.locator("button.h-next");
+  await expect(next).toBeVisible();
+  const before = await title(page).innerText();
+  await next.click();
+  await expect(page.locator(".h-call").first()).toBeVisible();
+  await expect(page.locator(".h-stops")).toHaveAttribute("data-line", "7");
+  await page.goBack();
+  await expect(title(page)).toHaveText(before);
+  await expect(next).toBeFocused();
+});

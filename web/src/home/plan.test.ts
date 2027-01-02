@@ -253,4 +253,27 @@ describe("the ride on one vehicle", () => {
     await again.refresh();
     expect(shown(again)).toContain("That vehicle can no longer take you there.");
   });
+
+  it("doesn't count the time without a feed towards giving up", async () => {
+    const plans = begin();
+    vehicles = [];
+    await plans.refresh();
+    feed = false;
+    now = T + 400;
+    await plans.refresh();
+    feed = true;
+    await plans.refresh();
+    expect(shown(plans)).toContain("This vehicle isn’t reporting.");
+  });
+
+  it("keeps an ended ride apart from a trip on the same line that was looked at since", async () => {
+    const plans = begin(), rode = view;
+    ridden = { trip: null, next: "", direction: null };
+    await plans.refresh();
+    expect(shown(plans)).toContain("can’t be made any more");
+    view = { ...view, on: undefined } as PlanView;
+    expect(shown(plans)).not.toContain("can’t be made any more");
+    view = rode;
+    expect(shown(plans)).toContain("can’t be made any more");
+  });
 });
