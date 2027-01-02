@@ -18,6 +18,10 @@ final class KeychainVault: Vault {
 
   var token: String? {
     get {
+      #if DEBUG && targetEnvironment(simulator)
+      // For pictures only, on a branch that is never merged: an unsigned build has no keychain.
+      if let session = UserDefaults.standard.string(forKey: "pictureSession") { return session }
+      #endif
       var found: CFTypeRef?
       let ask = query.merging([kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]) { $1 }
       guard SecItemCopyMatching(ask as CFDictionary, &found) == errSecSuccess, let data = found as? Data else { return nil }
