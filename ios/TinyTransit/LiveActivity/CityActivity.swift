@@ -16,7 +16,8 @@ struct CityActivity {
   static let grace = 60.0
 
   /// nil once the trip is over, `lateGrace` after its arrival. `now` is server time, unix seconds.
-  init?(id: String, trip: CityPlanner.Trip, progress: TripProgress, now: Double, clock: ServerClock, styles: [String: LineInfo]) {
+  init?(id: String, trip: CityPlanner.Trip, progress: TripProgress, now: Double, clock: ServerClock, styles: [String: LineInfo],
+        phone: Bool = false, unconfirmed: Bool = false) {
     guard trip.legs.indices.contains(progress.step), let arrive = trip.arriveAt, arrive + Self.lateGrace > now else { return nil }
 
     func date(_ t: Double) -> Date { clock.date(forServerTime: t).roundedToSecond }
@@ -26,10 +27,19 @@ struct CityActivity {
       let leg = trip.legs[step]
       let ride = leg.walking ? (trip.legs.indices.contains(step + 1) ? trip.legs[step + 1] : nil) : leg
       let badge = CityBadge(line: ride?.line ?? "", styles: styles)
+      var (sign, first, second): (String?, String?, String?)
+      if let ride, ride.tracked, let board = ride.startAt, let end = ride.endAt {
+        let verb = trip.legs.prefix(step).contains { !$0.walking } ? "Transfer at" : "Board at"
+        sign = ride.destination
+        first = aboard ? "On board · \(ride.destination)" : "\(verb) \(ride.from) · \(clockTime(board))"
+        second = aboard ? "Off at \(ride.to) · \(clockTime(end))" : "Get off at \(ride.to) · \(clockTime(end))"
+        // What the rider can look up in the app. The Worker's card leaves their connection as it is.
+        if phone, unconfirmed { second = "Check your transfer · Off at \(clockTime(end))" }
+      }
       func make(_ walk: Bool, _ kicker: String, _ title: String, _ detail: String, _ until: Double, _ unit: String) -> Stage {
         Stage(badge: walk ? "" : badge.text, background: walk ? .neutral : RGB(hex: badge.color) ?? .neutral,
               foreground: walk ? .white : RGB(hex: badge.textColor) ?? .white,
-              kicker: kicker, title: title, detail: detail, until: date(until), unit: unit, leg: step)
+              kicker: kicker, title: title, detail: detail, until: date(until), unit: unit, leg: step, sign: sign, first: first, second: second)
       }
       guard let ride else {
         return make(true, "Last part", "Walk to \(leg.to)", "\(leg.minutes) min · \(TripStage.miles(leg.metres))", leg.endAt ?? arrive, "to arrive")
@@ -79,7 +89,7 @@ struct CityActivity {
       destination: destination)
     attributes = TripActivityAttributes(
       tripId: id, badge: "", lineName: "All SF", badgeColor: .neutral, badgeTextColor: .white,
-      headsign: "", originId: "", originName: "", destinationId: "", destinationName: destination, vehicleKind: "")
+      headsign: "", originId: "", originName: "", destinationId: "", destinationName: destination, vehicleKind: "", phone: phone ? true : nil)
     state = .init(boardAt: current.until, arriveAt: date(arrive), vehicleLabel: "", status: "estimated", whereText: "", city: city)
   }
 }

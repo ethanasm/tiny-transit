@@ -21,6 +21,7 @@ struct CityOptionsSheet: View {
   let now: Double
   let part: SheetPart
   let close: () -> Void
+  let start: () -> Void
   @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
@@ -106,7 +107,7 @@ struct CityOptionsSheet: View {
       if open {
         Button("Start this trip") {
           if journey.selected != trip { journey.selected = trip }
-          journey.phase = .active
+          start()
         }
         .buttonStyle(.action)
         .accessibilityIdentifier("city-start")

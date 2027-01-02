@@ -121,7 +121,7 @@ final class CityCanvas: UIView {
   var phone: PhoneMap?
   private let phoneMarks = PhoneMarksView()
   /// The phone's map has its own marks for the whole city and for an open stop.
-  private var phoneMarked: Bool { phone != nil && !vehicleSelected && trip == nil && (camera.isOverview || phone?.pin != nil) }
+  private var phoneMarked: Bool { phone != nil && !vehicleSelected && trip == nil && (camera.isOverview || phone?.pin != nil || phone?.trip != nil) }
   private let state: CityMapState
   private let rail: CityRail
   private let overview: UIImage?
@@ -447,7 +447,7 @@ final class CityCanvas: UIView {
     selectLine(for: vehicle, details: vehicle == nil ? nil : followers)
     fleet.modeFilter = modeFilter
     // An open stop's buses show at any scale.
-    fleet.onlyRegionalBuses = onlyRegionalBuses || phone?.pin != nil
+    fleet.onlyRegionalBuses = onlyRegionalBuses || phone?.pin != nil || phone?.trip != nil
     fleet.alwaysStreetRail = alwaysStreetRail
     fleet.separateTracks = separateTracks
     fleet.update(camera: camera, selected: vehicle?.key, vehicles: vehicles, now: now, followers: Set((followers?.ids ?? []) + (followers?.ahead ?? [])))
@@ -661,13 +661,14 @@ final class CityCanvas: UIView {
       return
     }
     if let phone {
-      let quiet = phone.pin != nil
+      let quiet = phone.pin != nil || phone.trip != nil
       if !quiet { drawBusRoutes(ctx, scale: scale) }
       let shown = routes.filter { route in
         if let modeFilter, !quiet { return route.mode == modeFilter }
         return route.mode != "cable" || camera.showStreetRail
       }
       PhoneArt.network(ctx, shown.map { ($0.projected(camera), $0.mode) }, scale: scale, quiet: quiet, night: night)
+      if let trip = phone.trip { PhoneArt.walks(ctx, trip.walks, scale: scale) }
       PhoneArt.picked(ctx, phone.routes, scale: scale)
       return
     }

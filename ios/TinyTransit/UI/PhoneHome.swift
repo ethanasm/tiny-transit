@@ -13,6 +13,12 @@ struct PhoneHomeContent {
   /// Nil until there is something to be about.
   let status: PhoneFresh.Status?
   let service: ServiceSummary
+  /// The way back to a trip under way.
+  struct Trip {
+    let title, sub: String
+    let open: () -> Void
+  }
+  var trip: Trip? = nil
 }
 
 /// What the sheets about one stop show.
@@ -158,6 +164,9 @@ struct PhoneSheets: View {
   }
 
   @ViewBuilder private var homeList: some View {
+    if let trip = home.trip {
+      PhoneChoice(symbol: "point.topleft.down.to.point.bottomright.curvepath", title: trip.title, sub: trip.sub, id: "phone-return", action: trip.open).padding(.bottom, 6)
+    }
     switch home.list {
     case .stops(let stops):
       VStack(alignment: .leading, spacing: 0) {
@@ -404,7 +413,7 @@ private struct Pinned<Content: View>: View {
 }
 
 /// Paper on the bottom edge, or beside the map. Its header and what is under its list stay in view, but for the largest text, when all of it scrolls.
-private struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
+struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
   let form: PhoneLayout.Form
   let onTop: Bool
   /// The window's safe area over a page.
@@ -476,7 +485,7 @@ private struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
   }
 }
 
-private struct PhoneRound: View {
+struct PhoneRound: View {
   let symbol, label: String
   let action: () -> Void
 

@@ -229,8 +229,9 @@ struct TripProgress: Equatable {
 
   /// Moves on along `trip`, whose times are as of `now`. `here` is where the phone is, if its walk
   /// was measured from there. While `locating`, that will soon be known, so a walk waits for it
-  /// rather than go by the clock. Returns the trip, on its next train if the rider missed one.
-  mutating func advance(_ trip: CityPlanner.Trip, now: Double, here: CityPlanner.Point?, locating: Bool = false) -> CityPlanner.Trip {
+  /// rather than go by the clock. Returns the trip, on its next train if the rider missed one. With `asks` it
+  /// only says so when a rider has missed one, and they say themselves when they are off a train.
+  mutating func advance(_ trip: CityPlanner.Trip, now: Double, here: CityPlanner.Point?, locating: Bool = false, asks: Bool = false) -> CityPlanner.Trip {
     var trip = trip
     if let held {
       if held == vehicle(in: trip) { return trip }
@@ -268,6 +269,7 @@ struct TripProgress: Equatable {
           abs($0.at - at) < 60 && Double($0.minutes) * 60 > 2 * (at - $0.at) + 60
         } == true
         if short(walk), then || (walk?.at == now && !ride.passes(here)) {
+          if asks { break }
           // What is left to walk only counts from where they are now.
           let ready = now + Double(((walk?.at == now ? walk?.minutes ?? 0 : 0) + (ride.platform ?? 0)) * 60)
           if let caught = ride.onNext(from: ready) {
@@ -290,7 +292,7 @@ struct TripProgress: Equatable {
         aboard = true
         continue
       }
-      guard let end = leg.over, now > end + Self.grace, !last else { break }
+      guard !asks, let end = leg.over, now > end + Self.grace, !last else { break }
       next()
     }
     return trip
@@ -333,6 +335,24 @@ struct TripProgress: Equatable {
     return trip
   }
 
+  /// The rider says that they are on the vehicle that they wait for or walk to.
+  mutating func board(in trip: CityPlanner.Trip, now: Double) -> CityPlanner.Trip {
+    if trip.legs.indices.contains(step), trip.legs[step].walking, step + 1 < trip.legs.count { next() }
+    aboard = false
+    return done(in: trip, now: now)
+  }
+
+  /// The trip's ride on leg `changed` is on another vehicle now. One that the rider is on stays theirs.
+  mutating func changed(_ changed: Int) {
+    notice = nil
+    held = nil
+    if changed == step { (aboard, sure) = (false, false) }
+  }
+
+  /// As it was when the app was last open.
+  init(step: Int, aboard: Bool, sure: Bool) { (self.step, self.aboard, self.sure) = (step, aboard, sure) }
+  init() {}
+
   /// Back to the part before.
   mutating func back(in trip: CityPlanner.Trip) {
     guard aboard || step > 0 else { return }
@@ -351,6 +371,13 @@ struct TripProgress: Equatable {
   func canMiss(in trip: CityPlanner.Trip, now: Double) -> Bool {
     guard !sure, let ride = trip.legs.dropFirst(step).first(where: { !$0.walking }), ride.onNext != nil else { return false }
     return aboard || (ride.startAt ?? now) < now
+  }
+
+  /// The trip on the next train that they can be there for, and the leg of that ride.
+  func afterMissing(_ trip: CityPlanner.Trip, now: Double) -> (trip: CityPlanner.Trip, step: Int)? {
+    var (next, progress) = (trip, self)
+    let ride = trip.legs.indices.contains(step) && trip.legs[step].walking ? step + 1 : step
+    return progress.missed(in: &next, now: now) ? (next, ride) : nil
   }
 
   /// The rider says that their train left without them. False when no other is in sight.

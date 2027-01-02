@@ -358,6 +358,7 @@ final class AppModel {
   func forgetPlaces() {
     Recents.clear(defaults)
     Commutes.clear(defaults)
+    KeptTrip.forget(defaults)
     recents = []
     stopTracking()
     origin = nil

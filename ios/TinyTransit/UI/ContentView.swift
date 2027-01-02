@@ -117,7 +117,7 @@ struct ContentView: View {
   private func planCity(_ pair: CityJourney.Pair) {
     city.clearSelection()
     city.modeFilter = nil
-    journey.plan(pair)
+    journey.ask(pair)
     allSF = true
   }
 

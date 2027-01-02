@@ -11,14 +11,16 @@ struct TripLiveActivity: Widget {
 
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: TripActivityAttributes.self) { context in
+      let phone = context.attributes.phone == true
       LockScreenView(attributes: context.attributes, state: context.state.ending(at: context.attributes.destinationName), stale: context.isStale)
         .environment(\.timeZone, Self.transitZone)
-        .activityBackgroundTint(Color(red: 0.97, green: 0.97, blue: 0.98))
-        .activitySystemActionForegroundColor(.black)
+        .activityBackgroundTint(phone ? PhoneTripCard.navy : Color(red: 0.97, green: 0.97, blue: 0.98))
+        .activitySystemActionForegroundColor(phone ? .white : .black)
     } dynamicIsland: { context in
       let a = context.attributes
       let s = context.state.ending(at: a.destinationName)
       let stage = s.stage(stale: context.isStale)
+      if a.phone == true, let city = s.city, let stage { return Self.phoneIsland(city, stage, arriveAt: s.arriveAt, stale: context.isStale) }
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
           VStack(alignment: .leading, spacing: 4) {
@@ -74,6 +76,92 @@ struct TripLiveActivity: Widget {
       }
       .keylineTint((stage?.background ?? a.badgeColor).color)
     }
+  }
+
+  private static func phoneIsland(_ city: TripActivityAttributes.CityTrip, _ stage: TripActivityAttributes.CityStage, arriveAt: Date, stale: Bool) -> DynamicIsland {
+    let card = PhoneTripCard(city: city, stage: stage, arriveAt: arriveAt, stale: stale)
+    return DynamicIsland {
+      DynamicIslandExpandedRegion(.bottom) {
+        card.padding(.horizontal, 6).padding(.bottom, 4).environment(\.timeZone, transitZone)
+      }
+    } compactLeading: {
+      card.badge(size: 12)
+    } compactTrailing: {
+      Countdown(to: card.until).font(.caption.weight(.bold).monospacedDigit()).multilineTextAlignment(.trailing).frame(maxWidth: 44)
+    } minimal: {
+      card.badge(size: 9)
+    }
+    .keylineTint(card.line.background.color)
+  }
+}
+
+/// The new home's card, off in every release: the line, what its train says, the time left and two lines
+/// on where to board and get off. The approved design counts whole minutes, which iOS can't do by itself on
+/// a locked phone, so the time here runs as "4:32".
+struct PhoneTripCard: View {
+  let city: TripActivityAttributes.CityTrip
+  let stage: TripActivityAttributes.CityStage
+  let arriveAt: Date
+  let stale: Bool
+  @Environment(\.redactionReasons) private var redaction
+
+  static let navy = Color(red: 13 / 255, green: 24 / 255, blue: 45 / 255)
+  static let sub = Color(red: 0.86, green: 0.9, blue: 0.95)
+  static let bar = Color(red: 1, green: 0.79, blue: 0.25)
+
+  /// The ride this is about. A walk to a train carries no badge, so it comes from the ride after it.
+  var line: TripActivityAttributes.CityStage { stage.badge.isEmpty ? city.next ?? stage : stage }
+  /// On the way to a train, the time until it leaves: the lines under it say where from.
+  var until: Date { stage.badge.isEmpty && stage.sign != nil && !stale ? city.turn : stage.until }
+
+  /// After the card has turned over by itself nobody has confirmed its times.
+  private var first: String {
+    guard stale else { return stage.first ?? stage.kicker }
+    return stage.second ?? stage.detail
+  }
+  private var second: String { stale ? "Saved times · Check station displays" : stage.second ?? stage.detail }
+
+  var body: some View {
+    if redaction.contains(.privacy) {
+      VStack(alignment: .leading, spacing: 6) {
+        Text("Tiny Transit").font(.title3.bold()).foregroundStyle(.white)
+        Text("Unlock to view this trip").font(.subheadline).foregroundStyle(Self.sub)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .unredacted()
+    } else {
+      VStack(alignment: .leading, spacing: 7) {
+        HStack(spacing: 10) {
+          badge(size: 17)
+          Text(stage.sign ?? stage.title).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+          Spacer(minLength: 4)
+          Countdown(to: until).font(.title2.bold().monospacedDigit()).multilineTextAlignment(.trailing).frame(maxWidth: 84, alignment: .trailing)
+        }
+        .foregroundStyle(.white)
+        ProgressView(timerInterval: span, countsDown: false, label: { EmptyView() }, currentValueLabel: { EmptyView() })
+          .tint(Self.bar)
+          .accessibilityHidden(true)
+        Group {
+          Text(first)
+          Text(second)
+        }
+        .font(.subheadline).foregroundStyle(Self.sub).lineLimit(1).minimumScaleFactor(0.75)
+      }
+      .privacySensitive()
+    }
+  }
+
+  @ViewBuilder func badge(size: CGFloat) -> some View {
+    if line.badge.isEmpty {
+      Image(systemName: "figure.walk").font(.system(size: size, weight: .bold)).foregroundStyle(.white).accessibilityLabel("Walk")
+    } else {
+      LineBadge(text: line.badge, name: line.sign ?? line.title, background: line.background, foreground: line.foreground, size: size)
+    }
+  }
+
+  /// The whole trip, for the bar: the phone fills it by itself.
+  private var span: ClosedRange<Date> {
+    arriveAt.addingTimeInterval(-60 * Double(max(1, city.legs.reduce(0, +))))...arriveAt
   }
 }
 
@@ -149,7 +237,12 @@ struct LockScreenView: View {
 
   var body: some View {
     let a = attributes
-    if let city = state.city, let stage = state.stage(stale: stale) {
+    if a.phone == true, let city = state.city, let stage = state.stage(stale: stale) {
+      PhoneTripCard(city: city, stage: stage, arriveAt: state.arriveAt, stale: stale)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    } else if let city = state.city, let stage = state.stage(stale: stale) {
       VStack(spacing: 7) {
         HStack(spacing: 12) {
           ActivityBadge(attributes: a, stage: stage, size: 19)

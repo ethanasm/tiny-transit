@@ -58,6 +58,14 @@ struct PhoneFresh: Sendable, Equatable {
     if let estimated = age(.estimated) { return .estimated(age: estimated) }
     return .quiet(checked: max(0, now - answered))
   }
+
+  /// What it says about a ride under way.
+  func status(_ ride: CityPlanner.Leg) -> Status {
+    let last = reported[TransitFeed(line: ride.line)]
+    guard isFresh(ride.line), let last else { return .old(last: last) }
+    if !ride.tracked { return .quiet(checked: max(0, now - (answered ?? now))) }
+    return ride.live ? .live(age: max(0, now - last)) : .estimated(age: max(0, now - last))
+  }
 }
 
 extension CityPlanner.Arrival {
@@ -428,6 +436,12 @@ struct PhoneLayout: Equatable, Sendable {
     // The top edge of the city's art is the map's, under the search. San Francisco is a little left of its middle.
     let edge = min(top + 24, screen.height * 0.46 - 302)
     return CityCover(area: CGRect(x: 0, y: edge, width: screen.width, height: max(1, screen.height - home - edge)), span: CityCamera.extent.width, middle: 750)
+  }
+  /// The sheet of a trip under way. It leaves the map the room that the design gives it.
+  func trip(content: Double) -> Double {
+    guard form == .phone else { return home }
+    let most = screen.height - max(205, min(screen.height * 0.4, screen.height - 535))
+    return min(most, max(340, content))
   }
   /// What a sheet of this height leaves to show a stop in, clear of the search.
   func open(over height: Double) -> CGRect {
