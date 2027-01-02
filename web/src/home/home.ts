@@ -8,7 +8,10 @@ import { tripSearch } from "../data/trip-search";
 import { clock, serverNow } from "../data/clock";
 import type { BusNetwork, BusRoute, Fix, Network } from "../map/sf";
 import { CityFleet, POLL_MS } from "../map/sf-fleet";
+import { readAccount } from "../ui/account-api";
+import { isAway } from "../ui/account-key";
 import { endsAt } from "../ui/city-board";
+import { keysBelongElsewhere } from "../ui/keys";
 import { creditList, CORNER_CREDIT, CORNER_OSM } from "../ui/credits";
 import { HANDED_OVER, type Outcome, leaveWhenForgotten, openSession } from "../ui/session";
 import { type Word, card, rowFacts, whole as wholeFact, wordFor } from "./alerts";
@@ -17,7 +20,7 @@ import type { Spot } from "./camera";
 import { Commutes } from "./commutes";
 import { Finder, type Stop, allStops } from "./finder";
 import { choice, coming, groupsOf, isStation, lineName, linesAt as linesOf, main, sheetOf, stopNote } from "./explore";
-import { exploreList } from "./free";
+import { everyStation, exploreList, stopRow } from "./free";
 import { STEP } from "./gestures";
 import { esc, icon, put } from "./html";
 import { HomeMap, NOTHING, type Scene, badge, badgeOf, titleOf } from "./map";
@@ -26,6 +29,7 @@ import { isPlan, planning } from "./plan";
 import { openAccount, openOffer, setAccess } from "./offer";
 import { type Whereabouts, placeScreens } from "./place";
 import { Asking, Poll } from "./poll";
+import { keepRecent } from "./recents";
 import { type RideViews, rideScreen } from "./ride-screen";
 import { busCalls, railHeading, routesFor } from "./routes";
 import type { Named, Page, RowId, Screen, Screens, View } from "./screens";
@@ -39,8 +43,6 @@ import "./alerts.css";
 import "./ride.css";
 
 const SERVICE_MS = 60_000;
-/** How far in the map comes to a place. */
-const NEAR = 2.1;
 /** What the free map had open when the rider went to sign in or pay, which may come back as a new page. */
 const LEFT_KEY = "tt-home-left";
 /** The views that go by live times, which the free map has none of. */
@@ -120,12 +122,17 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   })();
   const forgotten = openSession(store, outcome);
   leaveWhenForgotten(store, forgotten);
+  const linked = (history.state as Saved | null)?.forgotten ?? forgotten;
   /** Only the free map. It stays like this until the page loads again. */
   let guest = new URL(location.href).searchParams.get("home") === "free";
   // Until the free map opens there is only the demo, on the page that everyone has.
   let leaving = false, started = false;
-  const leavePage = () => {
+  const leavePage = async () => {
+    if (leaving) return;
     leaving = true;
+    // Someone whose session is over goes to the plain page from here, and not by way of the older one, which would find out again.
+    await Promise.race([readAccount(outcome).catch(() => {}), new Promise((done) => setTimeout(done, 3000))]);
+    if (isAway()) return;
     const url = new URL(location.href);
     url.searchParams.set("home", HANDED_OVER);
     location.replace(url);
@@ -156,7 +163,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   let checking = false;
   const look = async () => {
     const feed = await live<Feed>(guest ? "/api/public/sf-vehicles?buses=1" : "/api/sf-vehicles?buses=1").catch((error: unknown) => {
-      if (error instanceof NothingFree || (guest && error instanceof ClosedError)) leavePage();
+      if (error instanceof NothingFree || (guest && error instanceof ClosedError)) void leavePage();
       throw error;
     });
     if (!Array.isArray(feed.vehicles)) throw new Error("no vehicles in the feed");
@@ -405,8 +412,9 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     if (whereabouts === "finding" || ((waiting || checking) && !whereabouts)) return '<p class="h-empty">Finding what’s leaving near you…</p>';
     const words = { ask: "See what’s leaving near you.", off: "Location is off. Search for a stop to see its departures.",
       outside: "You’re outside San Francisco. Search for a stop to see its departures.", unknown: "Your location isn’t available. Search for a stop to see its departures." };
-    if (whereabouts) return `<div class="h-empty">${words[whereabouts]}${whereabouts === "ask" || whereabouts === "unknown" ? `<button ${act("h-use", () => go({ is: "permit" }, "h-use"))}>Use my location</button>` : ""}</div>`;
-    return `<p class="h-empty">${fresh.status([]).is === "old" ? "Live departures are unavailable right now. Search for a stop to see its timetable." : "Nothing leaves near here right now."}</p>`;
+    const stations = `<div class="h-stations">${everyStation(page).map((s) => stopRow(page, s, "h-a")).join("")}</div>`;
+    if (whereabouts) return `<div class="h-empty">${words[whereabouts]}${whereabouts === "ask" || whereabouts === "unknown" ? `<button ${act("h-use", () => go({ is: "permit" }, "h-use"))}>Use my location</button>` : ""}</div>${stations}`;
+    return `<p class="h-empty">${fresh.status([]).is === "old" ? "Live departures are unavailable right now. Search for a stop to see its timetable." : "Nothing leaves near here right now."}</p>${stations}`;
   }
 
   // ---------- the free map, and where the rider is ----------
@@ -480,7 +488,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       return history.go(first - steps.length);
     }
     swap({ is: "home" });
-    if (me) map.camera.close(me, NEAR);
+    if (me) map.camera.near(me);
     map.queue();
     focusOn("");
     replan();
@@ -507,6 +515,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   const sceneAt = (stop: Named, list: Row[], open?: Row) => ({
     routes: routesFor(list, network, buses), oneWay: !!open,
     pin: { at: stop, way: open ? ways.get(open.key) ?? "both" : "both", label: `${stop.name}, both directions` } as const,
+    next: guest ? [] : list.flatMap((r) => r.times.find((t) => t.id)?.id ?? []),
     vehicles: list.flatMap((r) => guest ? coming(stop, r, fixes, city, network, buses, serverNow()) : r.times.flatMap((t) => t.id || [])),
   });
 
@@ -517,6 +526,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       map.queue();
     },
     retry: () => polls[0]!.start(),
+    plan: (origin, to) => plans.plan(origin, to),
     get guest() { return guest; },
     get finder() { return finder; },
     get near() { return guest ? near : stops.map((s) => ({ ...s, lines: [...new Set(s.rows.map((r) => r.line))] })); },
@@ -543,6 +553,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     return search;
   }
   const plans = planning({
+    chosen: (places) => keepRecent(store, places),
     city, network, act, now: serverNow, go, back, pop, update: () => update(), remember, notices: noticeButton, status,
     search: searching,
     vehicles: everything, stale: () => stale, me: () => me, view: () => view, before: () => steps.at(-1)?.view.is,
@@ -671,6 +682,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     steps = [...steps, now];
     framing = next.is === "ride" || next.is === "trip";
     open(kept(next));
+    map.frameStop();
     map.reveal();
     if (next.is === "manual") map.camera.close(map.camera.spot, 2);
     focusOn(screen().focus ?? "");
@@ -694,7 +706,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     framing = next.is === "ride";
     open(next);
     replan();
-    if (next.is === "home") whole();
+    if (next.is === "home") opening();
     focusOn("");
     history.pushState(saved(stepNow("")), "");
   }
@@ -712,12 +724,13 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     // This view may leave the map another size. One that the rider moved since stays as they have it.
     map.fit();
     // The view that is gone may have left the map close to it.
-    if (gone) whole();
+    if (gone) opening();
     else if (now.touches === map.touches) {
       map.camera.put(now.spot, now.scale);
       // A trip that the page framed is framed again, as the map may have another size.
       if (now.framed) map.frame();
       map.reveal();
+      comeNear();
     }
     [panel.scrollTop, sheet.scrollTop] = now.scroll;
     replan();
@@ -727,7 +740,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     if (view.is === "home") return;
     open({ is: "home" });
     // Nothing says where the map was before.
-    if (!map.touches) whole();
+    if (!map.touches) opening();
     focusOn("");
   }
   /** To the home that this was opened from, however many pages ago. */
@@ -737,7 +750,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     steps = [];
     open({ is: "home" });
     // Nothing says where the map was before.
-    if (!map.touches) whole();
+    if (!map.touches) opening();
     focusOn("");
     history.replaceState(saved(stepNow("")), "");
   }
@@ -815,6 +828,24 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     const fix = fixes.find((f) => f.id === id);
     if (fix && !(view.is === "vehicle" && view.id === id)) go({ is: "vehicle", id, line: fix.line }, `h-v-${id}`);
   }
+  /** A link to a trip on Market Street, which names its places as that map does. */
+  async function openLink() {
+    const address = new URL(location.href), ids = ["from", "to"].map((key) => address.searchParams.get(key));
+    if (!ids.some(Boolean)) return;
+    for (const key of ["from", "to"]) address.searchParams.delete(key);
+    history.replaceState(history.state, "", address);
+    // Left by someone who has signed out since.
+    if (linked !== forgotten || guest) return;
+    const { places } = await (await import("../data/sources")).liveStatic("/api/static");
+    const [from, to] = ids.map((id) => {
+      const place = places.find((p) => p.id === id), at = place && city.locate(place.lat, place.lon);
+      return at ? { ...at, name: place.name, detail: "Station" } : undefined;
+    });
+    if (view.is !== "home" || steps.length) return;
+    if (from && to) plans.use({ from, to }, "");
+    else if (to) plans.plan("", to);
+    else if (from) go({ is: "plan", ask: { from } }, "");
+  }
   function pressStop({ name, x, y }: Named) {
     const open = "stop" in view && view.stop;
     if (!open || byName(open) !== byName({ name, x, y })) page.openStop({ name, x, y }, "");
@@ -823,6 +854,20 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     map.free();
     map.camera.zoomBy(by);
     map.queue();
+  };
+  /** Near the rider, or as today's map opens. The free map, which is for looking around, opens on the whole city. */
+  const opening = () => {
+    if (me) map.camera.near(me);
+    else if (guest) map.camera.reset();
+    else map.camera.open(innerWidth, innerHeight);
+    map.queue();
+  };
+  /** The rider's place is known for the first time. A map that they moved stays. */
+  let cameNear = false;
+  const comeNear = () => {
+    if (cameNear || !me || view.is !== "home" || map.touches) return;
+    cameNear = true;
+    opening();
   };
   const whole = () => {
     map.free();
@@ -843,7 +888,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       // From a place chosen by hand it leads to the real one.
       if (!me || byHand) return view.is === "permit" ? undefined : go({ is: "permit" }, "h-locate");
       map.free();
-      map.camera.close(me, NEAR);
+      map.camera.near(me);
       map.queue();
     },
   };
@@ -866,9 +911,25 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && (e.target as Element).id === "h-query" && view.is === "search" && view.query.trim()) panel.querySelector<HTMLElement>("[data-found]")?.click();
-    if (e.key !== "Escape" || document.querySelector("dialog[open]") || !steps.length) return;
+    if (document.querySelector("dialog[open]") || e.defaultPrevented) return;
+    if (e.key === "Escape") {
+      if (!steps.length) return;
+      e.preventDefault();
+      return back();
+    }
+    // As on today's map. A list that scrolls keeps the two that move it.
+    const scrolls = /^Arrow(Up|Down)$/.test(e.key) && panel.contains(document.activeElement) && [panel, sheet].some((p) => p.scrollHeight > p.clientHeight + 1 && getComputedStyle(p).overflowY !== "visible");
+    if (keysBelongElsewhere(e) || scrolls) return;
+    const by = ({ ArrowLeft: [80, 0], ArrowRight: [-80, 0], ArrowUp: [0, 80], ArrowDown: [0, -80] } as Record<string, [number, number]>)[e.key];
+    if (by) {
+      map.free();
+      map.camera.pan(...by);
+      map.queue();
+    }
+    else if (e.key === "+" || e.key === "=") zoom(STEP);
+    else if (e.key === "-" || e.key === "_") zoom(1 / STEP);
+    else return;
     e.preventDefault();
-    back();
   });
   // Pulling the top of the list up or down, on a screen that has it over the map.
   let pulledFrom: number | undefined, pulledAt = -Infinity;
@@ -906,6 +967,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       if (!place) return found("outside");
       if (view.is === "permit" || view.is === "nowhere") return arrive();
       whereabouts = undefined;
+      comeNear();
       if (first) plans.placed();
       // Every fix moves the dot. The list waits for a few steps.
       if (!listedAt || Math.hypot(place.x - listedAt.x, place.y - listedAt.y) > MOVED) {
@@ -1016,9 +1078,11 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       else history.replaceState(saved(stepNow("")), "", url);
     }
   } else {
+    opening();
     update();
     history.replaceState(saved(stepNow("")), "");
   }
+  void openLink();
   void access.start(outcome);
   seen();
   if (!document.hidden) {

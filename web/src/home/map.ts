@@ -26,6 +26,8 @@ export interface Scene {
   oneWay: boolean;
   /** With a stop open, those that are coming to it, and no others. Without one, every vehicle shows. */
   vehicles: string[];
+  /** The next one of each line and way. */
+  next?: string[];
   /** The trip under way, in place of an open stop's lines. */
   journey?: Journey;
   /** Where the rider is, and the stop that their dot opens. */
@@ -166,13 +168,28 @@ export class HomeMap {
     if (pin && this.camera.zoom > 1 && !this.inside(this.camera.screen(pin.at), 22)) this.camera.centre(pin.at);
   }
 
+  /** Brings the next vehicles to an open stop into sight with it, on a map that the rider hasn't moved. */
+  frameStop() {
+    const { pin, next } = this.scene;
+    if (!pin || !next || this.touches) return;
+    const points = [pin.at, ...next.flatMap((id) => this.fleet.at(id, this.now(), performance.now(), this.still()) ?? [])];
+    if (points.every((p) => this.inside(this.camera.screen(p), 22))) return;
+    this.camera.frame(points, this.clear);
+    this.queue();
+  }
+
+  /** What to leave at each edge, for the search and the buttons. */
+  private get clear() {
+    return this.beside ? { top: 110, right: 120, bottom: 90, left: 110 } : { top: 92, right: 78, bottom: 74, left: 52 };
+  }
+
   /** Brings the whole trip into sight, clear of the search and the buttons. */
   frame() {
     const { journey } = this.scene;
     if (!journey) return void (this.framed = false);
     this.framed = true;
     const points = [...journey.places, ...[...journey.walks, ...journey.rides.map((r) => r.path)].flat().map(([x, y]) => ({ x, y }))];
-    this.camera.frame(points, this.beside ? { top: 110, right: 120, bottom: 90, left: 110 } : { top: 92, right: 78, bottom: 74, left: 52 });
+    this.camera.frame(points, this.clear);
     this.queue();
   }
 

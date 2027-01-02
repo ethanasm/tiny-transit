@@ -1,5 +1,5 @@
 // The home's map: the whole city fills its part of the page, and zooms in from there.
-import { SF_ART, clamp } from "../map/sf";
+import { SF_ART, clamp, openingScale } from "../map/sf";
 import type { Pt } from "../map/view";
 
 /** The middle of the city in the art. */
@@ -8,6 +8,10 @@ const MIDDLE: Pt = { x: 724, y: 540 };
 const CLOSEST = 64;
 /** A trip is shown no closer than this many times the whole city. */
 const FRAMED = 5;
+/** How close the map opens on the rider, and comes to them on the location button, in CSS px for each unit of the art. Buses show from 2.5. */
+const NEAR = 3;
+/** What is in the middle as the map opens without the rider's place, as on today's map. */
+const OPENING = { upright: { x: 865, y: 587 }, wide: { x: 750, y: 587 } };
 
 export interface Spot { zoom: number; x: number; y: number }
 
@@ -66,6 +70,12 @@ export class HomeCamera {
   put(spot: Spot, scale = 0) {
     const { least } = this.fit;
     this.spot = { ...spot, zoom: spot.zoom > 1 && scale && least ? scale / least : spot.zoom };
+  }
+  /** To the rider, and never further out. */
+  near(p: Pt) { this.spot = { zoom: Math.max(NEAR / (this.fit.least || 1), this.zoom), x: p.x, y: p.y }; }
+  /** Where today's map opens in a window of this size. */
+  open(width: number, height: number) {
+    this.spot = { zoom: openingScale(width, height) / (this.fit.least || 1), ...(height > width ? OPENING.upright : OPENING.wide) };
   }
   reset() { this.spot = { zoom: 1, ...MIDDLE }; }
 

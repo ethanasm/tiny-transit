@@ -143,13 +143,13 @@ test("a connection changes only when the rider takes the next train", async ({ p
   await expect(fact(page)).toContainText("Get off at 16th St & Mission St");
   await expect(page.locator("#h-change")).toHaveCount(0);
   expect(await train()).not.toBe(before);
-  // The change is behind them, and the home shows the whole city again.
+  // The change is behind them, and the home is as it opens without a location.
   await page.goBack();
   await expect(fact(page)).toContainText("Nothing to change now");
   await page.goForward();
   await press(page, "Close trip");
   await expect(title(page)).toContainText("Nearby stops");
-  await expect(page.locator(".h-name", { hasText: "Richmond" })).toBeVisible();
+  await expect.poll(async () => Number(await page.locator(".h-map").getAttribute("data-scale"))).toBeCloseTo(0.82, 1);
 });
 
 for (const [name, width, height] of [["phone", 390, 844], ["desktop", 1280, 720]] as const) {

@@ -67,6 +67,7 @@ test("the vehicles coming to an open stop show at any zoom, and no others", asyn
 test("a pinch on a trackpad zooms halfway between the older map's speed and a slow one, and scrolling only moves the map", async ({ page }) => {
   await resize(page, "desktop");
   await open(page);
+  await wholeCity(page);
   const whole = await settled(page);
   await wheel(page, -10, true, 10);
   const close = await settled(page);
@@ -83,6 +84,7 @@ test("a pinch on a trackpad zooms halfway between the older map's speed and a sl
 test("Safari's own pinch, the buttons and two presses on the map zoom too", async ({ page }) => {
   await resize(page, "desktop");
   await open(page);
+  await wholeCity(page);
   const whole = await settled(page);
   await page.locator(".h-map").evaluate((e) => {
     for (const [type, scale] of [["gesturestart", 1], ["gesturechange", 1.5], ["gesturechange", 2], ["gestureend", 2]] as const)
@@ -105,6 +107,7 @@ test.describe("with fingers", () => {
   test.use({ hasTouch: true });
   test("two fingers keep what is under them, and two taps zoom in", async ({ page }) => {
     await open(page);
+    await wholeCity(page);
     const whole = await settled(page), cdp = await page.context().newCDPSession(page);
     const touch = (type: string, xs: number[]) => cdp.send("Input.dispatchTouchEvent", { type: type as "touchStart", touchPoints: xs.map((x, id) => ({ x, y: 250, id })) });
     await touch("touchStart", [150, 200]);
@@ -212,6 +215,7 @@ const buses: { routes: { line: string; stops?: { name: string; x: number; y: num
 for (const size of ["phone", "desktop"] as const) test(`stations have their names, and a press on one opens it (${size})`, async ({ page }) => {
   await resize(page, size);
   await open(page);
+  await wholeCity(page);
   await expect.poll(async () => (await names(page)).length).toBeGreaterThan(2);
   const station = rail.stops.find((s) => s.name === "Glen Park")!;
   await bring(page, station, 3);

@@ -102,6 +102,8 @@ export interface Page {
   swap(next: View): void;
   /** Opens a stop, or on the free map a station's lines. */
   openStop(stop: Named, origin: string): void;
+  /** Plans a trip, to this place if there is one. */
+  plan(origin: string, to?: Place): void;
   /** The title, with the button that leaves. `under` is html. With `closes` that is always a cross. */
   head(title: string, under: string, closes?: boolean): string;
   /** The way to the service notices, in a page of choices. */

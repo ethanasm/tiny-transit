@@ -20,7 +20,7 @@ import { badgeShape } from "./format";
 import { NOTE_ROOM, VehicleCard } from "./vehicle-card";
 import { type Pt, wheelAction } from "../map/view";
 import type { Sprites } from "../vehicles/sprites";
-import { keysBelongElsewhere } from "./scrubber";
+import { keysBelongElsewhere } from "./keys";
 import { ZOOM_STEP } from "./zoom";
 
 /** How far a followed vehicle may drift from the middle, in CSS px, before the map goes after it. */
