@@ -269,7 +269,8 @@ test("shares the ride while sharing is on, and ends the link with the trip", asy
 });
 
 for (const [name, width, height] of [["phone", 390, 844], ["desktop", 1280, 720]] as const) {
-  test(`two tabs share the one link, and revoking it in either ends it in both (${name})`, async ({ page, context }) => {
+  // `pressed`: the second tab ends the link as soon as it sees it, while it still waits to be given it.
+  for (const pressed of [false, true]) test(`two tabs share the one link, and revoking it ${pressed ? "at once" : "in either"} ends it in both (${name})`, async ({ page, context }) => {
     const other = await context.newPage(), tabs = [page, other], live = new Set<string>();
     let made = 0, down = false, answer = () => {};
     const held = new Promise<void>((done) => (answer = done));
@@ -290,6 +291,18 @@ for (const [name, width, height] of [["phone", 390, 844], ["desktop", 1280, 720]
     }
     await expect(other.getByText("Creating…")).toBeVisible();
     answer();
+    if (pressed) {
+      // Redrawn as when the rider turns to it.
+      await other.waitForFunction(() => localStorage.getItem("tiny-transit:shared-rides")?.includes('"link"'), null, { polling: 20 });
+      await other.evaluate(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        document.getElementById("h-revoke")!.click();
+      });
+      await expect(other.getByRole("dialog")).toContainText("Recipients can no longer follow this trip.");
+      expect([made, [...live]]).toEqual([1, []]);
+      await expect(page.getByRole("button", { name: "Create ride link" })).toBeVisible();
+      return;
+    }
     for (const tab of tabs) await expect(tab.locator("#h-recipient")).toHaveAttribute("href", new RegExp(`#${"a".repeat(22)}$`));
     expect([made, [...live]]).toEqual([1, ["a".repeat(22)]]);
 
