@@ -58,6 +58,9 @@ export class HomeMap {
   /** The whole trip shows, and goes on doing so as the page changes shape, until the rider moves the map. */
   private framed = false;
 
+  /** Nothing glides: the device asks for that, or the rider here. */
+  still = () => false;
+
   /** `fleet` says where vehicles are; `now` is the server's time. */
   constructor(private readonly root: HTMLElement, private readonly network: Network, private readonly fleet: CityFleet,
     private fixes: () => readonly Fix[], private now: () => number, private moved: () => void) {
@@ -264,7 +267,7 @@ export class HomeMap {
         taken.push([x - 9, y - 9, x + 9, y + 9]);
       }
       // The trip's own vehicle, or else its line's badge.
-      const ms = performance.now(), seen = journey.vehicle && this.fixes().find((f) => f.id === journey.vehicle!.id), at = seen && this.fleet.at(seen.id, this.now(), ms, calm.matches);
+      const ms = performance.now(), seen = journey.vehicle && this.fixes().find((f) => f.id === journey.vehicle!.id), at = seen && this.fleet.at(seen.id, this.now(), ms, this.still());
       if (seen && at && this.now() - seen.time < 600) button(cam.screen(at), `v-${seen.id}`, journey.vehicle!.label, marker(seen, this.fleet.get(seen.id)?.mode ?? "bus"));
       for (const r of journey.rides) {
         if (seen && at && seen.line === r.line) continue;
@@ -287,7 +290,7 @@ export class HomeMap {
 
     const ms = performance.now(), now = this.now();
     const positions = this.fixes().flatMap((fix) => {
-      const p = this.fleet.at(fix.id, now, ms, calm.matches), mode = this.fleet.get(fix.id)?.mode;
+      const p = this.fleet.at(fix.id, now, ms, this.still()), mode = this.fleet.get(fix.id)?.mode;
       return p && mode && mode !== "cable" ? [{ id: fix.id, line: fix.line, mode, fix, at: cam.screen(p) }] : [];
     });
     const mark = (v: typeof positions[number], label: string, p = v.at) => button(p, `v-${v.id}`, label, marker(v.fix, v.mode));
@@ -369,7 +372,6 @@ export class HomeMap {
   }
 }
 
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
 /** The approved colours. They are the agencies' own, a little darker or warmer where those are hard to read on the art. */
 export function badgeOf(line: string, mode: string) {
   const own = lineBadge(line, mode as Parameters<typeof lineBadge>[1], () => undefined);

@@ -5,6 +5,7 @@
 import type { CityPlanner } from "../data/city";
 import type { BusRoute, Fix, Network } from "../map/sf";
 import type { Place, Point } from "@tms/shared/city-planner";
+import type { PageId } from "./account/access";
 import type { Scene } from "./map";
 import type { Ask as TripAsk, Route } from "./plan";
 import type { RideViews } from "./ride-screen";
@@ -28,6 +29,8 @@ export interface Views extends RideViews, ShareViews {
   trips: { ask: TripAsk };
   /** One of them, by its rides. */
   trip: { ask: TripAsk; rides: Route };
+  /** The account, signing in and the settings. */
+  account: { page: PageId };
 }
 export type ViewName = keyof Views;
 export type View<K extends ViewName = ViewName> = { [N in K]: { is: N } & Views[N] }[K];
