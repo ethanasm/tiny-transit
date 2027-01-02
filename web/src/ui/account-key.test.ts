@@ -28,7 +28,7 @@ describe("what a rider leaves behind", () => {
     vi.stubGlobal("fetch", asked);
     const { forgetPlaces } = await import("./account-key");
     const key = "b".repeat(22);
-    store.setItem("tiny-transit:shared-rides", JSON.stringify([{ link: "a".repeat(22), key, expiresAt: Date.now() / 1000 + 60, line: "N", stop: "Powell", vehicle: "muni:1" }]));
+    store.setItem("tiny-transit:shared-rides", JSON.stringify([{ link: "a".repeat(22), key, expiresAt: 1, line: "N", stop: "Powell", leg: "1" }]));
     forgetPlaces();
     expect(asked.mock.calls).toEqual([["/api/ride", expect.objectContaining({ method: "DELETE", headers: { "ride-key": key }, keepalive: true })]]);
     await new Promise((done) => setTimeout(done, 0));
@@ -44,7 +44,11 @@ describe("what a rider leaves behind", () => {
     store.removeItem(key.RECENTS_KEY);
     expect(saveCommute(store, work)).not.toHaveProperty("problem");
     store.removeItem(key.COMMUTES_KEY);
+    const told = vi.fn();
+    key.whenAway(told);
     key.putAway();
+    key.putAway();
+    expect(told).toHaveBeenCalledOnce();
     saveRecents(store, [], [place]);
     expect(saveCommute(store, work)).toEqual({ problem: "storage" });
     expect(store.values).toEqual({});

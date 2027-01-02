@@ -193,16 +193,18 @@ test("shares the ride while sharing is on, and ends the link with the trip", asy
   await page.reload();
   await row.click();
   await expect(title(page)).toHaveText("Watch My Train");
-  await press(page, "Create ride link");
+  await page.getByRole("button", { name: "Create ride link" }).press("Enter");
+  await expect(page.getByRole("button", { name: "Copy existing link" })).toBeFocused();
   await expect(page.locator(".s-share")).toContainText(/Sharing to 16th St & Mission St · Ends by \d+:\d\d/);
   expect(JSON.parse(asked.find((a) => a.startsWith("{"))!)).toMatchObject({ vehicle: bus.vehicleId, line: "22", stop: "16th St & Mission St" });
   await press(page, "Copy existing link");
   await expect(page.getByRole("status")).toHaveText("Link copied");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${new URL(page.url()).origin}/r#${LINK}`);
 
-  await press(page, "Revoke link");
+  await page.getByRole("button", { name: "Revoke link" }).press("Enter");
   await expect(page.getByRole("dialog")).toContainText("Recipients can no longer follow this trip.");
-  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).press("Enter");
+  await expect(page.getByRole("button", { name: "Create ride link" })).toBeFocused();
   await press(page, "Create ride link");
   await press(page, "Close sharing");
   await expect(row).toBeFocused();

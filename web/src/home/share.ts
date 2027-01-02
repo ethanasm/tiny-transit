@@ -1,6 +1,7 @@
 // "Watch My Train": one link to the ride that the trip is on, to make, copy, look at and end. The trip's screens
 // (ride-screen.ts) say which ride that is, and when it is over.
-import { type Ride, type RideProblem, type Shared, endRide, endRides, look, rideAddress, shareRide, sharedRides, sharingIsOn } from "../data/ride-link";
+import { type Ride, type RideProblem, type Shared, endOver, endRide, endRides, look, rideAddress, shareRide, sharedRides, sharingIsOn } from "../data/ride-link";
+import { RIDES_KEY, whenAway } from "../ui/account-key";
 import type { KeyValue } from "../ui/places";
 import { esc, icon } from "./html";
 import type { RideScreen } from "./ride-screen";
@@ -26,8 +27,10 @@ export interface ShareHost {
   store: KeyValue | null;
   /** The server's time in Unix seconds, which the links' ends are in. */
   now: () => number;
-  /** Draws the sheet again. */
-  update: () => void;
+  /** What tells the trip's current ride from any other. */
+  leg: () => string | undefined;
+  /** Draws the sheet again. The button `from` is now another, so whoever pressed it goes on from `to`. */
+  update: (from?: string, to?: string) => void;
   copy: (text: string) => Promise<void>;
   /** Opens a dialog. */
   pop: (title: string, body: string) => void;
@@ -37,22 +40,36 @@ export interface ShareHost {
 /** Gives a button its id, and what pressing it does. */
 type Act = (id: string, press: () => void) => string;
 
+/** Links that the browser had no room to keep, for as long as the page is open. */
+function inMemory(): KeyValue {
+  const values = new Map<string, string>();
+  return { getItem: (k) => values.get(k) ?? null, setItem: (k, v) => void values.set(k, v) };
+}
+
 export class RideShare {
-  /** A link that the browser had no room to keep. */
-  private loose: Shared | undefined;
+  private readonly loose = inMemory();
+  private readonly stores: (KeyValue | null)[];
   private busy: "making" | "ending" | undefined;
   /** What the last press came to, which is read out. */
   private said = "";
   /** Goes up when the ride is over, so that an answer for the one before changes nothing. */
   private round = 0;
+  private telling = false;
 
-  constructor(private readonly host: ShareHost) {}
+  constructor(private readonly host: ShareHost) {
+    this.stores = [host.store, this.loose];
+    // What is left of rides that ended while no page was open.
+    this.endAll((r) => r.leg !== host.leg());
+  }
 
-  /** The open link to this ride. While the vehicle isn't known, as without a connection, the last one is still it: a ride that is over has none. */
-  private link(ride: Ride | undefined): Shared | undefined {
-    const now = this.host.now();
-    return [...sharedRides(this.host.store, now), ...(this.loose && this.loose.expiresAt > now ? [this.loose] : [])]
-      .filter((s) => !ride || (s.vehicle === ride.vehicle && s.line === ride.line && s.stop === ride.stop)).at(-1);
+  /** The open link to the trip's current ride, also while there is no word of its vehicle. */
+  private link(): Shared | undefined {
+    const { leg, now } = this.host, id = leg();
+    return this.stores.flatMap((s) => sharedRides(s, now())).filter((s) => s.leg === id).at(-1);
+  }
+
+  private endAll(which?: (ride: Shared) => boolean): void {
+    for (const s of this.stores) void endRides(s, this.host.now(), which);
   }
 
   opened(): void {
@@ -60,61 +77,67 @@ export class RideShare {
   }
 
   /** Asked for while the sheet is open: a link whose ride has ended meanwhile isn't offered again. */
-  async check(ride: Ride | undefined): Promise<void> {
-    const shared = this.link(ride);
+  async check(): Promise<void> {
+    const shared = this.link();
     if (!shared || (await look(shared.link, { state: "waiting" })).state !== "ended") return;
-    await endRide(shared.key, this.host.store, this.host.now());
-    if (this.loose === shared) this.loose = undefined;
+    for (const s of this.stores) await endRides(s, this.host.now(), (r) => r.key === shared.key);
     this.host.update();
   }
 
-  /** The trip was stopped, or goes on with another ride. Its links end with it. */
-  over(): void {
+  /** That ride is over, and its links with it. Only its own: another tab may have shared the next one by now. */
+  over(leg: string): void {
     this.round++;
     this.busy = undefined;
     this.said = "";
-    const { store, now } = this.host, loose = this.loose;
-    this.loose = undefined;
-    void endRides(store, now());
-    if (loose) void endRide(loose.key, null, now());
+    this.endAll((r) => r.leg === leg);
   }
 
-  private async make(ride: Ride) {
+  /** Tells the server again of what it couldn't be told before, as without a connection. */
+  async retry(): Promise<void> {
+    if (this.telling) return;
+    this.telling = true;
+    await Promise.all(this.stores.map((s) => endOver(s, this.host.now())));
+    this.telling = false;
+  }
+
+  /** The rider has signed out. What the browser kept is ended by then (`forgetPlaces`). */
+  away(): void {
+    void endRides(this.loose, 0);
+  }
+
+  private async make(ride: Ride, leg: string) {
     if (this.busy) return;
     const round = this.round, { store, now, update } = this.host;
     this.busy = "making";
     this.said = "";
     update();
-    const made = await shareRide(ride, store, now());
-    if (round !== this.round) {
-      // The trip ended while the server was making it.
-      if (typeof made !== "string") void endRide(made.key, store, now());
-      return;
+    const made = await shareRide(ride, store, now(), leg);
+    if (typeof made !== "string" && !sharedRides(store, now()).some((s) => s.key === made.key)) {
+      this.loose.setItem(RIDES_KEY, JSON.stringify([...sharedRides(this.loose, now()), made]));
     }
+    // The trip ended while the server was making it.
+    if (round !== this.round) return this.endAll((r) => r.leg === leg && leg !== this.host.leg());
     this.busy = undefined;
-    if (typeof made === "string") this.said = PROBLEMS[made];
-    else {
-      if (!sharedRides(store, now()).some((s) => s.key === made.key)) this.loose = made;
-      this.said = "Link ready";
-    }
-    update();
+    this.said = typeof made === "string" ? PROBLEMS[made] : "Link ready";
+    if (typeof made === "string") update();
+    else update("h-link", "h-copy");
   }
 
   private async end(shared: Shared) {
     if (this.busy) return;
-    const round = this.round, { store, now, update } = this.host;
+    const round = this.round, { now, update } = this.host;
     this.busy = "ending";
     this.said = "";
     update();
-    const done = await endRide(shared.key, store, now());
+    // A rider who was told that it isn't revoked can try again, so it isn't marked as over.
+    const done = await endRide(shared.key, this.stores.find((s) => sharedRides(s, now()).some((r) => r.key === shared.key)) ?? null, now());
     if (round !== this.round) return;
     this.busy = undefined;
     if (done) {
-      if (this.loose === shared) this.loose = undefined;
-      update();
+      update("h-revoke", "h-link");
       return this.host.pop("Link revoked", `<p>Recipients can no longer follow this trip.</p><a class="h-link" href="${esc(rideAddress(this.host.origin, shared.link))}" target="_blank" rel="noopener">Check ended link</a>`);
     }
-     this.said = "We couldn’t revoke the link. Check your connection, then try again.";
+    this.said = "We couldn’t revoke the link. Check your connection, then try again.";
     update();
   }
 
@@ -131,7 +154,7 @@ export class RideShare {
 
   /** The sheet under its heading, for the trip's current ride, if it has a vehicle. */
   html(ride: Ride | undefined, active: boolean, act: Act): string {
-    const shared = active ? this.link(ride) : undefined, { busy } = this;
+    const shared = this.link(), { busy } = this, leg = this.host.leg();
     const button = (id: string, words: string, press: () => void, kind = "", waiting = false) =>
       `<button class="h-do ${kind}" ${act(id, press)}${waiting ? ' aria-disabled="true"' : ""}>${words}</button>`;
     // Under the main button, where it is seen on a phone too.
@@ -142,20 +165,32 @@ export class RideShare {
         <a class="h-choice" id="h-recipient" href="${esc(rideAddress(this.host.origin, shared.link))}" target="_blank" rel="noopener">${icon("eye", 21)}<span>View as recipient</span>${icon("chevron", 17)}</a>
         ${button("h-revoke", busy === "ending" ? "Revoking…" : "Revoke link", () => void this.end(shared), "grave", busy === "ending")}`
       : !active ? "<p>Start a trip before creating a link.</p>"
-      : ride ? button("h-link", busy === "making" ? "Creating…" : "Create ride link", () => void this.make(ride), "", busy === "making") + said
+      : ride && leg ? button("h-link", busy === "making" ? "Creating…" : "Create ride link", () => void this.make(ride, leg), "", busy === "making") + said
       : "<p>This ride can’t be shared right now. Sharing is for Muni and BART, once your trip shows a live vehicle.</p>"}`;
   }
 }
 
-/** Seconds until the server is asked again whether sharing is on, when it didn't say. */
+/** Seconds until the server is asked again whether sharing is on, when it didn't say, or is told again that a ride is over. */
 const AGAIN = 60;
 
 export function shareScreen(page: Page, ride: RideScreen): Screen<{ is: "share" } & ShareViews["share"]> {
   const share = new RideShare({
-    store: page.store, now: page.now, update: page.update, pop: page.pop, origin: location.origin,
+    store: page.store, now: page.now, leg: () => ride.legId, pop: page.pop, origin: location.origin,
     copy: (text) => navigator.clipboard.writeText(text),
+    update(from, to) {
+      const held = !!from && document.activeElement?.id === from;
+      page.update();
+      if (held) document.getElementById(to!)?.focus({ preventScroll: true });
+    },
   });
-  ride.onLegEnd(() => share.over());
+  ride.onLegEnd((leg) => share.over(leg));
+  whenAway(() => share.away());
+  const retry = () => {
+    if (!document.hidden) void share.retry();
+  };
+  addEventListener("online", retry);
+  document.addEventListener("visibilitychange", retry);
+  setInterval(retry, AGAIN * 1000);
   // Asked only once there is a trip. While sharing is switched off, no rider hears of it.
   let on = false, askAt = -Infinity;
   ride.shareWith({
@@ -180,6 +215,6 @@ export function shareScreen(page: Page, ride: RideScreen): Screen<{ is: "share" 
     html: () => `<div class="h-trip s-share"><header class="h-head"><div class="h-title"><h1 tabindex="-1">Watch My Train</h1><span class="h-fresh">One read-only link for this ride.</span></div><button class="h-round" ${page.act("h-back", page.back)} aria-label="Close sharing">${icon("close")}</button></header>
       ${share.html(ride.leg(), !!ride.active, page.act)}</div>`,
     scene: () => ride.screens.ride.scene({ is: "ride" }),
-    asks: [{ ask: () => share.check(ride.leg()), every: 60_000, answered() {} }],
+    asks: [{ ask: () => share.check(), every: 60_000, answered() {} }],
   };
 }

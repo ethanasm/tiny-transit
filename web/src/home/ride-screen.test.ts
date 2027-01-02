@@ -76,6 +76,7 @@ describe("the leg that a link is for", () => {
   it("ends with the ride, and not before", () => {
     const tab = browser(kept({ step: 1 })).open(), ended = vi.fn();
     tab.ride.onLegEnd(ended);
+    const first = tab.ride.legId;
     expect(tab.ride.leg()).toMatchObject({ vehicle: bus.vehicleId, line: "22" });
     tab.show();
     tab.press("h-onward");
@@ -84,7 +85,8 @@ describe("the leg that a link is for", () => {
     tab.show();
     vi.advanceTimersByTime(600);
     tab.press("h-onward");
-    expect(ended).toHaveBeenCalledOnce();
+    expect(ended).toHaveBeenCalledExactlyOnceWith(first);
+    expect(tab.ride.legId).not.toBe(first);
     expect(tab.ride.leg()).toMatchObject({ line: "Green" });
   });
 });

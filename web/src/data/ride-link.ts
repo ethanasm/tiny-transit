@@ -26,7 +26,10 @@ export interface Shared {
   expiresAt: number;
   line: string;
   stop: string;
-  vehicle: string;
+  /** Which ride of which trip it is for, as the trip's screen names it. */
+  leg: string;
+  /** That ride is over, or the rider left it, and the server has yet to hear of it. */
+  over?: true;
 }
 
 /** Why there is no link. `passed`: that vehicle isn't on its way there, or has been. `unsure`: it can't be known whether one was made. */
@@ -84,12 +87,12 @@ export const linkIn = (hash: string): string | null => (LINK.test(hash.slice(1))
 
 const problems: Record<number, RideProblem> = { 401: "signed out", 402: "no subscription", 409: "passed", 429: "too many" };
 
-export async function shareRide(ride: Ride, store: KeyValue | null, now: number): Promise<Shared | RideProblem> {
+export async function shareRide(ride: Ride, store: KeyValue | null, now: number, leg = ""): Promise<Shared | RideProblem> {
   const mark = hold(store, now), known = valueOf(store, ACCOUNT_KEY), forgotten = valueOf(store, FORGOTTEN_KEY);
   try {
     const made = await ask(ride);
     if (typeof made === "string") return made;
-    const shared = { ...made, line: ride.line, stop: ride.stop, vehicle: ride.vehicle };
+    const shared = { ...made, line: ride.line, stop: ride.stop, leg };
     // Made for someone who has left since. Whoever is here now can't be shown it, and nobody else could end it.
     // The stamp tells it too when there was no room for a mark.
     if (isAway() || (mark && !holds(store, mark)) || (known && !valueOf(store, ACCOUNT_KEY)) || valueOf(store, FORGOTTEN_KEY) !== forgotten) {
@@ -145,15 +148,15 @@ function hold(store: KeyValue | null, now: number): string | null {
 const holds = (store: KeyValue | null, mark: string) => read(store).some((r) => "mark" in r && r.mark === mark);
 
 /** The links made here whose time isn't up, oldest first. They may have ended sooner, by arriving. */
-export const sharedRides = (store: KeyValue | null, now: number): Shared[] => read(store).filter((r): r is Shared => !("mark" in r) && r.expiresAt > now);
+export const sharedRides = (store: KeyValue | null, now: number): Shared[] => read(store).filter((r): r is Shared => !("mark" in r) && !r.over && r.expiresAt > now);
 
 function read(store: KeyValue | null): (Shared | Mark)[] {
   try {
     const kept: unknown = JSON.parse(store?.getItem(RIDES_KEY) ?? "[]");
     return (Array.isArray(kept) ? kept : []).filter((r): r is Shared | Mark => {
-      const { link, key, expiresAt, line, stop, vehicle, mark, at } = Object(r) as Partial<Record<keyof Shared | keyof Mark, unknown>>;
+      const { link, key, expiresAt, line, stop, leg, mark, at } = Object(r) as Partial<Record<keyof Shared | keyof Mark, unknown>>;
       if (typeof mark === "string" && typeof at === "number") return true;
-      return [link, key].every((x) => typeof x === "string" && LINK.test(x)) && typeof expiresAt === "number" && [line, stop, vehicle].every((x) => typeof x === "string");
+      return [link, key].every((x) => typeof x === "string" && LINK.test(x)) && typeof expiresAt === "number" && [line, stop, leg].every((x) => typeof x === "string");
     });
   } catch {
     return [];
@@ -196,11 +199,17 @@ export async function sharingIsOn(): Promise<boolean | undefined> {
 }
 
 /**
- * Ends every link made here, as when the trip that they are for is over. One that the server didn't hear about stays
- * in the list, so that calling this again once there is a connection ends it. Otherwise it ends by itself.
+ * Ends the links kept here that `which` picks, or all of them. One that the server couldn't be told of stays, marked
+ * as over, so that it isn't offered any more and `endOver` can tell of it later.
  */
-export const endRides = async (store: KeyValue | null, now: number): Promise<boolean> =>
-  (await Promise.all(sharedRides(store, now).map((r) => endRide(r.key, store, now)))).every(Boolean);
+export async function endRides(store: KeyValue | null, now: number, which: (ride: Shared) => boolean = () => true): Promise<boolean> {
+  const mine = read(store).filter((r): r is Shared => !("mark" in r) && r.expiresAt > now && which(r));
+  if (!mine.length) return true;
+  const keys = new Set(mine.map((r) => r.key));
+  if (!mine.every((r) => r.over)) keep(store, read(store).map((r) => ("mark" in r || !keys.has(r.key) ? r : { ...r, over: true })));
+  return (await Promise.all(mine.map((r) => endRide(r.key, store, now)))).every(Boolean);
+}
+export const endOver = (store: KeyValue | null, now: number): Promise<boolean> => endRides(store, now, (r) => !!r.over);
 
 /** Seconds for which a vehicle is still shown after the server was last heard. */
 const SHOWN_FOR = 180;

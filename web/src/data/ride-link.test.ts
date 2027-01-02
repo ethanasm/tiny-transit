@@ -41,7 +41,7 @@ describe("sharing a ride", () => {
   it("keeps the key here, to end it with later", async () => {
     const store = memory();
     gives(201, { link: LINK, key: KEY, expiresAt: T + 7200 });
-    const shared = { link: LINK, key: KEY, expiresAt: T + 7200, line: "N", stop: "Powell", vehicle: N.vehicle };
+    const shared = { link: LINK, key: KEY, expiresAt: T + 7200, line: "N", stop: "Powell", leg: "" };
     expect(await shareRide(N, store, T)).toEqual(shared);
     expect(JSON.parse(calls[0]![1].body as string)).toEqual(N);
     expect(sharedRides(store, T)).toEqual([shared]);

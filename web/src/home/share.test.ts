@@ -8,9 +8,10 @@ const ride = { vehicle: "muni:5900", line: "22", direction: 1 as const, stop: "1
 
 let store: { values: Record<string, string>; getItem: (k: string) => string | null; setItem: (k: string, v: string) => void };
 let presses: Map<string, () => void>, calls: [string, string][], copied: string[], dialogs: string[], answer: (method: string) => Response | Promise<Response>;
-let share: RideShare, now: number;
+let share: RideShare, now: number, leg: string | undefined;
+const settled = () => new Promise((done) => setTimeout(done, 0));
 const act = (id: string, press: () => void) => (presses.set(id, press), `id="${id}"`);
-const nothing = { update: () => {}, pop: () => {}, copy: async () => {}, origin: "" };
+const nothing = { leg: () => leg, update: () => {}, pop: () => {}, copy: async () => {}, origin: "" };
 const html = (of: typeof ride | undefined = ride) => (presses = new Map(), share.html(of, true, act));
 const text = (of?: typeof ride) => html(of).replace(/<svg.*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 const press = async (id: string) => {
@@ -21,7 +22,7 @@ const press = async (id: string) => {
 const made = () => Response.json({ link: LINK, key: KEY, expiresAt: now + 7200 }, { status: 201 });
 
 beforeEach(() => {
-  now = T;
+  [now, leg] = [T, "trip 1"];
   const values: Record<string, string> = {};
   store = { values, getItem: (k) => values[k] ?? null, setItem: (k, v) => void (values[k] = v) };
   [calls, copied, dialogs] = [[], [], []];
@@ -55,12 +56,14 @@ describe("the sheet that shares a ride", () => {
 
   it("is for this ride alone, and needs its vehicle", async () => {
     await press("h-link");
-    expect(text({ ...ride, vehicle: "muni:1" })).toContain("Create ride link");
-    expect(text({ ...ride, stop: "Elsewhere" })).toContain("Create ride link");
-    // Without a connection the vehicle isn't known, but the link can still be ended.
+    // Without a connection there is no word of the vehicle, but the link can still be ended.
     expect(share.html(undefined, true, act)).toContain("Revoke link");
+    leg = "trip 2";
+    expect(text()).toContain("Create ride link");
+    leg = undefined;
+    expect(share.html(undefined, true, act)).not.toContain("<button");
     expect(share.html(undefined, false, act)).toContain("Start a trip before creating a link.");
-    now += 7200;
+    [now, leg] = [now + 7200, "trip 1"];
     expect(text()).toContain("Create ride link");
     expect(share.html(undefined, true, act)).not.toContain("<button");
   });
@@ -87,14 +90,14 @@ describe("the sheet that shares a ride", () => {
   it("offers no link whose ride has ended meanwhile", async () => {
     await press("h-link");
     answer = () => Response.json({ error: "ended" }, { status: 410 });
-    await share.check(ride);
+    await share.check();
     expect(text()).toContain("Create ride link");
     expect(sharedRides(store, now)).toEqual([]);
   });
 
   it("ends the links with the trip, also one that was still being made or that couldn't be kept", async () => {
     await press("h-link");
-    share.over();
+    share.over("trip 1");
     await new Promise((r) => setTimeout(r, 0));
     expect(calls.at(-1)).toEqual(["DELETE", KEY]);
     expect(text()).toContain("Create ride link");
@@ -102,7 +105,8 @@ describe("the sheet that shares a ride", () => {
     let done = (_: Response) => {};
     answer = (method) => method === "POST" ? new Promise((r) => (done = r)) : Response.json({ ended: true });
     await press("h-link");
-    share.over();
+    share.over("trip 1");
+    leg = undefined;
     const before = calls.length;
     done(made());
     await new Promise((r) => setTimeout(r, 0));
@@ -111,10 +115,51 @@ describe("the sheet that shares a ride", () => {
 
     answer = (method) => method === "POST" ? made() : Response.json({ ended: true });
     store.setItem = () => { throw new Error("quota"); };
+    leg = "trip 1";
     await press("h-link");
     expect(text()).toContain("Copy existing link");
-    share.over();
+    share.over("trip 1");
     expect(calls.at(-1)).toEqual(["DELETE", KEY]);
+    await settled();
+    await press("h-link");
+    calls = [];
+    share.away();
+    expect(calls).toEqual([["DELETE", KEY]]);
+  });
+
+  it("ends a link later when the server couldn't be told as the ride ended, and doesn't offer it", async () => {
+    await press("h-link");
+    answer = () => Promise.reject(new TypeError("offline"));
+    share.over("trip 1");
+    await settled();
+    expect(text()).toContain("Create ride link");
+    await share.retry();
+    answer = () => Response.json({ ended: true });
+    calls = [];
+    await share.retry();
+    await share.retry();
+    expect(calls).toEqual([["DELETE", KEY]]);
+
+    // The page was closed before it could, or the trip ended without it.
+    answer = (method) => method === "POST" ? made() : Response.json({ ended: true });
+    await press("h-link");
+    calls = [];
+    new RideShare({ ...nothing, store, now: () => now });
+    expect(calls).toEqual([]);
+    leg = undefined;
+    new RideShare({ ...nothing, store, now: () => now });
+    await settled();
+    expect(calls).toEqual([["DELETE", KEY]]);
+    expect(store.values["tiny-transit:shared-rides"]).toBe("[]");
+  });
+
+  it("leaves alone the link to the next ride, which another tab has made", async () => {
+    leg = "trip 2";
+    await press("h-link");
+    share.over("trip 1");
+    await settled();
+    expect(calls.map(([method]) => method)).toEqual(["POST"]);
+    expect(text()).toContain("Copy existing link");
   });
 
   it("shows the address where the browser won't copy it", async () => {
