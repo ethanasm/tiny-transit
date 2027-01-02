@@ -235,9 +235,12 @@ for (const size of ["phone", "desktop"] as const) test(`the list follows the map
   await expect(title(page)).not.toContainText("Nearby stops");
   const there = page.locator(".h-stop").first();
   expect(await there.innerText()).not.toBe(mine);
-  // No walk from where the rider isn't, and no time to leave.
-  await expect(page.locator(".h-groups .h-walk")).toHaveCount(0);
-  await expect(page.locator(".h-groups")).not.toContainText(/leave/i);
+  // The walk to each is the rider's, and not one from the middle of the map, which is around the corner.
+  const walks = page.locator(".h-groups .h-walk");
+  await expect(walks).toHaveCount(await page.locator(".h-groups .h-stop").count());
+  for (const walk of await walks.allInnerTexts()) expect(parseInt(walk)).toBeGreaterThan(8);
+  await expect(there).toHaveAccessibleName(/, \d+ minute walk$/);
+  await expect(page.locator(".h-groups")).toContainText(/leave (in|now)/i);
   const near = await title(page).innerText(), moved = await map(page);
   await there.click();
   await expect(title(page)).not.toContainText(near);
@@ -334,6 +337,17 @@ test("search offers the rider's own stops while the map is elsewhere", async ({ 
   await page.keyboard.press("Escape");
   await page.locator("#h-find").click();
   await expect(panel).not.toContainText("Haight St & Pierce St");
+});
+
+test("without the rider's location the list around the map has no walks", async ({ page }) => {
+  await open(page, { located: false, rows: false });
+  // Close enough for there to be a place in the middle.
+  await page.locator(".h-map").focus();
+  for (let n = 0; n < 3; n++) await page.keyboard.press("+");
+  await away(page);
+  await expect(page.locator(".h-row").first()).toBeVisible();
+  await expect(page.locator(".h-walk")).toHaveCount(0);
+  await expect(page.locator(".h-groups")).not.toContainText(/leave/i);
 });
 
 test("back from a departure's vehicle the home is the rider's again", async ({ page }) => {

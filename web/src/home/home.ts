@@ -113,8 +113,12 @@ function when(a: Arrival | undefined) {
   const { number, unit, clock: byClock } = large(a);
   return `<span class="h-when${byClock ? " clock" : ""}">${number}${unit && ` <small>${unit}</small>`}</span>`;
 }
-const walk = (minutes: number) => `<span class="h-walk">${icon("walk", 16)} ${Math.max(1, Math.round(minutes))} min</span>`;
-const walking = (minutes: number) => `${Math.max(1, Math.round(minutes))} minute walk`;
+const walk = (minutes?: number) => {
+  if (minutes === undefined) return "";
+  const all = Math.max(1, Math.round(minutes)), hours = Math.floor(all / 60);
+  return `<span class="h-walk">${icon("walk", 16)} ${hours ? `${hours} hr${all % 60 ? ` ${all % 60}` : ""}` : all}${hours && !(all % 60) ? "" : " min"}</span>`;
+};
+const walking = (minutes?: number) => minutes === undefined ? [] : [`${Math.max(1, Math.round(minutes))} minute walk`];
 const times = (row: Row, none: string) => row.times.length ? row.times.slice(0, 2).map(spoken).join(", then ") : none;
 const link = ({ text, href }: { text: string; href: string }) => `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(text)}</a>`;
 
@@ -269,7 +273,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   /** Every vehicle, with the trips that haven't begun. */
   const everything = () => [...fixes, ...(upcoming ?? []).map((t) => ({ ...t, x: 0, y: 0, angle: 0 }))] as Parameters<CityPlanner["nearby"]>[1];
   const leavesFrom = (stop: Named) => (a: Arrival) => !endsAt(a.destination.replace(/ via .*/i, ""), stop.name);
-  /** What leaves from around a place, with the walk to each when it's the rider's own. */
+  /** What leaves from around a place. The walks are the rider's, also to stops around another place. */
   function leavingFrom(at: Place, own: boolean) {
     const now = serverNow(), vehicles = everything(), near = city.nearby(at, vehicles, now, hiddenModes(services.hidden), true);
     const leaves = (stop: Named) => (a: Arrival) => services.shows(a) && leavesFrom(stop)(a);
@@ -279,7 +283,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       near.map((s) => ({ ...s, lines: s.lines.map((l) => ({ ...l, times: l.times.filter(leaves(s)) })) })),
       city.timetabled(near, muni, now).map((list, i) => list.filter(leaves(near[i]!))), fresh,
       (i) => city.board(near[i]!, vehicles, now).arrivals.filter(leaves(near[i]!)),
-    ).map((s) => ({ ...s, rows: own ? s.rows.map((r) => walked(s, r)) : s.rows }));
+    ).map((s) => ({ ...s, walk: own ? s.walk : walkTo(s), rows: s.rows.map((r) => walked(s, r)) }));
   }
   /** Works out the departures again. They change with the time, the feed and the place. */
   function recalculate() {
@@ -304,11 +308,19 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   }
   /** The walk to each line is the same for as long as the rider stays where they are. */
   let walks: { from: Place; to: ReturnType<CityPlanner["readyFrom"]> } | undefined;
+  function fromRider() {
+    if (me && walks?.from !== me) walks = { from: me, to: city.readyFrom(me) };
+    return me && walks!.to;
+  }
+  /** The rider's walk to a stop, as the list around them has it: that to its trains, where it has any. */
+  function walkTo(stop: ListedStop): number | undefined {
+    const trains = stop.rows.filter((r) => r.mode !== "bus"), to = fromRider();
+    const all = (trains.length ? trains : stop.rows).flatMap((r) => to?.(stop, r)?.walk ?? []);
+    return all.length ? Math.min(...all) : undefined;
+  }
   function walked(stop: Named, row: Row): Row {
     // Nobody sets off from a point that they only chose on the map.
-    if (!me || byHand) return row;
-    if (walks?.from !== me) walks = { from: me, to: city.readyFrom(me) };
-    return { ...row, ready: walks.to(stop, row) };
+    return byHand ? row : { ...row, ready: fromRider()?.(stop, row)?.ready };
   }
   /** A stop's lines on the free map, which has no times, without the services that are switched off. */
   const linesHere = (stop: Named) => linesOf(stop, city, network, fixes).filter(services.shows);
@@ -403,7 +415,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   function homeRows(stop: ListedStop): string {
     const at = byName(stop), id = `h-s-${at}`;
     return `<div class="h-group" id="h-g-${esc(at)}">
-      <button class="h-stop" ${act(id, () => go({ is: "both", stop }, id))} aria-label="${esc(`${stop.name}${looking ? "" : `, ${walking(stop.walk)}`}`)}"><span>${esc(stop.name)} ${icon("chevron", 14, 2.5)}</span>${looking ? "" : walk(stop.walk)}</button>
+      <button class="h-stop" ${act(id, () => go({ is: "both", stop }, id))} aria-label="${esc([stop.name, ...walking(stop.walk)].join(", "))}"><span>${esc(stop.name)} ${icon("chevron", 14, 2.5)}</span>${walk(stop.walk)}</button>
       ${stop.rows.map((row) => {
         const own = `h-r-${at}-${row.key}`;
         return `<button class="h-row" ${act(own, () => go({ is: "detail", stop, row }, own))} aria-label="${esc(describe(row))}">${badge(row)}<span class="h-copy"><span class="h-dest">${esc(row.sign)}</span><span class="h-sub">${esc(after(row))}</span></span>${when(row.times[0])}</button>`;
@@ -490,7 +502,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     if (!list.length) return "";
     return `<aside class="h-others"><h2>Other nearby stops</h2>${list.map((stop) => {
       const id = `h-o-${byName(stop)}`, [first] = stop.rows, lines = [...new Set(stop.rows.map((r) => r.line))];
-      return `<button class="h-other" ${act(id, () => go({ is: "both", stop }, id))} aria-label="${esc(`${stop.name}, ${looking ? "" : `${walking(stop.walk)}, `}${lines.join(", ")}`)}">${badge(first!)}<span>${esc(stop.name)}</span>${looking ? "" : walk(stop.walk)}${icon("chevron", 16, 2.4)}</button>`;
+      return `<button class="h-other" ${act(id, () => go({ is: "both", stop }, id))} aria-label="${esc([stop.name, ...walking(stop.walk), ...lines].join(", "))}">${badge(first!)}<span>${esc(stop.name)}</span>${walk(stop.walk)}${icon("chevron", 16, 2.4)}</button>`;
     }).join("")}</aside>`;
   }
 
