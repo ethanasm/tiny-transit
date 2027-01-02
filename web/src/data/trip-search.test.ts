@@ -7,7 +7,11 @@ class FakeWorker {
   ended = false;
   onmessage?: (event: { data: Answer }) => void;
   onerror?: () => void;
-  postMessage(message: Message) { this.got.push(message); }
+  onmessageerror?: () => void;
+  postMessage(message: Message) {
+    // As a browser does with what it can't copy.
+    this.got.push(structuredClone(message));
+  }
   terminate() { this.ended = true; }
   get questions() { return this.got.flatMap(m => "id" in m ? [m] : []); }
   /** Answers a question with the name of where it goes, as if that were its trips. */
@@ -64,13 +68,36 @@ it("passes on what went wrong with one question, and goes on", async () => {
   expect(workers).toHaveLength(1);
 });
 
-it("starts again after its thread broke, with the same buses and cancelled trips", async () => {
+it("hands new buses and cancelled trips to a thread that has started, which buses do", () => {
+  const { workers, search } = setUp();
+  const routes = [{ line: "49" }] as BusRoute[], more = [{ line: "7" }] as BusRoute[], cancelled = { expires: 1, trips: [] };
+  search.setCancelled(cancelled);
+  expect(workers).toHaveLength(0);
+  search.setBuses(routes);
+  search.setBuses(more);
+  search.setCancelled(null);
+  expect(workers).toHaveLength(1);
+  expect(workers[0]!.got).toEqual([{ kind: "buses", routes }, { kind: "cancelled", buses: cancelled }, { kind: "buses", routes: more }, { kind: "cancelled", buses: null }]);
+});
+
+it("rejects only the question that can't be sent", async () => {
+  const { workers, search, to } = setUp();
+  const first = to("Castro"), bad = search.ask("other", "journeys", { name: "", detail: "", x: 0, y: 0, no: () => {} } as Place, { name: "", detail: "", x: 9, y: 9 }, [], 0);
+  const last = to("Home", "commute"), worker = workers[0]!;
+  worker.answer();
+  await expect(bad).rejects.toThrow("could not be cloned");
+  worker.answer();
+  expect(await Promise.all([first, last])).toEqual([["Castro"], ["Home"]]);
+  expect(workers).toHaveLength(1);
+});
+
+for (const broke of ["onerror", "onmessageerror"] as const) it(`starts again after its thread broke (${broke}), with the same buses and cancelled trips`, async () => {
   const { workers, search, to } = setUp();
   const routes = [{ line: "49" }] as BusRoute[], cancelled = { expires: 1, trips: [] };
   search.setBuses(routes);
   search.setCancelled(cancelled);
   const asked = [to("Castro"), to("Home", "commute")];
-  workers[0]!.onerror!();
+  workers[0]![broke]!();
   for (const question of asked) await expect(question).rejects.toThrow("stopped");
   expect(workers[0]!.ended).toBe(true);
   const again = to("Castro");
@@ -93,4 +120,7 @@ it("gives up what was asked when it is stopped", async () => {
   search.stop();
   expect(await Promise.all(asked)).toEqual([undefined, undefined]);
   expect(workers[0]!.ended).toBe(true);
+  const again = to("Powell");
+  workers[1]!.answer();
+  expect(await again).toEqual(["Powell"]);
 });

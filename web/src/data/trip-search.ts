@@ -42,12 +42,22 @@ export function tripSearch(spawn: () => Worker = start) {
 
   function next() {
     if (running) return;
-    running = waiting.shift();
-    if (!running) return;
+    const asked = waiting.shift();
+    if (!asked) return;
+    let thread: Worker;
     try {
-      open().postMessage(running.question);
+      thread = open();
     } catch (error) {
-      close(error instanceof Error ? error : new Error(String(error)));
+      asked.reject(error as Error);
+      return close(error as Error);
+    }
+    try {
+      thread.postMessage(asked.question);
+      running = asked;
+    } catch (error) {
+      // Something in it can't be sent, which says nothing about the others.
+      asked.reject(error as Error);
+      next();
     }
   }
 
@@ -65,8 +75,9 @@ export function tripSearch(spawn: () => Worker = start) {
       if (worker) return worker.postMessage({ kind: "buses", routes } satisfies Message);
       try {
         open();
-      } catch {
-        // The first question says so.
+      } catch (error) {
+        // The first question tries again, and says so.
+        close(error as Error);
       }
     },
     /** As with each answer of the feed, null when it names none. */

@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 /** Where the dev server has the shared package. */
 const SHARED = `/@fs${resolve(import.meta.dirname, "../../shared")}`;
 
-test("gives the planner's own trips from another thread, and only the last of two quick searches", async ({ page }) => {
+test("gives the planner's own trips from another thread, only the last of two quick searches, and goes on after one that fails", async ({ page }) => {
   await page.goto("/terms.html");
   const found = await page.evaluate(async shared => {
     const load = (path: string) => import(path);
@@ -22,13 +22,26 @@ test("gives the planner's own trips from another thread, and only the last of tw
     search.setBuses(routes);
     const first = search.ask("trip", "journeys", from, zoo, vehicles, now), second = search.ask("trip", "journeys", from, to, vehicles, now);
     const theirs = [await first, await second];
-    search.stop();
 
     planner.setBuses(routes);
     planner.setTimetable((await load(`${shared}/data/city-timetable.json?import`)).default);
-    return { theirs, mine: planner.journeys(from, to, vehicles, now) };
+    const mine = [planner.journeys(from, to, vehicles, now)];
+
+    // Without the buses that only the timetable has, which Muni says aren't coming.
+    const { scheduledTrips } = await load(`${shared}/src/city-timetable.ts`) as typeof import("../../shared/src/city-timetable");
+    const cancelled = { expires: now + 600, trips: scheduledTrips(now, now + 7200).map(({ run, at }) => ({ line: run.line, direction: run.direction, start: at[0]!, end: at.at(-1)! })) };
+    search.setCancelled(cancelled);
+    const broken = await search.ask("trip", "journeys", null as never, to, vehicles, now).catch(String);
+    theirs.push(await search.ask("trip", "journeys", from, to, vehicles, now));
+    planner.setCancelled(cancelled);
+    mine.push(planner.journeys(from, to, vehicles, now));
+    search.stop();
+    return { theirs, mine, broken };
   }, SHARED);
-  expect(found.theirs[0]).toBeUndefined();
-  expect(found.theirs[1]).toEqual(found.mine);
-  expect(found.mine.some(trip => trip.legs.some(leg => leg.mode === "bus"))).toBe(true);
+  const [dropped, all, fewer] = found.theirs;
+  expect(dropped).toBeUndefined();
+  expect([all, fewer]).toEqual(found.mine);
+  expect(all!.some(trip => trip.legs.some(leg => leg.mode === "bus"))).toBe(true);
+  expect(fewer).not.toEqual(all);
+  expect(found.broken).toContain("Error");
 });
