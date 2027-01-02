@@ -1,15 +1,12 @@
 // Updates for an All SF trip on the Lock Screen while the phone is locked, sent by the Worker
-// (worker/src/trip-push.ts). Not available yet, so nothing here runs and nothing leaves the phone.
-//
-// To make them available:
-// 1. Switch the Worker on (worker/README.md, "Trip updates").
-// 2. Set `available` to true. The new home asks the rider at each trip, and keeps the answer under `ActivityPush.key`.
+// (worker/src/trip-push.ts) while TRIP_UPDATES is on there. The new home asks the rider at each trip, and keeps the
+// answer under `ActivityPush.key`. Without a yes nothing here runs and nothing leaves the phone.
 import ActivityKit
 import Foundation
 import UIKit
 
 enum ActivityPush {
-  static let available = false
+  static let available = true
   /// Whether the rider asked for updates.
   static let key = "tripUpdates"
   /// Whether riders are asked. `-tripUpdatesShown 1` shows the question for pictures, and sends nothing.
@@ -54,7 +51,7 @@ struct UpdatedTrip: Encodable, Equatable, Sendable {
 
   /// nil for a trip that the Worker doesn't follow: one by bus, or with no ride.
   init?(trip: CityPlanner.Trip, progress: TripProgress, clock: ServerClock, styles: [String: LineInfo]) {
-    guard !trip.rides.isEmpty, !trip.rides.contains(where: { $0.mode == "bus" }) else { return nil }
+    guard Self.covers(trip) else { return nil }
     legs = trip.legs.map(Leg.init)
     (step, aboard, on, underway) = (progress.step, progress.aboard, progress.sure, progress.underway)
     // A change can be to another line that goes there too, so every train's.
@@ -65,6 +62,9 @@ struct UpdatedTrip: Encodable, Equatable, Sendable {
     })
     skew = clock.date(forServerTime: 0).timeIntervalSince1970.rounded()
   }
+
+  /// The Worker follows trips by train only, so riders are asked about no other.
+  static func covers(_ trip: CityPlanner.Trip) -> Bool { !trip.rides.isEmpty && !trip.rides.contains { $0.mode == "bus" } }
 
   /// Only the phone knows how the last walk goes.
   private func lastWalkEnds(as other: Self) -> Bool {

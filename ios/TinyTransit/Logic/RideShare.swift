@@ -1,5 +1,5 @@
 // "Watch My Train": one link to the ride that a trip under way is on, to make, copy, look at and end. The server is in
-// worker/src/share.ts, switched off, and the website's own in web/src/home/share.ts. A link opens /r#<link> there.
+// worker/src/share.ts, and the website's own in web/src/home/share.ts. A link opens /r#<link> there.
 import Foundation
 import Observation
 

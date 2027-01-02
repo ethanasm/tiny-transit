@@ -258,7 +258,7 @@ Release. Pass launch arguments in the scheme or with `simctl launch`.
 |:--|:--|
 | `-allSF 1` or `-allSF 0` | Start on All SF or Market Street explicitly |
 | `-home phone`, `-home old` | All SF's first screen: the new one, with a stop and one way from it, or the one before it. Without either, the new one shows unless "New home screen" is off in the map menu. Recorded data always has the old one |
-| `-tripUpdatesShown 1` | On the new home, ask about trip updates as a trip starts. Sends nothing, as updates themselves stay off |
+| `-tripUpdatesShown 1` | On the new home, ask about trip updates as a trip starts. Needed only where `ActivityPush.available` is false |
 | `-phoneTrip "<hex>"` | On the new home, take up this kept trip (`KeptTrip` as JSON, in hex between angle brackets), as after closing the app on the way |
 | `-fixture recorded` | Replay the recorded corridor snapshot on Market Street (like the page's `?fixture=1`) |
 | `-fixture sample` | The hand-placed Market Street sample |
@@ -373,13 +373,11 @@ and denied on a signed device.
 
 ### Updates while the phone is locked
 
-Built and switched off: `ActivityPush.available` is false, so the app asks for no push token and sends nothing.
-With it on, and with the rider's yes (`ActivityPush.key` in the defaults, which the trip's own question sets), `TripUpdates` gives the
+With the rider's yes (`ActivityPush.key` in the defaults, which the trip's own question sets), `TripUpdates` gives the
 Worker the activity's token and the trip: its stations, lines and times, never where it starts or ends. The Worker
 then sends the same card that `CityActivity` makes ([Trip updates](../worker/README.md#trip-updates)). The card fills in
-the destination by itself, and it stays right when no update arrives. All SF trips by train only.
+the destination by itself, and it stays right when no update arrives. All SF trips by train only, and the app asks about no other.
 
 The App ID allows Push Notifications, and `TinyTransit.entitlements` asks for them with `aps-environment`. It says
 `development`, for Apple's test server and builds from Xcode; the App Store export changes that to `production`, which a dry run
-of `testflight.yml` checks. What is left is the maintainer's yes, the change to the
-privacy policy, and the steps at the top of `ActivityPush.swift`.
+of `testflight.yml` checks. `TRIP_UPDATES` switches the Worker's side off, and the app then goes on without updates.
