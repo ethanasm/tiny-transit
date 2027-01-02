@@ -133,7 +133,8 @@ struct PhoneSheets: View {
           PhoneCredits(all: credits)
         }
       }
-      .padding(.bottom, max(8, safe.bottom - 10))
+      // On the phone as high as the rule over the third stop, so that there aren't two.
+      .padding(.bottom, max(8, form == .phone ? safe.bottom : safe.bottom - 10))
     }
   }
 

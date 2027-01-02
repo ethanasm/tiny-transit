@@ -289,11 +289,12 @@ final class PhoneMarksView: UIView {
     let color = UIColor(Color(hex: route.color)).cgColor
     let near = bounds.insetBy(dx: -40, dy: -40)
     let pin = map.pin.map { camera.screen($0.at.x, $0.at.y) }
-    let stops = PhoneMarks.spaced(route.stops.map { camera.screen($0.x, $0.y) }.filter(near.contains), apart: map.oneWay ? 24 : 15)
+    var stops = PhoneMarks.spaced(route.stops.map { camera.screen($0.x, $0.y) }.filter(near.contains), apart: map.oneWay ? 24 : 15)
     if map.oneWay {
       for path in route.paths {
         let points = path.map { camera.screen($0.x, $0.y) }
-        for (at, angle) in PhoneMarks.arrows(points, every: 64, avoiding: stops + (pin.map { [$0] } ?? [])) where near.contains(at) {
+        for (at, angle) in PhoneMarks.arrows(points, every: 64, avoiding: pin.map { [$0] } ?? []) where near.contains(at) {
+          stops.removeAll { hypot($0.x - at.x, $0.y - at.y) < 14 }
           ctx.saveGState()
           ctx.translateBy(x: at.x, y: at.y)
           ctx.rotate(by: angle)
