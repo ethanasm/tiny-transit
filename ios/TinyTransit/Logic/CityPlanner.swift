@@ -394,14 +394,6 @@ actor CityPlanner {
     return try call("trips", [from.object, to.object, reports(vehicles), now, hidden.excludedModes, known] + keep)
   }
 
-  /// What a saved commute's row on the home goes by: with Muni's buses, and its own preferences.
-  func trips(for commute: Commute, from: Place, to: Place, vehicles: [CitySnapshot.Vehicle], now: Double, hidden: HiddenAgencies = [],
-             stale: Snapshot.Stale? = nil, keeping kept: Trip? = nil) throws -> [Trip] {
-    let keep: Any = try kept.map { try object($0) } ?? NSNull()
-    let all: [Trip] = try call("journeys", [from.object, to.object, reports(vehicles, includeBuses: true), now, left(out: commute.avoid, hidden),
-                                            working(vehicles, now: now, stale: stale), keep, leaveAfter(commute, now: now) ?? now])
-    return commute.direct == true ? Self.directFirst(all) : all
-  }
   /// The best stay first within each.
   static func directFirst(_ trips: [Trip]) -> [Trip] { trips.filter { $0.rides.count < 2 } + trips.filter { $0.rides.count > 1 } }
   private func left(out avoid: [String], _ hidden: HiddenAgencies) -> [String] { avoid + hidden.hiddenModes.filter { !avoid.contains($0) } }

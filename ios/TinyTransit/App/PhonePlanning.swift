@@ -88,12 +88,14 @@ final class PhonePlanning {
   var choosing = false
   /// They have chosen the start themselves, or taken it out.
   private var startChosen = false
+  /// A commute waits for the place that it starts from. Also once the phone has found where it is.
+  private var needsStart = false
 
   // MARK: - Around the pages
 
   func begin(here: Place?) {
     ask = Ask(from: here)
-    (hint, waiting, startChosen, found, failed, open, returned) = ("", false, false, nil, nil, nil, nil)
+    (hint, waiting, startChosen, needsStart, found, failed, open, returned) = ("", false, false, false, nil, nil, nil, nil)
     steps = [Step(page: .plan, origin: "")]
   }
 
@@ -101,7 +103,7 @@ final class PhonePlanning {
   func begin(_ commute: Commute, to: Place, pair: CityJourney.Pair?, after: Double?) {
     begin(here: nil)
     ask = Ask(from: pair?.from, to: to, commute: commute, after: after)
-    if pair != nil { (steps, startChosen) = ([Step(page: .trips, origin: "")], true) }
+    if pair == nil { needsStart = true } else { (steps, startChosen) = ([Step(page: .trips, origin: "")], true) }
   }
 
   func close() {
@@ -129,16 +131,18 @@ final class PhonePlanning {
   // MARK: - What to look for
 
   func set(from: Place, to: Place) {
+    // Where the rider is stays the same end as they move.
+    func same(_ a: Place, _ b: Place?) -> Bool { a == b || (a.isLocation && b?.isLocation == true) }
     // A commute that had no start yet has all it needs now.
-    let complete = page == .plan && ask.commute != nil && ask.from == nil && ask.to == to
+    let complete = needsStart && page == .plan && same(to, ask.to)
     // Between other places it isn't that commute any more.
-    if !complete, from != ask.from || to != ask.to { (ask.commute, ask.after) = (nil, nil) }
-    (ask.from, ask.to, hint, waiting, startChosen) = (from, to, "", false, true)
+    if !same(to, ask.to) || !(complete || same(from, ask.from)) { (ask.commute, ask.after) = (nil, nil) }
+    (ask.from, ask.to, hint, waiting, startChosen, needsStart) = (from, to, "", false, true, false)
     if complete { go(.trips, from: "find") }
   }
 
   func swap() {
-    (ask.from, ask.to, hint, waiting, startChosen) = (ask.to, ask.from, "", false, true)
+    (ask.from, ask.to, hint, waiting, startChosen, needsStart) = (ask.to, ask.from, "", false, true, false)
   }
 
   func show(_ kind: TripKind) { ask.kind = kind }

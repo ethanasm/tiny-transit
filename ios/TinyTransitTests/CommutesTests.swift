@@ -179,17 +179,53 @@ struct CommutesTests {
     #expect(planning.page == .trips && planning.ask.later(than: known.now) == nil && planning.ask.commute == work)
   }
 
-  @Test @MainActor func saysWhenToLeaveAfterUntilThen() async throws {
-    // The clock at 1000 is 4:16 in the afternoon.
-    let work = Commute(id: "1", name: "Work", from: .here, to: ferry, after: 17 * 60)
-    let known = try await knowing(church), journey = CityJourney()
-    let to = try #require(await PhoneCommutes(planner: CityPlanner(), store: UserDefaults.standard).end(of: work))
-    let pair = CityJourney.Pair(from: try #require(known.here), to: to)
-    journey.plan(pair, commute: work)
-    await journey.refresh(stop: nil, vehicles: known.vehicles, now: known.now)
-    #expect(journey.after == 3600)
-    journey.plan(pair)
-    #expect(journey.after == nil)
+  @Test @MainActor func keepsToItsPreferencesFromAStartChosenLate() async throws {
+    let work = Commute(id: "1", name: "Work", from: .here, to: ferry, avoid: ["metro"], after: 17 * 60)
+    let known = try await knowing(church), here = try #require(known.here), planning = PhonePlanning(), planner = CityPlanner()
+    let to = try #require(await PhoneCommutes(planner: planner, store: UserDefaults.standard).end(of: work))
+    let moved = CityPlanner.Place(name: here.name, detail: "", x: here.x + 9, y: here.y), other = CityPlanner.Place(name: "Elsewhere", detail: "", x: here.x + 20, y: here.y)
+    // The phone is found while the search is open.
+    for start in [here, moved, other] {
+      planning.begin(work, to: to, pair: nil, after: 3600)
+      planning.located(here, problem: nil, now: 1000)
+      #expect(planning.page == .plan && planning.ask.from == here)
+      planning.set(from: start, to: to)
+      #expect(planning.page == .trips && planning.ask.commute == work && planning.ask.after == 3600)
+    }
+    // Later on, where the rider is now is no other start, and another place is.
+    planning.begin(work, to: to, pair: .init(from: here, to: to), after: 3600)
+    planning.edit()
+    planning.set(from: moved, to: to)
+    #expect(planning.page == .plan && planning.ask.commute == work)
+    planning.set(from: other, to: to)
+    #expect(planning.page == .plan && planning.ask.commute == nil && planning.ask.after == nil)
+  }
+
+  @Test @MainActor func leavesOutWhatTheCommuteAvoids() async throws {
+    let known = try await knowing(church), here = try #require(known.here), planner = CityPlanner()
+    try await planner.setRailTimetable()
+    let any = Commute(id: "1", name: "Work", from: .here, to: ferry)
+    let without = Commute(id: "1", name: "Work", from: .here, to: ferry, avoid: ["metro"])
+    let to = try #require(await PhoneCommutes(planner: planner, store: UserDefaults.standard).end(of: any))
+    // Tuesday, January 5, 2027, 9:00 AM.
+    let time = TripTime(mode: .leave, at: 1_799_168_400)
+    for timed in [false, true] {
+      let now = timed ? time.at - 3600 : known.now
+      func metro(_ commute: Commute) async throws -> Bool {
+        let planning = PhonePlanning()
+        planning.begin(commute, to: to, pair: .init(from: here, to: to), after: nil)
+        if timed {
+          planning.openTime(from: "time", now: now)
+          planning.draft = TripTimeDraft(time, now: now)
+          planning.applyTime(here: here, problem: nil, now: now)
+        }
+        #expect(planning.page == .trips && planning.ask.commute == commute)
+        await planning.refresh(planner, .init(vehicles: timed ? [] : known.vehicles, now: now, stale: nil, hidden: [], off: [], here: here))
+        return try #require(planning.trips(now: now)).trips.contains { $0.rides.contains { $0.mode == "metro" } }
+      }
+      let usual = try await metro(any), avoided = try await metro(without)
+      #expect(usual && !avoided, "\(timed ? "timed" : "now")")
+    }
   }
 
   @Test @MainActor func leavesOutWhatTheRiderHasHidden() async throws {
