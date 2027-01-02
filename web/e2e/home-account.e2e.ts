@@ -319,10 +319,14 @@ for (const [button, call, after] of [["Sign out", "POST /api/auth/sign-out", "Ne
     await account(page);
     await press(page, button);
     if (button === "Delete account") await expect(dialog(page)).toContainText("Your web subscription is canceled at once");
+    await expect(dialog(page)).not.toContainText("ride links");
     await press(dialog(page), "Keep account");
     await expect(page.getByRole("button", { name: button })).toBeFocused();
     expect(state.calls).not.toContain(call);
+    // A ride that they shared from here ends with it.
+    await page.evaluate((expiresAt) => localStorage.setItem("tiny-transit:shared-rides", JSON.stringify([{ link: "l".repeat(22), key: "k".repeat(22), expiresAt, line: "N", stop: "Powell", leg: "1" }])), Math.floor(Date.now() / 1000) + 7200);
     await press(page, button);
+    await expect(dialog(page)).toContainText("Active ride links will end.");
     state.account = guest;
     await Promise.all([page.waitForEvent("load"), press(dialog(page), button === "Delete account" ? "Delete permanently" : "Continue")]);
     expect(state.calls).toContain(call);

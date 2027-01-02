@@ -313,7 +313,7 @@ test("shares the ride while sharing is on, and ends the link with the trip", asy
   await expect(title(page)).toHaveText("Watch My Train");
   await page.getByRole("button", { name: "Create ride link" }).press("Enter");
   await expect(page.getByRole("button", { name: "Copy existing link" })).toBeFocused();
-  await expect(page.locator(".s-share")).toContainText(/Sharing to 16th St & Mission St · Ends by \d+:\d\d/);
+  await expect(page.locator(".s-share")).toContainText("Sharing to 16th St & Mission St · Ends by 10:31 AM");
   expect(JSON.parse(asked.find((a) => a.startsWith("{"))!)).toMatchObject({ vehicle: bus.vehicleId, line: "22", stop: "16th St & Mission St" });
   await press(page, "Copy existing link");
   await expect(page.getByRole("status")).toHaveText("Link copied");
