@@ -263,7 +263,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   /** The walk to each line is the same for as long as the rider stays where they are. */
   let walks: { from: Place; to: ReturnType<CityPlanner["readyFrom"]> } | undefined;
   function walked(stop: Named, row: Row): Row {
-    if (!me) return row;
+    // Nobody sets off from a point that they only chose on the map.
+    if (!me || byHand) return row;
     if (walks?.from !== me) walks = { from: me, to: city.readyFrom(me) };
     return { ...row, ready: walks.to(stop, row) };
   }

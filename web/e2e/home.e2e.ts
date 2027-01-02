@@ -440,6 +440,22 @@ test("an elevator is only said to work when BART says so", async ({ page }) => {
   }
 });
 
+test("says when to leave from where the rider is, not from a point chosen on the map", async ({ page, context }) => {
+  await open(page, { located: false, rows: false });
+  await page.getByRole("button", { name: "Center on my location" }).click();
+  await page.getByRole("button", { name: "Choose a stop instead" }).click();
+  await page.getByRole("button", { name: /Choose a point on the map/ }).click();
+  await page.getByRole("button", { name: "Use this point" }).click();
+  const leave = page.locator(".h-sub", { hasText: /leave (in|now)/i });
+  await expect(page.locator(".h-row").first()).toBeVisible();
+  await expect(leave).toHaveCount(0);
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 37.77145, longitude: -122.434 });
+  await page.getByRole("button", { name: "Center on my location" }).click();
+  await page.getByRole("button", { name: "Allow while using" }).click();
+  await expect(leave.first()).toBeVisible();
+});
+
 test("without live times it says so, and a stop has its timetable", async ({ page }) => {
   await open(page, { feed: false, rows: false });
   await expect(page.locator(".h-empty")).toContainText("Live departures are unavailable right now");
