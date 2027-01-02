@@ -316,6 +316,44 @@ struct PhoneHomeTests {
     }
   }
 
+  @Test func aMapThatCameCloserOverALoweredSheetGoesBack() {
+    let layout = PhoneLayout(screen: size, safeTop: 59), room = layout.uncovered(over: layout.home)
+    let low = layout.lowered(layout.map, over: 110, fills: true), other = layout.lowered(layout.map, over: 118, fills: true)
+    for scale in [0.284, 0.5] {
+      var up = CityCamera()
+      up.resize(size)
+      up.cover(layout.map)
+      up.zoom(scale / up.scale)
+      var down = up
+      down.keepCover(low)
+      // What the list is about is where it was, until the rider moves the map.
+      let middle = CGPoint(x: room.midX, y: room.midY), was = up.world(middle), now = down.raised.world(middle)
+      #expect(down.scale > up.scale && abs(now.x - was.x) < 0.01 && abs(now.y - was.y) < 0.01 && down.raised.isWhole == up.isWhole)
+      var moved = down
+      moved.pan(CGPoint(x: -30, y: 0))
+      #expect(moved.raised == moved)
+      // A stop at the side that it took out of view comes back into it, and the map still goes back.
+      let open = layout.open(over: 110)
+      down.keepInView(.init(x: 309, y: 540), in: open)
+      #expect(open.insetBy(dx: -1, dy: -1).contains(down.screen(309, 540)))
+      down.keepCover(layout.map)
+      #expect(down.scale == up.scale && down.centre == up.centre)
+      // Zoomed out again by the rider, it stays so when the strip has another height, twice too.
+      moved.zoom(0.001)
+      for next in [other, low] { moved.keepCover(next) }
+      #expect(moved.isWhole)
+    }
+    // Opened over the strip, it goes back to where it opens.
+    var opened = CityCamera(), usual = CityCamera()
+    opened.resize(size)
+    usual.resize(size)
+    opened.open(low, at: nil, in: room)
+    usual.open(layout.map, at: nil, in: room)
+    #expect(opened.scale > usual.scale)
+    opened.keepCover(layout.map)
+    #expect(opened.scale == usual.scale && opened.centre == usual.centre)
+  }
+
   @Test func aListScrollsInItsTallestSheet() {
     #expect(SheetSnaps(peek: 110, half: 440, full: 760).grows(at: .half) && !SheetSnaps(peek: 110, half: 440, full: 760).grows(at: .full))
     // A small phone's home with a commute is as tall as it gets, and so is an open stop.

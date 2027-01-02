@@ -282,7 +282,7 @@ struct AllSFView: View {
   /// The same beside the phone's home, for its sheet as it opens.
   private var homeMap: CGRect { phoneLayout.uncovered(over: phoneLayout.home) }
   /// What the map has in the middle beside the list.
-  private var aimed: CityPlanner.Point { state.camera.world(listMiddle) }
+  private var aimed: CityPlanner.Point { state.camera.raised.world(listMiddle) }
   /// Nothing is open but the map and its list.
   private var browsing: Bool { phase == .active && !guest && fixture == nil && rail != nil && !focused && !planShown && state.vehicleID == nil }
   /// The list has no place to be about: neither the rider's nor one they moved the map to.
@@ -333,9 +333,9 @@ struct AllSFView: View {
         guard browsing, state.camera.size != .zero, (try? await Task.sleep(for: .milliseconds(200))) != nil else { return }
         // The whole city has nobody in its middle, so the list is the rider's again. Without a location it is about the
         // middle all the same, as an iPad on its side can open with all of the city in view.
-        if phone, state.camera == state.homeOpened || (state.camera.isWhole && journey.location.place != nil) { return journey.lookAtRider(middle: aimed) }
+        if phone, state.camera == state.homeOpened || (state.camera.raised.isWhole && journey.location.place != nil) { return journey.lookAtRider(middle: aimed) }
         guard phone || state.camera != held else { return }
-        await journey.mapRested(at: aimed, scale: state.camera.scale)
+        await journey.mapRested(at: aimed, scale: state.camera.raised.scale)
         // The map is where the rider put it, also once their location is in.
         if journey.look.place != nil { nearbyFramed = true }
       }
@@ -429,7 +429,9 @@ struct AllSFView: View {
       map
       // With the whole city in view, its place can be elsewhere.
       if looking, !guest, kind == .home, phone ? phoneShown && flow.isHome && journey.look.isSettled(at: aimed) : state.camera != held || journey.look.isSettled(at: aimed) {
-        AimMark().position(x: mapStart + listMiddle.x, y: listMiddle.y)
+        // At the list's middle, but on a map that came closer as the sheet went down.
+        let at = state.camera.screen(aimed.x, aimed.y)
+        AimMark().position(x: mapStart + at.x, y: at.y)
       }
       if guest, free.page == .manual { AimMark().position(x: mapStart + tallMap.midX, y: tallMap.midY) }
       if book != nil { Theme.surface.frame(width: mapStart, height: screen.height) }
@@ -943,6 +945,10 @@ struct AllSFView: View {
   }
 
   private func zoom(_ factor: Double) {
+    if phone, atPhoneHome, state.camera.raised.scale != state.camera.scale {
+      // The place that the list is about comes to its middle again.
+      return state.camera.focus([aimed], in: homeMap, maxScale: state.camera.scale * factor)
+    }
     if phone { return state.camera.zoom(factor, at: (guest ? free.isHome : phoneShown && flow.isHome) ? listMiddle : CGPoint(x: tallMap.midX, y: tallMap.midY)) }
     // The place that the list is about stays at the ring, and comes back there from a view of the whole city.
     if nearbyListed, let place = journey.look.settled, state.camera == held || journey.look.isSettled(at: aimed) {
@@ -982,7 +988,7 @@ struct AllSFView: View {
   /// A trip's map has its own, as its sheet has another height than the home's.
   private var phoneCover: CityCover {
     let map = tripShown || planShown ? phoneLayout.tripMap(over: tallSheetHeight) : phoneLayout.map
-    return phoneLow ? phoneLayout.lowered(map, over: phoneSheetHeight, fills: !tripShown && !planShown) : map
+    return phoneLow ? phoneLayout.lowered(map, over: phoneSheetHeight, fills: !tripShown && !planShown && !(guest && free.page == .manual)) : map
   }
   private var homeCover: CityCover { homeLow && phoneLayout.form != .side ? phoneLayout.lowered(phoneLayout.map, over: max(phoneStrip, 80), fills: true) : phoneLayout.map }
   /// Under the other buttons. Beside a page it has a corner of its own.
@@ -1418,8 +1424,8 @@ struct AllSFView: View {
   private func keepStopOpen() {
     guard let stop = state.selected else { return }
     let open = phoneLayout.open(over: phoneSheetHeight)
-    guard phoneHeight > 0, !open.contains(state.camera.screen(stop.x, stop.y)) else { return }
-    state.camera.focus([.init(x: stop.x, y: stop.y)], in: open, maxScale: state.camera.scale)
+    guard phoneHeight > 0 else { return }
+    state.camera.keepInView(.init(x: stop.x, y: stop.y), in: open)
   }
 
   /// With a stop open, those that its rows have times of.
@@ -2026,7 +2032,7 @@ struct AllSFView: View {
   private func keepFreeOpen() {
     guard phoneHeight > 0, !state.following, let point = free.stop?.point ?? freeVehicle.map({ CityPlanner.Point(x: $0.x, y: $0.y) }) else { return }
     let open = phoneLayout.open(over: phoneSheetHeight)
-    if !open.contains(state.camera.screen(point.x, point.y)) { state.camera.focus([point], in: open, maxScale: state.camera.scale) }
+    state.camera.keepInView(point, in: open)
   }
 
   private func locateFree() {
