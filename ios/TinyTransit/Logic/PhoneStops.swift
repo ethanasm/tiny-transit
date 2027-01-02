@@ -137,9 +137,6 @@ struct PhoneRow: Sendable, Identifiable, Equatable {
     var right: String { arrival.tone == .scheduled ? "Scheduled" : Time(arrival).text }
   }
   var listed: [Listed] { times.map(Listed.init) }
-
-  /// The vehicle behind the large time, for the map.
-  var vehicle: String? { times.first.flatMap { $0.id.isEmpty ? nil : $0.id } }
 }
 
 /// "9:48 AM", in San Francisco.
@@ -464,11 +461,13 @@ struct PhoneLayout: Equatable, Sendable {
       let height = form == .tall ? roof + 30 : screen.height, art = CityCamera.extent.height
       let scale = min(mapWidth / (form == .tall ? 1340 : 1308), max(mapWidth / 1448, height / art))
       let edge = max(0, height - art * scale)
-      return CityCover(area: CGRect(x: 0, y: edge, width: mapWidth, height: height - edge), span: mapWidth / scale, middle: 724)
+      return CityCover(area: CGRect(x: 0, y: edge, width: mapWidth, height: height - edge), span: mapWidth / scale, middle: 724,
+                       window: screen)
     }
     // The top edge of the city's art is the map's, under the search. San Francisco is a little left of its middle.
     let edge = min(top + 24, screen.height * 0.46 - 302)
-    return CityCover(area: CGRect(x: 0, y: edge, width: screen.width, height: max(1, screen.height - home - edge)), span: CityCamera.extent.width, middle: 750)
+    return CityCover(area: CGRect(x: 0, y: edge, width: screen.width, height: max(1, screen.height - home - edge)), span: CityCamera.extent.width, middle: 750,
+                     window: screen)
   }
   /// What a sheet of this height leaves to show a stop in, clear of the search.
   func open(over height: Double) -> CGRect {

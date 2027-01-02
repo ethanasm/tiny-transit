@@ -142,7 +142,7 @@ export class CityArt {
   }
 }
 
-export function clipCity(ctx: CanvasRenderingContext2D, cam: SfCamera) {
+export function clipCity(ctx: CanvasRenderingContext2D, cam: CityView) {
   ctx.beginPath();
   for (const { x0, y0, x1, y1 } of SF_DRAWN.rects) {
     ctx.rect(cam.ox + x0 * cam.scale, cam.oy + y0 * cam.scale, (x1 - x0) * cam.scale, (y1 - y0) * cam.scale);

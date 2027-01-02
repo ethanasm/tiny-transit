@@ -217,7 +217,7 @@ test("without a subscription nothing of the display is left, and it carries on w
   await expect(heading(page)).toBeFocused();
   await expect(page.locator(".b-face")).not.toContainText("Embarcadero");
   await expect(page.locator(".b-face")).toHaveCSS("background-color", "rgb(13, 24, 45)");
-  await expect(page.locator(".h-vehicle")).toHaveCount(0);
+  await expect(page.locator(".h-live")).toHaveAttribute("data-vehicles", "0");
   server.answer = 200;
   await readNow(page);
   await expect(heading(page)).toHaveText("Embarcadero");
@@ -231,7 +231,7 @@ test("a display that was revoked forgets its view, and can be paired again", asy
   await readNow(page);
   await expect(heading(page)).toHaveText("Display disconnected");
   expect(await page.evaluate(() => [localStorage.getItem("tiny-transit:board"), localStorage.getItem("tiny-transit:board-view")])).toEqual([null, '{"weather":true,"dim":true}']);
-  await expect(page.locator(".h-vehicle")).toHaveCount(0);
+  await expect(page.locator(".h-live")).toHaveAttribute("data-vehicles", "0");
   server.answer = 200;
   await press(page, "Pair again");
   await expect(heading(page)).toHaveText("Pair Metro Board");
@@ -326,7 +326,9 @@ test("a subscriber picks the stop, the forecast and the map's view, and finds th
   await page.getByRole("switch", { name: "Weather forecast" }).check();
   const middle = page.locator(".h-map");
   await middle.hover();
-  await page.mouse.wheel(0, -600);
+  await page.keyboard.down("Control");
+  for (let n = 0; n < 8; n++) await page.mouse.wheel(0, -20);
+  await page.keyboard.up("Control");
   await press(page, "Save this map view");
   await expect(page.getByRole("status")).toHaveText("Map view saved on this device.");
   const spot = () => page.evaluate(() => JSON.parse(localStorage.getItem("tiny-transit:board-view")!).spot);
@@ -384,7 +386,8 @@ for (const asks of ["nobody", "the rider", "the device"]) {
     await expect(rows(page)).toHaveCount(4);
     // While the display is open, as on a TV that stays on.
     if (asks === "the device") await page.emulateMedia({ reducedMotion: "reduce" });
-    const places = () => page.locator(".h-marks > button").evaluateAll((all) => all.map((e) => (e as HTMLElement).style.transform).join());
+    const places = () => page.locator(".h-live").evaluate((e) => (e as HTMLCanvasElement).toDataURL());
+    await expect(page.locator(".h-live")).toHaveAttribute("data-vehicles", /[1-9]/);
     // Those that were under way stop where they are.
     await page.waitForTimeout(500);
     const there = await places();

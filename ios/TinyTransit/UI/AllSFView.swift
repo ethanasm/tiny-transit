@@ -13,6 +13,9 @@ struct AllSFView: View {
   let book: BookLayout?
   let layout: ChromeLayout
   let recents: [SearchPlace]
+  /// The new home's account and offer.
+  let desk: PhoneDesk
+  let clearRecents: () -> Void
   let billing: Bool
   /// To a recent place from where the rider is.
   let go: (SearchPlace) -> Void
@@ -108,6 +111,7 @@ struct AllSFView: View {
   @State private var finder = PhoneFinder([])
   /// Every stop on the map by its name, as looking one up in the rail data works all of them out again.
   @State private var platforms: [String: [CityRail.Stop]] = [:]
+  @AccessibilityFocusState private var onAccount: Bool
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
   @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
   @State private var leftAt: Date?
@@ -281,10 +285,11 @@ struct AllSFView: View {
       // Often enough for the age of a vehicle's last report.
       TimelineView(.periodic(from: .now, by: 5)) { _ in
         ZStack(alignment: .topLeading) {
-          if phone { phoneSheets.modifier(Shown(shown: phoneShown)) }
+          if phone { phoneSheets.modifier(Shown(shown: phoneShown && desk.page == nil)) }
           if !phoneShown { sheet }
         }
       }
+      if phone { phoneAccount }
     }
     .frame(width: screen.width, height: screen.height)
     .onChange(of: mapSize, initial: true) { _, size in
@@ -478,7 +483,7 @@ struct AllSFView: View {
   @ViewBuilder private var overMap: some View {
     let right = screen.width - safe.trailing - MapControls.margin
     if phoneShown {
-      PhoneSearchBar(edge: phoneLayout.edge, billing: billing, search: { searching = true }, account: account)
+      PhoneSearchBar(edge: phoneLayout.edge, billing: billing, search: { searching = true }, account: desk.openAccount, onAccount: $onAccount)
         .frame(width: phoneLayout.searchWidth).offset(x: mapStart, y: phoneLayout.top)
       PhoneControls(size: phoneLayout.control, hidden: hiddenAgencies, menu: menu, locate: locatePhone, zoom: phoneZooms ? zoomButtons : nil)
         .offset(x: mapStart + phoneControls.minX, y: phoneControls.minY)
@@ -815,9 +820,18 @@ struct AllSFView: View {
       service: summary(rows), way: way, showHidden: hiddenAgencies.isEmpty ? nil : { showServices(stop, rail) })
   }
 
+  private var phoneAccount: some View {
+    PhoneAccount(desk: desk, layout: phoneLayout, safe: safe, clearRecents: clearRecents, menu: menu, notices: { showNotices = true }, credits: credits, left: { onAccount = true })
+      // A stop or a vehicle that the rider pressed on the map, or found.
+      .onChange(of: flow.screen) { _, _ in desk.close(forMap: true) }
+      .onChange(of: flow.stop) { _, _ in desk.close(forMap: true) }
+      .onChange(of: phoneShown) { _, shown in if !shown { desk.close(forMap: true) } }
+      .task { if AppConfig.phoneOffer { desk.openOffer() } }
+  }
+
   private var phoneSheets: some View {
     PhoneSheets(
-      flow: flow, layout: phoneLayout, safe: safe, home: phoneHomeContent, stop: phoneStopContent,
+      flow: flow, covered: desk.page != nil, layout: phoneLayout, safe: safe, home: phoneHomeContent, stop: phoneStopContent,
       others: phoneLayout.form == .phone ? [] : Array(homeStops.filter { platform($0) != flow.stop }.prefix(4)), badge: phoneBadge,
       expanded: $phoneExpanded, settled: { phoneHeight = $0 }, locate: { journey.location.request(center: false) },
       openStop: { openPhone($0, from: $1) }, openHomeRow: { openPhone($0, row: $1, from: PhoneOrigin.row($0, $1)) },
@@ -889,12 +903,12 @@ struct AllSFView: View {
     state.camera.focus([.init(x: stop.x, y: stop.y)], in: open, maxScale: state.camera.scale)
   }
 
-  /// With a stop open and the whole city in view, the next vehicle of each row. Closer in, all that are coming.
+  /// With a stop open, those that its rows have times of.
   private var mapVehicles: [CitySnapshot.Vehicle] {
     let shown = hiddenAgencies.visible(journey.visibleVehicles(vehicles))
     guard phoneShown, !flow.isHome else { return shown }
     let rows = detailKey.map { key in stopRows.filter { $0.key == key } } ?? stopRows
-    let ids = Set(state.camera.isOverview ? rows.compactMap(\.vehicle) : rows.flatMap { $0.times.map(\.id) })
+    let ids = Set(rows.flatMap { $0.times.map(\.id) })
     return shown.filter { ids.contains($0.key) }
   }
 
