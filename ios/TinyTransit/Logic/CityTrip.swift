@@ -81,6 +81,8 @@ extension CityPlanner {
     var live: Bool { predicted == true && mode != "bart" }
     /// A vehicle is on its way for this ride, so its times are worth counting down to.
     var tracked: Bool { !walking && !vehicleId.isEmpty && startAt != nil && endAt != nil }
+    /// It has times to go by, the vehicle's or the timetable's.
+    var timed: Bool { tracked || (!walking && scheduled == true && startAt != nil && endAt != nil) }
     /// When to be at the station for this ride: in time to go down to the platform.
     var beThereAt: Double? { startAt.map { $0 - Double((platform ?? 0) * 60) } }
 
@@ -176,7 +178,7 @@ extension CityPlanner {
     var firstBoardIsLive: Bool { rides.first.map { !$0.vehicleId.isEmpty } ?? false }
     /// When to set off for a first ride on the timetable, whose vehicle hasn't been seen yet.
     var planned: Double? {
-      guard let first = legs.first, let ride = rides.first, !ride.tracked, ride.scheduled == true, let there = ride.beThereAt else { return nil }
+      guard let first = legs.first, let ride = rides.first, !ride.tracked, ride.timed, let there = ride.beThereAt else { return nil }
       return first.walking ? first.startAt ?? there - Double(first.minutes * 60) : ride.startAt
     }
     var boardAfter: Int? {
@@ -472,7 +474,7 @@ struct TripStage: Equatable {
       return TripStage(kind: .ride, kicker: "Get off next", tone: .hurry, number: late ? "1 stop" : until(end), title: off, detail: time, done: done)
     }
 
-    guard ride.tracked || ride.scheduled == true, let board = ride.startAt else {
+    guard ride.timed, let board = ride.startAt else {
       let what = "No \(badge(ride)) in sight yet, so this is a guess"
       if leg.walking {
         return TripStage(kind: .go, kicker: "Leave now", tone: .plain, number: "\(leg.minutes) min", title: "Walk to \(ride.from)",

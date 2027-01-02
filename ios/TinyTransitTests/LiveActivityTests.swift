@@ -108,6 +108,15 @@ extension LiveActivityTests {
     #expect(start.attributes.isCity && start.state.arriveAt == phone(5720))
   }
 
+  @Test func cityCountsDownToABusOnTheTimetable() throws {
+    var planned = trip
+    (planned.legs[1].vehicleId, planned.legs[1].scheduled, planned.legs[1].mode, planned.legs[1].calls) = ("", true, "bus", nil)
+    let card = try #require(CityActivity(id: "sf", trip: planned, progress: TripProgress(), now: 5000, clock: clock, styles: [:]))
+    let city = try #require(card.state.city)
+    #expect(city.now.title == "Be at Church by \(clockTime(5240))" && city.now.kicker == "Leave by \(clockTime(5060))")
+    #expect(city.next?.title == "Get off at Powell" && card.state.staleDate == phone(5300))
+  }
+
   @MainActor @Test func cityStaysForALateTrain() throws {
     var aboard = TripProgress()
     _ = aboard.advance(trip, now: 5400, here: nil)
