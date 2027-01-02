@@ -87,16 +87,55 @@ export interface Row {
   direction: number;
   /** Soonest first. Empty when there is nothing recent to say. */
   times: Arrival[];
+  /** Minutes on foot from the rider to where it stops, where that is known. */
+  ready?: number;
 }
 
-/** Under the destination: the one after, or what kind of time the first is. */
-export function note({ times: [first, next] }: Row): string {
+/**
+ * When to set off for the first of those listed that the rider can still walk to. Further off than an hour, it says
+ * nothing. It counts in the whole minutes that the page shows, so that a 5 minute walk never catches what is 4 minutes off.
+ */
+function setOff({ times, ready }: Row, now: number): { index: number; minutes: number } | undefined {
+  if (ready === undefined) return;
+  for (const [index, a] of times.entries()) {
+    const left = Math.floor((a.at - now) / 60);
+    // An estimate is shown rounded up, and nobody is told to come late.
+    const minutes = (a.scheduled ? left : Math.min(a.minutes, left)) - ready;
+    if (minutes >= 0) return minutes <= 60 ? { index, minutes } : undefined;
+  }
+}
+const about = (a: Arrival) => tone(a) === "estimated";
+const inWords = (a: Arrival) => {
+  const { number, unit } = large(a);
+  return `${number} ${unit}`.trim().toLowerCase();
+};
+
+/**
+ * Under the destination: what kind of time the first is, the one after, and with `now` when to set off. That stands
+ * after the one that it is for, as the first ones can be too soon to walk to.
+ */
+export function note(row: Row, now?: number): string {
+  const [first, next] = row.times, leave = now === undefined ? undefined : setOff(row, now);
   if (!first) return "No prediction";
-  if (first.scheduled) return "Scheduled";
-  const { number, unit } = next ? large(next) : { number: "", unit: "" };
-  const later = !next ? "" : next.scheduled ? `${clockTime(next.at)} scheduled` : `then ${`${number} ${unit}`.trim().toLowerCase()}`;
-  if (tone(first) === "estimated") return ["Estimated", later].filter(Boolean).join(" · ");
-  return later && later[0]!.toUpperCase() + later.slice(1);
+  const target = leave && row.times[leave.index]!;
+  const going = leave ? [leave.minutes ? `leave in ${about(target!) ? "~" : ""}${leave.minutes} min` : "leave now"] : [];
+  // Where there is a time to leave, its "~" says that it is an estimate, as the large one's does.
+  const kind = first.scheduled ? ["scheduled"] : about(first) && !(leave?.index === 0 && leave.minutes) ? ["estimated"] : [];
+  const then = !next ? "" : next.scheduled ? `${clockTime(next.at)} scheduled` : `then ${inWords(next)}`;
+  const parts = leave?.index === 0 ? [...kind, ...going, first.scheduled ? "" : then]
+    : !leave ? [...kind, first.scheduled ? "" : then]
+    : first.scheduled ? [...kind, target!.scheduled ? clockTime(target!.at) : `then ${inWords(target!)}`, ...going]
+    : [...kind, then + (leave.index > 1 ? `, ${target!.scheduled ? `${clockTime(target!.at)} scheduled` : inWords(target!)}` : ""), ...going];
+  const text = parts.filter(Boolean).join(" · ");
+  return text && text[0]!.toUpperCase() + text.slice(1);
+}
+/** The same for a screen reader, which hears of two departures before it: ", leave in about 2 minutes for the first". */
+export function spokenLeave(row: Row, now: number): string {
+  const leave = setOff(row, now);
+  if (!leave) return "";
+  const { index, minutes } = leave, target = row.times[index]!;
+  const which = row.times.length < 2 ? "" : index < 2 ? ` for the ${["first", "second"][index]}` : ` for the one ${target.scheduled ? "" : "in "}${spoken(target)}`;
+  return (minutes ? `, leave in ${about(target) ? "about " : ""}${minutes} ${minutes === 1 ? "minute" : "minutes"}` : ", leave now") + which;
 }
 
 /** The timetable writes "Fisherman`s Wharf". */
@@ -144,7 +183,7 @@ export function listStops(stops: readonly NearbyStop[], planned: readonly Arriva
     const here = planned[i] ?? [];
     const missing = new Set(here.map(wayOf).filter((w) => !shown.has(w)));
     const live = missing.size ? board(i).filter((a) => missing.has(wayOf(a))) : [];
-    const rows = rowsFor([...lines.flatMap((l) => l.times), ...live], here, fresh, 2, shown);
+    const rows = rowsFor([...lines.flatMap((l) => l.times), ...live], here, fresh, 3, shown);
     for (const a of here) shown.add(wayOf(a));
     return { name, x, y, walk, rows };
   }).filter((s) => s.rows.length);

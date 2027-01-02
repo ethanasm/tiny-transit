@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Snapshot, StaticData } from "@tms/shared";
 import builtStatic from "../../../shared/data/static.json";
 import { manifest } from "../test/fixtures";
-import * as planner from "@tms/shared/city-planner";
+import * as planner from "../data/planner";
 import {
   type Endpoint, MAX_RECENTS, type KeyValue, corridorTwin, endpointBadges, inCity, isStation, loadRecents, onCorridor, placeBadges, placeList, rideMinutes,
   saveRecents, searchFromMarket, searchPlaces, toCity,

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import * as city from "@tms/shared/city-planner";
+import * as city from "../data/planner";
 import bus from "../../public/sf/bus.json";
 import railData from "../../public/sf/rail.json";
 import demo from "../../public/demo/sf.json";

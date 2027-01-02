@@ -36,7 +36,7 @@ import type { Named, Page, RowId, Screen, Screens, View } from "./screens";
 import type { ShareViews } from "./share";
 import { type Service, type Summary, busDue, changesAt, countOf, current, linesAt, saidOf, summaryText, withoutTimes } from "./service";
 import { summaryAt } from "./service-screen";
-import { Fresh, PATIENCE, type ListedStop, type Row, type Way, ago, bound, byName, clockAndHalf, feedOf, heading, keptStop, large, listStops, note, routeDirection, rowsFor, spoken, tone, wayFor } from "./times";
+import { Fresh, PATIENCE, type ListedStop, type Row, type Way, ago, bound, byName, clockAndHalf, feedOf, heading, keptStop, large, listStops, note, routeDirection, rowsFor, spoken, spokenLeave, tone, wayFor } from "./times";
 import { TrainDetails } from "./trains";
 import "./home.css";
 import "./alerts.css";
@@ -254,11 +254,19 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
         near.map((s) => ({ ...s, lines: s.lines.map((l) => ({ ...l, times: l.times.filter(leavesFrom(s)) })) })),
         city.timetabled(near, muni, now).map((list, i) => list.filter(leavesFrom(near[i]!))), fresh,
         (i) => city.board(near[i]!, vehicles, now).arrivals.filter(leavesFrom(near[i]!)),
-      );
+      ).map((s) => ({ ...s, rows: s.rows.map((r) => walked(s, r)) }));
       listedAt = me;
     }
     rows = [];
     screen().refresh?.(view);
+  }
+  /** The walk to each line is the same for as long as the rider stays where they are. */
+  let walks: { from: Place; to: ReturnType<CityPlanner["readyFrom"]> } | undefined;
+  function walked(stop: Named, row: Row): Row {
+    // Nobody sets off from a point that they only chose on the map.
+    if (!me || byHand) return row;
+    if (walks?.from !== me) walks = { from: me, to: city.readyFrom(me) };
+    return { ...row, ready: walks.to(stop, row) };
   }
   /** An open stop's rows, and which way each goes. `open` is the one that is open alone, and `only` a station's lines of one kind. */
   function listRows(stop: Named, open: RowId[] = [], only?: string) {
@@ -266,7 +274,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     else {
       const now = serverNow(), vehicles = everything(), muni = fresh.has("N") ? vehicles : [], leaves = leavesFrom(stop);
       const { arrivals } = city.board({ name: stop.name, x: stop.x, y: stop.y }, vehicles, now);
-      rows = rowsFor(arrivals.filter(leaves), city.timetabled([stop], muni, now)[0]!.filter(leaves), fresh, 4);
+      rows = rowsFor(arrivals.filter(leaves), city.timetabled([stop], muni, now)[0]!.filter(leaves), fresh, 4).map((r) => walked(stop, r));
     }
     ways = new Map([...open, ...rows].flatMap((r): [string, Way][] => {
       const way = routeDirection(r.line, r.mode, r.direction);
@@ -287,7 +295,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     stops = stops.map((s) => ({ ...s, rows: s.rows.map(planned) }));
     rows = rows.map(planned);
   }
-  const after = (row: Row) => checking && !row.times.length ? "Checking…" : note(row);
+  const after = (row: Row) => checking && !row.times.length ? "Checking…" : note(row, serverNow());
 
   /** The open row, which stays open when nothing more is coming. */
   const openRow = (row: RowId): Row => {
@@ -340,7 +348,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     presses.set(id, press);
     return `id="${esc(id)}" type="button"`;
   };
-  const describe = (row: Row, way?: Way) => `${titleOf({ id: row.mode === "bart" ? "bart:" : "", line: row.line })} to ${row.sign}${way ? `, ${bound(way)}` : ""}${guest ? "" : `: ${times(row, checking ? "checking" : "no prediction")}`}`;
+  const describe = (row: Row, way?: Way) => `${titleOf({ id: row.mode === "bart" ? "bart:" : "", line: row.line })} to ${row.sign}${way ? `, ${bound(way)}` : ""}${guest ? "" : `: ${times(row, checking ? "checking" : "no prediction")}${spokenLeave(row, serverNow())}`}`;
 
   function homeRows(stop: ListedStop): string {
     const at = byName(stop), id = `h-s-${at}`;
