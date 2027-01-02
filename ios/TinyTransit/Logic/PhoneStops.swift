@@ -377,7 +377,15 @@ struct PhoneFlow: Equatable, Sendable {
     return step.camera
   }
 
-  /// Away for so long that the rider is somewhere else: home comes back as it is when the app opens.
+  /// The map that home comes back to, or nil at home.
+  var homeCamera: CityCamera? { steps.first?.camera }
+  /// Whether home's map is still as it opened, or there is none yet. At home that map is `now`.
+  func homeIs(_ opened: CityCamera?, now: CityCamera?) -> Bool {
+    guard let opened, let map = homeCamera ?? now else { return true }
+    return map == opened
+  }
+
+  /// Home comes back as it is when the app opens: after so long away that the rider is somewhere else, or once they are found.
   mutating func forget(home camera: CityCamera) {
     guard let first = steps.first else { return }
     steps[0] = Step(screen: .home, stop: nil, camera: camera, origin: first.origin)
@@ -435,7 +443,7 @@ struct PhoneLayout: Equatable, Sendable {
 
   // Over the map, from its own left edge.
 
-  /// The map's menu and the way back to the whole city.
+  /// The map's menu and the way to where the rider is.
   var controls: CGRect {
     guard form == .phone else { return CGRect(x: mapWidth - edge - control, y: top, width: control, height: control * 2) }
     return CGRect(x: screen.width - 14 - control, y: top + (low ? 57 : 69), width: control, height: control * 2)
@@ -485,7 +493,7 @@ struct PhoneLayout: Equatable, Sendable {
   /// The sheet of a trip under way. It leaves the map the room that the design gives it, but for what its last button needs.
   func trip(content: Double) -> Double {
     guard form == .phone else { return form == .tall ? min(max(home, screen.height * 0.47), max(home, content)) : home }
-    let most = screen.height - max(205, min(screen.height * 0.4, screen.height - 560))
+    let most = screen.height - max(195, min(screen.height * 0.4, screen.height - 560))
     return min(most, max(340, content))
   }
   /// The map over that sheet: as far out as it goes without an edge of the art in view, and free to come up from under the sheet.

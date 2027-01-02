@@ -12,6 +12,7 @@ struct TripUpdatesTests {
     var errors: [any Error] = []
     var waits = 0
     var offline = false
+    var now = 5_007.0
 
     func updates(_ defaults: UserDefaults) -> TripUpdates {
       TripUpdates(
@@ -25,7 +26,7 @@ struct TripUpdatesTests {
           self.drops.append($0)
           if self.offline { throw URLError(.notConnectedToInternet) }
         },
-        wait: { await MainActor.run { self.waits += 1 } })
+        wait: { await MainActor.run { self.waits += 1 } }, now: { self.now })
     }
 
     func settle() async { for _ in 0..<50 { await Task.yield() } }
@@ -105,6 +106,40 @@ struct TripUpdatesTests {
     updates.received(Data([3]), for: "another")
     await worker.settle()
     #expect(worker.puts.count == 4 && Set(worker.puts.map(\.key)).count == 1 && worker.puts.last?.body["token"] as? String == "02")
+  }
+
+  /// The Worker forgets a trip after three hours, and one that it is told of again would be new to it.
+  @Test func stopOnceTheWorkerHasStopped() async {
+    let worker = Worker(), defaults = defaults()
+    let updates = worker.updates(defaults)
+    updates.track("a")
+    updates.received(Data([1]), for: "a")
+    updates.follow(trip())
+    await worker.settle()
+    // Just short of three hours.
+    worker.now = 15_806
+    updates.follow(trip(vehicle: "muni:2"))
+    await worker.settle()
+    #expect(worker.puts.count == 2)
+    worker.now = 15_807
+    updates.follow(trip(vehicle: "muni:3"))
+    updates.follow(nil)
+    updates.follow(trip(vehicle: "muni:3"))
+    await worker.settle()
+    #expect(worker.puts.count == 2)
+    updates.track("b")
+    updates.received(Data([1]), for: "b")
+    updates.follow(trip())
+    await worker.settle()
+    #expect(worker.puts.count == 3)
+    // Also after the app was closed.
+    worker.now = 26_607
+    let again = worker.updates(defaults)
+    again.track("b")
+    again.received(Data([2]), for: "b")
+    again.follow(trip())
+    await worker.settle()
+    #expect(worker.puts.count == 3)
   }
 
   @Test func tryAgainWithoutASignalButNotAfterANo() async {

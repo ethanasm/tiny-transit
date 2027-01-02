@@ -486,11 +486,14 @@ struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
   let dragged: (Bool) -> Void
   /// What is in it. Something else starts at its top.
   var scrolled: PhonePlanning.Page? = nil
+  /// Shows when there is more under the edge.
+  var hints = false
   @ViewBuilder let header: () -> Header
   @ViewBuilder let content: () -> Content
   @ViewBuilder let footer: () -> Footer
 
   @GestureState private var pull = 0.0
+  @State private var more = false
   @Environment(\.dynamicTypeSize) private var typeSize
 
   /// As the finger has it.
@@ -528,6 +531,16 @@ struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
       .id(scrolled)
       .scrollIndicators(.hidden)
       .scrollBounceBehavior(.basedOnSize)
+      .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.contentOffset.y - $0.containerSize.height > 8 } action: { more = $1 }
+      .overlay(alignment: .bottom) {
+        if hints, more {
+          Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold)).foregroundStyle(PhoneTheme.sub)
+            .frame(maxWidth: .infinity).frame(height: 24, alignment: .bottom).padding(.bottom, pinned ? 2 : 24)
+            .background(LinearGradient(colors: [PhoneTheme.paper.opacity(0), PhoneTheme.paper], startPoint: .top, endPoint: .bottom))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+      }
       if pinned { Pinned(onTop: onTop, content: footer).padding(.horizontal, edge) }
     }
     .frame(height: side ? height : shown, alignment: .top)
@@ -721,6 +734,11 @@ struct PhoneSearch: View {
   let here: CityPlanner.Point?
   let badge: (String) -> CityBadge
   let choose: (CityRail.Stop) -> Void
+  /// Places to go to from where the rider is.
+  var recents: [SearchPlace] = []
+  var go: (SearchPlace) -> Void = { _ in }
+  /// Every station, for when there are no stops nearby to list.
+  var stations: [CityRail.Station] = []
   /// Nil where only a stop is wanted.
   let plan: (() -> Void)?
   var saved: (() -> Void)? = nil
@@ -733,14 +751,28 @@ struct PhoneSearch: View {
     let found = asked ? finder.find(query, near: here) : nearby.map { PhoneFinder.Found(stop: $0) }
     NavigationStack {
       List {
-        if !asked, let plan {
+        // Also while typing: a place or an address is found there.
+        if let plan {
           Button(action: plan) { Label("Plan a trip", systemImage: "arrow.triangle.turn.up.right.diamond") }.accessibilityIdentifier("phone-plan")
+        }
+        if !asked {
           if let saved { Button(action: saved) { Label("Saved commutes", systemImage: "bookmark") }.accessibilityIdentifier("phone-saved") }
+          ForEach(recents.prefix(3)) { place in
+            Button { go(place) } label: { Label(place.name, systemImage: "clock") }
+              .accessibilityLabel("Go to \(place.name)").accessibilityIdentifier("phone-recent")
+          }
         }
         ForEach(found) { item in
           Button { choose(item.stop) } label: { row(item.stop) }.accessibilityIdentifier("phone-found")
         }
-        if asked, found.isEmpty { Text("No matching stops or lines").foregroundStyle(Theme.muted) }
+        if asked, found.isEmpty { Text(plan == nil ? "No matching stops or lines" : "No matching stops or lines. For a place or an address, plan a trip.").foregroundStyle(Theme.muted) }
+        if !asked, !stations.isEmpty {
+          Section("Stations") {
+            ForEach(stations) { station in
+              Button { choose(station.platform) } label: { row(station.platform) }.accessibilityIdentifier("phone-station")
+            }
+          }
+        }
       }
       .foregroundStyle(Theme.ink)
       .safeAreaInset(edge: .top) {

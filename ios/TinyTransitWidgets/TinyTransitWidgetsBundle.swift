@@ -5,8 +5,6 @@ import WidgetKit
 struct TinyTransitWidgetsBundle: WidgetBundle {
   var body: some Widget {
     TripLiveActivity()
-    #if DEBUG
     DeparturesWidget()
-    #endif
   }
 }

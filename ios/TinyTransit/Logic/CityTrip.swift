@@ -64,6 +64,8 @@ extension CityPlanner {
     var endAt: Double? = nil
     /// Minutes from the street to the platform. On a timed trip's last walk, those up to the street, which its times count.
     var platform: Int? = nil
+    /// Seconds to spare at the change to this ride, past what the change needs.
+    var margin: Double? = nil
     /// Both times come from the agency's predictions.
     var predicted: Bool? = nil
     /// The stops ahead on a ride, the last being where to get off.
@@ -74,8 +76,6 @@ extension CityPlanner {
     var train: Sighting? = nil
     /// Its times are the timetable's, as no vehicle has been seen for it yet.
     var scheduled: Bool? = nil
-    /// After a change: the seconds left once the rider is at the stop.
-    var margin: Double? = nil
     /// When the one that it takes the place of was to leave, which can't be made or isn't coming.
     var missed: Double? = nil
     /// The rider's own bus no longer stops at `to`. This is its last stop before there.
@@ -264,8 +264,9 @@ struct TripProgress: Equatable {
   /// Moves on along `trip`, whose times are as of `now`. `here` is where the phone is, if its walk
   /// was measured from there. While `locating`, that will soon be known, so a walk waits for it
   /// rather than go by the clock. Returns the trip, on its next train if the rider missed one. With `asks` it
-  /// only says so when a rider has missed one, and they say themselves when they are off a train.
-  mutating func advance(_ trip: CityPlanner.Trip, now: Double, here: CityPlanner.Point?, locating: Bool = false, asks: Bool = false) -> CityPlanner.Trip {
+  /// only says so when a rider has missed one, and they say themselves when they are off a train. The clock takes nobody
+  /// along on a ride in `off`, which won't come.
+  mutating func advance(_ trip: CityPlanner.Trip, now: Double, here: CityPlanner.Point?, locating: Bool = false, asks: Bool = false, off: Set<Int> = []) -> CityPlanner.Trip {
     var trip = trip
     if let held {
       if held == vehicle(in: trip) { return trip }
@@ -294,7 +295,7 @@ struct TripProgress: Equatable {
         }
         guard !last else { break }
         let ride = trip.legs[step + 1]
-        guard ride.timed, let at = ride.startAt, now > at + Self.grace else { break }
+        guard !off.contains(step + 1), ride.timed, let at = ride.startAt, now > at + Self.grace else { break }
         // Well short of the station as it left, or still so now and not along the line from it:
         // it went without them.
         func short(_ w: (minutes: Int, at: Double)?) -> Bool { (w?.minutes ?? 0) >= 2 }
@@ -322,7 +323,7 @@ struct TripProgress: Equatable {
         continue
       }
       if !aboard {
-        guard leg.timed, let at = leg.startAt, now > at + Self.grace else { break }
+        guard !off.contains(step), leg.timed, let at = leg.startAt, now > at + Self.grace else { break }
         aboard = true
         continue
       }

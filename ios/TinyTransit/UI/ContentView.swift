@@ -6,6 +6,7 @@ import SwiftUI
 struct ContentView: View {
   @Bindable var model: AppModel
   @AppStorage("mapLighting") private var lighting = Lighting.auto
+  @AppStorage(AppConfig.oldHomeKey) private var oldHome = false
   @State private var allSF: Bool
   @State private var city = CityMapState()
   @State private var journey = CityJourney()
@@ -43,7 +44,7 @@ struct ContentView: View {
       let safe = geo.safeAreaInsets
       let screen = CGSize(width: geo.size.width + safe.leading + safe.trailing, height: geo.size.height + safe.top + safe.bottom)
       let home = PhoneLayout(screen: screen, safeTop: safe.top)
-      let book = BookLayout.read(geo) ?? (AppConfig.phoneHome && home.form == .side ? BookLayout(page: home.page) : nil)
+      let book = BookLayout.read(geo) ?? (allSF && model.fixture == nil && AppConfig.phoneHome(old: oldHome) && home.form == .side ? BookLayout(page: home.page) : nil)
       let layout = ChromeLayout(screen: screen, safe: .init(leading: safe.leading, trailing: safe.trailing), book: book)
       ZStack(alignment: .topLeading) {
         if model.showsPaywall {
@@ -77,7 +78,7 @@ struct ContentView: View {
     // From the widget. A trip under way stays, as its stop is what matters now.
     .onOpenURL { url in
       let stop = model.access.widgets.stop(for: url)
-      guard stop != nil || (url == WidgetStop.setup && AppConfig.phoneHome), journey.phase != .active, model.followed == nil else { return }
+      guard stop != nil || url == WidgetStop.setup, journey.phase != .active, model.followed == nil else { return }
       (showMenu, showAccount, showCredits, showWidget, journey.picker) = (false, false, false, false, nil)
       city.widgetTaps += 1
       allSF = true
@@ -105,6 +106,7 @@ struct ContentView: View {
       city.requestedWidget = nil
       showWidget = false
       if city.camera.size != .zero { city.camera.fit() }
+      city.homeOpened = nil
       journey.wanted = nil
       journey.picker = nil
       journey.plan(nil)
@@ -315,7 +317,7 @@ private struct Modals: ViewModifier {
         if widgetNext { (widgetNext, allSF, showWidget) = (false, true, true) }
       }) {
         MapMenu(model: model, allSF: $allSF, lighting: $lighting, credits: { creditsNext = true },
-                widget: AppConfig.phoneHome ? { widgetNext = true } : nil)
+                widget: { widgetNext = true })
       }
       .sheet(isPresented: $showAccount) { NavigationStack { AccountView(access: model.access, model: model, closes: true) } }
       .sheet(isPresented: $showCredits) { CreditsSheet() }

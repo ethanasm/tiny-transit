@@ -1,4 +1,4 @@
-// What the departures widget knows and when it says what. It is only in Debug builds until it has been tried on a phone.
+// What the departures widget knows and when it says what.
 import Foundation
 
 /// A stop that the rider put on a widget, or the one where a saved commute sets out (shared/src/commute-stop.ts).
