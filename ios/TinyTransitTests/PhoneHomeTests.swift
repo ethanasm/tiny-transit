@@ -65,6 +65,24 @@ struct PhoneHomeTests {
     }
   }
 
+  @Test func anotherAgencysBusSaysNothingAboutMuni() throws {
+    let both = try vehicles("7", age: 230) + vehicles("GG:130", age: 5)
+    let fresh = PhoneFresh(both, now: now, answered: now - 5, stale: nil)
+    #expect(!fresh.isFresh("7") && fresh.isFresh("GG:130") && !fresh.isFresh("SM:292"))
+    let recent = PhoneFresh(try vehicles("7", age: 70) + vehicles("GG:130", age: 5), now: now, answered: now - 5, stale: nil)
+    #expect(recent.status(phoneRows([arrival("7", 7)], planned: [], fresh: recent)) == .live(age: 70))
+  }
+
+  @Test func withoutReportsMunisStopsStayForTheTimetable() {
+    func stop(_ name: String, _ walk: Int, _ line: String) -> CityPlanner.NearbyStop {
+      .init(name: name, x: 0, y: 0, walk: walk, lines: [.init(leave: 0, times: [arrival(line, 3)])])
+    }
+    let a = stop("A", 1, "7"), b = stop("B", 5, "Yellow"), c = stop("C", 3, "22"), d = stop("D", 2, "Blue")
+    #expect(keeping([a, c, b], with: [d]).map(\.name) == ["A", "D", "C"])
+    #expect(keeping([a, c], with: [a]).map(\.name) == ["A", "C"])
+    #expect(keeping([], with: [d]).map(\.name) == ["D"])
+  }
+
   @Test func aFreshFeedWithNothingComingWasChecked() throws {
     let rows = phoneRows([], planned: [arrival("7", 20, scheduled: true)], fresh: try fresh())
     #expect(try fresh().status(rows) == .quiet(checked: 5))
@@ -140,6 +158,23 @@ struct PhoneHomeTests {
     flow.openBoth(pierce, from: "a", camera: near)
     flow.forget(home: whole)
     #expect(flow.close() == whole)
+  }
+
+  @Test func aStopClosedOrOpenedByOtherSheetsIsFollowed() {
+    var flow = PhoneFlow(), home = CityCamera()
+    home.resize(size)
+    // Closed while the phone was on its side.
+    flow.openBoth(pierce, from: "a", camera: home)
+    flow.openDetail(.init(line: "7", sign: "x", direction: 0), from: "b", camera: CityCamera())
+    #expect(flow.follow(nil, camera: CityCamera()) == home && flow.isHome && flow.stop == nil)
+    #expect(flow.follow(nil, camera: CityCamera()) == nil && flow.isHome)
+    // Opened there, and closed here.
+    #expect(flow.follow(fillmore, camera: home) == nil && flow.screen == .both && flow.stop == fillmore && flow.before == .home)
+    #expect(flow.close() == home)
+    // The same stop stays as it was.
+    let key = PhoneRow.Key(line: "7", sign: "Ocean Beach", direction: 1)
+    flow.openDetail(key, at: pierce, from: "row", camera: home)
+    #expect(flow.follow(pierce, camera: CityCamera()) == nil && flow.screen == .detail(key))
   }
 
   // MARK: - The map
