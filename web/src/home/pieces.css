@@ -1,0 +1,26 @@
+/* Parts that the home's planned trips, saved commutes and trips under way share: "Release UX v1" in the design notes. */
+.h-more {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 8px 0; border-top: 1px solid var(--rule); border-radius: 0;
+  font-size: 1.03rem; font-weight: 690; letter-spacing: -0.02em; text-align: left;
+}
+.h-more > svg:first-child { color: #005b95; }
+.h-more > span { flex: 1; min-width: 0; }
+.h-more small { display: block; margin-top: 3px; color: var(--sub); font-size: 0.91rem; font-weight: 530; letter-spacing: -0.012em; }
+#app[data-home] .h-do {
+  display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 54px; margin: 10px 0 12px; padding: 11px; border-radius: 16px;
+  background: #005b95; color: #fff; font-size: 1.06rem; font-weight: 710; letter-spacing: -0.015em;
+}
+#app[data-home] .h-do:focus-visible { outline-color: #fff; box-shadow: 0 0 0 3px #0066cf; border-radius: 16px; }
+.h-field label { display: block; margin-bottom: 6px; color: var(--sub); font-size: 0.91rem; font-weight: 650; }
+.h-field input {
+  display: block; width: 100%; min-width: 0; min-height: 52px; padding: 13px 15px; border: 1px solid transparent; border-radius: 15px;
+  background: #eef2f5; color: inherit; font: inherit; font-size: max(16px, 1.04rem); font-weight: 560;
+}
+.h-field input::placeholder { color: var(--sub); opacity: 1; }
+.h-times { display: flex; flex-wrap: wrap; gap: 5px; margin: 12px 0 0; padding: 4px; border-radius: 18px; background: #eef2f5; }
+.h-times button { flex: 1; min-height: 46px; padding: 9px 13px; border-radius: 14px; color: var(--sub); font-weight: 675; letter-spacing: -0.018em; text-align: center; }
+.h-times [aria-pressed="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 2px 7px #142d4b1a; }
+@media (hover: hover) {
+  #app[data-home] .h-do:hover { background: #084978; }
+  .h-more:hover { background: var(--hover); box-shadow: 0 0 0 4px var(--hover); }
+}
