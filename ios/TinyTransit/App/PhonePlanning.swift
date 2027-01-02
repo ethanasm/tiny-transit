@@ -20,8 +20,12 @@ final class PhonePlanning {
     let trips: [Trip]
     let missing: [String]
     let hidden: HiddenAgencies
+    /// Where it was asked from and to, as the rider may have gone on.
+    let from, to: Place
     /// Server time.
     let at: Double
+
+    func isAbout(_ a: Place, _ b: Place) -> Bool { hypot(from.x - a.x, from.y - a.y) < 1 && hypot(to.x - b.x, to.y - b.y) < 1 }
   }
   /// One way to go, as it was last found.
   struct Open: Equatable {
@@ -213,7 +217,7 @@ final class PhonePlanning {
     guard page == .trips || page == .trip, let (from, to) = ends(ask, here: world.here), !passed(now: world.now) else { return }
     let ask = ask, now = world.now
     // The timetable of another day is no different a few seconds later.
-    if let time = ask.time, time.at > now + Self.far * 2, failed != ask, let found, found.ask == ask, found.hidden == world.hidden, now - found.at < Self.old / 2 { return }
+    if let time = ask.time, time.at > now + Self.far * 2, failed != ask, let found, found.ask == ask, found.hidden == world.hidden, found.isAbout(from, to), now - found.at < Self.old / 2 { return }
     let answer: CityPlanner.Timed?
     if let time = ask.time {
       answer = try? await planner.timedJourneys(from: from, to: to, time: time, vehicles: world.vehicles, now: now, kind: ask.kind, hidden: world.hidden, stale: world.stale, off: world.off)
@@ -225,7 +229,7 @@ final class PhonePlanning {
     guard !Task.isCancelled, ask == self.ask, hidden == world.hidden else { return }
     guard let answer else { return failed = ask }
     failed = nil
-    found = Found(ask: ask, trips: answer.trips, missing: answer.missing, hidden: world.hidden, at: now)
+    found = Found(ask: ask, trips: answer.trips, missing: answer.missing, hidden: world.hidden, from: from, to: to, at: now)
     guard let open, open.ask == ask else { return }
     if let trip = matching(answer.trips, open.trip) { self.open = Open(ask: ask, trip: trip, at: now) } else { self.open?.gone = true }
   }

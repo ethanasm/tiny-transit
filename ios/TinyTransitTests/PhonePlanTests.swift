@@ -207,6 +207,21 @@ struct PhonePlanningTests {
     .init(vehicles: [], now: now, stale: nil, hidden: [], off: off, here: here)
   }
 
+  @Test func looksAgainFromAnotherPlaceForALaterDay() async throws {
+    let planning = PhonePlanning(), planner = CityPlanner()
+    try await planner.setRailTimetable()
+    planning.set(from: here, to: try station("Powell"))
+    planning.draft = TripTimeDraft(TripTime(mode: .leave, at: nine + 86400), now: nine)
+    planning.applyTime(here: here, problem: nil, now: nine)
+    planning.find(here: here, problem: nil, now: nine)
+    await planning.refresh(planner, world(nine, here: here))
+    await planning.refresh(planner, world(nine + 5, here: here))
+    #expect(planning.found?.at == nine)
+    let there = CityPlanner.Place(name: here.name, detail: "", x: here.x + 20, y: here.y)
+    await planning.refresh(planner, world(nine + 5, here: there))
+    #expect(planning.found?.at == nine + 5 && planning.found?.from == there)
+  }
+
   @Test func waitsForTheRidersPlace() throws {
     let planning = PhonePlanning()
     planning.begin(here: nil)
