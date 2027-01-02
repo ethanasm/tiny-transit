@@ -407,7 +407,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     city, search: searching, store, now: serverNow, act, locate: watch, retry: () => polls[0]!.start(), pop, render,
     feed: () => ({ vehicles: everything(), ...(stale && { stale }), down: answered === undefined || serverNow() - answered >= PATIENCE }),
     here: () => me && spot ? { place: me, spot } : whereabouts ?? "finding",
-    open: go, back, before: () => steps.at(-1)?.view.is, plan: (origin) => plans.plan(origin), use: (ask, origin, trip) => plans.use(ask, origin, trip),
+    open: go, back, view: () => view, before: () => steps.at(-1)?.view.is, plan: (origin) => plans.plan(origin), use: (ask, origin, trip) => plans.use(ask, origin, trip),
     start: ride.start,
     leave() {
       if (steps.at(-1)?.view.is === "commutes") return back();

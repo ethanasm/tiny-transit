@@ -4,7 +4,7 @@ import type { Commute, CommuteNow, CommuteProblem, Place, Trip, Vehicle } from "
 import { leaveAfter, LONGEST_NAME, minuteOf, MOST_COMMUTES, nearestFirst, reverseCommute, type Spot } from "../../../shared/src/commutes";
 import type { CityPlanner } from "../data/city";
 import { COMMUTES_KEY } from "../ui/account-key";
-import { deleteCommute, loadCommutes, saveCommute } from "../ui/commutes";
+import { deleteCommute, loadCommutes, sameCommute, saveCommute } from "../ui/commutes";
 import { esc, icon } from "./html";
 import { danger, field, more, primary, toggle } from "./pieces";
 import { NOTHING, type Scene } from "./map";
@@ -31,6 +31,7 @@ export interface Host {
   render: () => void;
   /** Opens the list, or the form with what `draft` holds. */
   open: (view: CommuteView, origin: string) => void;
+  view: () => View;
   back: () => void;
   /** What was open before this. */
   before: () => ViewName | undefined;
@@ -43,7 +44,8 @@ export interface Host {
 }
 export type CommuteView = View<"commutes" | "commute">;
 
-type Draft = Omit<Commute, "id" | "after"> & { id?: string; after: number; later: boolean; blank?: boolean };
+/** `was` is the commute as it was when the rider opened it, for one that is saved already. */
+type Draft = Omit<Commute, "id" | "after"> & { id?: string; after: number; later: boolean; blank?: boolean; was?: Commute };
 type Problem = CommuteProblem | "time";
 type Going = Extract<CommuteNow, { state: "trip" }>;
 
@@ -82,6 +84,10 @@ export class Commutes {
   private list: Commute[];
   private draft: Draft | undefined;
   private problem: Problem | undefined;
+  /** Why the rider is back at the list. */
+  private note = "";
+  /** What the open question to delete one is in. */
+  private question: HTMLElement | undefined;
   /** The one on Home, and what was last found out about it. */
   private shown: Commute | undefined;
   private answer: CommuteNow | undefined;
@@ -92,8 +98,10 @@ export class Commutes {
     this.list = loadCommutes(host.store);
     [this.shown] = this.list;
     addEventListener("storage", ({ key }) => {
-      if (key !== COMMUTES_KEY) return;
+      if (key !== COMMUTES_KEY && key !== null) return;
       this.reload();
+      const was = this.draft?.was;
+      if (was && !this.list.some((c) => sameCommute(c, was))) this.changed(was);
       host.render();
     });
   }
@@ -101,7 +109,7 @@ export class Commutes {
   private reload() {
     this.list = loadCommutes(this.host.store);
     // What was edited or deleted doesn't show as it was while the new one is planned.
-    if (!this.list.some((c) => JSON.stringify(c) === JSON.stringify(this.shown))) {
+    if (!this.list.some((c) => this.shown && sameCommute(c, this.shown))) {
       [this.shown] = this.list;
       this.answer = undefined;
     }
@@ -119,7 +127,7 @@ export class Commutes {
     const own = ++this.asks, { host } = this, here = host.here(), at = typeof here === "string" ? undefined : here;
     const { vehicles, stale, down } = host.feed(), now = host.now();
     for (const commute of nearestFirst(this.list, at?.spot)) {
-      const same = this.shown && JSON.stringify(this.shown) === JSON.stringify(commute);
+      const same = this.shown && sameCommute(this.shown, commute);
       let answer: CommuteNow | undefined, failed = false;
       try {
         answer = await (await host.search()).ask("commute", "commuteNow", commute, at?.place ?? null, vehicles, now,
@@ -194,15 +202,17 @@ export class Commutes {
   }
   /** Every saved commute. */
   all(origin: string) {
+    this.note = "";
     this.host.open({ is: "commutes" }, origin);
   }
   private edit(commute: Commute, origin: string) {
     this.problem = undefined;
+    this.note = "";
     this.draft = this.drafted(commute);
     this.host.open({ is: "commute", id: commute.id }, origin);
   }
   private drafted(c: Commute): Draft {
-    return { ...c, after: c.after ?? (Math.floor(minuteOf(this.host.now()) / 60) + 1) % 24 * 60, later: c.after !== undefined };
+    return { ...c, was: c, after: c.after ?? (Math.floor(minuteOf(this.host.now()) / 60) + 1) % 24 * 60, later: c.after !== undefined };
   }
 
   /** Whether the form has anything to show, as a page that was loaded again has nothing but the commute's id. */
@@ -235,7 +245,7 @@ export class Commutes {
       return more(host.act, use, c.name, "save", () => host.use(this.ask(c), use), under)
         + more(host.act, edit, `Edit ${c.name}`, "change", () => this.edit(c, edit));
     });
-    return this.page("Saved commutes", "On this device", `${rows.join("") || '<p class="c-body">Save a trip to see it on Home.</p>'}${
+    return this.page("Saved commutes", "On this device", `${this.note && `<p class="c-why" role="alert">${esc(this.note)}</p>`}${rows.join("") || '<p class="c-body">Save a trip to see it on Home.</p>'}${
       primary(host.act, "h-plan", "Plan a trip", () => host.plan("h-plan"))}`);
   }
 
@@ -282,36 +292,47 @@ export class Commutes {
   keep() {
     const { draft: d, host } = this;
     if (!d) return;
-    const { id, name, from, to, avoid, direct, after, later } = d;
+    const { id, name, from, to, avoid, direct, after, later, was } = d;
     if (later && d.blank) {
       this.problem = "time";
       return host.render();
     }
     const saved = saveCommute(host.store, {
       id: id ?? crypto.randomUUID(), name: name.trim() || "My trip", from, to, avoid, ...(direct && { direct }), ...(later && { after }),
-    });
-    if ("problem" in saved) {
-      this.problem = saved.problem;
-      return host.render();
+    }, was);
+    this.settle(saved, was);
+  }
+  /** What was kept shows in the list. What wasn't says why. */
+  private settle(saved: ReturnType<typeof saveCommute>, was: Commute | undefined) {
+    if (!("problem" in saved)) return this.done();
+    if (saved.problem === "changed") {
+      this.reload();
+      return this.changed(was!);
     }
-    this.done();
+    this.problem = saved.problem;
+    this.host.render();
+  }
+  /** Another tab has edited or deleted the one that is open, so what the rider decided was about something else. */
+  private changed({ id, name }: Commute) {
+    const { host, question } = this, view = host.view();
+    this.draft = this.problem = undefined;
+    if (view.is !== "commute") return;
+    if (question?.isConnected) question.closest("dialog")!.close();
+    this.note = this.list.some((c) => c.id === id) ? `“${name}” was changed in another tab. Open it again to edit it.` : `“${name}” was deleted in another tab.`;
+    host.leave();
   }
   private confirm() {
     const { draft: d, host } = this;
-    if (!d?.id) return;
-    const body = host.pop("Delete commute?", `<p>Remove ${esc(d.name.trim() || "this journey")} from this device?</p>${danger('type="button" data-delete', "Delete commute")}`);
+    if (!d?.was) return;
+    const { was } = d, body = this.question = host.pop("Delete commute?", `<p>Remove ${esc(d.name.trim() || "this journey")} from this device?</p>${danger('type="button" data-delete', "Delete commute")}`);
     body.querySelector<HTMLElement>("[data-delete]")!.onclick = () => {
       body.closest("dialog")!.close();
-      const saved = deleteCommute(host.store, d.id!);
-      if ("problem" in saved) {
-        this.problem = saved.problem;
-        return host.render();
-      }
-      this.done();
+      this.settle(deleteCommute(host.store, was), was);
     };
   }
   private done() {
     this.draft = this.problem = undefined;
+    this.note = "";
     this.reload();
     this.host.leave();
   }
