@@ -5,6 +5,8 @@ enum PhoneTripPage: Hashable {
   case ride
   /// A ride that may have gone, and with `next` the trip on the one after it.
   case change(TripChange.Of, next: Bool)
+  /// The link to the ride.
+  case share
   case finished
 }
 
@@ -38,6 +40,9 @@ struct PhoneTripSheet: View {
   let stop: () -> Void
   let reconnect: () -> Void
   let credits: () -> Void
+  let share: RideShare
+  /// What a link would be for, with word of its vehicle.
+  let shared: SharedRide?
 
   /// How asking for live times again went.
   private enum Tried { case no, waiting, failed }
@@ -63,6 +68,7 @@ struct PhoneTripSheet: View {
         switch page {
         case .ride: if let trip = journey.selected { ride(trip) }
         case .change(let of, let next): if let trip = journey.selected { change(trip, of, next) }
+        case .share: PhoneShare(share: share, ride: shared, now: now, focus: focusOn)
         case .finished: PhoneAction("Back to map", id: "phone-trip-done", action: back)
         }
       }
@@ -104,7 +110,7 @@ struct PhoneTripSheet: View {
   private var header: some View {
     HStack(spacing: 11) {
       VStack(alignment: .leading, spacing: 5) {
-        Text(page == .finished ? "Trip complete" : name).phoneType(form == .phone ? 26.4 : form == .tall ? 25.3 : 23.7, .bold, tight: 0.035, as: .title2)
+        Text(page == .finished ? "Trip complete" : page == .share ? "Watch My Train" : name).phoneType(form == .phone ? 26.4 : form == .tall ? 25.3 : 23.7, .bold, tight: 0.035, as: .title2)
           .fixedSize(horizontal: false, vertical: true)
           .accessibilityAddTraits(.isHeader)
           .accessibilityFocused($focus, equals: "title")
@@ -112,7 +118,12 @@ struct PhoneTripSheet: View {
         status
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      PhoneRound(symbol: page == .ride || page == .finished ? "xmark" : "chevron.left", label: page == .ride ? "Close trip" : page == .finished ? "Close" : "Back to your trip", action: back)
+      switch page {
+      case .ride: PhoneRound(symbol: "xmark", label: "Close trip", action: back)
+      case .share: PhoneRound(symbol: "xmark", label: "Close sharing", action: back)
+      case .change: PhoneRound(symbol: "chevron.left", label: "Back to your trip", action: back)
+      case .finished: PhoneRound(symbol: "xmark", label: "Close", action: back)
+      }
     }
     .frame(minHeight: PhoneSheetMetrics.stopHeader)
   }
@@ -120,6 +131,8 @@ struct PhoneTripSheet: View {
   @ViewBuilder private var status: some View {
     if page == .finished {
       words("Tracking, live updates and sharing have ended.")
+    } else if page == .share {
+      words("One read-only link for this ride.")
     } else if let trip = journey.selected, let ride = PhoneTrip.ride(trip, journey.progress), !journey.off {
       if journey.feed == .waiting, tried == .no {
         words("Checking live times…")
@@ -190,6 +203,9 @@ struct PhoneTripSheet: View {
     }
     if let connection, let arrive = connection.arrive {
       PhoneChoice(symbol: "arrow.left.arrow.right", title: "Check my connection", sub: "New arrival · \(clockAndHalf(arrive))", id: "phone-connection") { go(.change(.connection, next: false)) }
+    }
+    if share.isOn, words.stage != .off {
+      PhoneChoice(symbol: "square.and.arrow.up", title: "Watch My Train", id: "phone-share") { go(.share) }
     }
     updatesRow
     PhoneAction("Stop trip", kind: .grave, id: "phone-stop-trip", action: stop)

@@ -50,7 +50,7 @@ struct ContentView: View {
           PaywallView(access: model.access, screen: screen, safe: safe, night: night)
         } else if allSF {
           AllSFView(state: city, journey: journey, screen: screen, safe: safe, store: model.store, fixture: model.fixture, night: night,
-                    hiddenAgencies: model.hiddenAgencies, activities: model.activities, book: book, layout: layout,
+                    hiddenAgencies: model.hiddenAgencies, activities: model.activities, share: model.share, book: book, layout: layout,
                     recents: model.recents, desk: desk, clearRecents: model.clearRecents, billing: model.access.billing, go: goCity, menu: { showMenu = true },
                     account: { showAccount = true }, credits: { showCredits = true }, showServices: showServices,
                     widgets: model.access.widgets, choosingWidget: $showWidget)

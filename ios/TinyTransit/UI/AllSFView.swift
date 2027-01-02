@@ -10,6 +10,7 @@ struct AllSFView: View {
   let night: Bool
   let hiddenAgencies: HiddenAgencies
   let activities: TripActivityController
+  let share: RideShare
   let book: BookLayout?
   let layout: ChromeLayout
   let recents: [SearchPlace]
@@ -117,6 +118,8 @@ struct AllSFView: View {
   /// The rider has been asked about updates for this trip, and said no.
   @State private var refused = false
   @State private var asked: PhoneTripAlert?
+  /// A trip from before the app was closed has been looked for, so its ride is known.
+  @State private var restored = false
   /// Asks for the reports again at once.
   @State private var retries = 0
   /// What opens once the search has gone.
@@ -303,7 +306,11 @@ struct AllSFView: View {
       .sheet(item: commutesSheet, onDismiss: commutesDone) { phoneCommutes($0) }
       .modifier(PhoneTripChanges(
         on: phone, ready: rail != nil, trip: routedTrip, height: tripShown ? tripHeight : 0, page: $tripPage, alert: $asked, journey: journey,
-        restore: { journey.restore(now: store.serverNow) }, draw: drawTrip, fit: { if tripShown { fitMap(to: mapRoom) } }, answer: answer, ended: { refused = false }))
+        restore: {
+          journey.restore(now: store.serverNow)
+          restored = true
+        }, draw: drawTrip, fit: { if tripShown { fitMap(to: mapRoom) } }, answer: answer, ended: { refused = false }))
+      .modifier(PhoneShareChanges(share: share, on: phone && restored && phase == .active, known: restored, ride: sharedID, page: $tripPage) { store.serverNow })
   }
 
   // Apart from what follows the map: the compiler gives up on one expression for all of it.
@@ -896,7 +903,7 @@ struct AllSFView: View {
         switch tripPage {
         case .ride: journey.aside = true
         case .change(let of, true): tripPage = .change(of, next: false)
-        case .change: tripPage = .ride
+        case .change, .share: tripPage = .ride
         case .finished:
           tripPage = .ride
           returnHome()
@@ -921,8 +928,16 @@ struct AllSFView: View {
         case .local: toggleTracking()
         }
       },
-      stop: { asked = .stop }, reconnect: { retries += 1 }, credits: credits)
+      stop: { asked = .stop }, reconnect: { retries += 1 }, credits: credits,
+      share: share, shared: SharedRide(ownRide) { id in listed.first { $0.key == id }?.direction })
   }
+
+  /// The ride that the rider is on, waits for or walks to.
+  private var ownRide: CityPlanner.Leg? {
+    guard journey.phase == .active, !journey.off, let trip = journey.selected else { return nil }
+    return PhoneTrip.ride(trip, journey.progress)
+  }
+  private var sharedID: String? { SharedRide.id(trip: journey.id, ownRide) }
 
   /// What the trip's map is drawn from, so that it isn't worked out again as it moves.
   private var routedTrip: PhoneTripRoute? {
