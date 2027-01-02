@@ -288,6 +288,8 @@ struct CityCover: Equatable, Sendable {
   let area: CGRect
   /// How much of the art's width the window shows, and what is in the middle of it.
   let span, middle: Double
+  /// The whole window, with the page beside the map.
+  let window: CGSize
 }
 
 struct CityCamera: Equatable {
@@ -313,7 +315,9 @@ struct CityCamera: Equatable {
   static let maximum = 64.0
   /// Match the web framing. Portrait opens on the north-south rail spine.
   private var openingScale: Double {
-    size.height > size.width ? size.height / Self.visible.height : min(size.width / 1440, size.height / 915)
+    // The same on every map in one window, so that vehicles come in at the same scale.
+    let size = cover?.window ?? size
+    return size.height > size.width ? size.height / Self.visible.height : min(size.width / 1440, size.height / 915)
   }
   /// Streetcars and cable cars come in one zoom step from the opening view, and never after buses.
   var showStreetRail: Bool { scale >= min(2.5, openingScale * 1.25) }

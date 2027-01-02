@@ -1007,7 +1007,7 @@ struct CitySelectionTests {
   }
 
   /// The new home and today's map, at the same scale.
-  @Test(arguments: [CGSize(width: 390, height: 844), CGSize(width: 834, height: 1194)])
+  @Test(arguments: [CGSize(width: 390, height: 844), CGSize(width: 834, height: 1194), CGSize(width: 1194, height: 834), CGSize(width: 1366, height: 1024)])
   func theNewHomeShowsTheVehiclesAndTracksOfTheMapAtEveryZoom(_ size: CGSize) throws {
     let modes = ["N": "metro", "Yellow": "bart", "Caltrain": "train", "F": "f", "PH": "cable"]
     let lines = modes.keys.sorted()
@@ -1025,12 +1025,13 @@ struct CitySelectionTests {
     let layout = PhoneLayout(screen: size, safeTop: 59)
     var now = CityCamera(), home = CityCamera()
     now.resize(size)
-    home.resize(size)
+    // Beside a page the new home's map is narrower.
+    home.resize(CGSize(width: layout.map.area.width, height: size.height))
     home.cover(layout.map)
-    func shown(_ camera: CityCamera, _ phone: PhoneMap?, _ mode: String?, _ hidden: HiddenAgencies) -> [String] {
+    func shown(_ camera: CityCamera, _ phone: PhoneMap?, _ mode: String?, _ hidden: HiddenAgencies) -> (kinds: [String], markers: [CGSize]) {
       let view = CityCanvas(rail: rail, bus: CityBus(routes: []), styles: [:], state: CityMapState(), tileHost: nil)
       defer { view.cancelTiles() }
-      view.frame = CGRect(origin: .zero, size: size)
+      view.frame = CGRect(origin: .zero, size: camera.size)
       view.layoutIfNeeded()
       view.phone = phone
       view.update(camera: camera, selected: nil, night: false, safe: .init(), vehicles: vehicles, selectedID: nil, now: 100,
@@ -1041,22 +1042,46 @@ struct CitySelectionTests {
       let fleet = view.subviews.compactMap { $0 as? CityVehicles }.first
       #expect(fleet?.isHidden == false)
       let kinds = vehicles.filter { fleet?.shows($0) == true }.map(\.key)
-      #expect(fleet?.labelObstacles().count == kinds.count)
-      return tracks + kinds
+      // Where it's crowded some are small, and from scale 6 they are full drawings, with a box for each car.
+      let markers = (fleet?.labelObstacles().map(\.size) ?? []).sorted { ($0.width, $0.height) < ($1.width, $1.height) }
+      #expect(camera.scale >= 6 ? markers.count >= kinds.count : markers.count == kinds.count)
+      return (tracks + kinds, markers)
     }
     var seen = Set<[String]>()
-    for scale in [home.least, 0.45, 0.47, 0.8, 1, 1.05, 1.5, 2.49, 2.5, 5.99] where scale >= home.least {
+    for scale in [home.least, 0.45, 0.47, 0.8, 1, 1.05, 1.5, 2.49, 2.5, 5.99, 6, 9] where scale >= home.least {
       now.focus([.init(x: 743, y: 540)], in: CGRect(origin: .zero, size: size), maxScale: scale)
-      home.focus([.init(x: 743, y: 540)], in: CGRect(origin: .zero, size: size), maxScale: scale)
+      home.focus([.init(x: 743, y: 540)], in: CGRect(origin: .zero, size: home.size), maxScale: scale)
       #expect(now.scale == scale && home.scale == scale)
       for (mode, hidden) in [(nil, []), ("f", []), (nil, [.metro, .bart, .caltrain])] as [(String?, HiddenAgencies)] {
         let today = shown(now, nil, mode, hidden)
-        #expect(shown(home, PhoneMap(), mode, hidden) == today, "scale \(scale)")
-        if mode == nil, hidden == [] { seen.insert(today) }
+        let new = shown(home, PhoneMap(), mode, hidden)
+        #expect(new.kinds == today.kinds, "scale \(scale)")
+        #expect(new.markers.count == today.markers.count, "scale \(scale)")
+        for (a, b) in zip(new.markers, today.markers) { #expect(abs(a.width - b.width) < 0.01 && abs(a.height - b.height) < 0.01, "scale \(scale)") }
+        if mode == nil, hidden == [] { seen.insert(today.kinds) }
       }
     }
     // The trains alone, then the streetcars and cable cars, then the buses.
     #expect(seen.count == 3)
+  }
+
+  /// The home's station names fade in as it zooms, but never those of an open vehicle.
+  @Test func anOpenVehiclesStopsShowOverTheWholeCity() {
+    let size = CGSize(width: 390, height: 844)
+    let view = CityCanvas(rail: CityRail(routes: [], stops: [], labels: []), bus: CityBus(routes: []), styles: [:], state: CityMapState(), tileHost: nil)
+    defer { view.cancelTiles() }
+    var camera = CityCamera()
+    camera.resize(size)
+    camera.cover(PhoneLayout(screen: size, safeTop: 59).map)
+    let train = CitySnapshot.Vehicle(id: "1", destination: nil, mode: nil, line: "N", x: 750, y: 516, angle: 0, time: 100)
+    func opacity(_ selected: String?) -> Double {
+      view.phone = PhoneMap()
+      view.update(camera: camera, selected: nil, night: false, safe: .init(), vehicles: [train], selectedID: selected, now: 100)
+      return view.stationOpacity
+    }
+    #expect(opacity(nil) == 0 && opacity("1") == 1)
+    camera.zoom(2)
+    #expect(opacity(nil) == 1 && opacity("1") == 1)
   }
 
   @Test func highlightedLineIncludesAllBranchesAndStaysVisibleBelowBusZoom() throws {

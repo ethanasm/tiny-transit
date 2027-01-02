@@ -181,7 +181,7 @@ final class PhoneMarksView: UIView {
       let names = map.large ? (map.pin == nil ? Self.largeHomeNames : Self.largeStopNames) : map.pin == nil ? Self.homeNames : Self.stopNames
       for (name, x, y) in names { layoutName(name, camera.screen(x, y), inside, taken) }
     }
-    reserved = taken + names.map(\.box)
+    reserved = taken + (camera.overviewNames > 0.5 ? names.map(\.box) : [])
     setNeedsDisplay()
     pinView.setNeedsDisplay()
   }
@@ -218,7 +218,7 @@ final class PhoneMarksView: UIView {
     let p = camera.screen(pin.at.x, pin.at.y)
     if inside.contains(p) { hits.append(Hit(tap: .pin, centre: p, label: pin.label)) }
     // Small enough for a marker to find a place beside it.
-    taken.append(box(p, 34))
+    taken.append(box(p, 32))
     for fix in vehicles where inside.contains(camera.screen(fix.x, fix.y)) { speak(fix) }
     // With several lines open their ends would cover the map.
     guard map.routes.count == 1, let route = map.routes.first else { return }

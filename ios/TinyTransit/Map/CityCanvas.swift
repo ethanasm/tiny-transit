@@ -122,6 +122,8 @@ final class CityCanvas: UIView {
   private let phoneMarks = PhoneMarksView()
   /// The phone's map has names and marks of its own, not the stations, for the whole city and for an open stop.
   private var phoneMarked: Bool { phone != nil && !vehicleSelected && trip == nil && (camera.isOverview || phone?.pin != nil) }
+  /// A vehicle's card and a trip have their stops at every scale.
+  var stationOpacity: Double { phone == nil || vehicleSelected || trip != nil ? 1 : camera.stationNames }
   private let state: CityMapState
   private let rail: CityRail
   private let overview: UIImage?
@@ -603,9 +605,9 @@ final class CityCanvas: UIView {
     if phoneMarked {
       hitLabels.removeAll(keepingCapacity: true)
       fleet.reserved = phoneMarks.reserved
-    } else if phone != nil, camera.stationNames < 1 {
+    } else if stationOpacity < 1 {
       ctx.saveGState()
-      ctx.setAlpha(camera.stationNames)
+      ctx.setAlpha(stationOpacity)
       ctx.beginTransparencyLayer(auxiliaryInfo: nil)
       drawStops(ctx)
       ctx.endTransparencyLayer()
@@ -817,7 +819,8 @@ final class CityCanvas: UIView {
       return false
     }
     hitLabels.removeAll(keepingCapacity: true)
-    let top = max(safe.top, 14)
+    // The new home's search lies over the map.
+    let top = max(safe.top, 14, phone == nil ? 0 : uncovered?.minY ?? 0)
     var occupied = [CGRect(x: 0, y: 0, width: bounds.width, height: top)]
     if let controls { occupied.append(controls.insetBy(dx: -6, dy: -4)) }
     if let openMap = uncovered ?? openMap {

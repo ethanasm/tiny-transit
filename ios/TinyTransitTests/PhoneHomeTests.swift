@@ -256,8 +256,8 @@ struct PhoneHomeTests {
   func aVehicleAtThePinStandsBesideIt(_ angle: Double) {
     let pin = CGPoint(x: 200, y: 200), turn = angle * .pi / 180
     let item = CityMarkers.Item(centre: pin, forward: CGPoint(x: sin(turn), y: -cos(turn)), isBus: false,
-                                full: CGRect(x: 185, y: 185, width: 30, height: 30), small: CGSize(width: 17, height: 17))
-    let taken = CGRect(x: 183, y: 183, width: 34, height: 34)
+                                full: CGRect(x: 185, y: 185, width: 30, height: 30), small: CityMarks.smallBox("f"))
+    let taken = CGRect(x: 184, y: 184, width: 32, height: 32)
     let placed = CityMarkers.place([item], bounds: CGRect(x: 0, y: 0, width: 400, height: 400), blocked: [taken]) { _ in true }
     #expect(placed.first.map { !$0.frame.intersects(taken) } == true)
   }
