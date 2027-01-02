@@ -237,7 +237,7 @@ for (const size of ["phone", "desktop"] as const) test(`the list follows the map
   expect(await there.innerText()).not.toBe(mine);
   // The walk to each is the rider's, and not one from the middle of the map, which is around the corner.
   const walks = page.locator(".h-groups .h-walk");
-  await expect(walks).toHaveCount(await page.locator(".h-groups .h-stop").count());
+  await expect.poll(async () => (await walks.count()) - (await page.locator(".h-groups .h-stop").count())).toBe(0);
   for (const walk of await walks.allInnerTexts()) expect(parseInt(walk)).toBeGreaterThan(8);
   await expect(there).toHaveAccessibleName(/, \d+ minute walk$/);
   await expect(page.locator(".h-groups")).toContainText(/leave (in|now)/i);
@@ -348,6 +348,35 @@ test("without the rider's location the list around the map has no walks", async 
   await expect(page.locator(".h-row").first()).toBeVisible();
   await expect(page.locator(".h-walk")).toHaveCount(0);
   await expect(page.locator(".h-groups")).not.toContainText(/leave/i);
+});
+
+// Badges keep their size, whatever else is in the row. The one in "Other nearby stops" took the whole row without a walk beside it.
+for (const size of ["phone", "desktop"] as const) for (const located of [true, false]) test(`badges keep their size in every list, ${located ? "with" : "without"} a location (${size})`, async ({ page }) => {
+  await resize(page, size);
+  await open(page, { located, rows: located });
+  if (!located) {
+    await page.locator(".h-map").focus();
+    for (let n = 0; n < 3; n++) await page.keyboard.press("+");
+  }
+  await away(page);
+  const wide = () => page.locator("#app .h-badge:visible").evaluateAll((all) => all.map((b) => ({ line: b.textContent, r: b.getBoundingClientRect(), round: b.getAttribute("data-shape") === "circle" }))
+    .filter(({ r, round }) => round ? Math.abs(r.width - r.height) > 2 : r.width > 90).map(({ line, r }) => `${line} ${Math.round(r.width)}x${Math.round(r.height)}`));
+  await expect(page.locator(".h-row").first()).toBeVisible();
+  expect(await wide()).toEqual([]);
+  await page.locator(".h-stop").first().click();
+  await expect(page.locator(".h-compare").first()).toBeVisible();
+  if (size === "desktop") await expect(page.locator(".h-other").first()).toBeVisible();
+  expect(await wide()).toEqual([]);
+  await page.locator(".h-compare").first().click();
+  await expect(page.locator(".h-next")).toBeVisible();
+  expect(await wide()).toEqual([]);
+  await page.locator("button.h-next").click();
+  await expect(page.locator(".h-call").first()).toBeVisible();
+  expect(await wide()).toEqual([]);
+  await page.locator("#h-find").click();
+  await page.locator("#h-query").fill("Church");
+  await expect(page.locator("[data-found]").first()).toBeVisible();
+  expect(await wide()).toEqual([]);
 });
 
 test("back from a departure's vehicle the home is the rider's again", async ({ page }) => {
