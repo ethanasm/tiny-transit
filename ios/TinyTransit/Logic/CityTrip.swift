@@ -16,6 +16,8 @@ extension CityPlanner {
     var predicted: Bool? = nil
     var calls: [Call]? = nil
     var train: Sighting? = nil
+    /// From the timetable.
+    var scheduled: Bool? = nil
   }
 
   /// Where a train is, by its last report. See `Sighting` in shared/src/city-planner.ts.
@@ -70,6 +72,8 @@ extension CityPlanner {
     var later: [Boarding]? = nil
     /// Where its train was last seen.
     var train: Sighting? = nil
+    /// Its times are the timetable's, as no vehicle has been seen for it yet.
+    var scheduled: Bool? = nil
 
     var walking: Bool { kind == "walk" }
     /// Its times are the agency's own predictions. BART's are worked out from its schedule and train

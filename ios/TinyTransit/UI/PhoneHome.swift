@@ -13,6 +13,8 @@ struct PhoneHomeContent {
   /// Nil until there is something to be about.
   let status: PhoneFresh.Status?
   let service: ServiceSummary
+  /// The saved commute that matters now.
+  var commute: PhoneCommutes.Line?
 }
 
 /// What the sheets about one stop show.
@@ -42,6 +44,7 @@ struct PhoneSheets: View {
   /// The height of the sheet on top.
   let settled: (Double) -> Void
   let locate: () -> Void
+  let openCommute: (PhoneCommutes.Line) -> Void
   /// With what was pressed.
   let openStop: (PhoneStop, String) -> Void
   /// A row at home.
@@ -65,9 +68,13 @@ struct PhoneSheets: View {
     if case .detail = flow.screen { return true }
     return false
   }
+  @ScaledMetric(relativeTo: .body) private var commuteHeight = 78.0
+  /// A saved commute doesn't take its room from the stops.
+  private var homeLeast: Double { home.commute == nil ? layout.home : min(layout.tallest, layout.home + commuteHeight) }
+  private var homeHeight: Double { expanded ? layout.tallest : homeLeast }
   private var height: Double {
     switch flow.screen {
-    case .home: expanded ? layout.tallest : layout.home
+    case .home: homeHeight
     case .both: layout.stop(content: bothHeight)
     case .detail: layout.stop(content: detailHeight)
     }
@@ -107,8 +114,9 @@ struct PhoneSheets: View {
   // MARK: - Home
 
   private var homeSheet: some View {
-    PhoneSheet(form: form, onTop: flow.isHome, top: safe.top, height: expanded ? layout.tallest : layout.home, range: layout.home...layout.tallest,
+    PhoneSheet(form: form, onTop: flow.isHome, top: safe.top, height: homeHeight, range: homeLeast...layout.tallest,
                dragged: { up in expanded = up }) {
+      if let line = home.commute { PhoneCommuteRow(line: line, open: { openCommute(line) }, start: nil) }
       SideBySide(spacing: 8, stackedSpacing: 2) {
         homeTitle
           .accessibilityFocused($focus, equals: target("title", flow.isHome))
@@ -671,6 +679,7 @@ struct PhoneSearch: View {
   let badge: (String) -> CityBadge
   let choose: (CityRail.Stop) -> Void
   let plan: () -> Void
+  let saved: () -> Void
   @State private var query = ""
   @FocusState private var typing: Bool
   @Environment(\.dismiss) private var dismiss
@@ -682,6 +691,7 @@ struct PhoneSearch: View {
       List {
         if !asked {
           Button(action: plan) { Label("Plan a trip", systemImage: "arrow.triangle.turn.up.right.diamond") }.accessibilityIdentifier("phone-plan")
+          Button(action: saved) { Label("Saved commutes", systemImage: "bookmark") }.accessibilityIdentifier("phone-saved")
         }
         ForEach(found) { item in
           Button { choose(item.stop) } label: { row(item.stop) }.accessibilityIdentifier("phone-found")

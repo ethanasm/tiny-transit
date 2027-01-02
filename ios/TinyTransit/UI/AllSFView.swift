@@ -104,7 +104,12 @@ struct AllSFView: View {
   @State private var serviceAt = Date.distantPast
   @State private var showNotices = false
   @State private var searching = false
-  @State private var planning = false
+  /// What opens once the search has gone.
+  private enum AfterSearch { case plan, commutes }
+  @State private var afterSearch: AfterSearch?
+  @State private var commutesPage: PhoneCommutesPage?
+  /// What the saved commutes asked for, which waits until their sheet has gone.
+  @State private var afterCommutes: (() -> Void)?
   @State private var finder = PhoneFinder([])
   /// Every stop on the map by its name, as looking one up in the rail data works all of them out again.
   @State private var platforms: [String: [CityRail.Stop]] = [:]
@@ -266,6 +271,7 @@ struct AllSFView: View {
       }
       .sheet(isPresented: $showNotices) { PhoneNotices(summary: summary(flow.isHome ? homeStops.flatMap(\.rows) : stopRows)) }
       .sheet(isPresented: $searching, onDismiss: searchDone) { phoneSearch }
+      .sheet(item: $commutesPage, onDismiss: commutesDone) { phoneCommutes($0) }
   }
 
   // Apart from what follows the map: the compiler gives up on one expression for all of it.
@@ -319,6 +325,7 @@ struct AllSFView: View {
       guard nearbyOn else { return }
       while !Task.isCancelled {
         await journey.refreshNearby(vehicles: listed, now: store.serverNow)
+        await refreshCommutes()
         try? await Task.sleep(for: .seconds(15))
       }
     }
@@ -581,7 +588,7 @@ struct AllSFView: View {
       CityActiveTrip(journey: journey, lines: lines, now: store.serverNow, tracking: tracking, part: part,
                      toggleTracking: toggleTracking, close: close)
     default:
-      if part != .footer { CityOptionsSheet(journey: journey, lines: lines, now: store.serverNow, part: part, close: close) }
+      if part != .footer { CityOptionsSheet(journey: journey, lines: lines, now: store.serverNow, part: part, close: close, save: phone ? saveCommute : nil) }
     }
   }
 
@@ -802,7 +809,7 @@ struct AllSFView: View {
     case .list(_, _, let empty): stops.isEmpty ? .note(empty) : .stops(stops)
     }
     let rows = stops.flatMap(\.rows)
-    return PhoneHomeContent(list: list, status: nearbyListed ? fresh.status(rows) : nil, service: summary(rows))
+    return PhoneHomeContent(list: list, status: nearbyListed ? fresh.status(rows) : nil, service: summary(rows), commute: commuteLine)
   }
 
   private func summary(_ rows: [PhoneRow]) -> ServiceSummary { service?.summary(lines: Set(rows.map(\.key.line))) ?? .unknown }
@@ -819,7 +826,7 @@ struct AllSFView: View {
     PhoneSheets(
       flow: flow, layout: phoneLayout, safe: safe, home: phoneHomeContent, stop: phoneStopContent,
       others: phoneLayout.form == .phone ? [] : Array(homeStops.filter { platform($0) != flow.stop }.prefix(4)), badge: phoneBadge,
-      expanded: $phoneExpanded, settled: { phoneHeight = $0 }, locate: { journey.location.request(center: false) },
+      expanded: $phoneExpanded, settled: { phoneHeight = $0 }, locate: { journey.location.request(center: false) }, openCommute: openCommute,
       openStop: { openPhone($0, from: $1) }, openHomeRow: { openPhone($0, row: $1, from: PhoneOrigin.row($0, $1)) },
       openRow: { flow.openDetail($0.key, from: PhoneOrigin.way($0.key), camera: state.camera) },
       back: phoneBack, notices: { showNotices = true }, credits: credits)
@@ -947,16 +954,83 @@ struct AllSFView: View {
       if stop != flow.stop { flow.openBoth(stop, from: "map", camera: state.camera) }
       select(stop)
     }, plan: {
-      planning = true
+      afterSearch = .plan
+      searching = false
+    }, saved: {
+      afterSearch = .commutes
       searching = false
     })
   }
 
   /// The trip's own search opens once the other has gone.
   private func searchDone() {
-    guard planning else { return }
-    planning = false
-    search()
+    let next = afterSearch
+    afterSearch = nil
+    switch next {
+    case .plan: search()
+    case .commutes: commutesPage = PhoneCommutesPage()
+    case nil: break
+    }
+  }
+
+  // MARK: - Saved commutes
+
+  private func refreshCommutes() async {
+    guard phone, flow.isHome, journey.feed != .waiting else { return }
+    await journey.commutes.refresh(.init(here: journey.location.place, fix: journey.location.fix, vehicles: listed, now: store.serverNow,
+                                         stale: journey.stale, down: journey.feed == .lost))
+  }
+
+  private var commuteLine: PhoneCommutes.Line? {
+    let location = journey.location
+    let whereabouts: PhoneCommutes.Whereabouts = location.place != nil ? .known : location.denied ? .off : location.message != nil ? .outside
+      : location.undecided == true ? .ask : .finding
+    return journey.commutes.line(at: store.serverNow, checking: journey.feed == .waiting, down: journey.feed == .lost, whereabouts: whereabouts)
+  }
+
+  private func openCommute(_ line: PhoneCommutes.Line) {
+    guard let commute = journey.commutes.shown else { return }
+    switch line.press {
+    case .use: use(commute)
+    case .retry: Task { await refreshCommutes() }
+    case .locate: journey.location.request(center: false)
+    case .none: break
+    }
+  }
+
+  /// Plans its trip, or asks where from when it starts at the rider and that isn't known.
+  private func use(_ commute: Commute) {
+    Task {
+      if let pair = await journey.commutes.pair(for: commute, here: journey.location.place) { return plan(pair) }
+      guard let to = await journey.commutes.end(of: commute) else { return }
+      journey.wanted = SearchPlace(to)
+      journey.picker = .from
+    }
+  }
+
+  private func saveCommute() {
+    guard let pair = journey.pair else { return }
+    Task {
+      guard let draft = await journey.commutes.draft(from: pair.from, to: pair.to) else { return }
+      commutesPage = PhoneCommutesPage(first: draft)
+    }
+  }
+
+  private func phoneCommutes(_ page: PhoneCommutesPage) -> some View {
+    PhoneCommutesView(commutes: journey.commutes, first: page.first, use: { commute in
+      afterCommutes = { use(commute) }
+      commutesPage = nil
+    }, plan: {
+      afterCommutes = { search() }
+      commutesPage = nil
+    })
+  }
+
+  private func commutesDone() {
+    let next = afterCommutes
+    afterCommutes = nil
+    next?()
+    Task { await refreshCommutes() }
   }
 
   private func loadService() async {

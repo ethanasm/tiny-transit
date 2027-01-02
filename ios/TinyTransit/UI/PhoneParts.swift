@@ -13,6 +13,10 @@ enum PhoneTheme {
   static let grabber = Theme.adaptive(0xcbd0d2, dark: 0x6f80a6)
   static let chevron = Theme.adaptive(0x657180, dark: 0xa9b6d2)
   static let locate = Theme.adaptive(0x1066cf, dark: 0x8fc2ff)
+  /// What a button does, and the words on it.
+  static let action = Theme.adaptive(0x005b95, dark: 0x8fc2ff)
+  static let onAction = Theme.adaptive(0xffffff, dark: 0x101b33)
+  static let danger = Theme.adaptive(0x992d32, dark: 0xff9b94)
 }
 
 /// The design's sizes, which grow with the rider's text size.

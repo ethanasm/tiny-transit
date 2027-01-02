@@ -16,6 +16,8 @@ final class CityJourney {
 
   let planner = CityPlanner()
   let location = CityLocation()
+  /// For the phone's new home.
+  @ObservationIgnored private(set) lazy var commutes = PhoneCommutes(planner: planner, store: UserDefaults.standard)
   /// The end the search is open for, on either map.
   var picker: PickerStep?
   /// Where a trip should go that still needs a start, for the search to open with.
