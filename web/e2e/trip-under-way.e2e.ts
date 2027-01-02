@@ -1,0 +1,217 @@
+// A trip under way on the signed-in home behind /?home=new. Nothing starts one yet, so these put a recorded one where
+// the page keeps it: the 22 from Fillmore & Haight, then BART to Balboa Park.
+import { readFileSync } from "node:fs";
+import { type Page, expect, test } from "@playwright/test";
+
+const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+const recording = read("../public/demo/sf.json"), [frame] = recording.frames, recorded = read("./active-trip.json");
+const [, bus] = recorded.trip.legs;
+
+/** `late` holds the rider's own 22 up by that many seconds. `feed` can be changed while the page is open. */
+async function open(page: Page, { trip = recorded as object | null, late = 0, view = "trip" }: { trip?: object | null; late?: number; view?: "trip" | "home" } = {}) {
+  const feed = { up: true, late }, began = Date.now(), now = () => recording.recordedAt + 5 + Math.floor((Date.now() - began) / 1000);
+  const since = () => now() - recording.recordedAt - 5;
+  await page.route("**/api/account", (r) => r.fulfill({ json: { signedIn: true, access: true, free: true, subscriptions: [] } }));
+  await page.route("**/api/sf-vehicles?buses=1", (r) => feed.up ? r.fulfill({ headers: { date: new Date(now() * 1000).toUTCString() }, json: {
+    vehicles: frame.changed.map((v: { id: string; time: number; due?: number[] }) => ({ ...v, time: v.time + since(), ...(v.id === bus.vehicleId && { due: v.due!.map((n, i) => i === 2 ? n + feed.late : n) }) })),
+    upcoming: frame.upcoming, stale: { muni: false, bart: false },
+  } }) : r.abort());
+  await page.route("**/api/public/service", (r) => feed.up ? r.fulfill({ json: {
+    generatedAt: now(), notices: { muni: { time: now(), known: true, items: [] }, bart: { time: now(), known: true, items: [] } }, elevators: { time: now(), known: true, text: "", stations: [] }, trips: {},
+  } }) : r.abort());
+  await page.addInitScript((trip) => {
+    if (sessionStorage.getItem("put")) return;
+    sessionStorage.setItem("put", "1");
+    if (trip) localStorage.setItem("tiny-transit:active-trip", JSON.stringify(trip));
+  }, trip);
+  await page.goto("/?home=new");
+  if (view === "trip") {
+    await page.getByRole("button", { name: /Return to your trip/ }).click();
+    await expect(title(page)).toHaveText("Balboa Park");
+    await expect(page.locator(".h-vehicle").first()).toBeVisible();
+  }
+  return feed;
+}
+const title = (page: Page) => page.locator(".h-panel h1");
+const fact = (page: Page) => page.locator(".h-fact");
+const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
+/** The button that leads on, which takes two quick presses as one. */
+const onward = async (page: Page, name: string) => {
+  await page.waitForTimeout(600);
+  await press(page, name);
+};
+const kept = (page: Page) => page.evaluate(() => localStorage.getItem("tiny-transit:active-trip"));
+
+for (const [name, width, height] of [["phone", 390, 844], ["desktop", 1440, 900]] as const) {
+  test(`leads through a trip to its end (${name})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    await expect(title(page)).toBeFocused();
+    await expect(page.locator(".h-head .h-fresh")).toContainText(/Live · \d+(s| min) ago · Local guidance/);
+    await expect(page.locator(".h-identity")).toContainText(/22\s*UCSF Mission Bay\s*Depart \d+:\d\d AM/);
+    await expect(fact(page)).toContainText(/Board at Fillmore St & Haight St\s*Arrive about \d+:\d\d AM/);
+    await expect(page.locator(".h-end", { hasText: "Balboa Park" })).toBeInViewport();
+    await onward(page, "I’m on board");
+    await expect(fact(page)).toContainText("Get off at 16th St & Mission St");
+    await expect(page.locator(".h-identity")).toContainText("Then transfer to Daly City");
+    await onward(page, "At my stop");
+    await expect(fact(page)).toContainText("Transfer at 16th Street / Mission");
+    await onward(page, "I’m on board");
+    await expect(page.locator(".h-identity")).toContainText("stops to go");
+    await onward(page, "At my stop");
+    await expect(page.locator(".h-identity")).toContainText("Check for your belongings");
+    await onward(page, "Finish trip");
+    await expect(title(page)).toHaveText("Trip complete");
+    expect(await kept(page)).toBeNull();
+    // What was before it is over.
+    await page.goBack();
+    await expect(title(page)).toHaveText("No active trip");
+    await press(page, "Back to map");
+    await expect(title(page)).toContainText("Nearby stops");
+    await expect(page.locator("#h-trip")).toHaveCount(0);
+  });
+}
+
+test("closing the trip leaves it under way, and a reload finds it again", async ({ page }) => {
+  await open(page);
+  await onward(page, "I’m on board");
+  await press(page, "Close trip");
+  const row = page.locator("#h-trip");
+  await expect(row).toBeFocused();
+  await expect(row).toContainText("Balboa Park · In progress");
+  await row.click();
+  await page.reload();
+  await expect(fact(page)).toContainText("Get off at 16th St & Mission St");
+});
+
+test("without reports it keeps to the saved times, and says when it is live again", async ({ page }) => {
+  await page.clock.install();
+  const feed = await open(page);
+  feed.up = false;
+  // The page's own clock runs on; the server's follows it.
+  await page.clock.runFor(90_000);
+  await expect(fact(page)).toContainText(/Using saved times\s*Board at Fillmore St & Haight St\s*Last confirmed · Check station displays/);
+  await expect(page.locator(".h-head .h-fresh")).toContainText(/^Offline · Last update \d+ min ago$/);
+  // The rider can still go on.
+  await onward(page, "I’m on board");
+  await expect(fact(page)).toContainText("Get off at 16th St & Mission St");
+  feed.up = true;
+  await press(page, "Reconnect");
+  await expect(page.locator(".h-head .h-fresh")).toContainText(/^Trip restored ·/);
+  await expect(page.locator("#h-onward")).toBeFocused();
+});
+
+test("a connection changes only when the rider takes the next train", async ({ page }) => {
+  await open(page, { trip: { ...recorded, step: 1, on: true }, late: 480 });
+  await page.getByRole("button", { name: /Check my connection/ }).click();
+  await expect(page.locator(".h-change")).toContainText("Connection missed");
+  const train = async () => JSON.parse((await kept(page))!).trip.legs[3].vehicleId, before = await train();
+  await page.getByRole("button", { name: /See next train · \d+:\d\d AM/ }).click();
+  await expect(page.locator(".h-arrival")).toContainText(/Arrive at Balboa Park\s*\d+:\d\d AM/);
+  await press(page, "Close trip");
+  await expect(page.locator(".h-change")).toContainText("Connection missed");
+  expect(await train()).toBe(before);
+  await page.getByRole("button", { name: /See next train/ }).click();
+  await page.getByRole("button", { name: /Use the \d+:\d\d AM train/ }).click();
+  await expect(fact(page)).toContainText("Get off at 16th St & Mission St");
+  await expect(page.locator("#h-change")).toHaveCount(0);
+  expect(await train()).not.toBe(before);
+  // The change is behind them, and the home shows the whole city again.
+  await page.goBack();
+  await expect(fact(page)).toContainText("Nothing to change now");
+  await page.goForward();
+  await press(page, "Close trip");
+  await expect(title(page)).toContainText("Nearby stops");
+  await expect(page.locator(".h-name", { hasText: "Richmond" })).toBeVisible();
+});
+
+test("stopping asks first, and another tab's end is the end here", async ({ page, context }) => {
+  await open(page);
+  await press(page, "Stop trip");
+  await expect(page.getByRole("dialog")).toContainText("Stop tracking?");
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await expect(fact(page)).toBeVisible();
+  const other = await context.newPage();
+  await open(other, { trip: null, view: "home" });
+  await expect(other.locator("#h-trip")).toBeVisible();
+  await press(page, "Stop trip");
+  await page.getByRole("dialog").getByRole("button", { name: "Stop trip" }).click();
+  await expect(title(page)).toContainText("Nearby stops");
+  expect(await kept(page)).toBeNull();
+  await expect(other.locator("#h-trip")).toHaveCount(0);
+});
+
+test("fits large text and a narrow phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 690 });
+  await open(page);
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  const over = await page.evaluate(() => [...document.querySelectorAll(".h-trip *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length);
+  expect(over).toBe(0);
+  await page.getByRole("button", { name: "Stop trip" }).scrollIntoViewIfNeeded();
+  await expect(page.getByRole("button", { name: "Stop trip" })).toBeInViewport();
+  for (const b of await page.locator(".h-trip button").all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});
+
+test("a sign-out takes the trip along, in every tab", async ({ page, context }) => {
+  await open(page);
+  const other = await context.newPage();
+  await open(other, { trip: null, view: "home" });
+  await expect(other.locator("#h-trip")).toBeVisible();
+  // What signing out does to what the browser keeps.
+  await page.evaluate(() => {
+    localStorage.removeItem("tiny-transit:active-trip");
+    localStorage.setItem("tt-forgotten", String(Date.now()));
+  });
+  await expect(other).not.toHaveURL(/home=new/);
+  // Longer than it takes for the next report.
+  await other.waitForTimeout(6000);
+  expect(await kept(other)).toBeNull();
+});
+
+test("shares the ride while sharing is on, and ends the link with the trip", async ({ page, context }) => {
+  const LINK = "a".repeat(22), KEY = "b".repeat(22), asked: string[] = [];
+  const server = { on: false, ended: false };
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.route("**/api/ride", async (r) => {
+    const method = r.request().method(), token = r.request().headers()["ride-token"];
+    asked.push(method === "GET" ? token ? "look" : "on?" : method === "POST" ? r.request().postData()! : `end ${r.request().headers()["ride-key"]}`);
+    if (!server.on) return r.fulfill({ status: 404 });
+    if (method === "DELETE") server.ended = true;
+    if (method === "POST") {
+      server.ended = false;
+      return r.fulfill({ status: 201, json: { link: LINK, key: KEY, expiresAt: recording.recordedAt + 7200 } });
+    }
+    if (method === "GET" && !token) return r.fulfill({ status: 400 });
+    return server.ended && method === "GET" ? r.fulfill({ status: 410, json: { error: "ended" } }) : r.fulfill({ json: { ended: true } });
+  });
+  const row = page.getByRole("button", { name: "Watch My Train" });
+  await open(page);
+  await expect.poll(() => asked).toEqual(["on?"]);
+  await expect(row).toHaveCount(0);
+
+  server.on = true;
+  await page.reload();
+  await row.click();
+  await expect(title(page)).toHaveText("Watch My Train");
+  await page.getByRole("button", { name: "Create ride link" }).press("Enter");
+  await expect(page.getByRole("button", { name: "Copy existing link" })).toBeFocused();
+  await expect(page.locator(".s-share")).toContainText(/Sharing to 16th St & Mission St · Ends by \d+:\d\d/);
+  expect(JSON.parse(asked.find((a) => a.startsWith("{"))!)).toMatchObject({ vehicle: bus.vehicleId, line: "22", stop: "16th St & Mission St" });
+  await press(page, "Copy existing link");
+  await expect(page.getByRole("status")).toHaveText("Link copied");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${new URL(page.url()).origin}/r#${LINK}`);
+
+  await page.getByRole("button", { name: "Revoke link" }).press("Enter");
+  await expect(page.getByRole("dialog")).toContainText("Recipients can no longer follow this trip.");
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).press("Enter");
+  await expect(page.getByRole("button", { name: "Create ride link" })).toBeFocused();
+  await press(page, "Create ride link");
+  await press(page, "Close sharing");
+  await expect(row).toBeFocused();
+  asked.length = 0;
+  await press(page, "Stop trip");
+  await page.getByRole("dialog").getByRole("button", { name: "Stop trip" }).click();
+  await expect.poll(() => asked).toContain(`end ${KEY}`);
+  // Once the server has answered.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("tiny-transit:shared-rides"))).toBe("[]");
+});

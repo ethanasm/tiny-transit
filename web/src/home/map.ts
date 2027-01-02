@@ -8,7 +8,7 @@ import { badgeShape } from "../ui/format";
 import { HomeCamera } from "./camera";
 import { COLORS } from "./colors";
 import { esc, icon, put } from "./html";
-import { type Path, type Route, arrowsAlong, beside, pickVehicles, spaced } from "./routes";
+import { type Journey, type Path, type Route, arrowsAlong, beside, middleOf, pickVehicles, spaced } from "./routes";
 import type { Way } from "./times";
 
 /** What the map shows now. */
@@ -20,11 +20,15 @@ export interface Scene {
   oneWay: boolean;
   /** For each of the open stop's rows, the vehicles that its times are for, soonest first. One of each shows. */
   vehicles: { ids: string[]; label: string }[];
+  /** The trip under way, in place of an open stop's lines. */
+  journey?: Journey;
   /** Where the rider is, and the stop that their dot opens. */
   me?: { at: Point; label: string };
 }
 export const NOTHING: Scene = { routes: [], oneWay: false, vehicles: [] };
 
+/** Edges and rings. */
+const INK = "#193659";
 const TRACK = { metro: "#067865", f: "#bd7305", bart: "#263e69", train: "#c64242" } as const;
 /** How much further in than the whole city there is room for more than one vehicle of each line. */
 const CLOSER = 1.6;
@@ -51,6 +55,8 @@ export class HomeMap {
   private queued = false;
   private beside = false;
   private wide = false;
+  /** The whole trip shows, and goes on doing so as the page changes shape, until the rider moves the map. */
+  private framed = false;
 
   /** `fleet` says where vehicles are; `now` is the server's time. */
   constructor(private readonly root: HTMLElement, private readonly network: Network, private readonly fleet: CityFleet,
@@ -70,6 +76,7 @@ export class HomeMap {
     this.camera.resize(clientWidth, clientHeight, this.beside);
     const dpr = Math.min(devicePixelRatio, 3);
     for (const c of this.canvases) [c.width, c.height] = [Math.round(clientWidth * dpr), Math.round(clientHeight * dpr)];
+    if (this.framed) this.frame();
     this.reveal();
     // A canvas is empty once its size is set, so not a frame later.
     this.draw();
@@ -80,6 +87,19 @@ export class HomeMap {
     const { pin } = this.scene;
     if (pin && this.camera.zoom > 1 && !this.inside(this.camera.screen(pin.at), 22)) this.camera.centre(pin.at);
   }
+
+  /** Brings the whole trip into sight, clear of the search and the buttons. */
+  frame() {
+    const { journey } = this.scene;
+    if (!journey) return void (this.framed = false);
+    this.framed = true;
+    const points = [...journey.places, ...[...journey.walks, ...journey.rides.map((r) => r.path)].flat().map(([x, y]) => ({ x, y }))];
+    this.camera.frame(points, this.beside ? { top: 110, right: 120, bottom: 90, left: 110 } : { top: 92, right: 78, bottom: 74, left: 52 });
+    this.queue();
+  }
+
+  /** Lets the map stay where the rider puts it. */
+  free() { this.framed = false; }
 
   /** What the list and the page's edges leave. */
   private get floor() { return this.camera.height - (this.beside ? 0 : 30); }
@@ -118,9 +138,10 @@ export class HomeMap {
       return layer;
     }) as [CanvasRenderingContext2D, CanvasRenderingContext2D];
     // As one, so that lines on the same track are no stronger than one alone.
-    net.style.opacity = this.scene.pin ? "0.25" : "0.95";
+    net.style.opacity = this.scene.pin || this.scene.journey ? "0.25" : "0.95";
     if (this.rail) this.drawNetwork(over);
     for (const route of this.scene.routes) this.drawRoute(ctx, route);
+    if (this.scene.journey) this.drawJourney(ctx, this.scene.journey);
     this.place();
   }
 
@@ -147,6 +168,31 @@ export class HomeMap {
       this.stroke(ctx, path, TRACK[mode], mode === "metro" ? (wide ? 3.6 : 2.8) : wide ? 4.6 : 3.6);
       if (mode !== "metro") this.stroke(ctx, path, "#fff", 1.1, mode === "f" ? [] : [4, 3]);
     }
+  }
+
+  private drawJourney(ctx: CanvasRenderingContext2D, { walks, rides, places }: Journey) {
+    const k = this.camera.scale;
+    this.stroke(ctx, walks, "#fffefa", 6);
+    this.stroke(ctx, walks, INK, 3.2, [0.1, 6.5]);
+    const ring = ({ x, y }: Point, radius: number, width: number) => {
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(x, y, radius / k, 0, 7);
+      ctx.fillStyle = "#fff";
+      ctx.fill();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = width / k;
+      ctx.stroke();
+    };
+    for (const { line, mode, path, stops } of rides) {
+      const { bg, fg } = badgeOf(line, mode), pale = !/^#f/i.test(fg);
+      this.stroke(ctx, [path], "#fff", pale ? 11 : 9.5);
+      // A pale line needs an edge to be seen on the art.
+      if (pale) this.stroke(ctx, [path], INK, 8);
+      this.stroke(ctx, [path], bg, pale ? 4.6 : 6);
+      for (const stop of spaced(stops, 15 / k)) ring(stop, 3.8, 2.2);
+    }
+    for (const place of places) if (!place.way) ring(place, 7.5, 2.8);
   }
 
   private drawRoute(ctx: CanvasRenderingContext2D, route: Route) {
@@ -191,22 +237,51 @@ export class HomeMap {
     const room = (x: number, y: number, rx: number, ry: number) =>
       x - rx >= 1 && x + rx <= cam.width - 1 && y - ry >= 1 && y + ry <= this.floor - 1 &&
       !taken.some(([l, t, r, b]) => x + rx + 2 > l && x - rx - 2 < r && y + ry + 2 > t && y - ry - 2 < b);
-    const at = ({ x, y }: Point) => `style="transform:translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)"`;
+    const place = ({ x, y }: Point) => `style="transform:translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)"`;
     const button = (p: Point, id: string, label: string, mark: string, always = false) => {
       if (always ? !this.inside(p, 0) : !room(p.x, p.y, 22, 22)) return false;
       taken.push([p.x - 22, p.y - 22, p.x + 22, p.y + 22]);
-      buttons.push(`<button type="button" id="h-${esc(id)}" ${at(p)} aria-label="${esc(label)}">${mark}</button>`);
+      buttons.push(`<button type="button" id="h-${esc(id)}" ${place(p)} aria-label="${esc(label)}">${mark}</button>`);
       return true;
     };
     const text = (p: Point, words: string, kind: string, rx: number, ry: number) => {
       if (!room(p.x, p.y, rx, ry)) return false;
       taken.push([p.x - rx, p.y - ry, p.x + rx, p.y + ry]);
-      texts.push(`<span id="h-${kind.slice(2, 5)}-${esc(words)}" class="${kind}" aria-hidden="true" ${at(p)}>${esc(words)}</span>`);
+      texts.push(`<span id="h-${kind.slice(2, 5)}-${esc(words)}" class="${kind}" aria-hidden="true" ${place(p)}>${esc(words)}</span>`);
       return true;
     };
 
     const { pin, me } = scene;
+    const { journey } = scene;
+    if (journey) {
+      const end = (p: Journey["places"][number], dys: number[]) => {
+        const { x, y } = cam.screen(p), rx = p.name.length * 3.8 + 11, near = Math.min(Math.max(x, rx + 8), Math.max(rx + 8, cam.width - rx - 8));
+        dys.some((dy) => text({ x: near, y: y + dy }, p.name, "h-end", rx, 15));
+      };
+      for (const p of journey.places) if (!p.way) {
+        const { x, y } = cam.screen(p);
+        taken.push([x - 9, y - 9, x + 9, y + 9]);
+      }
+      // The trip's own vehicle, or else its line's badge.
+      const ms = performance.now(), seen = journey.vehicle && this.fixes().find((f) => f.id === journey.vehicle!.id), at = seen && this.fleet.at(seen.id, this.now(), ms, calm.matches);
+      if (seen && at && this.now() - seen.time < 600) button(cam.screen(at), `v-${seen.id}`, journey.vehicle!.label, marker(seen, this.fleet.get(seen.id)?.mode ?? "bus"));
+      for (const r of journey.rides) {
+        if (seen && at && seen.line === r.line) continue;
+        const p = cam.screen(middleOf(r.path));
+        if (!this.inside(p, 12)) continue;
+        taken.push([p.x - 16, p.y - 14, p.x + 16, p.y + 14]);
+        texts.push(`<span id="h-line-${esc(r.line)}" aria-hidden="true" ${place(p)}>${marker({ line: r.line }, r.mode)}</span>`);
+      }
+      if (this.names) {
+        for (const p of journey.places) if (!p.way) end(p, [-27, 27, -46, 46]);
+        for (const p of journey.places) if (p.way) {
+          const { x, y } = cam.screen(p), rx = p.name.length * 3.1 + 4;
+          [[rx + 9, 8], [-rx - 9, -8], [0, 19], [0, -19]].some(([dx, dy]) => text({ x: x + dx!, y: y + dy! }, p.name, "h-name", rx, 8));
+        }
+      }
+    }
     if (pin) button(cam.screen(pin.at), "pin", pin.label, `<i class="h-pin">${icon(pin.way, 22, 2.5)}</i>`, true);
+    else if (me && journey) texts.push(`<span id="h-here" role="img" aria-label="${esc(me.label)}" ${place(cam.screen(me.at))}><i class="h-me"></i></span>`);
     else if (me) button(cam.screen(me.at), "pin", me.label, '<i class="h-me"></i>', true);
 
     const ms = performance.now(), now = this.now();
@@ -215,7 +290,9 @@ export class HomeMap {
       return p && mode && mode !== "cable" ? [{ id: fix.id, line: fix.line, mode, fix, at: cam.screen(p) }] : [];
     });
     const mark = (v: typeof positions[number], label: string, p = v.at) => button(p, `v-${v.id}`, label, marker(v.fix, v.mode));
-    if (pin) {
+    if (journey) {
+      // Its own marks are all there is room for.
+    } else if (pin) {
       // Over the line, whose stops stay in sight, or under it. The soonest may be too close to the stop's own marker.
       for (const { ids, label } of scene.vehicles) ids.some((id) => {
         const v = positions.find((q) => q.id === id);
@@ -235,7 +312,7 @@ export class HomeMap {
       this.held = new Set(shown.map((v) => v.id));
       for (const v of cam.zoom < CLOSER ? shown : [...shown, ...trains.filter((t) => !this.held.has(t.id))]) mark(v, v.fix.destination ? `${titleOf(v.fix)} to ${shortSign(v.fix.destination)}` : titleOf(v.fix));
     }
-    if (this.names) for (const [x, y, name, kind] of wide ? pin ? WIDE_NAMES.map((n): Name => n[2] === "Sunset" ? [310, 699, n[2]] : n) : WIDE_NAMES : pin ? STOP_NAMES : HOME_NAMES) {
+    if (this.names && !journey) for (const [x, y, name, kind] of wide ? pin ? WIDE_NAMES.map((n): Name => n[2] === "Sunset" ? [310, 699, n[2]] : n) : WIDE_NAMES : pin ? STOP_NAMES : HOME_NAMES) {
       text(cam.screen({ x, y }), name, `h-name ${wide && kind || ""}`, name.length * (wide ? 3.96 : 3.1), 10);
     }
     put(this.marks, texts.join("") + buttons.join(""));
@@ -250,6 +327,7 @@ export class HomeMap {
     };
     let dragged = false;
     const change = () => {
+      this.framed = false;
       this.moved();
       this.queue();
     };
@@ -297,7 +375,7 @@ export function badgeOf(line: string, mode: string) {
   return { ...own, bg: COLORS[line] ?? own.bg };
 }
 
-function marker(fix: Fix, mode: string) {
+function marker(fix: Pick<Fix, "line">, mode: string) {
   const { text, bg, fg } = badgeOf(fix.line, mode);
   return `<span class="h-vehicle" data-shape="${badgeShape(text)}" style="background:${esc(bg)};color:${esc(fg)}"><b>${esc(text)}</b></span>`;
 }
