@@ -94,7 +94,7 @@ export function planning(page: Host) {
   let found: { id: string; trips: Trip[]; at: number } | undefined;
   let failed: string | undefined;
   /** The open trip, as it was last found, and when that was. */
-  let open: { id: string; key: string; trip: Trip; at: number; gone: boolean; /** Which way the vehicle that it stays with went. */ direction?: number | null } | undefined;
+  let open: { id: string; key: string; trip: Trip; at: number; gone: boolean; /** The one vehicle that it stays with, and which way that went. */ on?: string; direction?: number | null } | undefined;
   /** A ride on one vehicle: since when a working feed hasn't had that, and the trip that it was already too late for as it opened. */
   let missing: number | undefined, late: string | undefined;
   /** The page is asking for the feed after a while away. */
@@ -115,7 +115,7 @@ export function planning(page: Host) {
   const view = () => page.view() as PlanView;
   const answer = (id: string) => found?.id === id && page.now() - found.at < OLD ? found.trips : undefined;
   const keyOf = (legs: Route) => city.routeKey({ legs: legs as Leg[] });
-  const openTrip = (v: PlanView) => v.is === "trip" && open?.id === idOf(v.ask) && open.key === keyOf(v.rides) ? open : undefined;
+  const openTrip = (v: PlanView) => v.is === "trip" && open?.id === idOf(v.ask) && open.key === keyOf(v.rides) && open.on === v.on ? open : undefined;
 
   /** Asks for the open view's trips again. The feed, the time and the rider's place change them. */
   async function refresh(): Promise<void> {
@@ -165,11 +165,14 @@ export function planning(page: Host) {
     const { trip, next, direction } = vehicle ? city.ride(vehicle, v.ask.to as Place, now, was?.direction) : { trip: null, next: null, direction: null };
     if (trip) {
       missing = late = undefined;
-      open = { id, key: keyOf(v.rides), trip, at: now, gone: false, direction };
+      open = { id, key: keyOf(v.rides), trip, at: now, gone: false, on, direction };
       return;
     }
     // Without the feed there is no telling, however long it takes.
-    if (!page.answers()) return;
+    if (!page.answers()) {
+      missing = undefined;
+      return;
+    }
     if (!was) late = id;
     else {
       // One bad report is not the end of the ride.
@@ -269,6 +272,7 @@ export function planning(page: Host) {
     return `<header class="h-head"><div class="h-title"><h1 tabindex="-1">${esc(title)}</h1>${sub && `<p class="h-by">${esc(sub)}</p>`}${status}</div>
       <button class="h-round" ${act("h-back", page.back)} aria-label="${back ? "Back" : "Close"}">${icon(back ? "back" : "close")}</button></header>`;
   }
+  const change = (ask: Ask) => more(act, "h-p-edit", "Change the trip", "find", () => page.go({ is: "plan", ask: structuredClone(ask) }, "h-p-edit"));
   /** Where there are no trips to show. */
   function without(ask: Ask, found: readonly Trip[] | undefined): string {
     const again = primary(act, "h-p-again", "Try again", () => {
@@ -277,7 +281,7 @@ export function planning(page: Host) {
       void refresh();
     });
     const missing = here(ask) && !page.me() && page.lost();
-    const edit = more(act, "h-p-edit", "Change the trip", "find", () => page.go({ is: "plan", ask: structuredClone(ask) }, "h-p-edit"));
+    const edit = change(ask);
     if (missing) return `<p class="h-none">${esc(missing)}</p>${edit}`;
     if (found) return `<p class="h-none">No trips between these places ${setOff(ask) ? "then" : "right now"}.</p>${again}${edit}`;
     if (failed === idOf(ask)) return `<h2 class="h-offline">Trip search offline</h2><p class="h-none">Your places are still here.</p>${again}${edit}`;
@@ -297,7 +301,7 @@ export function planning(page: Host) {
       ${more(act, "h-p-turn", "Reverse trip", "change", () => {
         page.go({ is: "trips", ask: { ...ask, from: ask.to, to: ask.from } }, "h-p-turn");
         void refresh();
-      })}${save ? more(act, "h-p-save", "Save commute", "save", () => save(ask, undefined, "h-p-save")) : ""}${page.notices()}`;
+      })}${change(ask)}${save ? more(act, "h-p-save", "Save commute", "save", () => save(ask, undefined, "h-p-save")) : ""}${page.notices()}`;
   }
   function one(v: PlanView & { is: "trip" }): string {
     const shown = openTrip(v), { start, save } = page.hooks;
@@ -368,7 +372,7 @@ export function planning(page: Host) {
       if (!trip) return;
       missing = late = undefined;
       const [leg] = trip.legs, place = ({ name, x, y }: Named): Place => ({ name, detail: "Station", x, y }), ask: Ask = { from: place({ ...leg!.path[0]!, name: leg!.from }), to: place(to) }, rides = routeOf(trip);
-      open = { id: idOf(ask), key: keyOf(rides), trip, at: page.now(), gone: false, direction };
+      open = { id: idOf(ask), key: keyOf(rides), trip, at: page.now(), gone: false, on, direction };
       page.go({ is: "trip", ask, rides, on }, origin);
     },
     /** After the page has the markup: what a field holds isn't part of that. */

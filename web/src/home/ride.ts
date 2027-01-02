@@ -251,6 +251,15 @@ export function advance(active: Active, does: Does, now: number): Active | "fini
   return { ...active, trip: { ...active.trip, legs }, step, on: false };
 }
 
+/** Whether there is a press to take back. The walks move on by themselves. After it has left, this brings back the next one for who missed it. */
+export const canUndo = ({ on, step, trip }: Active) => on || trip.legs[step - 1]?.kind === "ride";
+/** Takes back the last press: not on board yet, or still on the one that the rider said they were off. */
+export function undo(active: Active, now: number): Active {
+  const { on, step, trip } = active, before = trip.legs[step - 1];
+  if (!on) return before?.kind === "ride" ? { ...active, step: step - 1, on: true } : active;
+  return { ...active, on: false, step: before?.kind === "walk" && (before.endAt ?? 0) > now ? step - 1 : step };
+}
+
 /** Another vehicle for a later ride leaves the rider on the one they are on. */
 export const accept = (active: Active, { trip, step }: Change): Active => trip ? { ...active, trip, on: active.on && step !== indexOf(active) } : active;
 

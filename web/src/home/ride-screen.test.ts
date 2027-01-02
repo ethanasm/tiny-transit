@@ -72,6 +72,20 @@ describe("starting a trip", () => {
   });
 });
 
+describe("taking back a step", () => {
+  it("leaves a trip that another tab has put in its place, or ended, as it is", () => {
+    for (const other of [kept({ id: "other" }), undefined]) {
+      const b = browser(kept({ step: 1, on: true })), tab = b.open({ now: bus.startAt! - 60 });
+      tab.show();
+      if (other) b.values.set(ACTIVE_TRIP_KEY, other);
+      else b.values.delete(ACTIVE_TRIP_KEY);
+      vi.advanceTimersByTime(1000);
+      tab.press("h-undo");
+      expect(b.values.get(ACTIVE_TRIP_KEY)).toBe(other);
+    }
+  });
+});
+
 describe("a question about a trip that another tab replaces", () => {
   const { trip, ask } = recorded;
   const other = JSON.stringify({ ...recorded, id: "other" });
