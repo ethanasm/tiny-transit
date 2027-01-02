@@ -62,6 +62,16 @@ test("keeps nothing of a ride that is over", async ({ page }) => {
   await expect(page.getByRole("heading")).toHaveText("Link ended");
 });
 
+test("lets go of the ride as its time is up, also without a connection", async ({ page }) => {
+  const server = await open(page, { json: answer({ expiresAt: now() + 4 }) });
+  await expect(page.getByRole("heading")).toHaveText("On the way");
+  server.answer = "offline";
+  await expect(page.getByRole("heading")).toHaveText("Link expired", { timeout: 6000 });
+  await expect(page.locator("main")).not.toContainText("Mission");
+  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  expect(server.asked).toHaveLength(1);
+});
+
 test("asks the server nothing without a link", async ({ page }) => {
   const server = await open(page, { json: answer() }, "#nope");
   await expect(page.getByRole("heading")).toHaveText("Link ended");

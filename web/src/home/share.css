@@ -1,0 +1,5 @@
+/* The sheet that shares a ride: "Watch My Train" in the design notes. Its buttons are the trip's, in ride.css. */
+.s-share > p { margin: 10px 0 16px; color: var(--sub); font-weight: 515; line-height: 1.38; }
+.s-share a.h-choice { color: inherit; text-decoration: none; }
+.s-share > .s-said { margin: 0 0 12px; color: var(--ink); overflow-wrap: anywhere; }
+.s-share > .s-said:empty { margin: 0; }

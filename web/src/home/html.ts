@@ -26,6 +26,8 @@ const paths = {
   train: "M5 17V5Q5 2.5 12 2.5T19 5V17H5ZM5 11H19M12 4V11M8 14H8.1M16 14H16.1M8 17L5 21M16 17L19 21",
   compass: "M12 2L20 21L12 17L4 21Z",
   clock: "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M12 7V12L16 14",
+  eye: "M2 12Q12 -2 22 12Q12 26 2 12zM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+  share: "M12 15V2M8 6l4-4 4 4M7 10H4v11h16V10h-3",
   signal: "M5 5A10 10 0 0 0 5 19M19 5a10 10 0 0 1 0 14M8 8a5.8 5.8 0 0 0 0 8M16 8a5.8 5.8 0 0 1 0 8M13 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0",
 } as const;
 export type Icon = keyof typeof paths;

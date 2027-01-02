@@ -307,13 +307,16 @@ test("a trip from before the subscription ended stays out of the free map", asyn
   const state = await free(page);
   await expect(title(page)).toContainText("Explore San Francisco");
   await expect(row(page, "Return to your trip")).toHaveCount(0);
+  const whole = await camera(page);
   await page.evaluate(() => {
     const { home } = history.state;
-    history.replaceState({ ...history.state, home: { steps: [home.now], now: { ...home.now, view: { is: "ride" } } } }, "");
+    history.replaceState({ ...history.state, home: { steps: [home.now], now: { ...home.now, spot: { ...home.now.spot, zoom: 4 }, view: { is: "ride" } } } }, "");
   });
   await page.reload();
   await expect(title(page)).toContainText("Explore San Francisco");
   await noTimes(page);
+  // The trip's part of the map isn't left behind either.
+  await expect.poll(() => camera(page)).toBe(whole);
   // It is open again with a subscription.
   state.pass = true;
   await page.reload();
