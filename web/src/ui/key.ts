@@ -3,6 +3,7 @@
 
 import type { MapFilter } from "../map/agencies";
 import type { SpriteName } from "../vehicles/sprites";
+import "./key.css";
 
 const examples: [MapFilter, SpriteName][] = [
   ["metro", "lrv"], ["bus", "bus"], ["streetcar", "pcc"], ["cablecar", "cable"], ["ggt", "gg"], ["samtrans", "sm"],

@@ -39,6 +39,8 @@ test("an open stop brings its next vehicles into sight, unless the rider has mov
   await expect.poll(() => scale(page)).toBeCloseTo(3, 1);
   await page.locator(".h-map").focus().catch(() => {});
   await page.keyboard.press("+");
+  // The next frame has it.
+  await expect.poll(() => scale(page)).toBeGreaterThan(4);
   const before = await map(page);
   await page.locator(".h-stop").first().click();
   await expect(title(page)).toHaveText("Haight St & Pierce St");
@@ -291,6 +293,35 @@ test("a reload near the rider stays about them when their location takes a while
   await page.goBack();
   await page.reload();
   await expect(title(page)).toContainText(near, { timeout: 8000 });
+});
+
+test("zooming in before the rider is found leaves the list theirs", async ({ page }) => {
+  await page.addInitScript(() => {
+    const own = navigator.geolocation.watchPosition.bind(navigator.geolocation);
+    navigator.geolocation.watchPosition = (ok, no, how) => {
+      setTimeout(() => own(ok, no, how), 1500);
+      return 1;
+    };
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await open(page);
+  await page.locator("#h-in").click();
+  await expect(page.locator(".h-row").first()).toBeVisible();
+  await page.waitForTimeout(600);
+  await expect(title(page)).toContainText("Nearby stops");
+});
+
+test("search offers the rider's own stops after a reload on another place", async ({ page }) => {
+  await open(page);
+  await away(page);
+  await page.locator(".h-stop").first().click();
+  await page.goBack();
+  await expect(title(page)).toContainText(/Near [A-Z0-9]/);
+  await page.reload();
+  await expect(title(page)).toContainText(/Near [A-Z0-9]/, { timeout: 8000 });
+  await expect(page.locator(".h-row").first()).toBeVisible();
+  await page.locator("#h-find").click();
+  await expect(page.locator(".h-panel")).toContainText("Haight St & Pierce St");
 });
 
 test("back from a departure's vehicle the home is the rider's again", async ({ page }) => {

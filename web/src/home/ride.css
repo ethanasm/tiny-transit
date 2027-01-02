@@ -1,5 +1,5 @@
 /* The trip under way: "Release UX v1" in the design notes. Everything else is the home's own. */
-#app[data-home] { --action: #005b95; --well: #eef2f5; --danger: #992d32; }
+#app[data-home] { --action: #005b95; --well: var(--n-tint, #eef2f5); --danger: var(--n-danger, #992d32); }
 @media (max-width: 679px), (orientation: portrait) {
   #app[data-home]:has(.h-trip) { --roof: clamp(205px, min(40dvh, 100dvh - 518px), 92vw); }
 }
@@ -12,18 +12,18 @@
 .h-trip :is(.h-identity, .h-leg) .h-sub { margin-top: 4px; font-size: 0.91rem; }
 .h-onfoot { flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.4rem; border-radius: 12px; background: var(--well); }
 
-.h-fact { display: flex; gap: 11px; margin: 6px 0 12px; padding: 15px 14px; border-radius: 17px; background: #e1f5ee; color: #005b4d; }
+.h-fact { display: flex; gap: 11px; margin: 6px 0 12px; padding: 15px 14px; border-radius: 17px; background: var(--n-good-bg, #e1f5ee); color: var(--n-good, #005b4d); }
 .h-fact > div { flex: 1; min-width: 0; }
 .h-fact :is(b, span, small) { display: block; overflow-wrap: anywhere; }
 .h-fact b { font-size: 1.06rem; font-weight: 740; letter-spacing: -0.022em; }
 .h-fact span { margin-top: 5px; font-size: 0.97rem; font-weight: 560; }
 .h-fact small { margin-top: 7px; font-size: 0.875rem; font-weight: 620; }
-.h-fact.warn { background: #fff0d8; color: #813c00; }
+.h-fact.warn { background: var(--n-warn-bg, #fff0d8); color: var(--n-warn, #813c00); }
 
 .h-tried { color: var(--sub); font-size: 0.91rem; }
 .h-tried:empty { display: none; }
 #app[data-home] .h-do[aria-disabled="true"] { opacity: 0.6; cursor: default; }
-#app[data-home] .h-do:is(.soft, .grave) { min-height: 52px; background: var(--well); color: var(--action); }
+#app[data-home] .h-do:is(.soft, .grave) { min-height: 52px; background: var(--well); color: var(--n-link, #005b95); }
 #app[data-home] .h-do.grave { color: var(--danger); }
 
 .h-choice {
@@ -32,25 +32,25 @@
 }
 .h-choice > span { flex: 1; min-width: 0; }
 .h-choice small { display: block; margin-top: 4px; color: var(--sub); font-size: 0.91rem; font-weight: 530; letter-spacing: -0.012em; }
-.h-choice > svg:first-child { color: var(--action); }
+.h-choice > svg:first-child { color: var(--n-link, #005b95); }
 .h-choice > svg:last-child { color: var(--sub); }
 
 /* A connection that may have to change. */
 .h-trip .h-legs { position: relative; isolation: isolate; font-variant-numeric: tabular-nums; }
-.h-trip .h-legs::before { content: ""; position: absolute; z-index: -1; top: 30px; bottom: 30px; left: 18px; width: 5px; background: #193659; }
+.h-trip .h-legs::before { content: ""; position: absolute; z-index: -1; top: 30px; bottom: 30px; left: 18px; width: 5px; background: var(--n-text2, #193659); }
 .h-trip .h-leg { gap: 11px; min-height: 71px; padding: 8px 0; }
 .h-trip :is(.h-leg, .h-change) strong, .h-arrival strong { flex: none; font-size: 1.1rem; font-weight: 760; letter-spacing: -0.025em; }
-.h-trip .h-change { margin: 6px 0; padding: 13px 15px; border-radius: 17px; background: #fff0d8; }
+.h-trip .h-change { margin: 6px 0; padding: 13px 15px; border-radius: 17px; background: var(--n-warn-bg, #fff0d8); }
 .h-trip .h-change > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px; }
 .h-trip .h-change b { font-size: 1.13rem; font-weight: 700; }
-.h-trip .h-change p { display: flex; align-items: center; gap: 6px; margin: 6px 0 3px; color: #813c00; font-size: 1.04rem; font-weight: 770; }
-.h-trip .h-change[data-why="unsure"] { background: #eaf0f6; }
-.h-trip .h-change[data-why="unsure"] p { color: #384e62; }
-.h-trip .h-change[data-why="next"] { background: #e1f5ee; }
-.h-trip .h-change[data-why="next"] p { color: #006655; }
+.h-trip .h-change p { display: flex; align-items: center; gap: 6px; margin: 6px 0 3px; color: var(--n-warn, #813c00); font-size: 1.04rem; font-weight: 770; }
+.h-trip .h-change[data-why="unsure"] { background: var(--n-tint, #eaf0f6); }
+.h-trip .h-change[data-why="unsure"] p { color: var(--n-text2, #384e62); }
+.h-trip .h-change[data-why="next"] { background: var(--n-good-bg, #e1f5ee); }
+.h-trip .h-change[data-why="next"] p { color: var(--n-good, #006655); }
 .h-arrival { display: flex; align-items: center; gap: 11px; min-height: 46px; font-weight: 660; letter-spacing: -0.02em; }
 .h-arrival span { flex: 1; }
-.h-arrival i { flex: none; width: 17px; height: 17px; margin: 0 12px; border: 4px solid #193659; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px var(--paper); }
+.h-arrival i { flex: none; width: 17px; height: 17px; margin: 0 12px; border: 4px solid var(--n-text2, #193659); border-radius: 50%; background: var(--n-halo, #fff); box-shadow: 0 0 0 4px var(--paper); }
 
 @media (min-width: 680px) and (orientation: portrait) {
   .h-trip { max-width: 620px; margin: 0 auto; }

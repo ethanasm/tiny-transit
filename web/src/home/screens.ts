@@ -130,6 +130,10 @@ export interface Page {
   pop(title: string, body: string): HTMLElement;
   /** Works out an open stop's rows, for a screen's refresh. */
   list(stop: Named): readonly Row[];
+  /** A stop's lines without times, but for the services that the rider has switched off. */
+  linesAt(stop: Named): Row[];
+  /** What to say of a stop that has nothing to list, when some of its services are switched off. */
+  withoutHidden(stop: Named): string | undefined;
   /** The map for an open stop: all that `list` found, or one line of it. */
   sceneAt(stop: Named, line?: string): Scene;
   /** The home's map. */

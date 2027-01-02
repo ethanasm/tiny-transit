@@ -19,7 +19,8 @@ export const BESIDE = 1.85;
 
 export function stopRow(page: Page, stop: Stop, prefix: string): string {
   const id = `${prefix}-${byName(stop)}`, rail = stop.lines.some((l) => page.network.routes.some((r) => r.line === l));
-  return choice(page.act(id, () => page.openStop(stop, id)), rail ? "train" : "east", stop.name, linesNote(linesAt(stop, page.city, page.network, page.fixes)));
+  const shown = page.linesAt(stop);
+  return choice(page.act(id, () => page.openStop(stop, id)), rail ? "train" : "east", stop.name, linesNote(shown.length ? shown : linesAt(stop, page.city, page.network, page.fixes)));
 }
 
 /** The names of a list of stations, for someone who isn't near any. */
@@ -41,8 +42,8 @@ export const stationScreen = (page: Page): Screen<View<"station">> => ({
       if (g.key !== "bus" && g.rows.every((r) => r.line === line)) page.go({ is: "vehicle", id: nearestOf(line, stop, page.fixes, page.now())?.id ?? "", line }, id);
       else page.go({ is: "both", stop, only: g.key }, id);
     };
-    return sheetOf(`${page.head(stop.name, under("Station · San Francisco"), true)}${groupsOf(linesAt(stop, page.city, page.network, page.fixes)).map((g) =>
-      choice(page.act(`h-k-${g.key}`, () => open(g, `h-k-${g.key}`)), g.key === "bus" ? "east" : "train", g.title, g.sub)).join("")}${page.offerButton()}${page.noticeRow()}`);
+    return sheetOf(`${page.head(stop.name, under("Station · San Francisco"), true)}${groupsOf(page.linesAt(stop)).map((g) =>
+      choice(page.act(`h-k-${g.key}`, () => open(g, `h-k-${g.key}`)), g.key === "bus" ? "east" : "train", g.title, g.sub)).join("") || (page.withoutHidden(stop) ?? "")}${page.offerButton()}${page.noticeRow()}`);
   },
   // Its lines are most of the network, so none stands out.
   scene: ({ stop }) => ({ ...NOTHING, pin: { at: stop, way: "both", label: `${stop.name}, both directions` } }),
