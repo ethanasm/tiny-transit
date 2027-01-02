@@ -401,7 +401,7 @@ struct CityActiveTrip: View {
         row(ahead[i].name, last ? "Get off here" : i == 0 ? "Next stop" : "", at: ahead[i].at > now ? ahead[i].at : nil, of: leg)
       }
     } else {
-      let estimate = leg.tracked ? TripStage.certainty(leg, fresh: !journey.updating(at: now)) : "Estimated"
+      let estimate = leg.timed ? TripStage.certainty(leg, fresh: !journey.updating(at: now)) : "Estimated"
       let kind = lines.service(leg.line, id: leg.vehicleId)?.name ?? CityRail.serviceName(leg.mode)
       row("Toward \(leg.destination)", "Board at \(leg.from) · \(estimate)", at: leg.startAt, of: leg)
       row("Get off at \(leg.to)", "\(kind) · \(leg.shownMinutes) min · \(plural(leg.stops, "stop"))", at: leg.endAt, symbol: "mappin.and.ellipse")
