@@ -476,7 +476,11 @@ struct PhonePlanSheet: View {
       PhoneMoreRow(symbol: "bookmark", title: "Save commute", under: ask.time == nil ? nil : "The chosen time isn’t saved",
                    spoken: ask.time == nil ? nil : "Save commute. The chosen time isn’t saved") {
         if form != .phone { pressed = "save" }
-        Task { if await !save(direct) { told = Told(title: "Couldn’t save this commute", text: "These places can’t be saved. Choose them again in Plan a trip.") } }
+        Task {
+          guard await !save(direct) else { return }
+          pressed = nil
+          told = Told(title: "Couldn’t save this commute", text: "These places can’t be saved. Choose them again in Plan a trip.")
+        }
       }
         .accessibilityFocused($focus, equals: "save")
         .accessibilityIdentifier("phone-save-commute")

@@ -248,7 +248,7 @@ struct AllSFView: View {
   /// What the map has in the middle beside the list.
   private var aimed: CityPlanner.Point { state.camera.world(listMiddle) }
   /// Nothing is open but the map and its list.
-  private var browsing: Bool { phase == .active && fixture == nil && rail != nil && !focused && state.vehicleID == nil }
+  private var browsing: Bool { phase == .active && fixture == nil && rail != nil && !focused && !planShown && state.vehicleID == nil }
   /// The list has no place to be about: neither the rider's nor one they moved the map to.
   private var placeless: Bool { journey.look.place == nil && journey.location.place == nil }
   private struct MapRoom: Equatable {
