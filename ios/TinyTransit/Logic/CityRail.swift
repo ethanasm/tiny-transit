@@ -14,6 +14,8 @@ struct CityRail: Decodable, Sendable {
     let x, y: Double
     let lines: [String]
     var major: Bool? = nil
+    /// BART's code for it.
+    var bart: String? = nil
     /// For a line whose trains stop here only one way, which.
     var oneWay: [String: Int]? = nil
     /// For a line that passes here, the ways in which only a few trains stop.
@@ -84,7 +86,7 @@ struct CityRail: Decodable, Sendable {
         }
       }
       guard let nearest else { return stop }
-      return Stop(name: stop.name, x: nearest.e, y: -nearest.n, lines: stop.lines, major: stop.major)
+      return Stop(name: stop.name, x: nearest.e, y: -nearest.n, lines: stop.lines, major: stop.major, bart: stop.bart)
     }
     return CityRail(routes: routes, stops: aligned, labels: labels)
   }
@@ -290,6 +292,8 @@ struct CityCover: Equatable, Sendable {
   let span, middle: Double
   /// The whole window, with the page beside the map.
   let window: CGSize
+  /// The art is taller than the area, which it only has to fill. It can go up until its bottom edge is at the area's.
+  var slides = false
 }
 
 struct CityCamera: Equatable {
@@ -334,7 +338,10 @@ struct CityCamera: Equatable {
   /// side and its top edge stays at or above this one's, so the map has no edges to show. Nil for every other map.
   private(set) var cover: CityCover?
   /// As far out as the map goes.
-  var least: Double { cover == nil ? fitScale : max(0.284, size.width / (cover?.span ?? Self.extent.width)) }
+  var least: Double {
+    guard let cover else { return fitScale }
+    return max(cover.slides ? 0 : 0.284, size.width / cover.span)
+  }
   /// The whole city is in view, or nearly, where there is only room for a few names and vehicles.
   var isOverview: Bool { cover != nil && scale < least * 1.6 }
   /// The city's names fade out before that ends, and the stations fade in after it.
@@ -489,7 +496,7 @@ struct CityCamera: Equatable {
       let left = min(0, max(size.width - Self.extent.width * scale, size.width / 2 - centre.x * scale))
       let whole = cover.area.minY + Self.extent.height * least
       // Little by little as it zooms out, so that the map doesn't jump where it ends.
-      let end = whole - max(0, whole - cover.area.maxY) * min(1, (scale / least - 1) / 0.4)
+      let end = whole - max(0, whole - cover.area.maxY) * (cover.slides ? 1 : min(1, (scale / least - 1) / 0.4))
       let top = min(cover.area.minY, max(end - Self.extent.height * scale, size.height / 2 - centre.y * scale))
       centre = CGPoint(x: (size.width / 2 - left) / scale, y: (size.height / 2 - top) / scale)
       return

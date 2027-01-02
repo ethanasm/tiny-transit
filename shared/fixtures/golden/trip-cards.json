@@ -164,7 +164,10 @@
      "detail": "4 min walk · leaves at 12:10",
      "until": 1800000540,
      "unit": "to be there",
-     "leg": 0
+     "leg": 0,
+     "sign": "Embarcadero",
+     "first": "Board at Church · 12:10",
+     "second": "Get off at Powell · 12:16"
     },
     "next": {
      "badge": "M",
@@ -183,7 +186,10 @@
      "detail": "At 12:16 · 3 stops",
      "until": 1800000960,
      "unit": "to get off",
-     "leg": 1
+     "leg": 1,
+     "sign": "Embarcadero",
+     "first": "On board · Embarcadero",
+     "second": "Off at Powell · 12:16"
     },
     "turn": 1800000600,
     "legs": [
@@ -319,7 +325,10 @@
      "detail": "4 min walk · leaves at 12:10",
      "until": 1800000540,
      "unit": "to be there",
-     "leg": 0
+     "leg": 0,
+     "sign": "Embarcadero",
+     "first": "Board at Church · 12:10",
+     "second": "Get off at Powell · 12:16"
     },
     "next": {
      "badge": "M",
@@ -338,7 +347,10 @@
      "detail": "At 12:16 · 3 stops",
      "until": 1800000960,
      "unit": "to get off",
-     "leg": 1
+     "leg": 1,
+     "sign": "Embarcadero",
+     "first": "On board · Embarcadero",
+     "second": "Off at Powell · 12:16"
     },
     "turn": 1800000600,
     "legs": [
@@ -474,7 +486,10 @@
      "detail": "At Church",
      "until": 1800000600,
      "unit": "until it leaves",
-     "leg": 1
+     "leg": 1,
+     "sign": "Embarcadero",
+     "first": "Board at Church · 12:10",
+     "second": "Get off at Powell · 12:16"
     },
     "next": {
      "badge": "M",
@@ -493,7 +508,10 @@
      "detail": "At 12:16 · 3 stops",
      "until": 1800000960,
      "unit": "to get off",
-     "leg": 1
+     "leg": 1,
+     "sign": "Embarcadero",
+     "first": "On board · Embarcadero",
+     "second": "Off at Powell · 12:16"
     },
     "turn": 1800000600,
     "legs": [
@@ -629,7 +647,10 @@
      "detail": "At 12:16 · 3 stops",
      "until": 1800000960,
      "unit": "to get off",
-     "leg": 1
+     "leg": 1,
+     "sign": "Embarcadero",
+     "first": "On board · Embarcadero",
+     "second": "Off at Powell · 12:16"
     },
     "next": {
      "badge": "Y",
@@ -648,7 +669,10 @@
      "detail": "At Powell",
      "until": 1800001260,
      "unit": "until it leaves",
-     "leg": 2
+     "leg": 2,
+     "sign": "Millbrae",
+     "first": "Transfer at Powell · 12:21",
+     "second": "Get off at Mission St & 24th St · 12:26"
     },
     "turn": 1800000960,
     "legs": [
@@ -784,7 +808,10 @@
      "detail": "At 12:16 · 1 stop",
      "until": 1800000960,
      "unit": "to get off",
-     "leg": 1
+     "leg": 1,
+     "sign": "Embarcadero",
+     "first": "On board · Embarcadero",
+     "second": "Off at Powell · 12:16"
     },
     "next": {
      "badge": "Y",
@@ -803,7 +830,10 @@
      "detail": "At Powell",
      "until": 1800001260,
      "unit": "until it leaves",
-     "leg": 2
+     "leg": 2,
+     "sign": "Millbrae",
+     "first": "Transfer at Powell · 12:21",
+     "second": "Get off at Mission St & 24th St · 12:26"
     },
     "turn": 1800000960,
     "legs": [
@@ -932,7 +962,10 @@
      "detail": "Was due at 12:16 · 1 stop",
      "until": 1800000960,
      "unit": "to get off",
-     "leg": 1
+     "leg": 1,
+     "sign": "Embarcadero",
+     "first": "On board · Embarcadero",
+     "second": "Off at Powell · 12:16"
     },
     "next": {
      "badge": "Y",
@@ -951,7 +984,10 @@
      "detail": "At Powell",
      "until": 1800001260,
      "unit": "until it leaves",
-     "leg": 2
+     "leg": 2,
+     "sign": "Millbrae",
+     "first": "Transfer at Powell · 12:21",
+     "second": "Get off at Mission St & 24th St · 12:26"
     },
     "turn": 1800000960,
     "legs": [
@@ -1087,7 +1123,10 @@
      "detail": "At Powell",
      "until": 1800001260,
      "unit": "until it leaves",
-     "leg": 2
+     "leg": 2,
+     "sign": "Millbrae",
+     "first": "Transfer at Powell · 12:21",
+     "second": "Get off at Mission St & 24th St · 12:26"
     },
     "next": {
      "badge": "Y",
@@ -1106,7 +1145,10 @@
      "detail": "At 12:26 · 2 stops",
      "until": 1800001560,
      "unit": "to get off",
-     "leg": 2
+     "leg": 2,
+     "sign": "Millbrae",
+     "first": "On board · Millbrae",
+     "second": "Off at Mission St & 24th St · 12:26"
     },
     "turn": 1800001260,
     "legs": [
@@ -1481,7 +1523,10 @@
      "detail": "At 12:26 · 2 stops",
      "until": 1800001560,
      "unit": "to get off",
-     "leg": 2
+     "leg": 2,
+     "sign": "Millbrae",
+     "first": "On board · Millbrae",
+     "second": "Off at Mission St & 24th St · 12:26"
     },
     "turn": 1800001560,
     "legs": [

@@ -158,14 +158,29 @@ final class Access: PassSource {
   }
 
   /// Asks for something that the server keeps by who asked, which a pass doesn't say.
-  func asSubscriber(_ ask: (AccountAPI.Credential) async throws -> Void) async throws {
+  func asSubscriber<T>(_ ask: (AccountAPI.Credential) async throws -> T) async throws -> T {
+    var refused: HTTPError?
     if let token = vault.token {
       do { return try await ask(.session(token)) } catch let error as HTTPError where error.status == 402 || error.status == 401 {
         // This iPhone may still have its own subscription.
+        refused = error
       }
     }
-    guard let record = await record() else { throw SubscriptionNeeded() }
-    try await ask(.record(record))
+    guard let record = await record() else {
+      // A session that has run out says nothing about a subscription.
+      if let refused, refused.status == 401 { throw refused }
+      throw SubscriptionNeeded()
+    }
+    return try await ask(.record(record))
+  }
+
+  /// Asks for something that only an account has. Where the server has ended the session, the account goes too.
+  func asAccount<Answer: Sendable>(_ ask: (String) async throws -> Answer) async throws -> Answer {
+    guard let token = vault.token else { throw HTTPError(status: 401) }
+    do { return try await ask(token) } catch let error as HTTPError where error.status == 401 {
+      await loadAccount()
+      throw error
+    }
   }
 
   /// When the app comes to the front. Behind the paywall, they may have paid on the website, or the

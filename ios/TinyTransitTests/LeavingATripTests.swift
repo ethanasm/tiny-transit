@@ -13,7 +13,7 @@ struct LeavingATripTests {
       if journey.pair != nil {
         TimelineView(.periodic(from: .now, by: 15)) { _ in
           CityOptionsSheet(journey: journey, lines: CityLines(styles: [:], vehicles: []), now: 1000, part: .body,
-                           close: { journey.plan(nil) })
+                           close: { journey.plan(nil) }, start: {})
             .frame(height: 404)
         }
       }

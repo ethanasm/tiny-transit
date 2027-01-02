@@ -64,6 +64,14 @@ struct PhoneFresh: Sendable, Equatable {
     if let estimated = age(.estimated) { return .estimated(age: estimated) }
     return .quiet(checked: max(0, now - answered))
   }
+
+  /// What it says about a ride under way.
+  func status(_ ride: CityPlanner.Leg) -> Status {
+    let last = reported[TransitFeed(line: ride.line)]
+    guard isFresh(ride.line), let last else { return .old(last: last) }
+    if !ride.tracked { return .quiet(checked: max(0, now - (answered ?? now))) }
+    return ride.live ? .live(age: max(0, now - last)) : .estimated(age: max(0, now - last))
+  }
 }
 
 extension CityPlanner.Arrival {
@@ -137,6 +145,9 @@ struct PhoneRow: Sendable, Identifiable, Equatable {
     var right: String { arrival.tone == .scheduled ? "Scheduled" : Time(arrival).text }
   }
   var listed: [Listed] { times.map(Listed.init) }
+
+  /// The vehicle behind the large time.
+  var vehicle: String? { times.first.flatMap { $0.id.isEmpty ? nil : $0.id } }
 }
 
 /// "9:48 AM", in San Francisco.
@@ -269,7 +280,7 @@ extension CityBus {
 }
 
 /// Map units. A line whose nearest call is further than this doesn't stop here.
-private let phoneHere = 30.0
+let phoneHere = 30.0
 
 extension CityRail {
   /// Degrees clockwise from up that a train goes on from a stop, over the next couple of blocks. At the end of its line,
@@ -449,6 +460,8 @@ struct PhoneLayout: Equatable, Sendable {
   }
   /// The tallest any of the sheets gets, with part of the map still over it.
   var tallest: Double { form == .phone ? max(home, screen.height - top - 211) : max(home, screen.height * (form == .tall ? 0.62 : 1)) }
+  /// The rider's saved commutes on an iPad, in a sheet a little taller than the home's or on the page.
+  var commutes: Double { form == .tall ? max(home, screen.height * 0.462) : screen.height }
   /// A stop's sheet with little in it.
   var least: Double { form != .phone ? home : low ? screen.height * 0.5 : screen.height - top - 319 }
   /// Only the phone's follows what is in it. The others scroll.
@@ -468,6 +481,22 @@ struct PhoneLayout: Equatable, Sendable {
     let edge = min(top + 24, screen.height * 0.46 - 302)
     return CityCover(area: CGRect(x: 0, y: edge, width: screen.width, height: max(1, screen.height - home - edge)), span: CityCamera.extent.width, middle: 750,
                      window: screen)
+  }
+  /// The sheet of a trip under way. It leaves the map the room that the design gives it, but for what its last button needs.
+  func trip(content: Double) -> Double {
+    guard form == .phone else { return form == .tall ? min(max(home, screen.height * 0.47), max(home, content)) : home }
+    let most = screen.height - max(205, min(screen.height * 0.4, screen.height - 560))
+    return min(most, max(340, content))
+  }
+  /// The map over that sheet: as far out as it goes without an edge of the art in view, and free to come up from under the sheet.
+  func tripMap(over height: Double) -> CityCover {
+    guard form == .phone, height > 0 else { return map }
+    let edge = map.area.minY, art = CityCamera.extent
+    // To under the sheet's corners.
+    let open = max(1, screen.height - height + 30 - edge)
+    let scale = max(screen.width / art.width, open / art.height)
+    return CityCover(area: CGRect(x: 0, y: edge, width: screen.width, height: open), span: screen.width / scale, middle: 750,
+                     window: screen, slides: true)
   }
   /// What a sheet of this height leaves to show a stop in, clear of the search.
   func open(over height: Double) -> CGRect {

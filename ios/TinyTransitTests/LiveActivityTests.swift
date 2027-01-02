@@ -108,6 +108,15 @@ extension LiveActivityTests {
     #expect(start.attributes.isCity && start.state.arriveAt == phone(5720))
   }
 
+  @Test func cityCountsDownToABusOnTheTimetable() throws {
+    var planned = trip
+    (planned.legs[1].vehicleId, planned.legs[1].scheduled, planned.legs[1].mode, planned.legs[1].calls) = ("", true, "bus", nil)
+    let card = try #require(CityActivity(id: "sf", trip: planned, progress: TripProgress(), now: 5000, clock: clock, styles: [:]))
+    let city = try #require(card.state.city)
+    #expect(city.now.title == "Be at Church by \(clockTime(5240))" && city.now.kicker == "Leave by \(clockTime(5060))")
+    #expect(city.next?.title == "Get off at Powell" && card.state.staleDate == phone(5300))
+  }
+
   @MainActor @Test func cityStaysForALateTrain() throws {
     var aboard = TripProgress()
     _ = aboard.advance(trip, now: 5400, here: nil)
@@ -132,11 +141,24 @@ extension LiveActivityTests {
     #expect(activities.lastState == nil)
   }
 
+  @Test func theNewHomesCardSaysWhereToBoardAndWhatToCheck() throws {
+    func card(_ unconfirmed: Bool, phone: Bool = true) throws -> CityActivity {
+      try #require(CityActivity(id: "sf", trip: trip, progress: TripProgress(), now: 5000, clock: clock, styles: [:], phone: phone, unconfirmed: unconfirmed))
+    }
+    let sure = try card(false), unsure = try card(true)
+    #expect(sure.attributes.phone == true && sure.state.city?.now.sign == "Embarcadero")
+    #expect(sure.state.city?.now.first == "Board at Church · \(clockTime(5300))" && sure.state.city?.now.second == "Get off at Powell · \(clockTime(5720))")
+    #expect(sure.state.stage(stale: true)?.second == "Off at Powell · \(clockTime(5720))")
+    #expect(unsure.state.city?.now.second == "Check your transfer · Off at \(clockTime(5720))")
+    // Everybody else's card is as it was.
+    #expect(try card(false, phone: false).attributes.phone == nil)
+  }
+
   /// The Worker makes the same card to send while the phone is locked.
   @Test func theWorkerSendsTheSameCard() throws {
     struct Golden: Decodable {
       struct Badge: Decodable { let text: String; let background, foreground: RGB }
-      struct Stage: Decodable { let badge, kicker, title, detail, unit: String; let background, foreground: RGB; let until: Double; let leg: Int }
+      struct Stage: Decodable { let badge, kicker, title, detail, unit: String; let sign, first, second: String?; let background, foreground: RGB; let until: Double; let leg: Int }
       struct Card: Decodable { let now: Stage; let next: Stage?; let turn, arrive: Double; let legs: [Int]; let later: String }
       struct Progress: Decodable { let step: Int; let aboard: Bool }
       struct Case: Decodable { let name: String; let legs: [CityPlanner.Leg]; let progress: Progress; let now: Double; let card: Card }
@@ -158,6 +180,7 @@ extension LiveActivityTests {
       func same(_ a: TripActivityAttributes.CityStage?, _ b: Golden.Stage?) {
         #expect(a?.badge == b?.badge && a?.kicker == b?.kicker && a?.detail == b?.detail && a?.unit == b?.unit && a?.leg == b?.leg, "\(c.name)")
         #expect(a?.background == b?.background && a?.foreground == b?.foreground && a?.until == b.map { date($0.until) }, "\(c.name)")
+        #expect(a?.sign == b?.sign && a?.first == b?.first && a?.second == b?.second, "\(c.name)")
         // The server never learns where the trip ends.
         #expect(a?.title == (b?.title == "" ? "Walk to " : b?.title), "\(c.name)")
       }
