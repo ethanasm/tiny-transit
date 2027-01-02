@@ -83,6 +83,8 @@ describe("saving a commute", () => {
     const { commutes, opened, form, list } = page();
     commutes.save({ from: place("Castro", 1), to: "here" }, undefined, "save");
     expect(opened).toEqual(["Choose where it goes"]);
+    commutes.save({ from: "here", to: place("Embarcadero", 20), direct: true }, undefined, "save");
+    expect(form()).toMatch(/id="h-direct" checked/);
     commutes.save({ from: "here", to: place("Embarcadero", 20), after: now + 19 * 60 }, undefined, "save");
     commutes.typed({ id: "h-after", value: "" } as HTMLInputElement);
     commutes.keep();

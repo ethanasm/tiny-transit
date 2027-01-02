@@ -158,6 +158,5 @@ test("starts the trip it shows, and comes back once that has ended", async ({ pa
   await page.locator("#h-trip").click();
   await page.getByRole("button", { name: "Stop trip" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Stop trip" }).click();
-  await page.locator(".h-panel").getByRole("button", { name: /home|nearby|done|close/i }).first().click();
   await expect(page.getByRole("button", { name: "Start Work" })).toBeVisible();
 });

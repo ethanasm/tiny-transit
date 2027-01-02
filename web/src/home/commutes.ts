@@ -186,7 +186,7 @@ export class Commutes {
     if (to === "here") return;
     this.problem = undefined;
     this.draft = {
-      name: to.name.slice(0, LONGEST_NAME), from, to, avoid: [], ...(trip && rides(trip).length === 1 && { direct: true as const }),
+      name: to.name.slice(0, LONGEST_NAME), from, to, avoid: [], ...((ask.direct || (trip && rides(trip).length === 1)) && { direct: true as const }),
       // Without a time of its own, one to begin from: the next full hour.
       after: ask.after === undefined ? (Math.floor(minuteOf(now()) / 60) + 1) % 24 * 60 : minuteOf(ask.after), later: ask.after !== undefined,
     };
