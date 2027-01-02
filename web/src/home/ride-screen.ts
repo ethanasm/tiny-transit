@@ -146,10 +146,15 @@ export function rideScreen(host: Host) {
     // One that is called off stays so when the one after it has left too.
     return it.why === "off" ? { ...it, trip: undefined } : undefined;
   };
-  /** "8:52 AM train canceled" */
+  /** "8:52 AM train canceled", or "8:52 AM bus skips Haight St & Pierce St" */
   const offWords = (step: number) => {
-    const ride = active!.trip.legs[step]!;
-    return `${clockAndHalf(ride.startAt!)} ${noun(ride)} canceled`;
+    const ride = active!.trip.legs[step]!, skips = offAt(active!, step)?.skips;
+    return `${clockAndHalf(ride.startAt!)} ${noun(ride)} ${skips ? `skips ${skips}` : "canceled"}`;
+  };
+  /** On board one that won't stop where the rider gets off. It is too late for another, so they have to ask. */
+  const skipsExit = () => {
+    const ride = active?.on ? currentRide(active) : undefined, is = ride && host.known().said?.(ride);
+    return typeof is === "object" && is.skips.includes(ride!.to) ? `This ${noun(ride!)} skips ${ride!.to}` : undefined;
   };
 
   const isLost = (ride: Leg | undefined) => {
@@ -237,7 +242,9 @@ export function rideScreen(host: Host) {
     said = words.does;
     const own = change("own"), connection = change("connection"), next = own?.trip && rideOf(own.trip, own.step);
     const off = own?.why === "off" ? own : undefined, later = connection?.why === "off" ? connection : undefined, after = later?.trip?.legs[later.step];
-    const which = off ? box("warn", lost ? "Using saved times" : offWords(off.step), [lost ? offWords(off.step) : next ? `Arrival depends on another ${noun(ride!)}` : `No later ${noun(ride!)} in sight yet`, lost ? "Check station displays" : "Tracking this trip"])
+    const passes = skipsExit();
+    const which = passes ? box("warn", passes, ["Ask the driver for the closest stop", lost ? "Using saved times" : "Tracking this trip"])
+      : off ? box("warn", lost ? "Using saved times" : offWords(off.step), [lost ? offWords(off.step) : next ? `Arrival depends on another ${noun(ride!)}` : `No later ${noun(ride!)} in sight yet`, lost ? "Check station displays" : "Tracking this trip"])
       : lost ? box("warn", "Using saved times", [words.title, later ? `Connecting ${offWords(later.step)}` : "", "Last confirmed · Check station displays"])
       : later ? box("warn", words.title, [`Connecting ${offWords(later.step)}`, "Arrival depends on your connection"])
       : box("good", words.title, [connection ? "Arrival depends on your connection" : words.arrive, "Tracking this trip"]);
@@ -269,15 +276,16 @@ export function rideScreen(host: Host) {
       return `${head(active.ask.to.name, status(currentRide(active)))}${lost ? box("warn", "Using saved times", ["Check station displays"]) : box("good", "Nothing to change now", ["Your trip has the latest times."])}${button("h-keep", "Back to your trip", host.back)}`;
     }
     const before = shown.legs.slice(0, now.step).filter((l) => l.kind === "ride").at(-1), at = clockAndHalf(ride.startAt!), by = other?.legs[now.step]!;
+    const skipped = offAt(active, now.step)?.skips;
     const aboardFirst = before && active.trip.legs.indexOf(currentRide(active)!) < now.step && aboard(active, host.known().now);
     const title = next ? `Board at ${clockAndHalf(taken.startAt!)}` : off ? offWords(now.step) : now.why === "missed" ? now.arrive !== undefined ? "Connection missed" : `The ${at} has left` : now.arrive !== undefined ? "Connection unconfirmed" : `The ${at} may have left`;
-    const why = next ? "Your trip changes only if you use this one." : off ? `This ${noun(ride)} won’t run.` : now.why === "unsure" ? "Check departures at the station."
+    const why = next ? "Your trip changes only if you use this one." : off ? skipped ? `This ${noun(ride)} won’t stop at ${skipped}.` : `This ${noun(ride)} won’t run.` : now.why === "unsure" ? "Check departures at the station."
       : before && now.arrive !== undefined ? `The ${at} ${noun(ride)} leaves before you arrive.` : `It was due to leave ${ride.from} at ${at}.`;
     const end = shown.legs.at(-1)!.endAt;
     return `${head(active.ask.to.name, status(currentRide(active)))}
       <div class="h-legs">${before ? leg(before, `${aboardFirst ? "Boarded at" : "From"} ${before.from}`) : ""}
       <section class="h-change" data-why="${next ? "next" : now.why}"><div><b>${esc(ride.from)}</b>${now.arrive ? `<strong>${clockAndHalf(now.arrive)}</strong>` : ""}</div><p>${icon(next ? "both" : now.why === "unsure" ? "info" : "warn", 18)} ${esc(title)}</p><span class="h-sub">${esc(why)}</span></section>
-      ${leg(taken, next ? `From ${taken.from}${taken.scheduled ? " · Scheduled" : ""}` : off ? `Canceled · ${ride.from}` : now.why === "missed" ? ride.startAt! < host.known().now ? `Departed · ${ride.from}` : "Leaves too soon" : `Not confirmed · ${ride.from}`)}
+      ${leg(taken, next ? `From ${taken.from}${taken.scheduled ? " · Scheduled" : ""}` : off ? skipped ? `Skips ${skipped}` : `Canceled · ${ride.from}` : now.why === "missed" ? ride.startAt! < host.known().now ? `Departed · ${ride.from}` : "Leaves too soon" : `Not confirmed · ${ride.from}`)}
       ${next ? `<div class="h-arrival"><i></i><span>Arrive at ${esc(active.ask.to.name)}</span><strong>${clockAndHalf(end!)}</strong></div>` : ""}</div>
       ${!other ? `<p class="h-none">No later ${noun(ride)} is in sight yet.</p>` : next ? button("h-use", `Use the ${clockAndHalf(by!.startAt!)} ${noun(by!)}`, () => {
         if (!isStill(id)) return host.update();

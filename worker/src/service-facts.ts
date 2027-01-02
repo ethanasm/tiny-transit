@@ -42,6 +42,8 @@ interface Run {
 }
 export type Cancelled = Run;
 export interface Skipping extends Run {
+  /** The one that makes the trip, as the live map has it, if Muni says. */
+  vehicle?: string;
   /** In the order of the trip. One can come twice, on a loop. */
   stops: { stopId: string; stop?: string; sequence?: number }[];
 }
@@ -155,7 +157,7 @@ export function muniChanges(feed: RtFeed): Omit<Changes, "time" | "most"> {
       const stop = stopNameOf(u.stopId);
       return { stopId: u.stopId, ...(stop && { stop }), ...(u.stopSequence !== null && { sequence: u.stopSequence }) };
     });
-    if (stops.length) keep(skipping, { ...run(tripUpdate.trip), stops });
+    if (stops.length) keep(skipping, { ...run(tripUpdate.trip), ...(tripUpdate.vehicleId && { vehicle: `muni:${tripUpdate.vehicleId}` }), stops });
   }
   return cutShort ? { cancelled, skipping, cut: true } : { cancelled, skipping };
 }

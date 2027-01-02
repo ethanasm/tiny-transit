@@ -382,6 +382,19 @@ describe("a ride that an agency has called off", () => {
     expect(tab.ride.active!.trip.legs[3]!.vehicleId).not.toBe(train.vehicleId);
     expect(tab.show()).toMatch(/h-fact good.*Arrive about/s);
   });
+  it("says which stop a live bus skips, and asks the rider who is on it to speak to the driver", () => {
+    const bus = recorded.trip.legs[1]!, skips = (stop: string) => (leg: { vehicleId: string }) => leg.vehicleId === bus.vehicleId ? { skips: [stop] } : "runs" as const;
+    const tab = browser(kept({ step: 1 })).open({ said: skips(bus.from) });
+    tab.ride.follow();
+    expect(tab.show()).toMatch(/h-fact warn.*AM bus skips Fillmore St &amp; Haight St.*Take another bus/s);
+    expect(change(tab, "own")).toMatch(/AM bus skips.*This bus won’t stop at Fillmore St &amp; Haight St\..*Skips Fillmore/s);
+    const on = browser(kept({ step: 1, on: true })).open({ said: skips(bus.from) });
+    on.ride.follow();
+    expect(on.show()).toContain("h-fact good");
+    on.known.said = skips(bus.to);
+    on.ride.heard();
+    expect(on.show()).toMatch(/h-fact warn.*This bus skips 16th St &amp; Mission St.*Ask the driver for the closest stop/s);
+  });
   it("hears of it between two reports, without answering the rider's Reconnect", () => {
     const tab = browser(kept({ step: 1, on: true })).open();
     tab.ride.follow();

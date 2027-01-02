@@ -29,8 +29,8 @@ export interface Active {
   /** The rides that an agency has called off. Kept, as an answer that is late or leaves one out doesn't bring it back. */
   off?: Off[];
 }
-/** One ride of a trip that won't run, and when it was due. */
-interface Off { step: number; vehicleId: string; at: number }
+/** One ride of a trip that won't run, or that skips a stop of the rider's, and when it was due. */
+interface Off { step: number; vehicleId: string; at: number; skips?: string }
 
 /** Another vehicle for one of the rides, and the trip as it would be then. `missed` is only for what the agency's own times show, and `off` for what it has called off. */
 export interface Change {
@@ -57,6 +57,8 @@ export interface Known {
 }
 
 type Follow = CityPlanner["follow"];
+/** No use to the rider: it won't run, or not to where they get on or off. */
+const isOff = (said: Said) => said === "off" || typeof said === "object";
 
 export const begin = (trip: Trip, ask: Ask): Active => ({ id: crypto.randomUUID(), ask, trip, step: 0, on: false });
 
@@ -97,9 +99,11 @@ function marked(active: Active, { said, vehicles, fresh, now }: Known): Active {
   const off = active.trip.legs.flatMap((leg, i): Off[] => {
     if (leg.kind !== "ride" || i < active.step || (active.on && i === active.step)) return [];
     // By the time it has now, as a train that is called off can go on being late.
-    const due = leg.vehicleId && fresh(leg.line) ? vehicles.find((v) => v.id === leg.vehicleId)?.stops?.[leg.from] : undefined;
+    const live = leg.vehicleId && fresh(leg.line) ? vehicles.find((v) => v.id === leg.vehicleId) : undefined;
+    // A bus has no times by name, so there it is the one that the trip had for it last.
+    const due = leg.mode === "bus" ? live && leg.startAt : live?.stops?.[leg.from];
     const is = said?.({ ...leg, startAt: due ?? leg.startAt }), was = offAt(active, i);
-    if (is === "off") return [{ step: i, vehicleId: leg.vehicleId, at: leg.startAt! }];
+    if (isOff(is)) return [{ step: i, vehicleId: leg.vehicleId, at: leg.startAt!, ...(typeof is === "object" && { skips: is.skips[0]! }) }];
     // Once its time has passed the agency says no more of it, so then it has to be seen on its way to the stop.
     const seen = (leg.vehicleId ? due ?? 0 : leg.startAt!) > now;
     return was && !(is === "runs" && seen) ? [was] : [];
@@ -121,7 +125,7 @@ export function keepUp(before: Active, known: Known, follow: Follow): { active: 
   for (;;) {
     const latest = bringUp(active, out.size ? { ...known, vehicles: known.vehicles.filter((v) => !out.has(v.id)) } : known, follow), { changes } = latest;
     const more = [latest.active.trip, changes.own?.trip, changes.connection?.trip].flatMap((t) => t?.legs ?? [])
-      .filter((l) => l.kind === "ride" && l.vehicleId && !own.has(l.vehicleId) && !out.has(l.vehicleId) && known.said?.(l) === "off");
+      .filter((l) => l.kind === "ride" && l.vehicleId && !own.has(l.vehicleId) && !out.has(l.vehicleId) && isOff(known.said?.(l)));
     if (!more.length) return latest;
     for (const l of more) out.add(l.vehicleId);
   }
@@ -202,7 +206,7 @@ function keepOwn(active: Active, latest: Trip, step: number, { vehicles, now, fr
   if (off >= 0) {
     const own = before.legs[off]!, prior = legs[off - 1], waits = off === current;
     // One that nobody knows has only a guess for a time, and one from the timetable may be the same again.
-    const leaves = (l: Leg | undefined) => l?.startAt !== undefined && (l.vehicleId || l.scheduled && said?.(l) !== "off" && !(l.line === own.line && Math.abs(l.startAt - own.startAt!) <= 60)) ? l.startAt : Infinity;
+    const leaves = (l: Leg | undefined) => l?.startAt !== undefined && (l.vehicleId || l.scheduled && !isOff(said?.(l)) && !(l.line === own.line && Math.abs(l.startAt - own.startAt!) <= 60)) ? l.startAt : Infinity;
     // The planner looks for a connection on the same line alone, and others may stop at both ends of it too.
     const ready = waits ? now + ((step < off ? prior!.minutes : 0) + (own.platform ?? 0)) * 60
       : prior!.endAt! + Math.max(CHANGE, own.margin === undefined ? 0 : own.startAt! - before.legs[off - 1]!.endAt! - own.margin);
@@ -313,7 +317,7 @@ export function readActive(store: KeyValue | null, now: number): Active | undefi
     if (typeof id !== "string" || typeof on !== "boolean" || !isPlace(ask?.from) || !isPlace(ask?.to) || !Array.isArray(legs) || !legs.length || !legs.every(isLeg)) return;
     const end = (legs as Leg[]).at(-1)!.endAt;
     if (!Number.isInteger(step) || step < 0 || step > legs.length || !number(end) || now - end! > OVER) return;
-    const own = Array.isArray(off) ? off.filter((o): o is Off => number(o?.step) && number(o.at) && typeof o.vehicleId === "string") : [];
+    const own = Array.isArray(off) ? off.filter((o): o is Off => number(o?.step) && number(o.at) && typeof o.vehicleId === "string" && (o.skips === undefined || typeof o.skips === "string")) : [];
     return { id, ask, trip, step, on, ...(own.length && { off: own }) };
   } catch {
     return;

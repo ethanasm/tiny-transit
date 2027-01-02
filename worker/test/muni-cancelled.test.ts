@@ -15,6 +15,7 @@ import { dailyLine } from "../src/upkeep";
 
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
 const read = <T>(path: string): T => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+const busMap = read<{ routes: { line: string; stops?: { name: string; direction: number; variant?: boolean }[] }[] }>("../../web/public/sf/bus.json"), busCodes = read<Record<string, string[]>>("../src/sf-bus-stops.json");
 const schedule = new MuniSchedule(read<ScheduleData>("../src/muni-schedule.json"));
 const timetable = read<Timetable>("../../shared/data/city-timetable.json");
 const VP = fixture("muni_vp.pb"), TU = fixture("muni_tu.pb"), BART = fixture("bart_tu.pb");
@@ -77,6 +78,14 @@ describe("the notice at a stop", () => {
     expect(others).toEqual([expect.not.objectContaining({ due: expect.anything() })]);
     // Nobody waits for it yet, or any more.
     for (const t of [on(bus).start - 7201, due.at(-1)!.at + 600]) expect(dated({ cancelled: listed(cancel([bus])), skipping: [] }, schedule, t).cancelled[0]!.due, String(t)).toBeUndefined();
+  });
+  it("has the stops off a line's usual way apart, each with its time", () => {
+    const line = busMap.routes.find((r) => r.line === "5")!, index = line.stops!.findIndex((s) => s.variant), stopId = busCodes["5"]![index]!, direction = line.stops![index]!.direction;
+    const trip = { start: T, trip: { pattern: { direction, stops: ["nowhere", stopId], twice: [], offsets: [] }, offsets: [0, 300], start: 0, services: [] } };
+    const only = { on: () => trip } as unknown as typeof schedule, run = { tripId: "1", line: "5", direction: direction as 0 | 1, serviceDay: "" };
+    const { cancelled: [c], skipping: [s] } = dated({ cancelled: [run], skipping: [{ ...run, vehicle: "muni:1", stops: [{ stopId }] }] }, only, T);
+    expect(c).toEqual({ ...run, branch: [{ index, at: T + 300 }] });
+    expect(s).toEqual({ ...run, vehicle: "muni:1", stops: [{ stopId, stop: line.stops![index]!.name, index, at: T + 300 }] });
   });
   it("names a skipped stop as the map does, with its time", () => {
     const run = schedule.on(bus.routeId, bus.tripId, bus.startDate)!, stopId = run.trip.pattern.stops[3]!;

@@ -43,15 +43,17 @@ export const stopNameOf = (code: string): string | undefined => names.get(code) 
 /** Where each code is in a bus line's list of stops, by line and direction. A loop can call at one twice. */
 const places = new Map<string, Map<string, number[]>>();
 const codes: Record<string, string[]> = busStops;
+/** The stops off a line's usual way, by line, direction and code. They are listed after it, so they say nothing of the order. */
+const branches = new Map<string, number>();
 const keys = new Map<string, number>();
 const routes: { line: string; stops?: { name: string; direction: number; variant?: boolean }[] }[] = bus.routes;
 for (const { line, stops } of routes) {
   if (stops) keys.set(line, stopsKey(stops));
   stops?.forEach(({ direction, variant }, index) => {
     const code = codes[line]?.[index];
-    // Stops off the usual way are listed after it, out of order.
-    if (!code || variant) return;
     const key = `${line}:${direction}`;
+    if (code && variant) branches.set(`${key}:${code}`, index);
+    if (!code || variant) return;
     if (!places.has(key)) places.set(key, new Map());
     const at = places.get(key)!;
     at.set(code, [...(at.get(code) ?? []), index]);
@@ -93,6 +95,12 @@ export function namedStops(line: string, direction: number | null, stopIds: read
     last = index;
     return { name: stops[index]!.name, index };
   });
+}
+
+/** A stop off the line's usual way, which `namedStops` leaves out. */
+export function branchStop(line: string, direction: number | null, stopId: string): { name: string; index: number } | null {
+  const index = branches.get(`${line}:${direction}:${stopId}`);
+  return index === undefined ? null : { name: routes.find((r) => r.line === line)!.stops![index]!.name, index };
 }
 
 export function cityTrips(feed: RtFeed): CityTrip[] {
