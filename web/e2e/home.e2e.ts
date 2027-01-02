@@ -135,7 +135,7 @@ test("the map's markers open what they stand for", async ({ page }) => {
   await page.locator("#h-pin").click();
   await expect(ocean(page)).toBeVisible();
   await page.goBack();
-  await expect.poll(() => shown(page)).toBeGreaterThan(50);
+  await expect.poll(() => shown(page)).toBeGreaterThan(30);
   await pressVehicle(page);
   await expect(page.getByRole("dialog")).toContainText(/Position (updated|estimated)/);
 });

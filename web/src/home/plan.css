@@ -3,9 +3,9 @@
 .h-by + .h-fresh { margin-top: 3px; }
 :is([data-view="plan"], [data-view="trips"], [data-view="trip"]) .h-head { align-items: flex-start; min-height: 0; padding: 16px 0 12px; }
 
-.h-dialog [data-plan] { gap: 12px; }
-.h-dialog [data-plan] svg { color: #005b95; }
-.h-dialog [data-plan] + h3 { margin-top: 12px; }
+.h-dialog :is([data-plan], [data-commutes]) { gap: 12px; }
+.h-dialog :is([data-plan], [data-commutes]) svg { color: #005b95; }
+.h-dialog :is([data-plan], [data-commutes]) + h3 { margin-top: 12px; }
 
 .h-swap { display: flex; align-items: center; gap: 8px; margin: 2px 0 -12px auto; padding: 9px 13px; color: #005b95; font-weight: 675; letter-spacing: -0.018em; }
 .h-offers button { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 50px; padding: 6px 4px; border-bottom: 1px solid var(--rule); font-weight: 640; text-align: left; }

@@ -29,6 +29,10 @@ export interface Views extends RideViews, ShareViews {
   trips: { ask: TripAsk };
   /** One of them, by its rides. */
   trip: { ask: TripAsk; rides: Route };
+  /** The saved commutes. */
+  commutes: object;
+  /** Saving one, or changing the one with this id. */
+  commute: { id?: string };
   /** Everything that the agencies say about these lines, at a stop or at those near the rider. */
   service: { stop?: Named; nearby: Named[]; lines: string[] };
   /** Late, close and widely spaced vehicles of a Muni line. */

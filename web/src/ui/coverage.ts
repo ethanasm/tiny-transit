@@ -236,6 +236,7 @@ function cityMap({ app, sprites, fixture, lineOf, hidden, controls, search, rece
     // Overview shields may straddle the fog edge. Their centres already fade.
     if (cam.scale >= FULL_SPRITES) clipCity(liveCtx, cam);
     const frame = layer.draw(liveCtx, cam, fleet, rail.labels, serverNow(), ms, reduce.matches, selectedVehicle?.id);
+    Object.assign(overlay.dataset, { scale: cam.scale, shown: fleet.shown });
     liveCtx.restore();
     keepUp();
     moving = frame.moving;

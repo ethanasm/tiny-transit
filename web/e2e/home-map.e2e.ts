@@ -1,42 +1,61 @@
 // The map behind /?home=new: every vehicle shows, and it moves as the rider moves it and not otherwise.
 import { type Page, expect, test } from "@playwright/test";
-import { frame, open, read, resize } from "./home-page";
+import { streetRailFrom } from "../src/map/sf";
+import { SIZES, open, read, recording, resize } from "./home-page";
 
-const shown = (page: Page) => page.locator(".h-live").evaluate((e) => Number((e as HTMLElement).dataset.vehicles ?? 0));
+const snapshot = read("../../shared/fixtures/snapshot.recorded.json");
 const where = (page: Page) => page.locator(".h-map").evaluate((e) => [(e as HTMLElement).dataset.ox, (e as HTMLElement).dataset.oy]);
 /** CSS px for each unit of the art. */
 const scale = (page: Page) => page.locator(".h-map").evaluate((e) => Number((e as HTMLElement).dataset.scale));
-const wheel = (page: Page, deltaY: number, ctrlKey: boolean, times = 1, [x, y] = [0.5, 0.5]) => page.locator(".h-map").evaluate((e, { deltaY, ctrlKey, times, x, y }) => {
+const wheel = (page: Page, deltaY: number, ctrlKey: boolean, times = 1) => page.locator(".h-map").evaluate((e, { deltaY, ctrlKey, times }) => {
   const r = e.getBoundingClientRect();
-  for (let n = 0; n < times; n++) e.dispatchEvent(new WheelEvent("wheel", { deltaY, ctrlKey, bubbles: true, cancelable: true, clientX: r.left + r.width * x!, clientY: r.top + r.height * y! }));
-}, { deltaY, ctrlKey, times, x, y });
+  for (let n = 0; n < times; n++) e.dispatchEvent(new WheelEvent("wheel", { deltaY, ctrlKey, bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+}, { deltaY, ctrlKey, times });
 /** Long enough for a frame. */
 const settled = async (page: Page) => { await page.waitForTimeout(150); return scale(page); };
 
-for (const size of ["phone", "desktop"] as const) test(`every vehicle on rails shows from the whole city in, and buses from street level (${size})`, async ({ page }) => {
-  const modes = new Map<string, string>(read("../public/sf/rail.json").routes.map((r: { line: string; mode: string }) => [r.line, r.mode]));
-  await resize(page, size);
+/** What a map has drawn: its scale, and how many vehicles of each kind show in the whole city. */
+const drawn = (page: Page, canvas: string) => page.locator(canvas).evaluate((e) => ({ scale: Number((e as HTMLElement).dataset.scale), shown: (e as HTMLElement).dataset.shown }));
+/** Zooms a map to a scale as a trackpad does. `speed` is what one px does. */
+async function zoomTo(page: Page, root: string, canvas: string, speed: number, target: number) {
+  await expect.poll(async () => {
+    const delta = Math.log((await drawn(page, canvas)).scale / target) / speed, times = Math.ceil(Math.abs(delta) / 20) || 1;
+    await page.locator(root).evaluate((e, { deltaY, times }) => {
+      const r = e.getBoundingClientRect();
+      for (let n = 0; n < times; n++) e.dispatchEvent(new WheelEvent("wheel", { deltaY, ctrlKey: true, bubbles: true, cancelable: true, clientX: r.left + r.width * 0.6, clientY: r.top + r.height * 0.4 }));
+    }, { deltaY: delta / times, times });
+    await page.waitForTimeout(100);
+    return Math.abs((await drawn(page, canvas)).scale / target - 1);
+  }).toBeLessThan(0.0005);
+}
+
+for (const size of ["phone", "desktop", "upright"] as const) test(`the same vehicles show as on today's map at the same zoom (${size})`, async ({ page, context }) => {
+  const today = await context.newPage(), [width, height] = SIZES[size];
+  for (const p of [page, today]) await resize(p, size);
+  // Two maps, and much of the city to draw.
+  test.slow();
+  const began = Date.now();
+  await today.route("**/api/snapshot", (r) => r.fulfill({ json: { ...snapshot, generatedAt: recording.recordedAt + 5 + Math.floor((Date.now() - began) / 1000) } }));
+  await open(today, { url: "/", rows: false });
+  await today.locator(".sf-map").waitFor();
   await open(page);
-  await expect.poll(() => shown(page)).toBeGreaterThan(50);
-  const view = await page.locator(".h-map").evaluate((e) => ({ width: e.clientWidth, height: e.clientHeight, ...(e as HTMLElement).dataset }) as Record<string, number | string>);
-  const [k, ox, oy] = [view.scale, view.ox, view.oy].map(Number) as [number, number, number];
-  // Well inside the view, as vehicles glide on from where they were recorded.
-  const inside = frame.changed.filter((f: { line: string; x: number; y: number }) => modes.has(f.line) && f.x * k + ox > 12 && f.x * k + ox < Number(view.width) - 12 && f.y * k + oy > 12 && f.y * k + oy < Number(view.height) - 12);
-  expect(new Set(inside.map((f: { line: string }) => modes.get(f.line)))).toEqual(new Set(["metro", "f", "bart", "train", "cable"]));
-  expect(Math.abs(await shown(page) - inside.length)).toBeLessThanOrEqual(5);
-  // Over downtown, until just before buses show on today's map.
-  const downtown = [(1010 * k + ox) / Number(view.width), (420 * k + oy) / Number(view.height)];
-  const factor = (to: number, from: number) => -Math.log(to / from) / 0.006;
-  const to = async (target: number) => {
-    const delta = factor(target, await settled(page)), times = Math.ceil(Math.abs(delta) / 20);
-    await wheel(page, delta / times, true, times, downtown);
-    expect(await settled(page)).toBeCloseTo(target, 2);
-  };
-  await to(2.45);
-  const before = await shown(page);
-  await to(2.55);
-  // Closer, so there is less of the city, and yet more in it.
-  expect(await shown(page)).toBeGreaterThan(before);
+  await expect.poll(async () => (await drawn(page, ".h-live")).shown).toContain("metro");
+  const streetRail = streetRailFrom(width, height), seen = new Map<number, string>();
+  for (const scale of [streetRail * 0.8, streetRail * 0.99, streetRail * 1.01, 2.45, 2.55, 5.95, 6.05, 15]) {
+    await zoomTo(today, ".sf-map", ".sf-vehicles", 0.01, scale);
+    await zoomTo(page, ".h-map", ".h-live", 0.006, scale);
+    await expect.poll(async () => (await drawn(page, ".h-live")).shown).toBe((await drawn(today, ".sf-vehicles")).shown);
+    seen.set(scale, (await drawn(page, ".h-live")).shown!);
+  }
+  const kinds = [...seen.values()].map((shown) => shown.replace(/ \d+/g, ""));
+  const trains = "bart,metro,train", rails = "bart,cable,f,metro,train", all = "bart,bus,cable,f,metro,train";
+  expect(kinds).toEqual([trains, trains, rails, rails, all, all, all, all]);
+});
+
+test("the vehicles coming to an open stop show at any zoom, and no others", async ({ page }) => {
+  await open(page);
+  await page.locator(".h-stop").first().click();
+  await expect.poll(async () => (await drawn(page, ".h-live")).shown).toMatch(/^bus \d$/);
 });
 
 test("a pinch on a trackpad zooms halfway between the older map's speed and a slow one, and scrolling only moves the map", async ({ page }) => {

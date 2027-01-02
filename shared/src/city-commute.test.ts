@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { commuteEnd, commuteNow, type CommuteNow, locate, routeKey, search, setBuses, setTimetable, type Vehicle } from "./city-planner";
 import { network, point, project, unproject } from "./city-places";
-import type { Commute } from "./commutes";
+import { type Commute, leaveAfter } from "./commutes";
 
 const now = 1000;
 const here = locate(37.7675, -122.431)!;
@@ -59,6 +59,16 @@ describe.each([false, true])("commutes across a recorded morning, with buses: %s
       if (own) expect(ridden(next!.trip)[0]!.vehicleId).not.toBe(own);
       next!.trip.legs.forEach((l, i, legs) => i && expect(l.startAt).toBeGreaterThanOrEqual(legs[i - 1]!.endAt! - 1));
     }
+  });
+
+  it("puts a way without a change first for a rider who prefers one, and leaves no sooner than they say", () => {
+    const changed = all.filter(c => ridden(c.trip).length > 1), after = 9 * 60 + 30, earliest = leaveAfter({ after }, morning)!;
+    const direct = changed.map(c => commuteNow({ ...c.commute, direct: true }, null, fleet, morning, { known, buses })).map(going);
+    expect(direct.some(c => ridden(c.trip).length === 1)).toBe(true);
+    if (!buses) return;
+    const later = all.slice(0, 20).map(c => commuteNow({ ...c.commute, after }, null, fleet, morning, { known, buses })).filter((c): c is Going => c.state === "trip");
+    expect(later.length).toBeGreaterThan(10);
+    for (const c of later) expect(c.leaveAt ?? c.trip.legs[0]!.startAt ?? earliest).toBeGreaterThanOrEqual(earliest);
   });
 
   it("offers a later vehicle whose change isn't in sight, but not where BART would list it", () => {
@@ -128,6 +138,13 @@ describe("a commute now", () => {
   it("goes by the services that the rider left out", () => {
     const c = going(commuteNow({ ...work, avoid: ["metro"] }, here, [first, second], now));
     expect(c.trip.legs.some(l => l.mode === "metro")).toBe(false);
+  });
+
+  it("keeps a short walk first for a rider who prefers no transfers", () => {
+    const near: Commute = { ...work, from: commuteEnd(search("Embarcadero")[0]!) };
+    for (const direct of [undefined, true as const]) {
+      expect(going(commuteNow({ ...near, direct }, null, [first, second], now)).trip.legs.every(l => l.kind === "walk")).toBe(true);
+    }
   });
 
   it("asks for a place, or says that the rider is there", () => {

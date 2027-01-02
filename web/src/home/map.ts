@@ -1,7 +1,7 @@
 // The home's map: the whole network over the art, or the open stop's lines over a quiet one, with a few markers.
 import type { Point } from "@tms/shared/city-planner";
 import { cityFilter } from "../map/agencies";
-import { type Fix, type Network, FULL_SPRITES, SF_ART, VEHICLE_DETAIL, clamp } from "../map/sf";
+import { type Fix, type Network, FULL_SPRITES, SF_ART, clamp, isStreetRail, streetRailFrom } from "../map/sf";
 import { type Box as Covered, CityArt, clipCity } from "../map/sf-draw";
 import { type CityFleet, type LineLookup, lineBadge } from "../map/sf-fleet";
 import { marketLanes } from "../map/sf-tracks";
@@ -77,8 +77,8 @@ export class HomeMap {
     this.live.className = "h-live";
     this.live.setAttribute("aria-hidden", "true");
     this.marks.before(this.live);
-    // Every rail vehicle shows from the whole city in, and buses from street level, as on today's map.
-    fleet.streetRail = 0;
+    // Those coming to an open stop show at any zoom. All else is as on today's map.
+    fleet.focusBuses = true;
     void this.loadVehicles();
     new ResizeObserver(() => this.fit()).observe(root);
     this.fit();
@@ -184,6 +184,12 @@ export class HomeMap {
       layer.lineCap = layer.lineJoin = "round";
       return layer;
     }) as [CanvasRenderingContext2D, CanvasRenderingContext2D];
+    const { scene, fleet } = this;
+    // A trip has only its own, among the marks.
+    fleet.focus = scene.journey ? new Set() : scene.pin ? new Set(scene.vehicles) : undefined;
+    fleet.hidden = this.rail || scene.pin ? new Set() : RAIL;
+    // Today's map fills the window, and its own rule goes by that.
+    fleet.streetRail = streetRailFrom(innerWidth, innerHeight);
     // As one, so that lines on the same track are no stronger than one alone.
     net.style.opacity = this.scene.pin || this.scene.journey ? "0.25" : "0.95";
     if (this.rail) this.drawNetwork(over);
@@ -196,20 +202,16 @@ export class HomeMap {
   /** On a canvas of their own, so that they glide without the art being drawn again. */
   private drawVehicles() {
     cancelAnimationFrame(this.gliding);
-    const { camera: cam, fleet, live, scene, vehicles } = this, ctx = live.getContext("2d")!, dpr = live.width / (cam.width || 1), ms = performance.now();
+    const { camera: cam, fleet, live, vehicles } = this, ctx = live.getContext("2d")!, dpr = live.width / (cam.width || 1), ms = performance.now();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, live.width, live.height);
-    // A trip has only its own, among the marks.
-    fleet.focus = scene.journey ? new Set() : scene.pin ? new Set(scene.vehicles) : undefined;
-    fleet.hidden = this.rail || scene.pin ? new Set() : RAIL;
-    fleet.streetBuses = scene.pin ? 0 : VEHICLE_DETAIL;
     if (!vehicles || !cam.width) return;
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (cam.scale >= FULL_SPRITES) clipCity(ctx, cam);
     const { moving, pulsing } = vehicles.draw(ctx, cam, fleet, this.covered, this.now(), ms, this.still());
     ctx.restore();
-    live.dataset.vehicles = String(vehicles.shown);
+    Object.assign(live.dataset, { vehicles: vehicles.shown, scale: cam.scale, shown: fleet.shown });
     if (!moving && !pulsing) return;
     const next = (time: number) => {
       if (moving || time - ms >= 30) this.drawVehicles();
@@ -232,7 +234,7 @@ export class HomeMap {
     const { wide } = this;
     const tracks = this.network.routes.flatMap(({ line, mode, paths }) => {
       // BART's four lines share their track here, and both ways of a train line.
-      if (mode === "bart" && line !== "Yellow") return [];
+      if ((mode === "bart" && line !== "Yellow") || (isStreetRail(mode) && !this.fleet.showsStreetRail(this.camera.scale))) return [];
       const own = mode === "bart" || mode === "train" ? paths.slice(0, 1) : paths;
       // Side by side on Market Street, as their vehicles are.
       return [{ mode, path: mode === "bart" || mode === "f" ? marketLanes(own, mode, this.camera.scale) as Path[] : own }];
