@@ -631,10 +631,15 @@ private struct PhoneStopRow: View {
   private var follow: some View {
     HStack(alignment: .firstTextBaseline, spacing: 4) {
       if platform == nil, let way { Image(systemName: way.symbol).phoneType(13.5, .semibold) }
-      Text([platform.map { "Platform \($0)" } ?? way?.title, row.note.isEmpty ? nil : row.note].compactMap { $0 }.joined(separator: " · ")).phoneType(14.75, tight: 0.02)
+      Text([platform.map { "Platform \($0)" } ?? way?.title, row.note.isEmpty ? nil : whole(row.note)].compactMap { $0 }.joined(separator: " · ")).phoneType(14.75, tight: 0.02)
         .multilineTextAlignment(.leading)
     }
     .foregroundStyle(PhoneTheme.sub)
+  }
+
+  /// A narrow column breaks it before "then ~33 min", not in it.
+  private func whole(_ note: String) -> String {
+    note.replacing("then ", with: "then\u{a0}").replacing(" min", with: "\u{a0}min")
   }
 }
 
@@ -679,7 +684,8 @@ private struct PhoneNext: View {
   private func next(_ first: PhoneRow.Time, _ time: CityPlanner.Arrival) -> some View {
     VStack(alignment: .trailing, spacing: 2) {
       PhoneTime(time: first, size: 41, clock: 21.4, unit: 15)
-      Text(time.tone == .scheduled ? "Scheduled" : (time.tone == .estimated ? "Estimated · " : "") + clockAndHalf(time.at)).phoneType(14)
+      Text(time.tone == .scheduled ? "Scheduled" : (time.tone == .estimated ? "Estimated" + (form == .side ? "\n" : " · ") : "") + clockAndHalf(time.at)).phoneType(14)
+        .multilineTextAlignment(.trailing)
         .foregroundStyle(PhoneTheme.sub)
     }
     .accessibilityElement(children: .ignore)
