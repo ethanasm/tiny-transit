@@ -151,6 +151,27 @@ final class Shots: XCTestCase {
     say("after a stop \(place("phone-here"))")
   }
 
+  /// The rider's own map stays through a visit to Market Street, a card after it, and a turn.
+  func testD6Market() {
+    start(["-zoomButtons", "1"])
+    app.buttons["Zoom out"].tap(); sleep(1); let own = place("phone-here"); shot("market-0")
+    tap("map-menu"); tap("market-street"); sleep(2)
+    if one("map-menu-close").exists { tap("map-menu-close") }
+    sleep(5); shot("market-1")
+    tap("map-menu"); tap("all-sf"); sleep(2)
+    if one("map-menu-close").exists { tap("map-menu-close") }
+    sleep(6); shot("market-2"); say("own dot \(own) back from Market Street \(place("phone-here"))")
+    let car = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'phone-vehicle-' OR identifier BEGINSWITH 'city-vehicle-'")).firstMatch
+    if car.exists {
+      car.tap(); sleep(3)
+      let close = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Close'")).firstMatch
+      if close.exists { close.tap(); sleep(2) } else { say("MISSING card close") }
+      say("after a card \(place("phone-here"))")
+    } else { say("MISSING vehicle") }
+    XCUIDevice.shared.orientation = .landscapeLeft; sleep(4); XCUIDevice.shared.orientation = .portrait; sleep(4)
+    shot("market-3"); say("after a turn \(place("phone-here"))")
+  }
+
   func testA3Search() {
     start()
     tap("phone-search"); shot("search")
