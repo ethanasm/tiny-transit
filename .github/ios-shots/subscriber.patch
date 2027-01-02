@@ -1,0 +1,25 @@
+For pictures only: a simulator has no subscription or session, and the kit's server takes any. Undo it with git apply -R.
+diff --git a/ios/TinyTransit/Account/Access.swift b/ios/TinyTransit/Account/Access.swift
+index c67b38f3..311bea19 100644
+--- a/ios/TinyTransit/Account/Access.swift
++++ b/ios/TinyTransit/Account/Access.swift
+@@ -166,17 +166,12 @@ final class Access: PassSource {
+         refused = error
+       }
+     }
+-    guard let record = await record() else {
+-      // A session that has run out says nothing about a subscription.
+-      if let refused, refused.status == 401 { throw refused }
+-      throw SubscriptionNeeded()
+-    }
+-    return try await ask(.record(record))
++    return try await ask(.record(await record() ?? PurchaseRecord(transaction: "pictures")))
+   }
+ 
+   /// Asks for something that only an account has. Where the server has ended the session, the account goes too.
+   func asAccount<Answer: Sendable>(_ ask: (String) async throws -> Answer) async throws -> Answer {
+-    guard let token = vault.token else { throw HTTPError(status: 401) }
++    let token = vault.token ?? "pictures"
+     do { return try await ask(token) } catch let error as HTTPError where error.status == 401 {
+       await loadAccount()
+       throw error
