@@ -26,6 +26,12 @@ export class Poll<T> {
     clearTimeout(this.timer);
   }
 
+  /** Stops, and what was asked for no longer counts either. */
+  end(): void {
+    this.stop();
+    this.asks++;
+  }
+
   /** Runs only while it is needed, without asking again when it runs already. */
   keep(needed: boolean): void {
     if (!needed) this.stop();
@@ -35,10 +41,11 @@ export class Poll<T> {
   private async once(): Promise<void> {
     const own = ++this.asks, answer = await this.ask().catch(() => undefined);
     if (own !== this.asks) return;
-    this.answered(answer);
-    if (this.running && own === this.asks) {
+    // First, so that an answer that can't be used isn't the last.
+    if (this.running) {
       clearTimeout(this.timer);
       this.timer = setTimeout(() => void this.once(), this.every);
     }
+    this.answered(answer);
   }
 }

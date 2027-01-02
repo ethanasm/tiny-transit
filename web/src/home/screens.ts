@@ -6,7 +6,6 @@ import type { CityPlanner } from "../data/city";
 import type { BusRoute, Fix, Network } from "../map/sf";
 import type { Place, Point } from "@tms/shared/city-planner";
 import type { Scene } from "./map";
-import type { Poll } from "./poll";
 import type { Service } from "./service";
 import type { Fresh, Row } from "./times";
 
@@ -24,6 +23,15 @@ export interface Views {
 export type ViewName = keyof Views;
 export type View<K extends ViewName = ViewName> = { [N in K]: { is: N } & Views[N] }[K];
 
+/** Something that a screen asks the server for. */
+export interface Ask<V = View, T = unknown> {
+  ask(view: V): Promise<T>;
+  /** Milliseconds from one answer to the next request. */
+  every: number;
+  /** Keeps the answer, or undefined when there was none. Only for the view that is still open. Call `page.update()` to show it. */
+  answered(answer: T | undefined, view: V): void;
+}
+
 export interface Screen<V = View> {
   /** What is in the list, which starts with an h1. It is asked for every five seconds, and elements with an id stay. */
   html(view: V): string;
@@ -31,12 +39,15 @@ export interface Screen<V = View> {
   scene(view: V): Scene;
   /** What stands above the credits. */
   foot?(view: V): string;
-  /** Works out what changes with the time, the feed and the place. Left out while `page.checking`. */
+  /** Works out what changes with the time, the feed and the place. While `page.checking` that is only once, as it opens. */
   refresh?(view: V): void;
   /** Leaves out what the browser's history shouldn't hold, such as a stop's times. */
   kept?(view: V): V;
-  /** Asked for only while this is open and the page is looked at. */
-  polls?: readonly Pick<Poll<unknown>, "keep" | "start" | "stop">[];
+  /**
+   * Asked for only while this is open and the page is looked at, and at once for each view that opens. Declare
+   * each on its own, `const trains: Ask<View<"...">, Trains> = {...}`, so that its answer has a type.
+   */
+  asks?: readonly Ask<V, any>[];
   /** The marker on the map, if it does anything here. */
   pressPin?(view: V): void;
   /** A vehicle on the map, by its id. False for what the page does with it anyway. */
@@ -49,13 +60,14 @@ export interface Page {
   /** Opens a view. The browser's Back, and the page's, return to this one with its scroll, its map and the focus on `origin`, an id. */
   go(next: View, origin: string): void;
   back(): void;
-  /** The attributes of a button that does this. The id has to stay the same for as long as it means the same. */
+  /** The attributes of a button in the list that does this. Not in a dialog, whose buttons outlive the list's. The id has to stay the same for as long as it means the same. */
   act(id: string, press: () => void): string;
   /** The title, with the button that leaves. `under` is html. */
   head(title: string, under: string): string;
   /** Draws it all again, after something that a screen knows has changed. */
   update(): void;
-  pop(title: string, body: string): void;
+  /** Opens a dialog, and returns it for what its buttons do. */
+  pop(title: string, body: string): HTMLElement;
   /** Fetches live data, with the rider's pass. */
   live<T>(url: string): Promise<T>;
   /** The server's time, in Unix seconds. */

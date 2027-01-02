@@ -53,6 +53,27 @@ it("stops, and takes the answer that was on its way", async () => {
   expect(asked).toHaveLength(1);
 });
 
+it("takes nothing more once it has ended", async () => {
+  const { got, poll, answer } = server();
+  poll.start();
+  poll.end();
+  await answer(0, "late");
+  expect(got).toEqual([]);
+});
+
+it("goes on after an answer that can't be used", async () => {
+  let asked = 0;
+  const poll = new Poll(async () => ++asked, 1000, (n) => {
+    if (n === 1) throw new Error("unusable");
+  });
+  const failed = new Promise((done) => process.once("unhandledRejection", done));
+  poll.start();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(asked).toBe(2);
+  expect(await failed).toMatchObject({ message: "unusable" });
+  poll.stop();
+});
+
 it("doesn't ask anew while it is still needed, and can wait before the first", async () => {
   const { asked, poll } = server();
   poll.start(500);

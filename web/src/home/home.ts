@@ -123,7 +123,11 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   let waiting = true;
   /** The rider is back after a while, and the feed hasn't answered yet. What was listed stays, without its old minutes. */
   let checking = false;
-  const look = () => live<Feed>("/api/sf-vehicles?buses=1");
+  const look = async () => {
+    const feed = await live<Feed>("/api/sf-vehicles?buses=1");
+    if (!Array.isArray(feed.vehicles)) throw new Error("no vehicles in the feed");
+    return feed;
+  };
   const keep = (feed: Feed) => {
     fixes = feed.vehicles.filter((f) => f.id && [f.x, f.y, f.time, f.angle].every(Number.isFinite));
     ({ upcoming, stale } = feed);
@@ -342,10 +346,16 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   const screen = () => screens[view.is] as Screen;
   /** Only what says which one it is, for the browser's history. */
   const kept = (v: View): View => (screens[v.is] as Screen).kept?.(v) ?? v;
-  /** Each screen's own data is asked for only while it is open. */
-  function keepPolls(on = !document.hidden) {
-    const needed = new Set(on ? screen().polls : []);
-    for (const { polls = [] } of Object.values(screens) as Screen[]) for (const p of polls) p.keep(needed.has(p));
+  let own: Poll<unknown>[] = [], ownOf = "";
+  /** What the open view asks for itself, for as long as it is open and looked at. */
+  function keepOwn() {
+    const of = view, id = JSON.stringify(kept(of));
+    if (id !== ownOf) {
+      for (const p of own) p.end();
+      ownOf = id;
+      own = (screen().asks ?? []).map((a) => new Poll(() => a.ask(of), a.every, (answer) => a.answered(answer, of)));
+    }
+    for (const p of own) p.keep(!document.hidden);
   }
 
   function render() {
@@ -377,7 +387,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   }
   function open(next: View) {
     view = next;
-    keepPolls();
+    keepOwn();
     panel.textContent = "";
     update(true);
     panel.scrollTop = sheet.scrollTop = 0;
@@ -431,6 +441,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   function pop(title: string, body: string) {
     dialog.innerHTML = `<header><h2 id="h-heading">${esc(title)}</h2><button type="button" class="h-round" data-dismiss aria-label="Close">${icon("close")}</button></header>${body}`;
     dialog.showModal();
+    return dialog;
   }
   dialog.addEventListener("click", (e) => {
     if (e.target === dialog || (e.target as Element).closest("[data-dismiss]")) dialog.close();
@@ -520,6 +531,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   // Pulling the top of the list up or down, on a screen that has it over the map.
   let pulledFrom: number | undefined, pulledAt = -Infinity;
   sheet.addEventListener("pointerdown", (e) => {
+    pulledAt = -Infinity;
     if ((e.target as Element).closest(".h-head") || e.clientY - sheet.getBoundingClientRect().top < 15) pulledFrom = e.clientY;
   });
   addEventListener("pointercancel", () => { pulledFrom = undefined; });
@@ -589,7 +601,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     if (document.hidden) {
       hiddenAt = Date.now();
       for (const p of polls) p.stop();
-      keepPolls(false);
+      keepOwn();
       return;
     }
     const away = hiddenAt === undefined ? 0 : Date.now() - hiddenAt;
@@ -602,7 +614,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     // What was left is old by now, and the feed takes a moment.
     update();
     for (const p of polls) p.start();
-    keepPolls();
+    keepOwn();
   });
   setInterval(() => {
     if (document.hidden) return;
@@ -618,9 +630,11 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   }
   offerAccount(app, store, outcome);
   seen();
-  polls[0]!.start(answered === undefined ? 1000 : POLL_MS);
-  polls[1]!.start();
-  keepPolls();
+  if (!document.hidden) {
+    polls[0]!.start(answered === undefined ? 1000 : POLL_MS);
+    polls[1]!.start();
+  }
+  keepOwn();
   const permission = await navigator.permissions?.query({ name: "geolocation" }).then((p) => p.state, () => "prompt" as const) ?? "prompt";
   if (permission === "granted") watch();
   else found(permission === "denied" ? "off" : "ask");
