@@ -58,9 +58,10 @@ export class HomeMap {
   /** The whole trip shows, and goes on doing so as the page changes shape, until the rider moves the map. */
   private framed = false;
 
-  /** `fleet` says where vehicles are; `now` is the server's time. */
   /** Nothing glides: the device asks for that, or the rider here. */
   still = () => false;
+
+  /** `fleet` says where vehicles are; `now` is the server's time. */
   constructor(private readonly root: HTMLElement, private readonly network: Network, private readonly fleet: CityFleet,
     private fixes: () => readonly Fix[], private now: () => number, private moved: () => void) {
     this.canvases = [root.querySelector(".h-art")!, root.querySelector(".h-net")!, root.querySelector(".h-lines")!];
