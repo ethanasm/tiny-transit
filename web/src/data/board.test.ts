@@ -13,7 +13,7 @@ class Server {
   confirmed = false;
   paired = false;
   subscribed = true;
-  down: "network" | "silent" | 503 | null = null;
+  down: "network" | "silent" | 503 | 429 | null = null;
   /** Milliseconds an answer takes. */
   slow = 0;
   headers: Record<string, string> = {};
@@ -26,7 +26,7 @@ class Server {
     if (this.down === "network") throw new TypeError("Failed to fetch");
     if (this.down === "silent") await new Promise((_, no) => init.signal!.addEventListener("abort", () => no(new Error("aborted"))));
     if (this.slow) await new Promise((yes) => setTimeout(yes, this.slow));
-    if (this.down === 503) return Response.json({}, { status: 503 });
+    if (typeof this.down === "number") return Response.json({}, { status: this.down });
     switch (route) {
       case "POST /api/board/pair":
         this.codeUntil = Date.now() + 600_000;
@@ -230,7 +230,8 @@ describe("Metro Board on the screen", () => {
     const first = now();
     expect(first.is === "code" && Math.round(first.left())).toBe(540);
     board.renew();
-    expect(now().is).toBe("starting");
+    // The first works until there is another.
+    expect(now()).toMatchObject({ is: "code", code: "000001" });
     await pass(0);
     const second = now();
     expect(second).toMatchObject({ is: "code", code: "000002" });
@@ -241,6 +242,35 @@ describe("Metro Board on the screen", () => {
     // A screen that is paired has no code to swap.
     board.renew();
     expect(now().is).toBe("live");
+  });
+
+  it("keeps the code it has when it can't get another", async () => {
+    open(null);
+    await pass(0);
+    for (const down of [429, "network"] as const) {
+      server.down = down;
+      board.renew();
+      await pass(0);
+      expect(now()).toMatchObject({ is: "code", code: "000001" });
+      expect("most" in now()).toBe(down === 429);
+      server.down = null;
+      await pass(35_000);
+    }
+    expect(server.count("/pair")).toBe(3);
+    server.confirmed = true;
+    await pass(15_000);
+    expect(now().is).toBe("live");
+  });
+
+  it("says so when its address has too many codes, and a press tries again at once", async () => {
+    server.down = 429;
+    open(null);
+    await pass(HOUR);
+    expect(now()).toEqual({ is: "unreachable", most: true });
+    server.down = null;
+    board.renew();
+    await pass(0);
+    expect(now().is).toBe("code");
   });
 
   it("asks for the forecast every 15 minutes, only while it shows", async () => {

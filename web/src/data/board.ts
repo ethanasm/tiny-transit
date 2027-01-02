@@ -10,7 +10,9 @@ export type BoardState<City> =
   /** To be typed in by the subscriber. A new one follows when it runs out. */
   | { is: "code"; code: string;
     /** Seconds that it can still be typed in. */
-    left: () => number }
+    left: () => number;
+    /** A new one was asked for, and this address has as many as it can have for now. */
+    most?: true }
   /** Nobody used the codes. `touch` asks for a new one. */
   | { is: "resting" }
   /** It was unpaired here, or removed in the account. `touch` asks for a code. */
@@ -20,7 +22,7 @@ export type BoardState<City> =
   /** The subscription has ended. It carries on by itself once there is one again. */
   | { is: "ended" }
   /** Nothing to show, and it keeps trying. */
-  | { is: "unreachable" };
+  | { is: "unreachable"; most?: true };
 
 /** Where the session is kept: localStorage, or null where the browser has none. */
 export interface BoardStore {
@@ -45,7 +47,7 @@ export interface BoardOptions<City> {
 export interface Board {
   /** Someone touched the screen or pressed a key. */
   touch(): void;
-  /** Another code in place of the one on the screen. */
+  /** Another code in place of the one on the screen, which works until then. */
   renew(): void;
   /** Asks again at once. */
   retry(): void;
@@ -89,6 +91,8 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
   /** The screen's half of the pairing. It opens the session once the code is confirmed, and is only kept here. */
   let key: string | null = null;
   let code = "";
+  /** Asked for another code while this one still works. */
+  let renewing = false;
   let codes = 0;
   let errors = 0;
   let state: BoardState<City> = { is: "starting" };
@@ -135,7 +139,7 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
     state = next;
     onState(next);
   }
-  const showCode = () => show({ is: "code", code, left: () => Math.max(0, good.seconds - since(good.from)) });
+  const showCode = (most = false) => show({ is: "code", code, left: () => Math.max(0, good.seconds - since(good.from)), ...(most && { most }) });
   async function call(method: string, path: string, signal: AbortSignal | null, headers: Record<string, string>, body?: string): Promise<Response> {
     const r = await ask(PATH + path, { method, headers, signal, cache: "no-store", credentials: "omit", ...(body === undefined ? {} : { body }) });
     signal?.throwIfAborted();
@@ -145,19 +149,26 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
   /** Does the one thing there is to do now. Returns the seconds until the next, or null to wait for a touch. */
   async function step(signal: AbortSignal): Promise<number | null> {
     if (token) return read(token, signal);
-    if (key) return trade(key, signal);
-    if (codes >= CODES) {
+    if (key && !renewing) return trade(key, signal);
+    if (codes >= CODES && !key) {
       due = null;
       show({ is: "resting" });
       return null;
     }
     const r = await call("POST", "/pair", signal, { "content-type": "application/json" }, JSON.stringify({ kind: opts.kind }));
-    if (r.status !== 201) return failed();
+    if (r.status !== 201 && key) {
+      renewing = false;
+      // The one on the screen goes on.
+      if (state.is === "code") showCode(r.status === 429);
+      return 5;
+    }
+    if (r.status !== 201) return failed(r.status === 429);
     const made = (await r.json()) as { code: string; key: string; lasts?: number; ask?: number };
     signal.throwIfAborted();
     if (typeof made.code !== "string" || typeof made.key !== "string") return failed();
     codes++;
     errors = 0;
+    renewing = false;
     key = made.key;
     code = made.code;
     good = { from: asked, seconds: made.lasts ?? 600 };
@@ -224,8 +235,8 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
   }
 
   /** The server answered, but not with what was asked for. What is on the screen stays. */
-  function failed(): number {
-    if (state.is === "starting") show({ is: "unreachable" });
+  function failed(most = false): number {
+    if (state.is === "starting") show({ is: "unreachable", ...(most && { most }) });
     return Math.min(MOST_WAIT, ERROR * 2 ** errors++);
   }
 
@@ -242,6 +253,7 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
       wait = await step(mine.signal);
     } catch {
       wait = OFFLINE;
+      renewing = false;
       if (request === mine && state.is === "starting") show({ is: "unreachable" });
     }
     clearTimeout(timeout);
@@ -286,7 +298,7 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
     old?.abort();
   }
   function anew(): void {
-    codes = 0;
+    codes = errors = 0;
     due = performance.now();
     show({ is: "starting" });
     void run();
@@ -301,9 +313,16 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
     },
     renew() {
       if (token || stopped) return;
+      if (!key || state.is !== "code") {
+        key = null;
+        drop();
+        return anew();
+      }
       drop();
-      key = null;
-      anew();
+      if (state.most) showCode();
+      renewing = true;
+      codes = 0;
+      now();
     },
     retry: now,
     paired: () => token !== null,

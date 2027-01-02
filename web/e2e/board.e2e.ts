@@ -13,8 +13,8 @@ async function open(page: Page, { url = "/?board", token = false, signedIn = fal
   const server = { answer: 200, closed: false, confirmed: false, reads: 0, displays: [{ id: "old", kind: "tv", pairedAt: now() - 900, seenAt: now() - 40 }], sent: [] as string[] };
   const feed = { vehicles: frame.changed, upcoming: frame.upcoming, stale: { muni: false, bart: false } };
   const date = () => ({ date: new Date(now() * 1000).toUTCString() });
-  const weather = () => ({ generatedAt: now(), source: "National Weather Service", neighborhoods: [
-    { id: "downtown", name: "Downtown", lat: 37.7914, lon: -122.3996, issued: now(), checked: now(), expires: now() + 9999, hours: [{ from: now() - 60, to: now() + 9999, temperature: 58 }] }] });
+  const weather = () => ({ generatedAt: now(), source: "National Weather Service", neighborhoods: [["Downtown", 37.7914, -122.3996], ["Castro", 37.762, -122.435]].map(([name, lat, lon]) => (
+    { id: name, name, lat, lon, issued: now(), checked: now(), expires: now() + 9999, hours: [{ from: now() - 60, to: now() + 9999, temperature: 58 }] })) });
   await page.route("**/api/account", (r) => r.fulfill({ json: signedIn ? { signedIn, access, free: true, subscriptions: [], identities: [], providers: ["google"], board: true } : { signedIn, providers: ["google"], currency: null } }));
   await page.route("**/api/pass", (r) => r.fulfill({ status: 402, json: {} }));
   await page.route("**/api/sf-vehicles?buses=1", (r) => server.closed ? r.fulfill({ status: 402, json: {} }) : r.fulfill({ json: feed, headers: date() }));
@@ -67,11 +67,11 @@ const overflows = (page: Page) => page.evaluate(() => [...document.querySelector
   return box.width && !e.closest(".h-map") && (box.right > innerWidth + 1 || box.left < -1);
 }).map((e) => e.className));
 
-for (const size of [[1920, 1080], [820, 1180], [390, 844]] as [number, number][]) {
+for (const size of [[1920, 1080], [960, 540], [768, 1024], [820, 1180], [1080, 1920], [390, 844]] as [number, number][]) {
   test(`shows a stop's next departures over the map (${size.join("x")})`, async ({ page }) => {
     await open(page, { token: true, size });
     await expect(heading(page)).toHaveText("Embarcadero");
-    await expect(rows(page)).toHaveCount(size[0] === 820 ? 6 : 4);
+    await expect(rows(page)).toHaveCount(size[1] === 1920 ? 6 : 4);
     await expect(page.locator(".b-board p").first()).toHaveText(/^Updated (\d+s|\d min) ago · Minutes · BART estimated/);
     await expect(page.locator(".b-board")).not.toContainText("Wake lock");
     await expect(page.locator(".b-clock")).toContainText(/^8:3\dSan Francisco$/);
@@ -80,8 +80,10 @@ for (const size of [[1920, 1080], [820, 1180], [390, 844]] as [number, number][]
     const edges = (tag: string) => rows(page).locator(tag).evaluateAll((all) => new Set(all.map((e) => Math.round(e.getBoundingClientRect().right))).size);
     expect([await edges("strong"), await edges("small")]).toEqual([1, 1]);
     expect(await overflows(page)).toEqual([]);
+    for (const part of [controls(page), page.locator(".b-credit"), page.locator(".b-lockup"), page.locator(".b-board")]) await expect(part).toBeInViewport({ ratio: 1 });
+    expect(await page.locator(".b-face").evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0);
     // The map fills the page, with no sky over the art on a tall one.
-    expect(await page.locator(".h-map").evaluate((e) => [e.clientWidth, e.clientHeight, e.style.getPropertyValue("--north")])).toEqual([...size, "0px"]);
+    expect(await page.locator(".h-map").evaluate((e) => [e.clientWidth, e.clientHeight, Math.round(Number.parseFloat(e.style.getPropertyValue("--north")))])).toEqual([...size, 0]);
   });
 }
 
@@ -103,6 +105,19 @@ test("the controls come with a touch, a pointer or a key, and go by themselves",
   await expect(heading(page)).toHaveText("Metro Board");
   await press(page, /Return to display/);
   await expect(rows(page)).toHaveCount(4);
+});
+
+test("a touch that brings the controls presses none of them", async ({ page }) => {
+  await open(page, { token: true, size: [1180, 820] });
+  await expect(rows(page)).toHaveCount(4);
+  await expect(controls(page)).toHaveCSS("opacity", "0", { timeout: 7000 });
+  const exit = (await page.getByRole("button", { name: "Exit" }).boundingBox())!;
+  const tap = () => page.touchscreen.tap(exit.x + exit.width / 2, exit.y + exit.height / 2);
+  await tap();
+  await expect(controls(page)).toHaveCSS("opacity", "1");
+  await expect(heading(page)).toHaveText("Embarcadero");
+  await tap();
+  await expect(heading(page)).toHaveText("Metro Board");
 });
 
 test("offline, the rows stay with dashes, and the times are back by themselves", async ({ page, context }) => {
@@ -170,6 +185,9 @@ test("shows a code that counts down, swaps it, and opens once it is confirmed", 
   await expect(heading(page)).toHaveText("Embarcadero", { timeout: 10_000 });
   await page.reload();
   await expect(heading(page)).toHaveText("Embarcadero");
+  // One step back, past the code.
+  await page.goBack();
+  await expect(heading(page)).toHaveText("Metro Board");
 });
 
 test("a phone approves a screen by its code, and revokes one", async ({ page }) => {
@@ -186,6 +204,11 @@ test("a phone approves a screen by its code, and revokes one", async ({ page }) 
   await code.press("Enter");
   await expect(page.getByRole("status")).toHaveText("Code not recognized. Check the six digits and try again.");
   await expect(code).toHaveValue("111 111");
+  // What was typed before isn't sent from an empty field.
+  await press(page, "Back");
+  await press(page, /Confirm on phone/);
+  await press(page, "Check code");
+  await expect(page.getByRole("status")).toHaveText("Type the six digits on your display.");
   await code.fill("482 917");
   await press(page, "Check code");
   await expect(heading(page)).toHaveText("Connect this display?");
@@ -219,7 +242,7 @@ test("a subscriber picks the stop, the forecast and the map's view, and finds th
   expect((await spot()).zoom).toBeGreaterThan(1.3);
   await press(page, /^Open display/);
   await expect(heading(page)).toHaveText("Church");
-  await expect(page.locator(".b-clock")).toContainText("58°F forecast");
+  await expect(page.locator(".b-clock")).toContainText("Castro · 58°F forecast");
   await expect(page.locator(".b-credit")).toContainText("National Weather Service");
   await page.reload();
   await expect(heading(page)).toHaveText("Church");
@@ -236,9 +259,11 @@ test("a subscriber picks the stop, the forecast and the map's view, and finds th
 test("a commute shows its lines, and nothing of its name or ends", async ({ page }) => {
   const end = (name: string, lat: number, lon: number) => ({ name, detail: "", lat, lon });
   const commute = { id: "one", name: "To my doctor", from: end("My flat", 37.7693, -122.4292), to: end("My clinic", 37.7892, -122.4014), avoid: [] };
-  await open(page, { signedIn: true, store: { "tiny-transit:commutes": JSON.stringify([commute, { ...commute, id: "two", name: "Anywhere", from: "here" }]) } });
+  await open(page, { signedIn: true, store: { "tiny-transit:commutes": JSON.stringify([commute, { ...commute, id: "two", name: "My secret" }, { ...commute, id: "three", name: "Anywhere", from: "here" }]) } });
   await press(page, /Favorite station or commute/);
-  await press(page, /^Saved commute/);
+  await expect(page.getByRole("button", { name: /^Saved commute/ })).toHaveCount(2);
+  await expect(page.locator("body")).not.toContainText(/doctor|secret/);
+  await press(page, /^Saved commute 1/);
   await expect(page.getByRole("button", { name: /^Open display/ })).toContainText("Commute · Private labels hidden");
   await press(page, /^Open display/);
   await expect(heading(page)).toHaveText("Next connections");
@@ -270,5 +295,13 @@ test("there is no such page while the server has it switched off", async ({ page
   await open(page, { on: false, token: true });
   await expect(page.locator("#map")).toBeAttached();
   await expect(page.locator(".b-face")).toHaveCount(0);
+  await expect(page.locator(".h-sheet")).toHaveCount(0);
+});
+
+test("nor while the server doesn't say", async ({ page }) => {
+  await open(page, { on: false });
+  await page.route(/\/api\/board$/, (r) => r.abort());
+  await page.reload();
+  await expect(page.locator("#map")).toBeAttached();
   await expect(page.locator(".h-sheet")).toHaveCount(0);
 });

@@ -30,8 +30,9 @@ export function watchOwn<City extends { vehicles: unknown[] }>(onState: (state: 
 
   async function forecast() {
     if (!wantsWeather() || Date.now() - weatherAt < WEATHER * 1000) return;
-    weather = await (await get("/api/city-context")).json() as CityContext;
     weatherAt = Date.now();
+    weather = await (await get("/api/city-context")).json() as CityContext;
+    if (live) show(live = { ...live, weather });
   }
   async function read() {
     clearTimeout(timer);
@@ -43,11 +44,11 @@ export function watchOwn<City extends { vehicles: unknown[] }>(onState: (state: 
       const city = await res.json() as City;
       if (!Array.isArray(city.vehicles)) throw new Error("no vehicles");
       if (sent) clock.sync(sent / 1000);
-      // The map doesn't need it.
-      await forecast().catch(() => {});
       readAt = Date.now();
       show(live = { is: "live", city, stale: false, ...(weather && { weather }) });
       age();
+      // The departures don't wait for it.
+      forecast().catch(() => { weatherAt = -Infinity; });
     } catch (error) {
       if (error instanceof ClosedError) {
         stop();

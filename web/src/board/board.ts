@@ -40,6 +40,7 @@ interface Display { id: string; kind: string; pairedAt: number; seenAt: number }
 interface Asking { id: string; kind: string; startedAt: number }
 
 const KIND: Record<string, string> = { tv: "TV browser", tablet: "Tablet browser", computer: "Computer browser", phone: "Phone browser" };
+const MOST = "Too many codes were asked for here. Try again in a few minutes.";
 const HIDE_AFTER = 4000;
 const RECALCULATE = 15_000;
 
@@ -91,7 +92,16 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
       return null;
     }
   })();
-  const exists = fetch("/api/board", { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(20_000) }).then((r) => r.status !== 404, () => true);
+  const stored = (() => {
+    try {
+      return !!store?.getItem(BOARD_KEY);
+    } catch {
+      return false;
+    }
+  })();
+  // It wants a session, and says so only while it is on. A display that was paired also opens when nothing answers.
+  const exists = fetch("/api/board", { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(20_000) })
+    .then((r) => r.status === 400 || (r.status >= 500 && stored), () => stored);
   const member: Promise<Member | null> = fetch("/api/account", { cache: "no-store", signal: AbortSignal.timeout(20_000) })
     .then((r) => r.ok ? json<Member>(r) : null).catch(() => null);
   if (!await exists) return false;
@@ -200,7 +210,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
   }
   const cutOff = () => offline || !navigator.onLine || (answered !== undefined && serverNow() - answered >= ALLOW.silence);
   /** Rows that there is room for without scrolling. */
-  const most = () => innerHeight > innerWidth && innerHeight >= 1000 ? 6 : 4;
+  const most = () => innerHeight > innerWidth && innerHeight >= 1300 ? 6 : 4;
 
   // ---------- the map's view ----------
   let moved = false;
@@ -271,7 +281,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
     const now = source(), pick = (next: Source) => () => {
       settings.source = next;
       keepSettings(store, settings);
-      [rows, commute, query] = [[], undefined, ""];
+      [rows, commute] = [[], undefined];
       back();
       recalculate();
     };
@@ -280,7 +290,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
       <input type="search" id="b-query" aria-label="Stop or line" placeholder="Stop or line" autocomplete="off">
       <div class="b-list">${query.trim() ? found.map((s) => stop(s, s.lines.slice(0, 8).join(", "))).join("") || `<p class="h-empty" role="status">${finder ? "No stops match." : "The stops are still loading."}</p>`
         : `${stop(now.is === "stop" ? now : { is: "stop", name: usual.name, x: usual.x, y: usual.y }, "Departures by line")}
-      ${commutes.map((c) => line(`commute-${c.id}`, "save", commutes.length > 1 ? c.name : "Saved commute", pick({ is: "commute", id: c.id }), "Show service and destination only")).join("")
+      ${commutes.map((c, i) => line(`commute-${c.id}`, "save", commutes.length > 1 ? `Saved commute ${i + 1}` : "Saved commute", pick({ is: "commute", id: c.id }), "Show service and destination only")).join("")
         || (access ? '<p class="h-empty">A commute saved on this device can show here too.</p>' : "")}`}</div>`;
   }
 
@@ -318,13 +328,15 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
     const code = typed.replace(/\D/g, "");
     if (code.length !== 6) return say("Type the six digits on your display.", true);
     const res = await post("find", { code });
+    // They went back meanwhile.
+    if (view !== "pair") return;
     if (!res.ok) return refused(res);
     asked = await json<Asking>(res);
-    typed = "";
     go("confirm", true);
   });
   const approve = () => busy(async () => {
     const res = await post("confirm", { id: asked!.id });
+    if (view !== "confirm") return;
     if (!res.ok) {
       go("pair", true);
       return refused(res);
@@ -385,8 +397,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
     const left = now.is === "code" ? Math.ceil(now.left()) : 0;
     const digits = now.is === "code" ? `<strong class="b-digits" aria-label="${[...now.code].join(" ")}">${esc(now.code.slice(0, 3))} ${esc(now.code.slice(3))}</strong>` : '<strong class="b-digits" aria-hidden="true">––– –––</strong>';
     const words = now.is === "code" ? left ? `Expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "Code expired"
-      : now.is === "resting" ? "Code expired" : now.is === "unreachable" ? "Can’t reach Tiny Transit. Trying again." : "Getting a code…";
-    return `<article class="b-page">${lockup}<h1 tabindex="-1">Pair Metro Board</h1><p>On your phone, open Account → Pair a display.</p>${digits}<p>${words}</p>
+      : now.is === "resting" ? "Code expired" : now.is === "unreachable" ? now.most ? MOST : "Can’t reach Tiny Transit. Trying again." : "Getting a code…";
+    return `<article class="b-page">${lockup}<h1 tabindex="-1">Pair Metro Board</h1><p>On your phone, open Account → Pair a display.</p>${digits}<p>${words}</p>${now.is === "code" && now.most ? `<p role="status">${MOST}</p>` : ""}
       ${button("phone", "Continue on phone", () => go("pair"))}${button("new", "New code", () => paired?.renew(), "soft")}${button("exit", "Exit", exit, "link")}</article>`;
   }
 
@@ -452,7 +464,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
   function enter(next: View) {
     const before = view;
     view = next === "confirm" && !asked ? "pair" : next;
-    [note, failed] = ["", false];
+    [note, failed, typed, query] = ["", false, "", ""];
     if (view === "own") {
       if (!own || ownState.is === "ended") {
         ownState = { is: "starting" };
@@ -499,13 +511,15 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
   });
 
   function pairHere() {
-    paired ??= startBoard<Feed>({
+    if (paired) return;
+    pairedState = { is: "starting" };
+    paired = startBoard<Feed>({
       kind: kindOf(navigator), store, weather: () => settings.weather,
       onState: (next) => {
         // Confirmed just now, maybe from this browser.
         const began = next.is === "live" && pairedState.is === "code";
         pairedState = next;
-        if (began && view !== "paired" && view !== "own") go("paired", true);
+        if (began && view !== "paired" && view !== "own") back("paired");
         if (view !== "own") take(next);
       },
     });
@@ -546,6 +560,14 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
       if (!document.activeElement?.closest(".b-controls") || !document.activeElement.matches(":focus-visible")) face.removeAttribute("data-awake");
     }, HIDE_AFTER);
   }
+  // A touch that only meant to show them presses none of them.
+  let unseen = false;
+  face.addEventListener("pointerdown", () => { unseen = !face.hasAttribute("data-awake"); }, true);
+  face.addEventListener("click", (e) => {
+    if (!unseen || !e.detail || !(e.target as Element).closest(".b-controls")) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
   for (const kind of ["pointermove", "pointerdown", "focusin", "keydown"]) face.addEventListener(kind, reveal);
   function pop(title: string, body: string) {
     dialog.innerHTML = `<header><h2 id="b-heading">${esc(title)}</h2><button type="button" class="h-round" data-dismiss aria-label="Close">${icon("close")}</button></header>${body}`;
@@ -577,14 +599,16 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
   });
   app.addEventListener("change", ({ target }) => {
     const { id, checked } = target as HTMLInputElement;
-    if (id === "b-weather") settings.weather = checked;
-    else if (id === "b-dim") settings.dim = checked;
+    if (id === "b-weather") {
+      settings.weather = checked;
+      if (checked) paired?.retry();
+    } else if (id === "b-dim") settings.dim = checked;
     else return;
     keepSettings(store, settings);
   });
   // A TV's remote has arrows and no Tab.
   document.addEventListener("keydown", (e) => {
-    if (document.querySelector("dialog[open]")) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || document.querySelector("dialog[open]")) return;
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
     const field = (e.target as Element).matches('input:not([type="checkbox"])');
     if (!step || (field && /Left|Right/.test(e.key))) return;
@@ -615,13 +639,6 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
   });
   offerAccount(app, store, outcome);
 
-  const stored = (() => {
-    try {
-      return !!store?.getItem(BOARD_KEY);
-    } catch {
-      return false;
-    }
-  })();
   const address = new URLSearchParams(location.search).get("board"), before = (history.state as Step | null)?.board ?? "";
   const begin: View = VIEWS.includes(before) ? before as View : address === "pair" ? "pair" : stored || (!me?.signedIn && kindOf(navigator) === "tv") ? "paired" : "setup";
   if (stored) pairHere();

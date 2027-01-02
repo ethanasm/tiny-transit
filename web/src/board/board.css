@@ -113,15 +113,23 @@ label.b-line { cursor: pointer; }
   #app[data-board] .b-board h1 { font-size: clamp(1.5rem, 5vw, 3rem); }
   .b-board li { font-size: clamp(1rem, 3.8vw, 2.25rem); }
   .b-face footer { position: static; flex-wrap: wrap; }
-  .b-controls { position: static; justify-content: start; margin: 12px 0; }
+  /* In sight also where the rest is taller than the screen. */
+  .b-controls { position: sticky; bottom: 10px; justify-content: start; width: fit-content; margin: 12px 0; }
   #app[data-board] .b-controls .b-button { padding: 8px 13px; font-size: max(14px, 0.84rem); }
 }
 @media (max-height: 730px) {
   .b-board { margin: 45px auto 20px; }
   .b-board li { padding: 0.5em 0; }
 }
-/* A short, wide screen: the footer goes below the panel instead of over it. */
-@media (min-width: 861px) and (max-height: 620px) and (orientation: landscape), (max-height: 479px) and (orientation: landscape) {
+/* A small TV browser, such as 960 by 540. */
+@media (min-width: 861px) and (min-height: 480px) and (max-height: 620px) and (orientation: landscape) {
+  .b-face[data-is="board"] { padding: 12px 3vw 84px; }
+  .b-board { margin: 0; padding: 16px 22px; }
+  .b-board p { margin-bottom: 10px; }
+  .b-face footer { right: 3vw; bottom: 12px; left: 3vw; }
+}
+/* A phone on its side: the footer goes below the panel instead of over it. */
+@media (max-height: 479px) and (orientation: landscape) {
   .b-face[data-is="board"] { flex-wrap: wrap; align-content: flex-start; }
   .b-face footer { position: static; flex-basis: 100%; }
 }
