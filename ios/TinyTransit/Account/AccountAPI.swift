@@ -33,11 +33,14 @@ struct AccountAPI: Sendable {
     let access: Bool?
     let free: Bool?
     let subscriptions: [Subscription]?
+    /// Whether the server has Metro Board switched on. It says nothing while it hasn't.
+    var board: Bool? = nil
   }
 
   private struct Session: Decodable { let token: String }
   private struct AccessAnswer: Decodable { let access: Bool }
   private struct Nothing: Decodable {}
+  private struct Displays: Decodable { let displays: [Display] }
 
   /// Who is asking, where a pass isn't enough because it doesn't say.
   enum Credential: Sendable {
@@ -99,6 +102,20 @@ struct AccountAPI: Sendable {
   }
 
   func endTripUpdates(key: String) async throws { let _: Nothing = try await call("DELETE", "trip-updates", headers: ["trip-key": key]) }
+
+  /// The screens that show departures for this account.
+  func displays(token: String) async throws -> [Display] {
+    let answer: Displays = try await call("GET", "board/displays", token: token)
+    return answer.displays
+  }
+
+  /// The screen that shows this code now.
+  func findDisplay(code: String, token: String) async throws -> WaitingDisplay {
+    try await call("POST", "board/find", token: token, body: ["code": code])
+  }
+
+  func confirmDisplay(_ id: String, token: String) async throws { let _: Nothing = try await call("POST", "board/confirm", token: token, body: ["id": id]) }
+  func removeDisplay(_ id: String, token: String) async throws { let _: Nothing = try await call("POST", "board/remove", token: token, body: ["id": id]) }
 
   /// Google signs people in on a web page, which ends at `/signed-in`.
   func googlePage(challenge: String) -> URL {
