@@ -20,7 +20,7 @@ import { Asking, Poll } from "./poll";
 import { rideScreen } from "./ride-screen";
 import { busCalls, railHeading, routesFor } from "./routes";
 import type { Named, Page, RowId, Screen, Screens, View } from "./screens";
-import { type Service, type Summary, changesAt, countOf, current, summaryText } from "./service";
+import { type Service, type Summary, changesAt, countOf, current, linesAt, summaryText } from "./service";
 import { summaryAt } from "./service-screen";
 import { Fresh, PATIENCE, type ListedStop, type Row, type Way, ago, bound, clockAndHalf, feedOf, heading, large, listStops, note, routeDirection, rowsFor, spoken, tone, wayFor } from "./times";
 import { TrainDetails } from "./trains";
@@ -216,6 +216,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     checking = true;
     answered = undefined;
     fresh = new Fresh(fixes, serverNow());
+    // The server's clock here may have stood still, and would call the last notices new.
+    if (service) service = { ...service, generatedAt: -Infinity };
     const now = serverNow(), planned = (r: Row): Row => ({ ...r, times: r.times[0]?.scheduled ? r.times.filter((a) => a.at > now) : [] });
     stops = stops.map((s) => ({ ...s, rows: s.rows.map(planned) }));
     rows = rows.map(planned);
@@ -313,7 +315,9 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     const now = notices(), count = countOf(now), clear = now.known && !count;
     return `<button class="h-notice" ${act("h-notice", openService)}>${icon(clear ? "check" : "info", 21)}<span>Service &amp; accessibility${view.is === "home" && clear ? "" : `<span class="h-sub">${summaryText(now)}</span>`}</span>${icon("chevron", 17)}</button>`;
   }
-  const shownLines = () => [...new Set(shownRows().map((r) => r.line))];
+  /** At a stop, a line that has nothing coming can have a notice too. */
+  const shownLines = () => [...new Set([...shownRows().map((r) => r.line), ...view.is === "home" ? stops.flatMap((s) => changesAt(service, s, network, buses, serverNow()).map((c) => c.line))
+    : view.is === "both" ? linesAt(view.stop, network, buses) : []])];
   const places = (): Named[] => view.is === "home" ? stops : "stop" in view && view.stop ? [view.stop] : [];
   const notices = (): Summary => summaryAt(page, places(), new Set(shownLines()));
   const openService = () => go({ is: "service", lines: shownLines(), nearby: view.is === "home" ? stops : [], ...(view.is !== "home" && { stop: places()[0]! }) }, "h-notice");

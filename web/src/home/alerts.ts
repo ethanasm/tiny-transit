@@ -53,7 +53,7 @@ export function noticeFact(n: Notice, agency: "Muni" | "BART", time: number | nu
 
 /**
  * What stands under each of a stop's rows, by its key: its next trip that is called off, and under one of them a notice
- * about its line. Under "" is what has no row. The rest is on the service screen.
+ * about its line. Under "" is what has no row, or can't be told from the other way's. The rest is on the service screen.
  */
 export function rowFacts(rows: readonly RowId[], word: (line: string) => Word, changes: readonly Change[], service: Service | undefined, stop: string, now: number): Map<string, { id: string; fact: Fact }[]> {
   const out = new Map<string, { id: string; fact: Fact }[]>(), wayOf = (r: RowId) => routeDirection(r.line, r.mode, r.direction);
@@ -65,12 +65,13 @@ export function rowFacts(rows: readonly RowId[], word: (line: string) => Word, c
     const own = row && (row.sign === c.toward || (c.agency === "Muni" && fits.length === 1));
     out.set(key, [{ id: c.id, fact: changeFact(own ? { ...c, toward: row.sign } : c, word(c.line), now, !own) }]);
   }
+  const add = (key: string, fact: { id: string; fact: Fact }) => void out.set(key, [...out.get(key) ?? [], fact]);
   for (const r of rows) {
     const feed = feedOf(r.line);
     if (!service || feed === "caltrain") continue;
     const { time, items } = service.notices[feed], notice = items.find((n) => aboutRow(n, r.line, wayOf(r), stop));
     if (!notice) continue;
-    out.set(r.key, [...out.get(r.key) ?? [], { id: `n-${notice.id}`, fact: noticeFact(notice, feed === "bart" ? "BART" : "Muni", time, now) }]);
+    add(aboutRow(notice, r.line, wayOf(r), stop) === true ? r.key : "", { id: `n-${notice.id}`, fact: noticeFact(notice, feed === "bart" ? "BART" : "Muni", time, now) });
     break;
   }
   return out;

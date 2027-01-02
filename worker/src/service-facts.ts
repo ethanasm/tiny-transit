@@ -2,7 +2,7 @@
 // stops they will skip. Only what a feed states outright. A vehicle or a time that is missing says nothing.
 import type { RtFeed, RtTrip } from "../../shared/src/gtfsrt";
 import type { MostChanges } from "./muni-cancelled";
-import { stopNameOf } from "./sf-predictions";
+import { stopNameOf, wayAt } from "./sf-predictions";
 
 export type NoticeAgency = "muni" | "bart";
 
@@ -101,7 +101,7 @@ export function noticesOf(feed: RtFeed, agency: NoticeAgency, now: number): Omit
     if (alert.periods.length && !periods.length) continue;
     const about = ours.slice(0, MOST_ABOUT).map((e): NoticeScope => {
       const line = local(e.routeId || e.trip?.routeId || ""), stopId = local(e.stopId), tripId = local(e.trip?.tripId ?? "");
-      const direction = way(e.directionId ?? e.trip?.directionId ?? null), stop = agency === "muni" ? stopNameOf(stopId) : undefined;
+      const direction = way(e.directionId ?? e.trip?.directionId ?? null) ?? (agency === "muni" && stopId ? wayAt(line, stopId) : null), stop = agency === "muni" ? stopNameOf(stopId) : undefined;
       return { ...(line && { line }), ...(e.routeType !== null && { routeType: e.routeType }), ...(direction !== null && { direction }), ...(stopId && { stopId }), ...(stop && { stop }), ...(tripId && { tripId }) };
     });
     const effect = EFFECTS[alert.effect ?? 0], url = link(alert.url);

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { BusRoute, Network } from "../map/sf";
 import { card, changeFact, liftFact, more, rowFacts } from "./alerts";
 import type { RowId } from "./screens";
-import { type Notice, type Service, changesAt, current, liftAt, onlyAt, summary, summaryText } from "./service";
+import { type Notice, type Service, changesAt, current, liftAt, linesAt, stopsOf, summary, summaryText } from "./service";
 import { type Pair, type Spacing, spacingFacts } from "./spacing";
 import { ahead, lateness, trainOf } from "./trains";
 
@@ -115,9 +115,17 @@ describe("what isn't known", () => {
     expect(summaryText(summary(s, new Set(["22"]), [], at(s)))).toBe("1 active notice");
     expect(summaryText(summary(s, new Set(), [], at(s)))).toBe("1 active notice");
   });
-  it("says which stop a notice is for, if it is one", () => {
-    const about = (...stops: (string | undefined)[]) => onlyAt({ id: "", header: "", about: stops.map((stop) => ({ line: "7", ...(stop && { stop }) })) });
-    expect([about("A", "A"), about("A", "B"), about("A", undefined), about()]).toEqual(["A", undefined, undefined, undefined]);
+  it("keeps a notice for one side of the street from the other way's row", () => {
+    const rows = [row("7", "bus", "Transit Center", 0), row("7", "bus", "Ocean Beach", 1)], here = { line: "7", stopId: "1", stop: PIERCE.name };
+    const under = (about: Notice["about"]) => [...rowFacts(rows, () => "bus", [], service({}, [{ id: "a", header: "a", about }]), PIERCE.name, NOW).keys()];
+    expect([under([{ ...here, direction: 0 }]), under([{ ...here, direction: 1 }]), under([here]), under([{ line: "7" }])]).toEqual([["7:Ocean Beach"], ["7:Transit Center"], [""], ["7:Transit Center"]]);
+  });
+  it("knows a stop's lines from the map when none is coming", () =>
+    expect([linesAt(POWELL, rail, [bus]), linesAt(PIERCE, rail, [bus, { ...bus, line: "GG:101" }])]).toEqual([["Yellow", "N"], ["7"]]));
+  it("says which stops a notice is for, if it is for some alone", () => {
+    const about = (...stops: (string | undefined)[]) => stopsOf({ id: "", header: "", about: stops.map((stop) => ({ line: "7", ...(stop && { stop }) })) });
+    expect([about("A", "A"), about("A", "B"), about("A", undefined), about()]).toEqual(["A", "A and B", undefined, undefined]);
+    expect(about("A", "B", "C")).toBe("A and 2 more stops");
   });
   it("doesn't give a trip that is called off the sign of another one that way", () => {
     const s = service({ trips: { known: true, cancelled: [{ ...run("a", "7", 0), due: due([0, NOW], [1, NOW + 5 * M], [2, NOW + 40 * M]) }] } });

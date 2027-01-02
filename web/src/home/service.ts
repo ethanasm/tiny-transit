@@ -121,15 +121,29 @@ export interface Summary {
 /** Without a line it is about a kind of service or a place, so it may be about these too. */
 const concerns = ({ about }: Notice, lines: ReadonlySet<string>) =>
   !about.length || about.some(({ line }) => line === undefined || lines.has(line));
-/** Whether it is about this line this way here, and not only about another stop of it. */
-export const aboutRow = ({ about }: Notice, line: string, direction: number, stop: string) =>
-  about.some((a) => a.line === line && (a.direction === undefined || a.direction === direction) && (a.stopId === undefined || a.stop === stop));
-
-/** The stop that it is about and no other, if it is for one alone. */
-export function onlyAt({ about }: Notice): string | undefined {
-  const stops = new Set(about.map((a) => a.stop));
-  return stops.size === 1 ? [...stops][0] : undefined;
+/**
+ * Whether it is about this line this way here, and not only about another stop of it. The two sides of a street have one
+ * name, so one about a stop that doesn't say which way is only "maybe" about this one.
+ */
+export function aboutRow({ about }: Notice, line: string, direction: number, stop: string): boolean | "maybe" {
+  const own = about.filter((a) => a.line === line && (a.direction === undefined || a.direction === direction) && (a.stopId === undefined || a.stop === stop));
+  return own.some((a) => a.stopId === undefined || a.direction !== undefined) || (own.length ? "maybe" : false);
 }
+
+/** The stops that it is about, if it is for some alone. */
+export function stopsOf({ about }: Notice): string | undefined {
+  const [first, second, ...rest] = new Set(about.map((a) => a.stop));
+  if (!first || about.some((a) => !a.stop)) return;
+  return rest.length ? `${first} and ${rest.length + 1} more stops` : second ? `${first} and ${second}` : first;
+}
+/** Map units: as far from it as a stop's board takes platforms with its name. */
+const PLATFORMS = 20;
+/** The lines that call at a stop by the map, also when none is coming. */
+export const linesAt = (stop: Named, network: Network, buses: readonly BusRoute[]): string[] => [...new Set([
+  ...network.stops.filter((s) => s.name === stop.name && Math.hypot(s.x - stop.x, s.y - stop.y) <= PLATFORMS).flatMap((s) => s.lines),
+  // Nothing tells us of other agencies' buses.
+  ...buses.filter((b) => !b.line.includes(":") && b.stops?.some((s) => !s.variant && s.name === stop.name && near(s, stop))).map((b) => b.line),
+])];
 /**
  * Whether an agency has told all that it knows for these lines: its notices, and which trips it has called off. A Muni
  * trip that is called off without a time may be about to leave, or one from tonight.

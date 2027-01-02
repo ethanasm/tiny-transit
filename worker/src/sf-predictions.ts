@@ -58,6 +58,12 @@ for (const { line, stops } of routes) {
   });
 }
 
+/** The one way that a bus line calls at a stop, which Muni's notices leave out. Null for both, or when it isn't known. */
+export function wayAt(line: string, code: string): 0 | 1 | null {
+  const [out, back] = [0, 1].map((way) => places.get(`${line}:${way}`)?.has(code));
+  return out === back ? null : out ? 0 : 1;
+}
+
 /** A bus trip's times in the order of its line's stops, leaving out any that go back on the way or in time. */
 function busTimes(line: string, direction: number | null, updates: NonNullable<RtFeed["entities"][number]["tripUpdate"]>["stopTimeUpdates"]): { times: StopTime[]; goesOn: boolean } {
   const at = places.get(`${line}:${direction}`);

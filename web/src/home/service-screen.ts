@@ -2,7 +2,7 @@
 import { type Fact, card, changeFact, liftFact, noticeFact, whole, wordFor } from "./alerts";
 import { esc, icon } from "./html";
 import type { Named, Page, Screen, View } from "./screens";
-import { type Change, type Summary, changesAt, onlyAt, stationOf, summary, toldAll } from "./service";
+import { type Change, type Summary, changesAt, stopsOf, stationOf, summary, toldAll } from "./service";
 import { type Row, feedOf, routeDirection } from "./times";
 
 const AGENCIES = { muni: "Muni", bart: "BART", caltrain: "Caltrain" } as const;
@@ -12,7 +12,7 @@ const byId = <T extends { id: string }>(all: T[]) => [...new Map([...all].revers
 export function summaryAt(page: Pick<Page, "service" | "network" | "buses" | "now">, stops: readonly Named[], lines: ReadonlySet<string>): Summary {
   const { service, network, buses } = page, now = page.now();
   // The nearest stop's comes first, and stays.
-  const changes = byId(stops.flatMap((s): Change[] => changesAt(service, s, network, buses, now))).sort((a, b) => a.at - b.at);
+  const changes = byId(stops.flatMap((s): Change[] => changesAt(service, s, network, buses, now))).filter((c) => lines.has(c.line)).sort((a, b) => a.at - b.at);
   const stations = [...lines].some((l) => feedOf(l) === "bart") ? [...new Set(stops.flatMap((s) => stationOf(network, s) ?? []))] : [];
   return summary(service, lines, stations, changes);
 }
@@ -38,8 +38,8 @@ export function serviceScreen(page: Page): Screen<View<"service">> {
         if (!feeds.includes(feed) || !service) continue;
         const { time, items } = service.notices[feed], agency = AGENCIES[feed], known = toldAll(service, feed, new Set(lines));
         for (const n of items.filter((n) => s.notices.includes(n))) {
-          // Only its own stop's name, or this one would read as the one that is closed.
-          const fact = noticeFact(n, agency, time, now), at = onlyAt(n);
+          // Only its own stops' names, or this one would read as the one that is closed.
+          const fact = noticeFact(n, agency, time, now), at = stopsOf(n);
           out.push(pressed(`n-${n.id}`, at ? { ...fact, source: `${fact.source} · ${at}` } : fact, ""));
         }
         if (!known) out.push(card({ kind: "neutral", title: `${agency} notices unavailable`, text: `There may be changes that ${agency} hasn’t been able to tell us.`, source: "Check before you travel" }));

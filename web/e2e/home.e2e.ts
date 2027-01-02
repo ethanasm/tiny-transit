@@ -287,7 +287,7 @@ test("notices say how many there are, in the agency's words, and have a screen o
 });
 
 test("a notice for another stop of the line says which, and without any stops there is still an answer", async ({ page }) => {
-  const at = (id: string, stop: string) => ({ id, header: `${id} closed`, description: `${id} closed`, about: [{ line: "7", stopId: id, stop }] });
+  const at = (id: string, stop: string) => ({ id, header: `${id} closed`, description: `${id} closed`, about: [{ line: "7", direction: 0, stopId: id, stop }] });
   await open(page, { notices: [at("a", "Haight St & Pierce St"), at("b", "Haight St & Stanyan St")] });
   await page.locator(".h-stop").first().click();
   await expect(page.locator(".h-card")).toHaveCount(1);
@@ -398,6 +398,34 @@ test("without BART's train list it says so, and a Muni stop doesn't ask for it",
   await antioch(page).click();
   await expect(page.locator(".h-card")).toContainText("Live train details unavailable");
   expect(asked).toBeGreaterThan(0);
+});
+
+test("a station without trains still says that its elevator is out", async ({ page }) => {
+  await open(page, { feed: false, rows: false, service: { elevators: { time: T0 - 38, known: true, text: "There is 1 elevator out of service at this time: 16TH: Street", stations: ["16TH"] } } });
+  await page.getByRole("button", { name: "Search stops or lines" }).click();
+  await page.getByRole("searchbox").fill("16th mission");
+  await page.locator("[data-found]", { hasText: "16th Street / Mission" }).first().click();
+  await expect(page.locator(".h-notice")).toContainText("1 active notice");
+  await page.locator(".h-notice").click();
+  await expect(page.locator(".h-card", { hasText: "Elevator out of service" })).toBeVisible();
+});
+
+test("when the phone wakes without a network, an old answer no longer says that the elevators work", async ({ page }) => {
+  await atMission(page);
+  await page.locator(".h-notice").click();
+  await expect(page.locator(".h-card", { hasText: "No elevator outages reported" })).toBeVisible();
+  await page.route("**/api/**", (r) => r.abort());
+  await page.evaluate(() => {
+    const real = Date.now;
+    let away = true;
+    Object.defineProperty(document, "hidden", { get: () => away });
+    document.dispatchEvent(new Event("visibilitychange"));
+    Date.now = () => real() + 120 * 60_000;
+    away = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(page.locator(".h-card", { hasText: "Elevator status unknown" })).toBeVisible();
+  await expect(page.getByText("No elevator outages reported")).toHaveCount(0);
 });
 
 test("an elevator is only said to work when BART says so", async ({ page }) => {
