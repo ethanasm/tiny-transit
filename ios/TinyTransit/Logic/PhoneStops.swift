@@ -239,7 +239,7 @@ extension CityBus {
 }
 
 /// Map units. A line whose nearest call is further than this doesn't stop here.
-private let phoneHere = 30.0
+let phoneHere = 30.0
 
 extension CityRail {
   /// Degrees clockwise from up that a train goes on from a stop, over the next couple of blocks. At the end of its line,

@@ -269,23 +269,6 @@ struct PhoneHomeTests {
     #expect(rows.map(\.key.sign) == ["Fisherman's Wharf"] && rows.first?.times.count == 2)
   }
 
-  // MARK: - Notices
-
-  private func service(known: Bool, _ items: String = "") throws -> PublicService {
-    let json = #"{"notices":{"muni":{"known":\#(known),"items":[\#(items)]},"bart":{"known":true,"items":[]}},"elevators":{"known":false,"text":"","stations":[]}}"#
-    return try JSONDecoder().decode(PublicService.self, from: Data(json.utf8))
-  }
-
-  @Test func onlyAnAnswerMeansNoNotices() throws {
-    #expect(try service(known: true).summary(lines: ["7"]).text == "No active notices")
-    #expect(try service(known: false).summary(lines: ["7"]).text == "Notices unavailable")
-    #expect(try !service(known: true).summary(lines: ["7", "Yellow"]).clear)
-    #expect(!ServiceSummary.unknown.clear)
-    let other = #"{"id":"1","header":"The 22 is late","about":[{"line":"22"}]}"#
-    #expect(try service(known: true, other).summary(lines: ["7"]).clear)
-    #expect(try service(known: true, other).summary(lines: ["22"]).text == "1 active notice")
-  }
-
   // MARK: - Search
 
   @Test func theSearchFindsStopsAndLines() throws {

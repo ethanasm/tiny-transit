@@ -14,6 +14,8 @@ struct CityRail: Decodable, Sendable {
     let x, y: Double
     let lines: [String]
     var major: Bool? = nil
+    /// BART's code for it.
+    var bart: String? = nil
 
     func labelScale(modes: [String: String]) -> Double {
       if major == true || lines.contains(where: { ["bart", "train"].contains(modes[$0]) }) { return 0 }
@@ -80,7 +82,7 @@ struct CityRail: Decodable, Sendable {
         }
       }
       guard let nearest else { return stop }
-      return Stop(name: stop.name, x: nearest.e, y: -nearest.n, lines: stop.lines, major: stop.major)
+      return Stop(name: stop.name, x: nearest.e, y: -nearest.n, lines: stop.lines, major: stop.major, bart: stop.bart)
     }
     return CityRail(routes: routes, stops: aligned, labels: labels)
   }
