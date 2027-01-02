@@ -832,7 +832,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
   function remember() { history.replaceState(saved(stepNow("")), ""); }
   function open(next: View, asStrip = next.is === "home" && homeSmall) {
     // What is opened at its usual height leaves the map as it was before the strip, but for a trip, which is framed.
-    const still = asStrip || framing ? undefined : unlifted();
+    const still = asStrip || framing ? undefined : unlifted(), rises = isStrip() && !asStrip;
     view = next;
     small = asStrip;
     scrolled = [0, 0];
@@ -844,8 +844,9 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
     panel.textContent = "";
     update(true);
     panel.scrollTop = sheet.scrollTop = 0;
+    // What is to be in sight now is judged by what this list leaves of the map.
+    if (rises) map.fit();
     if (!still) return;
-    map.fit();
     map.camera.put(still.from, still.scale);
     map.queue();
   }

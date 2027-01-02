@@ -236,13 +236,15 @@ test("what is opened from the strip leaves the rider where they were on the map"
   await same(page, before);
 });
 
-test("a vehicle that is pressed low on the map isn't behind its own list", async ({ page }) => {
+for (const moved of [0, 100]) test(`a vehicle that is pressed low on the map isn't behind its own list, on a map moved by ${moved}`, async ({ page }) => {
   await resize(page, "phone");
   await open(page);
   await less(page);
   await page.waitForTimeout(500);
   // A 24 is there in the recording, where the list's first rows will be.
-  const was = await at(page), x = 175, y = 535;
+  const x = 175, y = 535 + moved;
+  if (moved) await drag(page, 0, moved);
+  const was = await at(page);
   await page.mouse.click(x, y);
   await expect(page.locator(".h-sheet")).toHaveAttribute("data-view", "vehicle");
   await expect(strip(page)).toBeHidden();
