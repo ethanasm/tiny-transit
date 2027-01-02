@@ -5,9 +5,11 @@
 import type { CityPlanner } from "../data/city";
 import type { BusRoute, Fix, Network } from "../map/sf";
 import type { Place, Point } from "@tms/shared/city-planner";
+import type { PageId } from "./account/access";
 import type { Scene } from "./map";
 import type { Ask as TripAsk, Route } from "./plan";
 import type { RideViews } from "./ride-screen";
+import type { ShareViews } from "./share";
 import type { Service } from "./service";
 import type { Fresh, Row } from "./times";
 
@@ -15,7 +17,7 @@ export type Named = Point & { name: string };
 export type RowId = Pick<Row, "key" | "line" | "mode" | "sign" | "direction">;
 
 /** What each view is of. It goes into the browser's history, so it is plain data, and the rider's times don't belong in it. */
-export interface Views extends RideViews {
+export interface Views extends RideViews, ShareViews {
   home: object;
   /** Both ways from a stop. */
   both: { stop: Named };
@@ -31,6 +33,8 @@ export interface Views extends RideViews {
   commutes: object;
   /** Saving one, or changing the one with this id. */
   commute: { id?: string };
+  /** The account, signing in and the settings. */
+  account: { page: PageId };
 }
 export type ViewName = keyof Views;
 export type View<K extends ViewName = ViewName> = { [N in K]: { is: N } & Views[N] }[K];
@@ -84,6 +88,8 @@ export interface Page {
   live<T>(url: string): Promise<T>;
   /** The server's time, in Unix seconds. */
   now(): number;
+  /** What the browser keeps, if it keeps anything. */
+  readonly store: Storage | null;
   readonly city: CityPlanner;
   readonly network: Network;
   /** Empty until they have loaded. */

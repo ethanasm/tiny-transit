@@ -61,6 +61,19 @@ for (const size of ["phone", "desktop"] as const) {
   });
 }
 
+test("a safe change and a tight one have colours of their own", async ({ page }) => {
+  await open(page);
+  await plan(page);
+  await to(page, "embarcadero");
+  await find(page);
+  await ways(page).first().waitFor();
+  for (const [is, colour] of [["safe", "rgb(225, 245, 238)"], ["tight", "rgb(255, 240, 216)"]] as const) {
+    await ways(page).filter({ hasText: "1 transfer", has: page.locator(`[data-is="${is}"]`) }).first().click();
+    await expect(page.locator(`.h-change[data-is="${is}"]`)).toHaveCSS("background-color", colour);
+    await page.goBack();
+  }
+});
+
 test("starts the trip that is open, and Back returns to it", async ({ page }) => {
   await open(page);
   await plan(page);
@@ -68,6 +81,7 @@ test("starts the trip that is open, and Back returns to it", async ({ page }) =>
   await find(page);
   const way = ways(page).filter({ hasText: "1 transfer" }).first();
   await way.click();
+  await expect(page.getByRole("button", { name: "Start trip" })).toBeInViewport({ ratio: 1 });
   await page.getByRole("button", { name: "Start trip" }).click();
   await expect(title(page)).toHaveText("Embarcadero");
   await expect(page.locator(".h-identity")).toBeVisible();

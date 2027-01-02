@@ -29,13 +29,13 @@ function browser(kept?: string) {
       for (const t of tabs) if (t !== tab) waiting.push(() => { for (const h of t.heard) h({ key: ACTIVE_TRIP_KEY }); });
     };
     const store = { getItem: (k: string) => values.get(k) ?? null, setItem: (k: string, v: string) => { values.set(k, v); tell(); }, removeItem: (k: string) => { if (values.delete(k)) tell(); } } as unknown as Storage;
-    const presses = new Map<string, () => void>(), asked: { title: string; then: () => void }[] = [], went: object[] = [], focused: string[] = [];
+    const presses = new Map<string, () => void>(), asked: { title: string; then: () => void; dropped: boolean }[] = [], went: object[] = [], focused: string[] = [];
     const known = { vehicles: feed, fixes: feed as unknown as Fix[], buses, now: T, here: undefined, checking: false, answers: true, ready: true, fresh: () => true,
       times: new Fresh(feed as unknown as Fix[], T, T), ...more };
     vi.stubGlobal("addEventListener", (_: string, hear: (e: object) => void) => tab.heard.push(hear));
     const ride = rideScreen({ store, network, follow, known: () => known, badge: (l) => l.line, ago: (s) => `${s}s ago`, update() {}, back() {}, reconnect() {},
       act: (id, press) => { presses.set(id, press); return `id="${id}"`; }, go: (view) => void went.push(view), leave: (view) => void went.push(view),
-      focus: (_, id) => void focused.push(id), confirm: (title, _b, _p, then) => void asked.push({ title, then }) });
+      focus: (_, id) => void focused.push(id), confirm: (title, _b, _p, then) => { const it = { title, then, dropped: false }; asked.push(it); return () => { it.dropped = true; }; } });
     const show = () => { presses.clear(); return ride.screens.ride.html({ is: "ride" }); };
     return { ride, store, known, asked, went, focused, show, press: (id: string) => presses.get(id)!() };
   };
@@ -72,10 +72,110 @@ describe("starting a trip", () => {
   });
 });
 
+describe("a question about a trip that another tab replaces", () => {
+  const { trip, ask } = recorded;
+  const other = JSON.stringify({ ...recorded, id: "other" });
+  const two = (title: string) => {
+    const b = browser(kept()), first = b.open(), second = b.open();
+    first.show();
+    if (title === "Stop tracking?") first.press("h-stop-trip");
+    else first.ride.start(trip, ask, "h-start");
+    expect(first.asked.map((a) => a.title)).toEqual([title]);
+    return { b, first, second };
+  };
+  for (const title of ["Stop tracking?", "Replace active trip?"]) {
+    it(`goes, and can't end the new one (${title})`, () => {
+      const { b, first, second } = two(title), legs = vi.fn();
+      second.store.setItem(ACTIVE_TRIP_KEY, other);
+      b.settle();
+      expect(first.asked[0]!.dropped).toBe(true);
+      first.ride.onLegEnd(legs);
+      first.asked[0]!.then();
+      expect(JSON.parse(b.values.get(ACTIVE_TRIP_KEY)!).id).toBe("other");
+      expect(first.ride.active!.id).toBe("other");
+      expect(legs).not.toHaveBeenCalled();
+    });
+    it(`can't end the new one before this tab has heard of it either (${title})`, () => {
+      const { b, first, second } = two(title);
+      second.store.setItem(ACTIVE_TRIP_KEY, other);
+      first.asked[0]!.then();
+      expect(JSON.parse(b.values.get(ACTIVE_TRIP_KEY)!).id).toBe("other");
+      expect(first.ride.active!.id).toBe("other");
+    });
+    it(`stays while the same trip goes on in the other tab (${title})`, () => {
+      const { b, first, second } = two(title);
+      second.show();
+      second.press("h-onward");
+      b.settle();
+      expect(first.asked[0]!.dropped).toBe(false);
+      first.asked[0]!.then();
+      expect(first.ride.active?.id).not.toBe(recorded.id);
+    });
+  }
+  it("is asked again about the new one, to a rider who still wants theirs", () => {
+    const { b, first, second } = two("Replace active trip?");
+    second.store.setItem(ACTIVE_TRIP_KEY, other);
+    first.asked[0]!.then();
+    expect(first.asked).toHaveLength(2);
+    first.asked[1]!.then();
+    expect(JSON.parse(b.values.get(ACTIVE_TRIP_KEY)!).id).toBe(first.ride.active!.id);
+    expect(["other", recorded.id]).not.toContain(first.ride.active!.id);
+  });
+  it("leaves a trip alone that started elsewhere as this page was still on the old one", () => {
+    const b = browser(kept()), first = b.open(), second = b.open();
+    first.show();
+    second.store.setItem(ACTIVE_TRIP_KEY, other);
+    first.press("h-onward");
+    expect(JSON.parse(b.values.get(ACTIVE_TRIP_KEY)!).id).toBe("other");
+    expect(first.ride.active!.step).toBe(recorded.step);
+  });
+  for (const title of ["Stop tracking?", "Replace active trip?"]) {
+    it(`can't end it from a trip that the browser didn't keep either (${title})`, () => {
+      const b = browser(), first = b.open(), second = b.open(), { setItem } = first.store;
+      first.store.setItem = () => { throw new Error("full"); };
+      first.ride.start(trip, ask, "h-start");
+      first.store.setItem = setItem;
+      first.show();
+      if (title === "Stop tracking?") first.press("h-stop-trip");
+      else first.ride.start(trip, ask, "h-start");
+      second.store.setItem(ACTIVE_TRIP_KEY, other);
+      first.asked[0]!.then();
+      expect(first.ride.active!.id).toBe("other");
+      expect(JSON.parse(b.values.get(ACTIVE_TRIP_KEY)!).id).toBe("other");
+    });
+  }
+  it("isn't moved to the old one's next departure", () => {
+    const b = browser(kept({ step: 1, on: true })), first = b.open({ vehicles: late(480) }), second = b.open();
+    first.ride.follow();
+    b.settle();
+    expect(first.ride.screens.change.html({ is: "change", of: "connection", next: true })).toContain("h-use");
+    second.store.setItem(ACTIVE_TRIP_KEY, other);
+    first.press("h-use");
+    expect(first.ride.active!.id).toBe("other");
+    expect(b.values.get(ACTIVE_TRIP_KEY)).toBe(other);
+  });
+  it("asks here about one that started elsewhere just now", () => {
+    const b = browser(), first = b.open(), second = b.open();
+    second.store.setItem(ACTIVE_TRIP_KEY, other);
+    first.ride.start(trip, ask, "h-start");
+    expect(first.asked.map((a) => a.title)).toEqual(["Replace active trip?"]);
+  });
+  it("still stops a trip that the browser can't keep", () => {
+    const b = browser(), tab = b.open();
+    tab.store.setItem = () => { throw new Error("full"); };
+    tab.ride.start(trip, ask, "h-start");
+    tab.show();
+    tab.press("h-stop-trip");
+    tab.asked[0]!.then();
+    expect(tab.ride.active).toBeUndefined();
+  });
+});
+
 describe("the leg that a link is for", () => {
   it("ends with the ride, and not before", () => {
     const tab = browser(kept({ step: 1 })).open(), ended = vi.fn();
     tab.ride.onLegEnd(ended);
+    const first = tab.ride.legId;
     expect(tab.ride.leg()).toMatchObject({ vehicle: bus.vehicleId, line: "22" });
     tab.show();
     tab.press("h-onward");
@@ -84,7 +184,8 @@ describe("the leg that a link is for", () => {
     tab.show();
     vi.advanceTimersByTime(600);
     tab.press("h-onward");
-    expect(ended).toHaveBeenCalledOnce();
+    expect(ended).toHaveBeenCalledExactlyOnceWith(first);
+    expect(tab.ride.legId).not.toBe(first);
     expect(tab.ride.leg()).toMatchObject({ line: "Green" });
   });
 });
@@ -162,6 +263,18 @@ describe("without reports, a change that was on offer", () => {
     vi.advanceTimersByTime(3000);
     tab.press("h-onward");
     expect(row(tab.show())).not.toContain("h-own");
+  });
+  it("goes once the other one has left as well", () => {
+    const tab = browser(kept({ step: 1, on: true })).open({ vehicles: late(480) });
+    tab.ride.follow();
+    tab.known.fresh = () => false;
+    tab.ride.follow();
+    tab.show();
+    const other = /New arrival/.test(tab.show()) && tab.ride.screens.change.html({ is: "change", of: "connection", next: true });
+    expect(other).toContain("h-use");
+    tab.known.now = T + 7200;
+    expect(row(tab.show())).toEqual([]);
+    expect(tab.ride.screens.change.html({ is: "change", of: "connection", next: true })).not.toContain("h-use");
   });
   it("goes once it is taken", () => {
     const tab = browser(kept({ step: 1, on: true })).open({ vehicles: late(480) });
