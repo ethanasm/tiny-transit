@@ -68,7 +68,7 @@ const overflows = (page: Page) => page.evaluate(() => [...document.querySelector
   return box.width && !e.closest(".h-map") && (box.right > innerWidth + 1 || box.left < -1);
 }).map((e) => e.className));
 
-for (const size of [[1920, 1080], [960, 540], [768, 1024], [820, 1180], [1024, 1366], [1080, 1920], [390, 844], [390, 664], [360, 640]] as [number, number][]) {
+for (const size of [[1920, 1080], [960, 540], [768, 1024], [820, 1180], [1024, 1366], [1080, 1920], [390, 844], [390, 664], [360, 640], [412, 782], [870, 1305]] as [number, number][]) {
   test(`shows a stop's next departures over the map (${size.join("x")})`, async ({ page }) => {
     await open(page, { token: true, size });
     await expect(heading(page)).toHaveText("Embarcadero");
@@ -87,6 +87,11 @@ for (const size of [[1920, 1080], [960, 540], [768, 1024], [820, 1180], [1024, 1
     expect(await page.locator(".h-map").evaluate((e) => [e.clientWidth, e.clientHeight, Math.round(Number.parseFloat(e.style.getPropertyValue("--north")))])).toEqual([...size, 0]);
   });
 }
+
+test("the shortest phones show three lines", async ({ page }) => {
+  await open(page, { token: true, size: [375, 553] });
+  await expect(rows(page)).toHaveCount(3);
+});
 
 test("the controls come with a touch, a pointer or a key, and go by themselves", async ({ page }) => {
   await open(page, { token: true, size: [1920, 1080] });

@@ -83,7 +83,8 @@ export function rideScreen(host: Host) {
   let seen = raw();
   /** The trips that were ended here. A tab that was busy just then can still put one back. */
   const over = new Set<string>();
-  const ended: (() => void)[] = [];
+  const ended: ((leg: string) => void)[] = [];
+  let share: { isOn(): boolean; open(origin: string): void } | undefined;
   let shared: string | undefined;
   // One that is over or can't be read has the rider's places all the same.
   if (!active) keepActive(store, undefined);
@@ -105,9 +106,9 @@ export function rideScreen(host: Host) {
   };
   /** A link is for one vehicle to one stop, so it ends as soon as the rider has another or none. */
   function legMayHaveEnded() {
-    const ride = active && currentRide(active), now = ride?.vehicleId ? `${active!.id} ${ride.vehicleId} ${ride.to}` : undefined;
-    if (shared !== undefined && shared !== now) for (const tell of ended) tell();
-    shared = now;
+    const ride = active && currentRide(active), before = shared;
+    shared = ride?.vehicleId ? `${active!.id} ${ride.vehicleId} ${ride.to}` : undefined;
+    if (before !== undefined && before !== shared) for (const tell of ended) tell(before);
   }
   legMayHaveEnded();
   // The same trip in another tab, or the end of it there.
@@ -174,7 +175,7 @@ export function rideScreen(host: Host) {
   };
   const button = (id: string, words: string, press: () => void, kind = "", waits = false) => `<button class="h-do ${kind}" ${act(id, press)}${waits ? ' aria-disabled="true"' : ""}>${words}</button>`;
   const row = (id: string, mark: Parameters<typeof icon>[0], words: string, sub: string, press: () => void) =>
-    `<button class="h-choice" ${act(id, press)}>${icon(mark, 21)}<span>${esc(words)}<small>${esc(sub)}</small></span>${icon("chevron", 17)}</button>`;
+    `<button class="h-choice" ${act(id, press)}>${icon(mark, 21)}<span>${esc(words)}${sub && `<small>${esc(sub)}</small>`}</span>${icon("chevron", 17)}</button>`;
 
   /** Does what the button said when it was drawn. Just after the clock has changed that, what it said before. */
   function press(does: Does) {
@@ -214,6 +215,7 @@ export function rideScreen(host: Host) {
       }, "", reconnecting)}` : ""}${button("h-onward", words.press, () => press(words.does), lost ? "soft" : "")}
       ${own && next ? row("h-own", "both", `Missed the ${noun(ride!)}?`, `Next ${noun(next)} · ${clockAndHalf(next.startAt!)}`, () => host.go({ is: "change", of: "own", next: false }, "h-own")) : ""}
       ${connection ? row("h-change", "both", "Check my connection", `New arrival · ${clockAndHalf(connection.arrive!)}`, () => host.go({ is: "change", of: "connection", next: false }, "h-change")) : ""}
+      ${words.stage !== "off" && share?.isOn() ? row("h-share", "share", "Watch My Train", "", () => share!.open("h-share")) : ""}
       ${button("h-stop-trip", "Stop trip", stop, "grave")}`;
   }
 
@@ -287,7 +289,11 @@ export function rideScreen(host: Host) {
       const { fixes, buses } = host.known();
       return active && sharedLeg(active, fixes, buses);
     },
-    /** Runs when the leg that a link was for is over: the trip has ended or is another, or the rider has another vehicle. */
-    onLegEnd(tell: () => void) { ended.push(tell); },
+    /** What tells this leg from any other, for as long as its vehicle is known, with or without reports. */
+    get legId() { return shared; },
+    /** Runs when the leg that a link was for is over, with its id: the trip has ended or is another, or the rider has another vehicle. */
+    onLegEnd(tell: (leg: string) => void) { ended.push(tell); },
+    /** The way to the sheet that shares the ride, on the trip for as long as sharing is on. */
+    shareWith(sheet: { isOn(): boolean; open(origin: string): void }) { share = sheet; },
   };
 }

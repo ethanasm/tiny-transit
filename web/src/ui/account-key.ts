@@ -1,3 +1,5 @@
+import { endRides } from "../data/ride-link";
+
 /** Set once someone has signed in here, so that the page knows to offer their account. */
 export const ACCOUNT_KEY = "tt-account";
 /** Where both maps keep the places used last. They go when someone signs out, as the next rider here may be someone else. */
@@ -17,6 +19,8 @@ export const FORGOTTEN_KEY = "tt-forgotten";
 /** Where someone has been is not for whoever uses this browser next. Pages already open start again once they see it. */
 export function forgetPlaces(): void {
   try {
+    // Nobody could end them once their keys are gone.
+    void endRides(localStorage, 0);
     for (const key of PLACE_KEYS) localStorage.removeItem(key);
     localStorage.setItem(FORGOTTEN_KEY, String(Date.now()));
   } catch {
@@ -25,11 +29,15 @@ export function forgetPlaces(): void {
 }
 
 let away = false;
+const last: (() => void)[] = [];
+/** Runs `tell` as the page leaves the last rider behind, for what only the page itself knows of them. */
+export const whenAway = (tell: () => void) => void last.push(tell);
 /** This page is on its way out, so what it still finds out isn't kept. */
 export const isAway = () => away;
 /** Until the next page is there, this one shows nothing of the last rider's and takes no more places from it. */
 export function putAway(): void {
   away = true;
+  for (const tell of last.splice(0)) tell();
   document.body.inert = true;
   // Some parts set their own visibility, and an open dialog ignores the page's opacity.
   Object.assign(document.body.style, { visibility: "hidden", opacity: "0" });

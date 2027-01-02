@@ -1,5 +1,5 @@
 // Shared rides, as the page sees them: making a link, ending it, and watching the vehicle that one is for. The
-// server is in worker/src/share.ts, switched off, and no screen uses this yet. A link opens /r#<link>: what comes
+// server is in worker/src/share.ts, switched off. The new home makes them (home/share.ts), and ride/page.ts shows them. A link opens /r#<link>: what comes
 // after the # stays in the browser, so it is never in an address that the server or Cloudflare keeps.
 import { ACCOUNT_KEY, FORGOTTEN_KEY, isAway, RIDES_KEY } from "../ui/account-key";
 import type { KeyValue } from "../ui/places";
@@ -26,6 +26,10 @@ export interface Shared {
   expiresAt: number;
   line: string;
   stop: string;
+  /** Which ride of which trip it is for, as the trip's screen names it. */
+  leg: string;
+  /** That ride is over, or the rider left it, and the server has yet to hear of it. */
+  over?: true;
 }
 
 /** Why there is no link. `passed`: that vehicle isn't on its way there, or has been. `unsure`: it can't be known whether one was made. */
@@ -83,12 +87,12 @@ export const linkIn = (hash: string): string | null => (LINK.test(hash.slice(1))
 
 const problems: Record<number, RideProblem> = { 401: "signed out", 402: "no subscription", 409: "passed", 429: "too many" };
 
-export async function shareRide(ride: Ride, store: KeyValue | null, now: number): Promise<Shared | RideProblem> {
+export async function shareRide(ride: Ride, store: KeyValue | null, now: number, leg = ""): Promise<Shared | RideProblem> {
   const mark = hold(store, now), known = valueOf(store, ACCOUNT_KEY), forgotten = valueOf(store, FORGOTTEN_KEY);
   try {
     const made = await ask(ride);
     if (typeof made === "string") return made;
-    const shared = { ...made, line: ride.line, stop: ride.stop };
+    const shared = { ...made, line: ride.line, stop: ride.stop, leg };
     // Made for someone who has left since. Whoever is here now can't be shown it, and nobody else could end it.
     // The stamp tells it too when there was no room for a mark.
     if (isAway() || (mark && !holds(store, mark)) || (known && !valueOf(store, ACCOUNT_KEY)) || valueOf(store, FORGOTTEN_KEY) !== forgotten) {
@@ -144,15 +148,15 @@ function hold(store: KeyValue | null, now: number): string | null {
 const holds = (store: KeyValue | null, mark: string) => read(store).some((r) => "mark" in r && r.mark === mark);
 
 /** The links made here whose time isn't up, oldest first. They may have ended sooner, by arriving. */
-export const sharedRides = (store: KeyValue | null, now: number): Shared[] => read(store).filter((r): r is Shared => !("mark" in r) && r.expiresAt > now);
+export const sharedRides = (store: KeyValue | null, now: number): Shared[] => read(store).filter((r): r is Shared => !("mark" in r) && !r.over && r.expiresAt > now);
 
 function read(store: KeyValue | null): (Shared | Mark)[] {
   try {
     const kept: unknown = JSON.parse(store?.getItem(RIDES_KEY) ?? "[]");
     return (Array.isArray(kept) ? kept : []).filter((r): r is Shared | Mark => {
-      const { link, key, expiresAt, line, stop, mark, at } = Object(r) as Partial<Record<keyof Shared | keyof Mark, unknown>>;
+      const { link, key, expiresAt, line, stop, leg, mark, at } = Object(r) as Partial<Record<keyof Shared | keyof Mark, unknown>>;
       if (typeof mark === "string" && typeof at === "number") return true;
-      return [link, key].every((x) => typeof x === "string" && LINK.test(x)) && typeof expiresAt === "number" && typeof line === "string" && typeof stop === "string";
+      return [link, key].every((x) => typeof x === "string" && LINK.test(x)) && typeof expiresAt === "number" && [line, stop, leg].every((x) => typeof x === "string");
     });
   } catch {
     return [];
@@ -182,6 +186,30 @@ export async function endRide(key: string, store: KeyValue | null, now: number):
   if (left.length < read(store).length) keep(store, left);
   return true;
 }
+
+/** Whether the server makes ride links. While that is switched off, the address doesn't exist. Undefined when it doesn't say. */
+export async function sharingIsOn(): Promise<boolean | undefined> {
+  try {
+    const { status } = await fetch(PATH, { cache: "no-store", signal: AbortSignal.timeout(TIMEOUT) });
+    // 400, as no link was named.
+    return status === 400 || (status >= 500 ? undefined : false);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Ends the links kept here that `which` picks, or all of them. One that the server couldn't be told of stays, marked
+ * as over, so that it isn't offered any more and `endOver` can tell of it later.
+ */
+export async function endRides(store: KeyValue | null, now: number, which: (ride: Shared) => boolean = () => true): Promise<boolean> {
+  const mine = read(store).filter((r): r is Shared => !("mark" in r) && r.expiresAt > now && which(r));
+  if (!mine.length) return true;
+  const keys = new Set(mine.map((r) => r.key));
+  if (!mine.every((r) => r.over)) keep(store, read(store).map((r) => ("mark" in r || !keys.has(r.key) ? r : { ...r, over: true })));
+  return (await Promise.all(mine.map((r) => endRide(r.key, store, now)))).every(Boolean);
+}
+export const endOver = (store: KeyValue | null, now: number): Promise<boolean> => endRides(store, now, (r) => !!r.over);
 
 /** Seconds for which a vehicle is still shown after the server was last heard. */
 const SHOWN_FOR = 180;
@@ -216,7 +244,9 @@ export async function look(link: string, before: Watching): Promise<Watching> {
     const { state, line, stop, stale, expiresAt, generatedAt, vehicle, way } = await res.json();
     const now = seconds(), slow = now - asked > PROMPT;
     // It can't be told how long ago the server wrote a slow one, so neither that its time is up. The next answer says.
-    const until = (slow ? now : asked) + expiresAt - generatedAt;
+    const latest = (slow ? now : asked) + expiresAt - generatedAt;
+    // What an answer in time has said before is surer.
+    const until = slow && "known" in before && before.known ? Math.min(latest, before.known.until) : latest;
     if (!Number.isFinite(until)) throw new Error("ride: no end");
     const known = { line, stop, stale, heard: asked, until };
     const seen: Watching = state === "live" && vehicle ? { state, known: { ...known, vehicle: { ...vehicle, time: vehicle.time + asked - generatedAt }, ...(way && { way }) } } : { state: state === "coming" ? state : "unavailable", known };
@@ -231,12 +261,17 @@ const EVERY = 15;
 
 /**
  * Watches until the ride ends or `stop` is called, telling `show` of each look. It rests while the page is hidden,
- * and looks at once when it is shown again or `again` is called.
+ * and looks at once when it is shown again or `again` is called. When the link's time is up, it ends by the clock, and
+ * doesn't wait for a look or listen to one that is under way.
  */
 export function watchRide(link: string, show: (watching: Watching) => void, page: Pick<Document, "hidden" | "addEventListener" | "removeEventListener"> = document): { stop: () => void; again: () => void } {
   let last: Watching = { state: "waiting" }, timer: ReturnType<typeof setTimeout> | undefined, looking = false, hurried = false, stopped = false;
+  const expire = () => {
+    if ("known" in last && last.known && seconds() >= last.known.until) tell({ state: "ended", why: "expired" });
+  };
   const next = async () => {
     clearTimeout(timer);
+    expire();
     if (stopped || page.hidden) return;
     // What was live before a long rest isn't any more, and the answer can take a while.
     // Told only if it changes something, or it would look like the answer.
@@ -268,9 +303,12 @@ export function watchRide(link: string, show: (watching: Watching) => void, page
   const stop = () => {
     stopped = true;
     clearTimeout(timer);
+    clearInterval(clock);
     page.removeEventListener("visibilitychange", next);
   };
   page.addEventListener("visibilitychange", next);
+  // Not one long timer, which stands still while the device sleeps.
+  const clock = setInterval(expire, 1000);
   void next();
   return { stop, again: () => void next() };
 }
