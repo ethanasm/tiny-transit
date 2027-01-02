@@ -192,6 +192,14 @@ struct CommutesTests {
       planning.set(from: start, to: to)
       #expect(planning.page == .trips && planning.ask.commute == work && planning.ask.after == 3600)
     }
+    // With the search left, and the trips found from where the phone is, it has its start.
+    planning.begin(work, to: to, pair: nil, after: 3600)
+    planning.located(here, problem: nil, now: 1000)
+    planning.find(here: here, problem: nil, now: 1000)
+    #expect(planning.page == .trips && planning.ask.commute == work)
+    planning.edit()
+    planning.set(from: other, to: to)
+    #expect(planning.page == .plan && planning.ask.commute == nil)
     // Later on, where the rider is now is no other start, and another place is.
     planning.begin(work, to: to, pair: .init(from: here, to: to), after: 3600)
     planning.edit()

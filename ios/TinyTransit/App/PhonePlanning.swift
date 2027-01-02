@@ -163,6 +163,7 @@ final class PhonePlanning {
       return
     }
     guard let (a, b) = ends(ask, here: here), hypot(a.x - b.x, a.y - b.y) >= 1 else { return hint = "Choose two different places." }
+    needsStart = false
     if page != .trips { go(.trips, from: "find") }
   }
 
