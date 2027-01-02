@@ -33,7 +33,7 @@ it("says when a time is worked out", () => {
 it("agrees with the times beside it, for every vehicle of a recorded morning", () => {
   const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
   const { recordedAt, frames: [{ changed }] } = read("../../public/demo/sf.json"), rail = read("../../public/sf/rail.json"), now = recordedAt + 65;
-  const routes: Parameters<typeof followers>[0][] = [...rail.routes, ...read("../../public/sf/bus.json").routes.filter((r: { line: string }) => ["22", "38R", "7"].includes(r.line))];
+  const routes: Parameters<typeof followers>[0][] = [...rail.routes, ...read("../../public/sf/bus.json").routes.filter((r: { line: string }) => !r.line.includes(":"))];
   let compared = 0;
   const wrong: string[] = [];
   for (const route of routes) {
@@ -41,6 +41,10 @@ it("agrees with the times beside it, for every vehicle of a recorded morning", (
     const calls = new Map<string, NextStop[]>(fixes.map((f: { id: string }) => [f.id, nextStops(route as Parameters<typeof nextStops>[0], f as Parameters<typeof nextStops>[1], now)]));
     for (const own of fixes) {
       const list = alongLine(followers(route, rail.stops, fixes, own.id, now), own, new Map(fixes.map((f: { id: string }) => [f.id, f])), (id) => calls.get(id)!);
+      // A corner that the line passes twice has its own time each time, so they only go up.
+      const times = list.flatMap((s) => s.call?.at ?? []);
+      if (times.some((at, i) => at < (times[i - 1] ?? 0))) wrong.push(`${own.id} on the ${route.line} has times out of order`);
+      if (times.length < calls.get(own.id)!.length) wrong.push(`${own.id} on the ${route.line} has ${times.length} of ${calls.get(own.id)!.length} times`);
       list.forEach(({ call, stop, trains }, i) => trains.forEach((t) => {
         if (t === "own" || t.gap === undefined) return;
         compared++;

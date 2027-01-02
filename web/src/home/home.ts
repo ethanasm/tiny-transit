@@ -564,11 +564,12 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     sent = true;
     return search;
   }
+  const answers = () => answered !== undefined && serverNow() - answered < PATIENCE;
   const plans = planning({
     chosen: (places) => keepRecent(store, places),
     city, network, act, now: serverNow, go, back, pop, update: () => update(), remember, notices: noticeButton, status,
     search: searching,
-    vehicles: everything, stale: () => stale, me: () => me, view: () => view, before: () => steps.at(-1)?.view.is,
+    vehicles: everything, stale: () => stale, answers, me: () => me, view: () => view, before: () => steps.at(-1)?.view.is,
     lost: () => whereabouts && whereabouts !== "finding" ? { ask: "Allow your location, or type where you are.", off: "Location is off. Type where you are.",
       outside: "You’re outside San Francisco. Type a place in the city.", unknown: "Your location isn’t available. Type where you are." }[whereabouts] : undefined,
     locate: () => watch(),
@@ -576,7 +577,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   });
   const commutes = new Commutes({
     city, search: searching, store, now: serverNow, act, locate: watch, retry: () => polls[0]!.start(), pop, render,
-    feed: () => ({ vehicles: everything(), ...(stale && { stale }), down: answered === undefined || serverNow() - answered >= PATIENCE }),
+    feed: () => ({ vehicles: everything(), ...(stale && { stale }), down: !answers() }),
     here: () => me ? { place: me, spot } : whereabouts ?? "finding",
     open: go, back, view: () => view, before: () => steps.at(-1)?.view.is, plan: (origin) => plans.plan(origin), use: (ask, origin, trip) => plans.use(ask, origin, trip),
     start: ride.start,

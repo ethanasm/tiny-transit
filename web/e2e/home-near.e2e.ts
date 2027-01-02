@@ -183,3 +183,42 @@ test("following a vehicle ends with an arrow key and with the location button", 
   const now = await map(page);
   expect(Math.hypot(now.x - home.x, now.y - home.y)).toBeLessThan(1);
 });
+
+test("another vehicle of the open line opens without moving a map that the rider moved", async ({ page }) => {
+  await resize(page, "desktop");
+  await open(page);
+  await page.locator("#h-find").click();
+  await page.locator("#h-query").fill("N");
+  await page.locator("[data-found]").first().click();
+  await expect(page.locator(".h-call").first()).toBeVisible();
+  for (let n = 0; n < 3; n++) await page.locator("#h-out").click();
+  await page.keyboard.press("ArrowLeft");
+  await page.waitForTimeout(300);
+  const before = await map(page), stops = await page.locator(".h-calling").innerText();
+  const at = await page.locator(".h-map").evaluate((e) => {
+    // The open train is near the middle, where the map followed it. The one farthest from there is another.
+    const r = e.getBoundingClientRect(), found: { x: number; y: number; far: number }[] = [];
+    for (let y = 60; y < r.height - 60; y += 6) for (let x = 420; x < r.width - 90; x += 6) {
+      e.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", clientX: r.left + x, clientY: r.top + y, bubbles: true }));
+      if (/^N .* to /.test((e as HTMLElement).title)) found.push({ x: r.left + x, y: r.top + y, far: Math.hypot(x - r.width / 2, y - r.height / 2) });
+    }
+    return found.sort((a, b) => b.far - a.far)[0];
+  });
+  await page.mouse.click(at!.x, at!.y);
+  await expect.poll(() => page.locator(".h-calling").innerText()).not.toBe(stops);
+  await page.waitForTimeout(300);
+  expect(await map(page)).toEqual(before);
+});
+
+test("a ride on a train says so when there is no feed as the page opens again", async ({ page }) => {
+  await open(page);
+  await page.locator("#h-find").click();
+  await page.locator("#h-query").fill("N");
+  await page.locator("[data-found]").first().click();
+  await page.locator(".h-call").nth(3).click();
+  await expect(page.getByRole("button", { name: "Start trip" })).toBeVisible();
+  await page.route("**/api/sf-vehicles?buses=1", (r) => r.fulfill({ status: 503, json: {} }));
+  await page.reload();
+  await expect(page.locator(".h-plan")).toContainText("Live departures are unavailable right now.");
+  await expect(page.locator(".h-plan")).not.toContainText("no longer");
+});

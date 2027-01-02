@@ -39,6 +39,8 @@ export interface Host {
   now(): number;
   vehicles(): Vehicle[];
   stale(): { muni: boolean; bart: boolean } | undefined;
+  /** Whether the feed of the vehicles works. */
+  answers(): boolean;
   me(): Place | undefined;
   /** Why there is no place for the rider, or undefined while it may still come. */
   lost(): string | undefined;
@@ -63,6 +65,8 @@ export interface Host {
 
 /** Milliseconds after which a search that hasn't begun has failed. */
 const SLOW = 20_000;
+/** Seconds for which a ride goes on without a word of its vehicle, as on today's map. */
+const GRACE = 330;
 /** Seconds after which an answer is too old to show. */
 const OLD = 90;
 const SIDES = ["from", "to"] as const;
@@ -90,7 +94,9 @@ export function planning(page: Host) {
   let found: { id: string; trips: Trip[]; at: number } | undefined;
   let failed: string | undefined;
   /** The open trip, as it was last found, and when that was. */
-  let open: { id: string; key: string; trip: Trip; at: number; gone: boolean } | undefined;
+  let open: { id: string; key: string; trip: Trip; at: number; gone: boolean; /** Which way the vehicle that it stays with went. */ direction?: number | null } | undefined;
+  /** A ride on one vehicle: since when a working feed hasn't had that, and the trip that it was already too late for as it opened. */
+  let missing: number | undefined, late: string | undefined;
   /** The page is asking for the feed after a while away. */
   let checking = false;
   /** The rider asked for trips before the page knew where they are. */
@@ -155,11 +161,21 @@ export function planning(page: Host) {
   function ridden(v: View<"trip">, on: string, now: number, vehicles: readonly Vehicle[]) {
     checking = false;
     const id = idOf(v.ask), vehicle = vehicles.find((f) => f.id === on), was = openTrip(v);
-    const { trip, next } = vehicle ? city.ride(vehicle, v.ask.to as Place, now) : { trip: null, next: null };
-    if (trip) open = { id, key: keyOf(v.rides), trip, at: now, gone: false };
-    // One bad report or an empty feed is not the end of the ride.
-    else if (was && next !== null) was.gone = true;
-    else if (!was) found = { id, trips: [], at: now };
+    if (was?.gone) return;
+    const { trip, next, direction } = vehicle ? city.ride(vehicle, v.ask.to as Place, now, was?.direction) : { trip: null, next: null, direction: null };
+    if (trip) {
+      missing = late = undefined;
+      open = { id, key: keyOf(v.rides), trip, at: now, gone: false, direction };
+      return;
+    }
+    // Without the feed there is no telling, however long it takes.
+    if (!page.answers()) return;
+    if (!was) late = id;
+    else {
+      // One bad report is not the end of the ride.
+      missing ??= now;
+      was.gone = next !== null || now - missing >= GRACE;
+    }
   }
 
   // ---------- where from and to ----------
@@ -285,11 +301,11 @@ export function planning(page: Host) {
   }
   function one(v: PlanView & { is: "trip" }): string {
     const shown = openTrip(v), { start, save } = page.hooks;
-    const others = () => more(act, "h-p-others", "See other trips", "route", () => {
-      page.go({ is: "trips", ask: v.ask }, "h-p-others");
+    const others = (from = v.ask.from) => more(act, "h-p-others", "See other trips", "route", () => {
+      page.go({ is: "trips", ask: { ...v.ask, from } }, "h-p-others");
       void refresh();
     });
-    if (!shown && v.on) return header(nameOf(v.ask.to), `From ${fromName(v.ask.from)}`) + (answer(idOf(v.ask)) ? `<p class="h-none">That vehicle can no longer take you there.</p>${others()}` : '<p class="h-none" role="status">Finding trips…</p>');
+    if (!shown && v.on) return header(nameOf(v.ask.to), `From ${fromName(v.ask.from)}`) + (late === idOf(v.ask) ? `<p class="h-none">That vehicle can no longer take you there.</p>${others()}` : `<p class="h-none" role="status">${page.answers() ? "Finding trips…" : "Live departures are unavailable right now."}</p>`);
     if (!shown) {
       const gone = answer(idOf(v.ask))?.length;
       return header(nameOf(v.ask.to), `From ${fromName(v.ask.from)}`) + (gone
@@ -302,10 +318,10 @@ export function planning(page: Host) {
     if (change) act(TRANSFER_ID, () => { const { title, body } = transferDetails(change); page.pop(title, body); });
     const what = change ? "1 transfer" : rides.length ? "No transfers" : "On foot";
     return `${header(nameOf(v.ask.to), `${what} · From ${fromName(from)}`, rides.length && (!old || checking) ? page.status() : "")}
-      ${old && !checking && !gone ? `<p class="h-gone" role="status">These times may be out of date. ${esc((here(v.ask) && !page.me() && page.lost()) || "The trip search is offline.")}</p>` : ""}
+      ${old && !checking && !gone ? `<p class="h-gone" role="status">These times may be out of date. ${esc(v.on ? page.answers() ? "This vehicle isn’t reporting." : "Live departures are unavailable right now." : (here(v.ask) && !page.me() && page.lost()) || "The trip search is offline.")}</p>` : ""}
       ${gone ? `<p class="h-gone" role="status">This trip can’t be made any more. ${v.on ? "" : " Go back for the others."}</p>` : ""}${itinerary(trip, page.now())}
       ${start && asked && !gone && !old ? primary(act, "h-p-start", "Start trip", () => start(trip, asked, "h-p-start"), "east") : ""}
-      ${v.on ? others() : save ? more(act, "h-p-save", "Save commute", "save", () => save(v.ask, trip, "h-p-save")) : ""}${rides.length ? page.notices() : ""}`;
+      ${v.on ? others(from) : save ? more(act, "h-p-save", "Save commute", "save", () => save(v.ask, trip, "h-p-save")) : ""}${rides.length ? page.notices() : ""}`;
   }
 
   const render = (v: PlanView) => `<div class="h-plan">${v.is === "plan" ? form() : v.is === "trips" ? choices(v.ask) : one(v)}</div>`;
@@ -348,10 +364,11 @@ export function planning(page: Host) {
     },
     /** Opens the ride on a vehicle from its next stop to a later one. */
     ride(on: string, to: Named, origin: string) {
-      const vehicle = page.vehicles().find((f) => f.id === on), trip = vehicle && city.ride(vehicle, to, page.now()).trip;
+      const vehicle = page.vehicles().find((f) => f.id === on), { trip = null, direction = null } = vehicle ? city.ride(vehicle, to, page.now()) : {};
       if (!trip) return;
+      missing = late = undefined;
       const [leg] = trip.legs, place = ({ name, x, y }: Named): Place => ({ name, detail: "Station", x, y }), ask: Ask = { from: place({ ...leg!.path[0]!, name: leg!.from }), to: place(to) }, rides = routeOf(trip);
-      open = { id: idOf(ask), key: keyOf(rides), trip, at: page.now(), gone: false };
+      open = { id: idOf(ask), key: keyOf(rides), trip, at: page.now(), gone: false, direction };
       page.go({ is: "trip", ask, rides, on }, origin);
     },
     /** After the page has the markup: what a field holds isn't part of that. */

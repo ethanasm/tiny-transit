@@ -91,17 +91,17 @@ export const vehicleScreen = (page: Page): Screen<View<"vehicle">> => {
       if (v.all) document.getElementById("h-own")?.scrollIntoView({ block: "center" });
     })} aria-expanded="${!!v.all}"><span>${length === 1 ? "1 stop" : `All ${length} stops`}${ordered ? "" : "<small>Direction unknown</small>"}</span>${icon("chevron", 18)}</button>`;
     if (!v.all) return toggle;
-    return `${toggle}<ol class="h-line" aria-label="${ordered ? "Stops in travel order" : "Stops on this line"}" style="--line:${esc(badgeOf(line, mode).bg)}">${list.map(({ stop, call, trains }) => {
-      const id = `h-s-${stopKey(stop)}`, sure = call && ((call.predicted && !about) || call.scheduled) ? "" : "~", when = call ? call.minutes ? `${sure}${call.minutes} min` : "now" : "";
+    return `${toggle}<ol class="h-line" aria-label="${ordered ? "Stops in travel order" : "Stops on this line"}" style="--line:${esc(badgeOf(line, mode).bg)}">${list.map(({ stop, call, trains }, i) => {
+      const id = `h-s-${i}-${stopKey(stop)}`, sure = call && ((call.predicted && !about) || call.scheduled) ? "" : "~", when = call ? call.minutes ? `${sure}${call.minutes} min` : "now" : "";
       return `${ordered ? trains.map((t) => t === "own" ? `<li class="h-train" id="h-own"><div>${mark}<span>This ${kind}</span></div></li>` : `<li class="h-train">${train(t, "h-n")}</li>`).join("") : ""}<li${call || !ordered ? "" : ' class="h-past"'}><button ${page.act(id, find(stop))} aria-label="${esc(`Find ${stop.name} on the map${when ? `, ${when === "now" ? "now" : `in ${when.replace("~", "about ")}`}` : ""}`)}"><span>${esc(stop.name)}</span>${call ? `<strong>${esc(when)}</strong><small>${esc(sure + clockTime(call.at))}</small>` : ""}</button></li>`;
     }).join("")}</ol>`;
   }
   /** To another on the same line, where the map goes too. The way back is from the first one. */
-  function step(v: View<"vehicle">, id: string) {
+  function step(v: View<"vehicle">, id: string, there = true) {
     const to = page.fixes.find((f) => f.id === id);
     if (!to) return;
     page.swap({ ...v, id, line: to.line, opened: v.opened ?? v.id });
-    page.close(to, BESIDE);
+    if (there) page.close(to, BESIDE);
   }
   function follow(v: View<"vehicle">) {
     if (!watched) return;
@@ -140,7 +140,8 @@ export const vehicleScreen = (page: Page): Screen<View<"vehicle">> => {
     // Along the same line it stays one page, whose way back is out of it.
     pressVehicle(v, id) {
       if (id === v.id || page.fixes.find((f) => f.id === id)?.line !== v.line) return false;
-      step(v, id);
+      // It is on the map already, which stays as the rider left it.
+      step(v, id, false);
       return true;
     },
     dragged(v) {
