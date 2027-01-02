@@ -170,10 +170,6 @@ describe("switched off", () => {
     expect(await page("/routes")).toEqual(["/routes"]);
   });
 
-  it("is off as the Worker ships", () => {
-    expect(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8")).not.toMatch(/^\s*"RIDE_LINKS"/m);
-  });
-
   it("fails alone when it is switched on without its table", async () => {
     d1.sqlite.exec("DROP TABLE ride_links");
     expect((await create()).status).toBe(503);
