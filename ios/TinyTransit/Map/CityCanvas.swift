@@ -305,7 +305,8 @@ final class CityCanvas: UIView {
         return
       }
       if phoneMarked {
-        if let id { state.phoneTap = .vehicle(id) }
+        // Beside everything, it closes an open stop, as closer in.
+        if let id { state.phoneTap = .vehicle(id) } else if state.selected != nil { state.clearSelection() }
         return
       }
     }
@@ -374,7 +375,7 @@ final class CityCanvas: UIView {
     let area = stationArea
     if phoneMarked {
       stationButtons.removeAll()
-      accessibilityElements = phoneMarks.elements(in: self, area: area) { [weak self] in self?.state.phoneTap = $0 }
+      accessibilityElements = phoneMarks.elements(in: self, area: area, drawn: { [weak self] in self?.fleet.centre(of: $0) }) { [weak self] in self?.state.phoneTap = $0 }
       return
     }
     guard browsing, !area.isEmpty, camera.size != .zero else {
@@ -415,7 +416,7 @@ final class CityCanvas: UIView {
       return ($0.accessibilityLabel ?? "") < ($1.accessibilityLabel ?? "")
     }
     // Closer in, the phone's map has the stations again, and still the rider.
-    if phone != nil, !vehicleSelected { accessibilityElements?.append(contentsOf: phoneMarks.elements(in: self, area: area) { [weak self] in self?.state.phoneTap = $0 }) }
+    if phone != nil, !vehicleSelected { accessibilityElements?.append(contentsOf: phoneMarks.elements(in: self, area: area, drawn: { [weak self] in self?.fleet.centre(of: $0) }) { [weak self] in self?.state.phoneTap = $0 }) }
   }
 
   override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
@@ -459,7 +460,7 @@ final class CityCanvas: UIView {
       self.modeFilter = modeFilter
       routeMask = nil
     }
-    selectLine(for: vehicle, details: vehicle == nil ? nil : followers)
+    selectLine(for: phone?.whole == true ? nil : vehicle, details: vehicle == nil ? nil : followers)
     fleet.modeFilter = modeFilter
     // An open stop's buses and a trip's vehicles show at any scale.
     fleet.onlyRegionalBuses = onlyRegionalBuses || phone?.pin != nil || phone?.trip != nil

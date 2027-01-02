@@ -98,7 +98,7 @@ To undo it, take out `METRO_BOARD`: every screen stops at its next read. The hou
 
 ### Trip updates
 
-[`worker/src/trip-push.ts`](src/trip-push.ts) sends updates to the Live Activity of an All SF trip that a subscriber started, while the iPhone is locked. It is off until `TRIP_UPDATES` is `"on"` in [`wrangler.jsonc`](wrangler.jsonc). Apple's push key is in place: its ID is `APNS_KEY_ID` there, and the `APNS_PRIVATE_KEY` secret holds its `.p8` file. Switching it on needs the maintainer's yes and the privacy policy to say what is kept. The iPhone app doesn't ask for updates yet.
+[`worker/src/trip-push.ts`](src/trip-push.ts) sends updates to the Live Activity of an All SF trip that a subscriber started, while the iPhone is locked. `TRIP_UPDATES` in [`wrangler.jsonc`](wrangler.jsonc) switches it on. Apple's push key is in place: its ID is `APNS_KEY_ID` there, and the `APNS_PRIVATE_KEY` secret holds its `.p8` file. [The privacy policy](../web/public/privacy.html) says what is kept. The iPhone app asks riders at each trip, while `ActivityPush.available` is true.
 
 | Request | Answer |
 | --- | --- |
@@ -114,7 +114,7 @@ The body has the activity's push `token` in lower-case hex, `sandbox` for a buil
 - **It looks every 30 seconds** while there is a trip, and keeps the feeds running for it, within the usual limit on requests to 511. With no trip it does nothing.
 - **All SF trips by train only.** Market Street rides and trips with a bus get none.
 
-[`worker/src/trip-card.ts`](src/trip-card.ts) writes the card, in the same words as `CityActivity.swift`. After changing either, run `npm run golden` and the iPhone tests. Before `TRIP_UPDATES` goes on for riders, send one update to a real iPhone from the deployed Worker: Apple's server takes HTTP/2 only, and nobody has seen the Worker reach it. To undo it, take out `TRIP_UPDATES`: what is kept is deleted within a minute.
+[`worker/src/trip-card.ts`](src/trip-card.ts) writes the card, in the same words as `CityActivity.swift`. After changing either, run `npm run golden` and the iPhone tests. Apple's server takes HTTP/2 only: after changing how the Worker reaches it, look for `trip_updates.pushed` with `sent` above 0 in the log of a real trip. `gone` without `sent` means that Apple refused the address, as for the wrong environment. To undo it, take out `TRIP_UPDATES`: what is kept is deleted within a minute.
 
 ## Accounts and subscriptions
 

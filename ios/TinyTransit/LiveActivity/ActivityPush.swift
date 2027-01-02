@@ -1,15 +1,13 @@
 // Updates for an All SF trip on the Lock Screen while the phone is locked, sent by the Worker
-// (worker/src/trip-push.ts). Not available yet, so nothing here runs and nothing leaves the phone.
-//
-// To make them available:
-// 1. Switch the Worker on (worker/README.md, "Trip updates").
-// 2. Set `available` to true. The new home asks the rider at each trip, and keeps the answer under `ActivityPush.key`.
+// (worker/src/trip-push.ts) while TRIP_UPDATES is on there. The new home asks the rider at each trip, and keeps the
+// answer under `ActivityPush.key`. Without a yes nothing here runs and nothing leaves the phone.
 import ActivityKit
 import Foundation
+import Observation
 import UIKit
 
 enum ActivityPush {
-  static let available = false
+  static let available = true
   /// Whether the rider asked for updates.
   static let key = "tripUpdates"
   /// Whether riders are asked. `-tripUpdatesShown 1` shows the question for pictures, and sends nothing.
@@ -54,7 +52,7 @@ struct UpdatedTrip: Encodable, Equatable, Sendable {
 
   /// nil for a trip that the Worker doesn't follow: one by bus, or with no ride.
   init?(trip: CityPlanner.Trip, progress: TripProgress, clock: ServerClock, styles: [String: LineInfo]) {
-    guard !trip.rides.isEmpty, !trip.rides.contains(where: { $0.mode == "bus" }) else { return nil }
+    guard Self.covers(trip) else { return nil }
     legs = trip.legs.map(Leg.init)
     (step, aboard, on, underway) = (progress.step, progress.aboard, progress.sure, progress.underway)
     // A change can be to another line that goes there too, so every train's.
@@ -65,6 +63,9 @@ struct UpdatedTrip: Encodable, Equatable, Sendable {
     })
     skew = clock.date(forServerTime: 0).timeIntervalSince1970.rounded()
   }
+
+  /// The Worker follows trips by train only, so riders are asked about no other.
+  static func covers(_ trip: CityPlanner.Trip) -> Bool { !trip.rides.isEmpty && !trip.rides.contains { $0.mode == "bus" } }
 
   /// Only the phone knows how the last walk goes.
   private func lastWalkEnds(as other: Self) -> Bool {
@@ -81,7 +82,7 @@ struct UpdatedTrip: Encodable, Equatable, Sendable {
 
 /// Tells the Worker about the trip on the Lock Screen, and when it is over. A trip is right without it, so
 /// whatever goes wrong here is left at that.
-@MainActor
+@MainActor @Observable
 final class TripUpdates {
   typealias Send = (_ key: String, _ body: UpdateRequest) async throws -> Void
 
@@ -92,18 +93,20 @@ final class TripUpdates {
   private let wait: @Sendable () async -> Void
   private let now: () -> Double
 
-  private var activity: String?
-  private var key = ""
-  private var token: String?
-  private var trip: UpdatedTrip?
+  @ObservationIgnored private var activity: String?
+  @ObservationIgnored private var key = ""
+  @ObservationIgnored private var token: String?
+  @ObservationIgnored private var trip: UpdatedTrip?
   /// What the Worker has.
-  private var sent: (token: String, trip: UpdatedTrip)?
-  private var sending: Task<Void, Never>?
+  @ObservationIgnored private var sent: (token: String, trip: UpdatedTrip)?
+  @ObservationIgnored private var sending: Task<Void, Never>?
   /// The Worker said no to this trip, and would again.
-  private var refused = false
+  @ObservationIgnored private var refused = false
+  /// The Worker answered last that it doesn't send updates for this trip, so the card is only what the phone counts down.
+  private(set) var declined = false
   /// When the Worker first had this trip, or may have had it, in server time. It follows one for three hours (TRIP_SECONDS in
   /// worker/src/trip-push.ts), and would start over if it were sent again after that.
-  private var since: Double?
+  @ObservationIgnored private var since: Double?
   private static let longest = 10_800.0
 
   /// The key of the activity that the Worker has, so that it can still be ended after the app was closed.
@@ -152,6 +155,7 @@ final class TripUpdates {
     }
     endOver()
     (activity, token, trip, sent, refused) = (id, nil, nil, nil, false)
+    if declined { declined = false }
   }
 
   /// The system can change an activity's token at any time.
@@ -193,13 +197,15 @@ final class TripUpdates {
         if key == self.key {
           sent = (token, trip)
           keep(activity)
+          if declined { declined = false }
         }
       } catch let error as HTTPError where (400..<500).contains(error.status) && error.status != 429 {
-        if key == self.key { refused = true }
+        if key == self.key { (refused, declined) = (true, true) }
       } catch is SubscriptionNeeded {
-        if key == self.key { refused = true }
+        if key == self.key { (refused, declined) = (true, true) }
       } catch {
         failed = true
+        if error is HTTPError, key == self.key { declined = true }
         // The Worker may have the trip, with only its answer lost on the way.
         let unheard = (error as? HTTPError)?.status == 429 || (error as? URLError)?.code == .notConnectedToInternet
         if !unheard, activity == self.activity, since == nil {

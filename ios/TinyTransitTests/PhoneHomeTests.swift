@@ -58,6 +58,42 @@ struct PhoneHomeTests {
     #expect(stop.leave(shown)?.minutes == 2)
   }
 
+  @Test func aroundAnotherPlaceTheWalksAreTheRiders() throws {
+    let near = arrival("7", 7), next = arrival("7", 70), other = arrival("22", 90, to: "Marina"), yellow = arrival("Yellow", 8, to: "Antioch", direction: 0, mode: "bart")
+    let stop = CityPlanner.NearbyStop(name: "A", x: 0, y: 0, walk: 1, lines: [.init(leave: 7, times: [near, next]), .init(leave: 90, times: [other])])
+    let leaves = phoneLeaves([near, next, other, yellow], ready: [25.5, 25.5, 25.5, nil], at: stop, fresh: try fresh())
+    // The first is missed from there, the 22 is over an hour off, and nobody knows a way to the last.
+    #expect(leaves.map(\.arrival.id) == ["7-70"] && leaves.first?.minutes == 44)
+    let all = phoneStops([stop, stop], planned: [], leaves: leaves, walks: [65, nil], fresh: try fresh())
+    #expect(all.map(\.walk) == [65, nil] && all.map(\.spokenWalk) == [", 1 hour 5 minute walk", ""])
+    #expect(phoneStops([stop], planned: [], walks: [], fresh: try fresh()).map(\.walk) == [nil])
+    #expect(phoneStops([stop], planned: [], fresh: try fresh()).map(\.walk) == [1])
+    #expect([0, 12, 60, 65].map { walkTime($0) } == ["0 min", "12 min", "1 hr", "1 hr 5 min"])
+  }
+
+  private func row(_ times: [CityPlanner.Arrival]) throws -> PhoneRow { try #require(phoneRows(times, planned: [], fresh: try fresh(), limit: 2).first) }
+
+  @Test func aRiderFarAwayLeavesForALaterBus() throws {
+    let often = [2, 9, 16, 23, 30, 37, 44].map { arrival("38R", $0, to: "Transit Center") }, planned = [20, 50].map { arrival("7", $0, scheduled: true) }, next = clockAndHalf(now + 50 * 60)
+    let stop = CityPlanner.NearbyStop(name: "A", x: 0, y: 0, walk: 1, lines: [.init(leave: 2, times: Array(often.prefix(3)))])
+    let all = often + planned
+    func notes(_ fresh: PhoneFresh) throws -> [String] {
+      let leaves = phoneLeaves(all, ready: all.map { _ in 35 }, at: stop, fresh: fresh)
+      let shown = try #require(phoneStops([stop], planned: [planned], leaves: leaves, walks: [35], fresh: fresh).first)
+      return shown.rows.map { $0.note(shown.leave($0)) }
+    }
+    #expect(try notes(try fresh()) == ["Scheduled · \(next) · leave in 15 min", "Then 9 min, 37 min · leave in 2 min"])
+    // With old reports the timetable's still counts.
+    #expect(try notes(try fresh(age: 4000)) == ["Scheduled · \(next) · leave in 15 min", "No prediction"])
+    // Timetable times have no id, so each is told by when it is.
+    let three = [20, 50, 58].map { arrival("7", $0, scheduled: true) }
+    let last = try #require(phoneLeaves(three, ready: [52, 52, 52], at: stop, fresh: try fresh()).first)
+    #expect(try row(three).note(last) == "Scheduled · \(clockAndHalf(three[2].at)) · leave in 6 min")
+    #expect(try row([arrival("7", 7)] + three).note(last) == "\(clockTime(three[0].at)) scheduled, \(clockAndHalf(three[2].at)) · leave in 6 min")
+    #expect(try row(Array(three.suffix(1))).note(last) == "Scheduled · leave in 6 min")
+    #expect(try row(three).spokenTimes(last).hasSuffix("leave in 6 minutes for the one scheduled at \(clockAndHalf(three[2].at))"))
+  }
+
   @Test func aScheduledTimeIsAClockNeverMinutes() throws {
     let rows = phoneRows([arrival("7", 19)], planned: [arrival("7", 34, scheduled: true)], fresh: try fresh())
     #expect(rows.first?.note == "\(clockTime(now + 34 * 60)) scheduled")
@@ -218,6 +254,60 @@ struct PhoneHomeTests {
     next = opened
     next.resize(CGSize(width: 844, height: 390))
     #expect(!next.hasRoom(of: opened))
+  }
+
+  @Test func aPullTakesTheSheetToTheNextHeight() {
+    let snaps = SheetSnaps(peek: 110, half: 440, full: 760)
+    // Less than that is a slip of the finger.
+    #expect(settle(.half, pulled: 30, velocity: 0, snaps) == .half)
+    #expect(settle(.half, pulled: 40, velocity: 0, snaps) == .peek && settle(.half, pulled: -40, velocity: 0, snaps) == .full)
+    #expect(settle(.peek, pulled: -40, velocity: 0, snaps) == .half && settle(.full, pulled: 40, velocity: 0, snaps) == .half)
+    // A long one goes past the height between.
+    #expect(settle(.full, pulled: 600, velocity: 0, snaps) == .peek && settle(.peek, pulled: -600, velocity: 0, snaps) == .full)
+    #expect(settle(.half, pulled: 60, velocity: -2, snaps) == .peek)
+    // Flicked back, it stays.
+    #expect(settle(.half, pulled: 60, velocity: 2, snaps) == .half)
+    #expect(settle(.peek, pulled: 40, velocity: -1, snaps) == .peek && settle(.full, pulled: -40, velocity: 1, snaps) == .full)
+    // An open stop has one height and the strip.
+    let stop = SheetSnaps(peek: 110, half: 440, full: 440)
+    #expect(settle(.half, pulled: 40, velocity: 0, stop) == .peek && settle(.peek, pulled: -300, velocity: 0, stop) == .half)
+  }
+
+  @Test func aLoweredSheetGivesTheMapItsRoom() {
+    for size in [size, CGSize(width: 375, height: 667), CGSize(width: 430, height: 932), CGSize(width: 820, height: 1180)] {
+      let layout = PhoneLayout(screen: size, safeTop: size.height < 700 ? 20 : 59), low = layout.lowered(layout.map, over: 110), end = size.height - 110
+      #expect(low != layout.map && low.isSame(as: layout.map))
+      if size.width <= 500 { #expect(!low.isSame(as: layout.tripMap(over: 400))) }
+      // At the whole city, where it opens without a rider, a little closer, and around a rider, the sheet goes down and up
+      // and the map is where it was. In between it only moves to keep its end at the sheet.
+      for scale in [0, -1, 0.6, 3] {
+        var camera = CityCamera()
+        camera.resize(size)
+        camera.open(layout.map, at: nil, in: layout.uncovered(over: layout.home))
+        if scale == 0 { camera.fit() } else if scale > 0 { camera.zoom(scale / camera.scale) }
+        let was = camera.screen(743, 540)
+        camera.keepCover(low)
+        let lowered = camera.screen(743, 540)
+        if size.width < 400, size.height > 700 || scale != 0.6 { #expect(abs(lowered.y - was.y) < 0.01) }
+        camera.keepCover(layout.map)
+        let back = camera.screen(743, 540)
+        #expect(abs(lowered.x - was.x) < 0.01 && lowered.y > was.y - 0.01 && abs(back.x - was.x) < 0.01 && abs(back.y - was.y) < 0.01, "\(size) \(scale)")
+      }
+      // Closer in, the art's end stays at the strip or under it.
+      var near = CityCamera()
+      near.resize(size)
+      near.open(layout.map, at: .init(x: 743, y: 540), in: layout.uncovered(over: layout.home))
+      near.keepCover(low)
+      near.pan(CGPoint(x: 0, y: -10000))
+      #expect(abs(near.screen(743, CityCamera.extent.height).y - end) < 1)
+    }
+  }
+
+  @Test func aListScrollsInItsTallestSheet() {
+    #expect(SheetSnaps(peek: 110, half: 440, full: 760).grows(at: .half) && !SheetSnaps(peek: 110, half: 440, full: 760).grows(at: .full))
+    // A small phone's home with a commute is as tall as it gets, and so is an open stop.
+    let small = SheetSnaps(peek: 110, half: 436, full: 436)
+    #expect(!small.grows(at: .half) && small.grows(at: .peek))
   }
 
   @Test func aStopClosedOrOpenedByOtherSheetsIsFollowed() {

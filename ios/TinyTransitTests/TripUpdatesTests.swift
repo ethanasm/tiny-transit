@@ -55,10 +55,11 @@ struct TripUpdatesTests {
     return UpdatedTrip(trip: .init(legs: [walk, ride] + (home == nil ? [] : [last]), minutes: 10, walking: 3, live: true), progress: progress, clock: clock, styles: [:])
   }
 
-  @Test func areNotAvailableYet() {
-    #expect(!ActivityPush.available)
-    let updates = TripUpdates(access: Access(api: AccountAPI(baseURL: URL(string: "https://example.test")!), shop: SampleShop()), defaults: defaults())
-    #expect(!updates.enabled && updates.pushType == nil)
+  @Test func askForATokenOnlyWithTheRidersYes() {
+    for yes in [false, true] {
+      let updates = TripUpdates(access: Access(api: AccountAPI(baseURL: URL(string: "https://example.test")!), shop: SampleShop()), defaults: defaults(on: yes))
+      #expect(updates.enabled == yes && (updates.pushType != nil) == yes)
+    }
   }
 
   @Test func sendNothingUntilTheRiderWantsThem() async {
@@ -171,6 +172,32 @@ struct TripUpdatesTests {
     #expect(worker.puts.count == 3)
   }
 
+  /// So that the trip doesn't say that updates are on.
+  @Test func sayWhenTheWorkerSendsNone() async {
+    let worker = Worker()
+    let updates = worker.updates(defaults())
+    worker.errors = [HTTPError(status: 503)]
+    var during = false
+    worker.waited = { during = updates.declined }
+    updates.track("a")
+    updates.received(Data([1]), for: "a")
+    updates.follow(trip())
+    await worker.settle()
+    #expect(during && !updates.declined && worker.puts.count == 2)
+    worker.errors = [HTTPError(status: 404)]
+    updates.follow(trip(vehicle: "muni:2"))
+    await worker.settle()
+    #expect(updates.declined)
+    updates.track("b")
+    #expect(!updates.declined)
+    worker.waited = { during = updates.declined }
+    worker.errors = [URLError(.notConnectedToInternet)]
+    updates.received(Data([1]), for: "b")
+    updates.follow(trip())
+    await worker.settle()
+    #expect(!during && !updates.declined)
+  }
+
   @Test func endWithTheTripEvenIfTheAppWasClosedMeanwhile() async {
     let worker = Worker()
     let defaults = defaults()
@@ -234,5 +261,11 @@ struct TripUpdatesTests {
 
   @Test func leaveOutTripsByBus() {
     #expect(trip(mode: "bus") == nil && trip() != nil)
+    let bus = CityPlanner.Leg(kind: "ride", from: "A", to: "B", line: "22", mode: "bus", destination: "C", vehicleId: "bus:1", path: [], minutes: 5, stops: 2, wait: 0, metres: 0)
+    var train = bus
+    train.mode = "metro"
+    #expect(UpdatedTrip.covers(.init(legs: [train], minutes: 5, walking: 0, live: true)))
+    #expect(!UpdatedTrip.covers(.init(legs: [train, bus], minutes: 10, walking: 0, live: true)))
+    #expect(!UpdatedTrip.covers(.init(legs: [], minutes: 0, walking: 0, live: true)))
   }
 }

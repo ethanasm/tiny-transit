@@ -53,6 +53,7 @@ struct PublicService: Decodable, Sendable, Equatable {
       }
       let tripId, line, serviceDay: String
       var direction: Int? = nil
+      /// The one that skips them, if it is on its way.
       var vehicle: String? = nil
       let stops: [Stop]
     }

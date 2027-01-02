@@ -65,7 +65,7 @@ struct PhoneTripSheet: View {
   private var old: Bool { lost || (tried == .waiting && journey.feed == .waiting) }
 
   var body: some View {
-    PhoneSheet(form: form, onTop: !covered, top: safe.top, height: height, range: nil, dragged: { if !$0 { back() } }, hints: true) {
+    PhoneSheet(form: form, onTop: !covered, top: safe.top, height: height, range: nil, dragged: { _ in }, lowers: true, hints: true) {
       header.modifier(OneColumn(on: form == .tall))
         .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { head = $0 }
     } content: {
@@ -452,14 +452,20 @@ struct PhoneAction: View {
   enum Kind { case main, soft, grave }
   let words: String
   let kind: Kind
+  let symbol: String?
   let id: String
   let action: () -> Void
 
-  init(_ words: String, kind: Kind = .main, id: String, action: @escaping () -> Void) { (self.words, self.kind, self.id, self.action) = (words, kind, id, action) }
+  init(_ words: String, kind: Kind = .main, symbol: String? = nil, id: String, action: @escaping () -> Void) {
+    (self.words, self.kind, self.symbol, self.id, self.action) = (words, kind, symbol, id, action)
+  }
 
   var body: some View {
     Button(action: action) {
-      Text(words).phoneType(16.6, .bold, tight: 0.018).multilineTextAlignment(.center)
+      HStack(spacing: 9) {
+        Text(words).phoneType(16.6, .bold, tight: 0.018).multilineTextAlignment(.center)
+        if let symbol { Image(systemName: symbol).phoneType(15, .bold).accessibilityHidden(true) }
+      }
         .padding(14)
         .frame(maxWidth: .infinity, minHeight: kind == .main ? 54 : 52)
         .foregroundStyle(kind == .main ? PhoneTheme.onAction : kind == .soft ? PhoneTheme.action : PhoneTheme.danger)
@@ -569,7 +575,7 @@ struct PhoneTripChanges: ViewModifier {
           Button("Stop trip", role: .destructive) { answer(alert, true) }
           Button("Cancel", role: .cancel) { answer(alert, false) }
         case .replace:
-          Button("Plan another trip", role: .destructive) { answer(alert, true) }
+          Button(journey.replacing?.trip == nil ? "Plan another trip" : "Start this trip", role: .destructive) { answer(alert, true) }
           Button("Cancel", role: .cancel) { answer(alert, false) }
         }
       } message: { alert in

@@ -14,9 +14,10 @@ struct TinyTransitApp: App {
           // They may have paid on the website since.
           if phase == .active { Task { await model.access.recheck() } }
         }
-        .onChange(of: model.showsPaywall) { _, _ in
+        .onChange(of: [model.showsPaywall, model.guest]) { _, _ in
           if phase == .active { model.start() }
         }
+        .task(id: phase == .active && model.access.locked) { if phase == .active { await model.askFreeMap() } }
     }
   }
 }

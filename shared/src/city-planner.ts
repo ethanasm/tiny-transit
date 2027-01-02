@@ -117,6 +117,7 @@ export { marketLine } from "./market-line";
 export { nextStops, type NextStop } from "./city-next";
 export { follow } from "./city-trip";
 export { nearby, NEARBY, type NearbyLine, type NearbyStop } from "./city-nearby";
+export { reach, type Reach } from "./city-reach";
 export { commuteEnd, commuteNow, type CommuteNow, commutePlace, type Confidence, type Way } from "./city-commute";
 export { commuteStop } from "./commute-stop";
 export { type Commute, type CommuteEnd, type CommuteProblem, leaveAfter, minuteOf, nearestFirst, putCommute, readCommutes, removeCommute, reverseCommute, type Saved } from "./commutes";

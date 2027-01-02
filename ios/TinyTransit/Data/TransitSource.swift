@@ -28,7 +28,7 @@ struct LiveSource: TransitSource {
   func url(_ endpoint: String, buses: String = "1") -> URL {
     let url = baseURL.appending(path: "api").appending(path: endpoint)
     // Keep the original rail-only response compatible with older clients.
-    return endpoint == "sf-vehicles" ? url.appending(queryItems: [URLQueryItem(name: "buses", value: buses)]) : url
+    return endpoint.hasSuffix("sf-vehicles") ? url.appending(queryItems: [URLQueryItem(name: "buses", value: buses)]) : url
   }
 
   private func get<T: Decodable>(_ endpoint: String, as type: T.Type, buses: String = "1") async throws -> T {
@@ -57,6 +57,8 @@ struct LiveSource: TransitSource {
   }
 
   func loadCityVehicles() async throws -> CitySnapshot { try await get("sf-vehicles", as: CitySnapshot.self) }
+  /// Where vehicles are, without times, for the free map. Refused like the rest while that is closed.
+  func loadPublicVehicles() async throws -> CitySnapshot { try await get("public/sf-vehicles", as: CitySnapshot.self) }
   func loadService() async throws -> PublicService { try await get("public/service", as: PublicService.self) }
   func loadTrains() async throws -> BartTrains { try await get("bart-trains", as: BartTrains.self) }
   func loadSpacing() async throws -> MuniSpacing { try await get("muni-spacing", as: MuniSpacing.self) }

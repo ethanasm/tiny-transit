@@ -238,12 +238,11 @@ predictions where a vehicle carries them (`stops` and `next` in
 and known destinations. Trains have no service calendar.
 
 `journeys` (`shared/src/city-journeys.ts`) also plans with Muni's buses and one
-change, and `follow` keeps such a trip up to date once it has started. Only the
-website's new home asks for either. A bus too far ahead to be
+change, and `follow` keeps such a trip up to date once it has started. The new
+home asks for both, on the website and the iPhone. A bus too far ahead to be
 predicted comes from `shared/data/city-timetable.json`. The iPhone app has a copy,
-which it only loads for the phone's new home:
-`timetabled` (`shared/src/stop-timetable.ts`) lists a stop's buses after the last live
-one. Rebuild it
+which it only loads for the new home: `timetabled`
+(`shared/src/stop-timetable.ts`) lists a stop's buses after the last live one. Rebuild it
 from the same 511 file whenever `bus.json` or Muni's schedule changes, after
 `muni-stops.py`. A line whose stops changed is left out until it is, a test fails,
 and past the last day of the schedule there are no timetable buses at all. It

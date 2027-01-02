@@ -71,9 +71,11 @@ final class CityJourney {
   private(set) var restoredAt: Double?
   private var wasLost = false
   /// What the rider asked for with this trip still under way.
-  var replacing: (pair: Pair, riding: String?, commute: Commute?)?
+  var replacing: (pair: Pair, riding: String?, commute: Commute?, trip: Trip?)?
   /// Counts those, as the next one can come before the map has shown the question.
   private(set) var replacements = 0
+  /// The trip that the rider is planning, beside one that is under way.
+  let planning = PhonePlanning()
   private let defaults: UserDefaults
 
   init(defaults: UserDefaults = .standard) { self.defaults = defaults }
@@ -134,13 +136,26 @@ final class CityJourney {
   /// Another trip takes the place of the one under way only once the rider has said so.
   func ask(_ pair: Pair, riding: String? = nil, commute: Commute? = nil) {
     guard asks, phase == .active else { return plan(pair, riding: riding, commute: commute) }
-    replacing = (pair, riding, commute ?? (wanted?.city == pair.to ? wantedBy : nil))
+    replacing = (pair, riding, commute ?? (wanted?.city == pair.to ? wantedBy : nil), nil)
     replacements += 1
   }
 
   /// Gives up the trips on screen. One that goes on behind the map is still the rider's.
   func close() {
     if !aside { plan(nil) }
+  }
+
+  /// A planned trip takes its place the same way.
+  func replace(by trip: Trip, _ pair: Pair) {
+    replacing = (pair, nil, nil, trip)
+    replacements += 1
+  }
+
+  /// A planned trip begins, in place of the one in hand.
+  func begin(_ trip: Trip, _ pair: Pair, now: Double) {
+    take(trip, on: pair)
+    estimatedAt = now
+    phase = .active
   }
 
   private func keep() {
@@ -229,11 +244,14 @@ final class CityJourney {
   /// What is coming at each of them on lines that only its timetable had.
   private(set) var nearbyMore: [[CityPlanner.Arrival]] = []
   private(set) var boardPlanned: [CityPlanner.Arrival] = []
-  /// When to set off for the lines of `nearby`. None for a place that the rider only looks at.
+  /// The rider's walk to each of them when they are around another place. Nil when they are the rider's own.
+  private(set) var nearbyWalks: [Int?]?
+  /// When to set off for the lines of `nearby`, from where the rider is.
   private(set) var nearbyLeaves: [PhoneRow.Leave] = []
 
   func useTimetable() async {
     try? await planner.setTimetable()
+    try? await planner.setRailTimetable()
     timetable = true
   }
 
@@ -343,10 +361,31 @@ final class CityJourney {
       let board = ways.isEmpty ? nil : try? await planner.board(here, vehicles: vehicles, now: now, hidden: hidden)
       more.append(board?.arrivals.filter { ways.contains(wayID($0)) && !endsHere($0.destination, stop: stop.name) } ?? [])
     }
-    let leaves = !departures || looking != nil ? [] : (try? await planner.nearby(here, vehicles: vehicles, now: now, hidden: hidden)) ?? []
+    var leaves: [PhoneRow.Leave] = [], walks: [Int?]?
+    if departures, looking == nil {
+      let own = (try? await planner.nearby(here, vehicles: vehicles, now: now, hidden: hidden)) ?? []
+      leaves = own.flatMap { stop in stop.lines.compactMap { PhoneRow.Leave($0, at: stop) } }
+    } else if departures {
+      walks = []
+    }
+    if departures, looking != nil, let rider = location.current ?? location.place {
+      let fresh = PhoneFresh(vehicles, now: now, answered: reportedAt, stale: stale)
+      var around: [(stop: CityPlanner.NearbyStop, arrivals: [CityPlanner.Arrival])] = []
+      for (i, stop) in (next ?? []).enumerated() {
+        // The list has the next few of each line, which are often gone by the time that the rider is there.
+        let here = CityRail.Stop(name: stop.name, x: stop.x, y: stop.y, lines: [])
+        let board = (try? await planner.board(here, vehicles: vehicles, now: now, hidden: hidden))?.arrivals ?? []
+        let live = (stop.lines.flatMap(\.times) + board).filter { !endsHere($0.destination, stop: stop.name) }
+        around.append((stop, live + (planned.indices.contains(i) ? planned[i] : [])))
+      }
+      let reach = (try? await planner.reach(from: rider, to: around)) ?? []
+      walks = reach.map(\.walk)
+      leaves = zip(around, reach).flatMap { phoneLeaves($0.arrivals, ready: $1.ready, at: $0.stop, fresh: fresh) }
+    }
     guard !Task.isCancelled, hidden == hiddenAgencies, looking == look.place else { return }
     nearby = next ?? []
-    nearbyLeaves = leaves.flatMap { stop in stop.lines.compactMap { PhoneRow.Leave($0, at: stop) } }
+    nearbyLeaves = leaves
+    nearbyWalks = walks
     nearbyDepartures = departures
     nearbyFrom = from
     nearbyPlanned = planned
@@ -360,6 +399,7 @@ final class CityJourney {
     nearbyPlanned = []
     nearbyMore = []
     nearbyLeaves = []
+    nearbyWalks = nil
     look = CityLook()
   }
 
@@ -584,6 +624,8 @@ final class CityJourney {
     progress = TripProgress()
     (off, aside, changes, calledOff, restoredAt, wasLost) = (false, false, [:], [], nil, false)
     KeptTrip.forget(defaults)
+    // A commute, or a trip from elsewhere, takes the place of the one being planned.
+    if next != nil { planning.close() }
     pair = next
     phase = next == nil ? .browse : .choices
     loading = next != nil
@@ -802,6 +844,8 @@ final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
     guard active else { return }
     switch manager.authorizationStatus {
     case .authorizedAlways, .authorizedWhenInUse:
+      // What was said while location was off is over.
+      if fix == nil, !unfound { message = nil }
       manager.startUpdatingLocation()
     case .notDetermined: forgetFailure()
     default:

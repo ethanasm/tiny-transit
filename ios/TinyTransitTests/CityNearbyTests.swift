@@ -25,6 +25,16 @@ struct CityNearbyTests {
     #expect(!look.isSettled(at: .init(x: 830, y: 500)))
   }
 
+  @Test func thePlannerHasTheRidersWalkToAListElsewhere() async throws {
+    let rail = try JSONDecoder().decode(CityRail.self, from: Repo.data("web/public/sf/rail.json"))
+    let powell = try #require(rail.stops.first { $0.name == "Powell" })
+    let stop = CityPlanner.NearbyStop(name: powell.name, x: powell.x, y: powell.y, walk: 0, lines: [])
+    let found = try await CityPlanner().reach(from: .init(name: "Here", detail: "", x: 400, y: 600), to: [(stop, [arrival(5, mode: "bart"), arrival(5, mode: "none")]), (stop, [])])
+    let walk = try #require(found.first?.walk), ready = try #require(found.first?.ready.first ?? nil)
+    #expect(walk > 30 && ready >= Double(walk))
+    #expect(found.last == .init(walk: nil, ready: []))
+  }
+
   private func arrival(_ minutes: Int, mode: String = "metro", predicted: Bool = true) -> CityPlanner.Arrival {
     .init(id: "\(minutes)", line: mode == "bart" ? "Yellow" : "M", mode: mode, destination: "Embarcadero Station",
           minutes: minutes, direction: 0, at: Double(minutes) * 60, predicted: predicted)

@@ -26,6 +26,9 @@ struct SheetSnaps: Sendable, Hashable {
     case .full: full
     }
   }
+
+  /// A drag on the list makes the sheet taller first. At its tallest, which can be its usual height too, the list scrolls.
+  func grows(at s: Snap) -> Bool { height(s) < full - 1 }
 }
 
 /// The snap to settle at after a drag: the nearest, or the next one in the direction of a quick
@@ -36,6 +39,15 @@ func settle(_ h: Double, velocity: Double, _ snaps: SheetSnaps) -> Snap {
   if abs(velocity) < 0.45 { return nearest }
   if velocity > 0 { return order.first { snaps.height($0) > h + 4 } ?? .full }
   return order.reversed().first { snaps.height($0) < h - 4 } ?? .peek
+}
+
+/// The height that a drag of `pulled` points down leaves a sheet at. A short one is enough for the next height, a long one
+/// goes on to the nearest, and a flick back takes it back.
+func settle(_ now: Snap, pulled: Double, velocity: Double, _ snaps: SheetSnaps) -> Snap {
+  guard abs(pulled) >= 35 else { return now }
+  let near = settle(snaps.height(now) - pulled, velocity: velocity, snaps)
+  guard near == now, abs(velocity) < 0.45 || velocity * pulled < 0 else { return near }
+  return pulled > 0 ? now.previous(in: snaps) : now.next(in: snaps)
 }
 
 /// What the sheet holds, which decides the height it opens at.

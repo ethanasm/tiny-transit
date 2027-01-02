@@ -263,6 +263,8 @@ struct CitySnapshot: Decodable, Sendable {
   let stale: Snapshot.Stale?
   /// Muni's buses that won't run, for the timetable. Nil when there are none.
   let cancelled: Cancelled?
+  /// Unix seconds. Only the free map's data has it.
+  let generatedAt: Double?
 
   struct Cancelled: Codable, Sendable, Equatable {
     struct Trip: Codable, Sendable, Equatable {
@@ -274,7 +276,7 @@ struct CitySnapshot: Decodable, Sendable {
     let trips: [Trip]
   }
 
-  private enum CodingKeys: String, CodingKey { case vehicles, upcoming, stale, cancelled }
+  private enum CodingKeys: String, CodingKey { case vehicles, upcoming, stale, cancelled, generatedAt }
 
   init(from decoder: any Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -282,6 +284,7 @@ struct CitySnapshot: Decodable, Sendable {
     upcoming = (try? c.decode(Readable<Upcoming>.self, forKey: .upcoming).elements) ?? []
     stale = try? c.decode(Snapshot.Stale.self, forKey: .stale)
     cancelled = try? c.decode(Cancelled.self, forKey: .cancelled)
+    generatedAt = try? c.decode(Double.self, forKey: .generatedAt)
   }
 }
 
@@ -294,6 +297,15 @@ struct CityCover: Equatable, Sendable {
   let window: CGSize
   /// The art is taller than the area, which it only has to fill. It can go up until its bottom edge is at the area's.
   var slides = false
+  /// Where the map ends while the sheet under the area is pulled down. Nothing else changes with it, so that the map stays where it is.
+  var lowered: Double?
+
+  /// The same map with the sheet pulled down or not.
+  func isSame(as other: CityCover) -> Bool {
+    var next = self
+    next.lowered = other.lowered
+    return next == other
+  }
 }
 
 struct CityCamera: Equatable {
@@ -332,6 +344,9 @@ struct CityCamera: Equatable {
   var showBusRoutes: Bool { scale >= 9 }
   private var initial = true
   private var focusArea: CGRect?
+  /// Where pulling the sheet down found the map, and where it left it.
+  private struct Lowering: Equatable { let before, after: CGPoint; let scale: Double }
+  private var lowering: Lowering?
   private(set) var size = CGSize.zero
   private(set) var centre = CGPoint(x: visible.width / 2, y: visible.height / 2)
   private(set) var scale = 1.0
@@ -354,6 +369,7 @@ struct CityCamera: Equatable {
 
   /// Show the whole city over the phone's list, or let the map go back to how the others work.
   mutating func cover(_ next: CityCover?) {
+    lowering = nil
     guard let next else {
       cover = nil
       return constrain()
@@ -370,6 +386,16 @@ struct CityCamera: Equatable {
   /// The list takes another part of the window. The map stays where it was, or the whole city stays whole.
   mutating func keepCover(_ next: CityCover) {
     guard cover != next else { return }
+    if let cover, cover.isSame(as: next) {
+      self.cover = next
+      // Where the map was at its end, its end goes down with the sheet, and back up if the rider left it there.
+      if next.lowered == nil, let back = lowering, back.after == centre, back.scale == scale { centre = back.before }
+      var before = centre
+      if let back = lowering, back.after == centre, back.scale == scale { before = back.before }
+      constrain()
+      lowering = next.lowered == nil ? nil : Lowering(before: before, after: centre, scale: scale)
+      return
+    }
     if cover == nil || scale <= least * 1.001 { return cover(next) }
     cover = next
     constrain()
@@ -514,7 +540,12 @@ struct CityCamera: Equatable {
       let left = min(0, max(size.width - Self.extent.width * scale, size.width / 2 - centre.x * scale))
       let whole = cover.area.minY + Self.extent.height * least
       // Little by little as it zooms out, so that the map doesn't jump where it ends.
-      let end = whole - max(0, whole - cover.area.maxY) * (cover.slides ? 1 : min(1, (scale / least - 1) / 0.4))
+      var end = whole - max(0, whole - cover.area.maxY) * (cover.slides ? 1 : min(1, (scale / least - 1) / 0.4))
+      // Down to a lowered sheet, likewise, once the art is tall enough for that.
+      if let low = cover.lowered, low > end {
+        let room = low - cover.area.minY
+        end += (low - end) * min(1, max(0, (Self.extent.height * scale / room - 1) / 0.25))
+      }
       let top = min(cover.area.minY, max(end - Self.extent.height * scale, size.height / 2 - centre.y * scale))
       centre = CGPoint(x: (size.width / 2 - left) / scale, y: (size.height / 2 - top) / scale)
       return

@@ -50,6 +50,9 @@ final class TransitStore {
   var serverNow: Double { clock.now() }
   var hasSnapshot: Bool { snapshot.generatedAt > 0 }
 
+  /// The free map has no snapshots to set the clock by.
+  func heard(_ generatedAt: Double) { clock.sync(generatedAt) }
+
   /// Loads static data unless it is loaded; falls back to the bundled copy when the server has none
   /// or is slow, so that a weak signal doesn't leave the map blank.
   func loadStatic() async {

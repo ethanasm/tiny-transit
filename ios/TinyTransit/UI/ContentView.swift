@@ -44,17 +44,19 @@ struct ContentView: View {
       let safe = geo.safeAreaInsets
       let screen = CGSize(width: geo.size.width + safe.leading + safe.trailing, height: geo.size.height + safe.top + safe.bottom)
       let home = PhoneLayout(screen: screen, safeTop: safe.top)
-      let book = BookLayout.read(geo) ?? (allSF && model.fixture == nil && AppConfig.phoneHome(old: oldHome) && home.form == .side ? BookLayout(page: home.page) : nil)
+      // The free map has no page beside it but its own.
+      let phoneHome = model.guest || (allSF && model.fixture == nil && AppConfig.phoneHome(old: oldHome))
+      let book = (model.guest ? nil : BookLayout.read(geo)) ?? (phoneHome && home.form == .side ? BookLayout(page: home.page) : nil)
       let layout = ChromeLayout(screen: screen, safe: .init(leading: safe.leading, trailing: safe.trailing), book: book)
       ZStack(alignment: .topLeading) {
         if model.showsPaywall {
           PaywallView(access: model.access, screen: screen, safe: safe, night: night)
-        } else if allSF {
+        } else if allSF || model.guest {
           AllSFView(state: city, journey: journey, screen: screen, safe: safe, store: model.store, fixture: model.fixture, night: night,
                     hiddenAgencies: model.hiddenAgencies, activities: model.activities, share: model.share, book: book, layout: layout,
                     recents: model.recents, desk: desk, clearRecents: model.clearRecents, billing: model.access.billing, go: goCity, menu: { showMenu = true },
                     account: { showAccount = true }, credits: { showCredits = true }, showServices: showServices,
-                    widgets: model.access.widgets, choosingWidget: $showWidget)
+                    guest: model.guest, closed: { model.freeMapOpen = false }, widgets: model.access.widgets, choosingWidget: $showWidget)
         } else {
           marketStreet(SheetFrame(screen: screen, safe: safe, layout: layout, notes: noteHeight), night: night)
         }
@@ -78,7 +80,7 @@ struct ContentView: View {
     // From the widget. A trip under way stays, as its stop is what matters now.
     .onOpenURL { url in
       let stop = model.access.widgets.stop(for: url)
-      guard stop != nil || url == WidgetStop.setup, journey.phase != .active, model.followed == nil else { return }
+      guard stop != nil || (url == WidgetStop.setup && !model.guest), journey.phase != .active, model.followed == nil else { return }
       (showMenu, showAccount, showCredits, showWidget, journey.picker) = (false, false, false, false, nil)
       city.widgetTaps += 1
       allSF = true
@@ -92,6 +94,10 @@ struct ContentView: View {
       }
       city.requestedWidget = stop
       city.requested = .init(name: stop.name, detail: "", x: stop.x, y: stop.y)
+    }
+    // The free map is All SF's, and what is open on it stays once they subscribe.
+    .onChange(of: model.guest, initial: true) { _, guest in
+      if guest { allSF = true }
     }
     // Another All SF trip, or none, ends the last one's Live Activity.
     .onChange(of: journey.id) { old, _ in
@@ -110,6 +116,7 @@ struct ContentView: View {
       journey.wanted = nil
       journey.picker = nil
       journey.plan(nil)
+      journey.planning.close()
       journey.forgetNearby()
       journey.commutes.clear()
     }
@@ -125,6 +132,7 @@ struct ContentView: View {
 
   private func searchClosed() {
     journey.wanted = nil
+    journey.planning.choosing = false
     if !allSF { journey.location.setActive(false) }
   }
 
@@ -136,6 +144,9 @@ struct ContentView: View {
   }
 
   private func planCity(_ pair: CityJourney.Pair) {
+    guard !model.guest else { return }
+    // The phone's planning has the search only for its ends.
+    if allSF, journey.planning.choosing { return journey.planning.set(from: pair.from, to: pair.to) }
     city.clearSelection()
     city.modeFilter = nil
     journey.ask(pair)
