@@ -350,11 +350,21 @@ final class CityJourney {
       let own = (try? await planner.nearby(here, vehicles: vehicles, now: now, hidden: hidden)) ?? []
       leaves = own.flatMap { stop in stop.lines.compactMap { PhoneRow.Leave($0, at: stop) } }
     } else if departures {
-      let around = (next ?? []).enumerated().map { i, stop in (stop: stop, live: stop.lines.flatMap(\.times) + (more.indices.contains(i) ? more[i] : []), planned: planned.indices.contains(i) ? planned[i] : []) }
-      var reach: [CityPlanner.Reach] = []
-      if let rider = location.current ?? location.place { reach = (try? await planner.reach(from: rider, to: around.map { ($0.stop, $0.live + $0.planned) })) ?? [] }
+      walks = []
+    }
+    if departures, looking != nil, let rider = location.current ?? location.place {
+      let fresh = PhoneFresh(vehicles, now: now, answered: reportedAt, stale: stale)
+      var around: [(stop: CityPlanner.NearbyStop, arrivals: [CityPlanner.Arrival])] = []
+      for (i, stop) in (next ?? []).enumerated() {
+        // The list has the next few of each line, which are often gone by the time that the rider is there.
+        let here = CityRail.Stop(name: stop.name, x: stop.x, y: stop.y, lines: [])
+        let board = (try? await planner.board(here, vehicles: vehicles, now: now, hidden: hidden))?.arrivals ?? []
+        let live = (stop.lines.flatMap(\.times) + board).filter { ($0.scheduled == true || fresh.isFresh($0.line)) && !endsHere($0.destination, stop: stop.name) }
+        around.append((stop, live + (planned.indices.contains(i) ? planned[i] : [])))
+      }
+      let reach = (try? await planner.reach(from: rider, to: around)) ?? []
       walks = reach.map(\.walk)
-      leaves = zip(around, reach).flatMap { phoneLeaves($0.live, ready: $1.ready, at: $0.stop, now: now) }
+      leaves = zip(around, reach).flatMap { phoneLeaves($0.arrivals, ready: $1.ready, at: $0.stop, now: now) }
     }
     guard !Task.isCancelled, hidden == hiddenAgencies, looking == look.place else { return }
     nearby = next ?? []

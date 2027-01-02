@@ -71,6 +71,19 @@ struct PhoneHomeTests {
     #expect([0, 12, 60, 65].map { walkTime($0) } == ["0 min", "12 min", "1 hr", "1 hr 5 min"])
   }
 
+  @Test func aRiderFarAwayLeavesForALaterBus() throws {
+    let often = [2, 9, 16, 23, 30, 37, 44].map { arrival("38R", $0, to: "Transit Center") }, planned = [arrival("7", 20, scheduled: true), arrival("7", 50, scheduled: true)]
+    let stop = CityPlanner.NearbyStop(name: "A", x: 0, y: 0, walk: 1, lines: [.init(leave: 2, times: Array(often.prefix(3)))])
+    let all = often + planned, leaves = phoneLeaves(all, ready: all.map { _ in 35 }, at: stop, now: now)
+    func notes(_ fresh: PhoneFresh) throws -> [String] {
+      let shown = try #require(phoneStops([stop], planned: [planned], leaves: leaves, walks: [35], fresh: fresh).first)
+      return shown.rows.map { $0.note(shown.leave($0)) }
+    }
+    #expect(try notes(try fresh()) == ["Scheduled · leave in 15 min", "Then 9 min, 37 min · leave in 2 min"])
+    // With old reports the timetable's still counts.
+    #expect(try notes(try fresh(age: 4000)) == ["Scheduled · leave in 15 min", "No prediction"])
+  }
+
   @Test func lateBusesMakeWayForSoonerOnes() throws {
     func stop(_ name: String, _ lines: [CityPlanner.Arrival]) -> CityPlanner.NearbyStop { .init(name: name, x: 0, y: 0, walk: 1, lines: lines.map { .init(leave: 0, times: [$0]) }) }
     let owl = arrival("NOWL", 83, scheduled: true), soon = arrival("91", 50, scheduled: true)

@@ -282,7 +282,7 @@ func phoneStops(_ stops: [CityPlanner.NearbyStop], planned: [[CityPlanner.Arriva
     let rows = phoneRows(stop.lines.flatMap(\.times) + more, planned: here, fresh: fresh, elsewhere: shown, limit: 2)
     shown.formUnion(here.map(wayID))
     // Only for times that are still shown, and for the walk to this stop.
-    return PhoneStop(stop: stop, rows: rows, walk: walks.map { $0.indices.contains(i) ? $0[i] : nil } ?? stop.walk, leaves: leaves.filter { fresh.isFresh($0.arrival.line) && hypot($0.stop.x - stop.x, $0.stop.y - stop.y) < 10 })
+    return PhoneStop(stop: stop, rows: rows, walk: walks.map { $0.indices.contains(i) ? $0[i] : nil } ?? stop.walk, leaves: leaves.filter { ($0.arrival.scheduled == true || fresh.isFresh($0.arrival.line)) && hypot($0.stop.x - stop.x, $0.stop.y - stop.y) < 10 })
   }
   func isSoon(_ row: PhoneRow) -> Bool { row.times.first.map { $0.at - fresh.now <= 3600 } ?? false }
   guard all.contains(where: { $0.rows.contains(where: isSoon) }) else { return all }
