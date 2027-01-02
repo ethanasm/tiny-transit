@@ -143,13 +143,19 @@ final class Shots: XCTestCase {
     server("up"); start(["-home", "phone"])
     tap("phone-row"); shot("ends-before"); say("before: \(one("phone-sheet").exists)")
     server("locked"); sleep(25); shot("ends-after"); say("after: \(title()) pin \(one("phone-pin").exists)"); XCTAssertTrue(one("free-title").exists && title() != "Explore San Francisco")
+    drag(); drag(); shot("ends-moved")
     tap("locate"); sleep(3); shot("ends-locate")
     server("open"); start([]); server("up")
+  }
+  /// The map, from well above any sheet and left of its buttons. A swipe on the app itself lands on the sheet.
+  func drag() {
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.3)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.3)))
+    sleep(2)
   }
   /// The location button goes from a point chosen by hand to the rider.
   func testF11Located() {
     start()
-    tap("phone-search"); tap("free-choice", "Use a map point"); app.swipeLeft(); sleep(1)
+    tap("phone-search"); tap("free-choice", "Use a map point"); shot("point-before"); drag(); drag(); shot("point-moved")
     tap("free-point"); sleep(2); shot("chosen"); say("chosen: \(title())")
     tap("locate"); sleep(3); shot("located")
   }

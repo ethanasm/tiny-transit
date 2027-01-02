@@ -8,7 +8,7 @@ TAPE = json.loads((Path(__file__).parent / "tape.json").read_text())
 made = TAPE.pop("made")
 CORRIDOR = json.loads((Path(__file__).parent / "snapshot.json").read_text())
 QUIET = {"known": True, "items": []}
-SERVICE = {"notices": {"muni": QUIET, "bart": QUIET}, "elevators": {"known": True, "text": "", "stations": []}}
+SERVICE = {"notices": {"muni": QUIET, "bart": QUIET}, "elevators": {"known": True, "text": "All elevators are in service.", "stations": []}}
 start = int(time.time())
 mode = "up"
 
