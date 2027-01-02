@@ -247,16 +247,18 @@ describe("Metro Board on the screen", () => {
   it("keeps the code it has when it can't get another", async () => {
     open(null);
     await pass(0);
-    for (const down of [429, "network"] as const) {
+    for (const down of [429, 503, "network"] as const) {
       server.down = down;
       board.renew();
       await pass(0);
       expect(now()).toMatchObject({ is: "code", code: "000001" });
-      expect("most" in now()).toBe(down === 429);
+      expect(now()).toMatchObject({ not: down === 429 ? "most" : "failed" });
       server.down = null;
-      await pass(35_000);
+      // Said for a while, and then the code stands alone again.
+      await pass(50_000);
+      expect("not" in now()).toBe(false);
     }
-    expect(server.count("/pair")).toBe(3);
+    expect(server.count("/pair")).toBe(4);
     server.confirmed = true;
     await pass(15_000);
     expect(now().is).toBe("live");

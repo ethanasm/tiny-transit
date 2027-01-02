@@ -10,7 +10,7 @@ interface Setup { url?: string; token?: boolean; signedIn?: boolean; access?: bo
 async function open(page: Page, { url = "/?board", token = false, signedIn = false, access = true, on = true, store = {}, size, lock = "granted" }: Setup = {}) {
   if (size) await page.setViewportSize({ width: size[0], height: size[1] });
   const began = Date.now(), now = () => recording.recordedAt + 5 + Math.floor((Date.now() - began) / 1000);
-  const server = { answer: 200, closed: false, confirmed: false, reads: 0, displays: [{ id: "old", kind: "tv", pairedAt: now() - 900, seenAt: now() - 40 }], sent: [] as string[] };
+  const server = { answer: 200, closed: false, confirmed: false, reads: 0, displays: [{ id: "old", kind: "tv", pairedAt: now() - 900, seenAt: now() - 40 }], sent: [] as string[], slow: undefined as Promise<void> | undefined };
   const feed = { vehicles: frame.changed, upcoming: frame.upcoming, stale: { muni: false, bart: false } };
   const date = () => ({ date: new Date(now() * 1000).toUTCString() });
   const weather = () => ({ generatedAt: now(), source: "National Weather Service", neighborhoods: [["Downtown", 37.7914, -122.3996], ["Castro", 37.762, -122.435]].map(([name, lat, lon]) => (
@@ -27,7 +27,7 @@ async function open(page: Page, { url = "/?board", token = false, signedIn = fal
     server.reads++;
     return r.fulfill(server.answer === 200 ? { json: { generatedAt: now(), refresh: 90, city: feed, ...(request.url().includes("weather") && { weather: weather() }) } } : { status: server.answer, json: {} });
   });
-  await page.route("**/api/board/*", (r) => {
+  await page.route("**/api/board/*", async (r) => {
     const path = r.request().url().split("/").at(-1)!, body = r.request().postDataJSON();
     server.sent.push(path);
     if (path === "pair") return r.fulfill({ status: 201, json: { code: CODE, key: "k".repeat(43), lasts: 600, ask: 5 } });
@@ -36,6 +36,7 @@ async function open(page: Page, { url = "/?board", token = false, signedIn = fal
     if (path === "find") return r.fulfill(body.code === CODE ? { json: { id: "new", kind: "tv", startedAt: now() - 30 }, headers: date() } : { status: 404, json: {} });
     if (path === "confirm") {
       server.confirmed = true;
+      await server.slow;
       server.displays.push({ id: "new", kind: "tv", pairedAt: now(), seenAt: now() });
       return r.fulfill({ json: { confirmed: true } });
     }
@@ -67,7 +68,7 @@ const overflows = (page: Page) => page.evaluate(() => [...document.querySelector
   return box.width && !e.closest(".h-map") && (box.right > innerWidth + 1 || box.left < -1);
 }).map((e) => e.className));
 
-for (const size of [[1920, 1080], [960, 540], [768, 1024], [820, 1180], [1080, 1920], [390, 844]] as [number, number][]) {
+for (const size of [[1920, 1080], [960, 540], [768, 1024], [820, 1180], [1024, 1366], [1080, 1920], [390, 844], [390, 664], [360, 640]] as [number, number][]) {
   test(`shows a stop's next departures over the map (${size.join("x")})`, async ({ page }) => {
     await open(page, { token: true, size });
     await expect(heading(page)).toHaveText("Embarcadero");
@@ -223,6 +224,24 @@ test("a phone approves a screen by its code, and revokes one", async ({ page }) 
   await page.getByRole("button", { name: /^Revoke display/ }).first().click();
   await expect(page.locator(".b-line")).toHaveCount(1);
   await expect(page.getByRole("status")).toHaveText("Display revoked.");
+});
+
+test("leaving while a pairing is being confirmed still says that it was", async ({ page }) => {
+  const server = await open(page, { url: "/?board", signedIn: true });
+  let answer = () => {};
+  server.slow = new Promise((done) => { answer = done; });
+  await press(page, /Confirm on phone/);
+  await page.getByLabel("Six-digit code").fill("482917");
+  await press(page, "Check code");
+  await press(page, "Confirm pairing");
+  await expect(page.getByRole("button", { name: "Decline" })).toBeDisabled();
+  await page.goBack();
+  await expect(heading(page)).toHaveText("Metro Board");
+  await press(page, /Confirm on phone/);
+  await expect(page.locator(".b-line")).toHaveCount(1);
+  answer();
+  await expect(page.getByRole("status")).toHaveText("Display connected.");
+  await expect(page.locator(".b-line")).toHaveCount(2);
 });
 
 test("a subscriber picks the stop, the forecast and the map's view, and finds them again", async ({ page }) => {

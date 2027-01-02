@@ -210,7 +210,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
   }
   const cutOff = () => offline || !navigator.onLine || (answered !== undefined && serverNow() - answered >= ALLOW.silence);
   /** Rows that there is room for without scrolling. */
-  const most = () => innerHeight > innerWidth && innerHeight >= 1300 ? 6 : 4;
+  const most = () => innerHeight >= Math.max(1300, innerWidth * 1.5) ? 6 : 4;
 
   // ---------- the map's view ----------
   let moved = false;
@@ -240,7 +240,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
     presses.set(id, press);
     return `id="b-${esc(id)}" type="button"`;
   };
-  const button = (id: string, text: string, press: () => void, look = "") => `<button ${act(id, press)} class="b-button ${look}">${esc(text)}</button>`;
+  const button = (id: string, text: string, press: () => void, look = "", off = false) => `<button ${act(id, press)} ${off ? "disabled" : ""} class="b-button ${look}">${esc(text)}</button>`;
   const line = (id: string, sign: Icon, text: string, press: () => void, sub = "") =>
     `<button ${act(id, press)} class="b-line">${icon(sign)}<span class="h-copy"><span class="h-dest">${esc(text)}</span>${sub && `<span class="h-sub">${esc(sub)}</span>`}</span>${icon("chevron", 17)}</button>`;
   const toggle = (id: string, text: string, on: boolean) => `<label class="b-line"><span class="h-copy h-dest">${esc(text)}</span><input type="checkbox" role="switch" id="b-${id}" ${on ? "checked" : ""}></label>`;
@@ -336,7 +336,13 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
   });
   const approve = () => busy(async () => {
     const res = await post("confirm", { id: asked!.id });
-    if (view !== "confirm") return;
+    // They went back meanwhile, and it is connected all the same.
+    if (view !== "confirm") {
+      if (!res.ok) return;
+      asked = undefined;
+      if (view === "pair") await list();
+      return say("Display connected.");
+    }
     if (!res.ok) {
       go("pair", true);
       return refused(res);
@@ -368,7 +374,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
   function confirmPage(): string {
     return `${head("Connect this display?", `${KIND[asked!.kind] ?? "Browser"} · Code shown ${since(asked!.startedAt)}`)}
       <p class="b-copy">Share departure times and optional weather only. The display cannot access your account, location or billing.</p>${noted()}
-      ${button("approve", "Confirm pairing", () => void approve())}${button("decline", "Decline", () => go("pair", true), "soft")}`;
+      ${button("approve", "Confirm pairing", () => void approve())}${button("decline", "Decline", () => go("pair", true), "soft", waiting)}`;
   }
 
   // ---------- the display ----------
@@ -398,7 +404,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
     const digits = now.is === "code" ? `<strong class="b-digits" aria-label="${[...now.code].join(" ")}">${esc(now.code.slice(0, 3))} ${esc(now.code.slice(3))}</strong>` : '<strong class="b-digits" aria-hidden="true">––– –––</strong>';
     const words = now.is === "code" ? left ? `Expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "Code expired"
       : now.is === "resting" ? "Code expired" : now.is === "unreachable" ? now.most ? MOST : "Can’t reach Tiny Transit. Trying again." : "Getting a code…";
-    return `<article class="b-page">${lockup}<h1 tabindex="-1">Pair Metro Board</h1><p>On your phone, open Account → Pair a display.</p>${digits}<p>${words}</p>${now.is === "code" && now.most ? `<p role="status">${MOST}</p>` : ""}
+    return `<article class="b-page">${lockup}<h1 tabindex="-1">Pair Metro Board</h1><p>On your phone, open Account → Pair a display.</p>${digits}<p>${words}</p>${now.is === "code" && now.not ? `<p role="status">${now.not === "most" ? MOST : "Couldn’t get a new code. This one still works."}</p>` : ""}
       ${button("phone", "Continue on phone", () => go("pair"))}${button("new", "New code", () => paired?.renew(), "soft")}${button("exit", "Exit", exit, "link")}</article>`;
   }
 

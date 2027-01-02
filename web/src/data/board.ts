@@ -11,8 +11,8 @@ export type BoardState<City> =
   | { is: "code"; code: string;
     /** Seconds that it can still be typed in. */
     left: () => number;
-    /** A new one was asked for, and this address has as many as it can have for now. */
-    most?: true }
+    /** A new one was asked for and didn't come: this address has as many as it can have for now, or something else. */
+    not?: "most" | "failed" }
   /** Nobody used the codes. `touch` asks for a new one. */
   | { is: "resting" }
   /** It was unpaired here, or removed in the account. `touch` asks for a code. */
@@ -68,6 +68,8 @@ export const OFFLINE = 30;
 const ERROR = 30;
 const MOST_WAIT = 300;
 const ENDED = 600;
+/** Seconds that it says that no new code came. */
+const TOLD = 30;
 const TIMEOUT = 20;
 /** Seconds between two asks for the forecast, which the server itself looks up every 15 minutes. */
 export const WEATHER = 900;
@@ -107,6 +109,8 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
   let asked = mark();
   let looked = mark();
   let good = { from: mark(), seconds: 0 };
+  /** When it last said that no new code came. */
+  let told = mark();
   let weather: { context: CityContext; asked: ReturnType<typeof mark> } | undefined;
   let request: AbortController | null = null;
   let stopped = false;
@@ -139,7 +143,10 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
     state = next;
     onState(next);
   }
-  const showCode = (most = false) => show({ is: "code", code, left: () => Math.max(0, good.seconds - since(good.from)), ...(most && { most }) });
+  function showCode(not?: "most" | "failed"): void {
+    told = mark();
+    show({ is: "code", code, left: () => Math.max(0, good.seconds - since(good.from)), ...(not && { not }) });
+  }
   async function call(method: string, path: string, signal: AbortSignal | null, headers: Record<string, string>, body?: string): Promise<Response> {
     const r = await ask(PATH + path, { method, headers, signal, cache: "no-store", credentials: "omit", ...(body === undefined ? {} : { body }) });
     signal?.throwIfAborted();
@@ -159,7 +166,7 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
     if (r.status !== 201 && key) {
       renewing = false;
       // The one on the screen goes on.
-      if (state.is === "code") showCode(r.status === 429);
+      if (state.is === "code") showCode(r.status === 429 ? "most" : "failed");
       return 5;
     }
     if (r.status !== 201) return failed(r.status === 429);
@@ -190,7 +197,7 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
     if (r.status === 202) {
       if (answer.lasts !== undefined) good = { from: asked, seconds: answer.lasts };
       // It was taken down too early, as when the device's clock was set forward.
-      if (state.is !== "code") showCode();
+      if (state.is !== "code" || (state.not && since(told) >= TOLD)) showCode();
       return within(answer.ask, 5, 15);
     }
     if (typeof answer.token !== "string") return failed();
@@ -253,8 +260,9 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
       wait = await step(mine.signal);
     } catch {
       wait = OFFLINE;
-      renewing = false;
       if (request === mine && state.is === "starting") show({ is: "unreachable" });
+      if (request === mine && renewing && state.is === "code") showCode("failed");
+      if (request === mine) renewing = false;
     }
     clearTimeout(timeout);
     // Stopped or unpaired meanwhile.
@@ -319,7 +327,7 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
         return anew();
       }
       drop();
-      if (state.most) showCode();
+      if (state.not) showCode();
       renewing = true;
       codes = 0;
       now();
