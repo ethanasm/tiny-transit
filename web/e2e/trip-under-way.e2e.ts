@@ -215,3 +215,42 @@ test("shares the ride while sharing is on, and ends the link with the trip", asy
   // Once the server has answered.
   await expect.poll(() => page.evaluate(() => localStorage.getItem("tiny-transit:shared-rides"))).toBe("[]");
 });
+
+for (const [name, width, height] of [["phone", 390, 844], ["desktop", 1280, 720]] as const) {
+  test(`two tabs share the one link, and revoking it in either ends it in both (${name})`, async ({ page, context }) => {
+    const other = await context.newPage(), tabs = [page, other], live = new Set<string>();
+    let made = 0, down = false, answer = () => {};
+    const held = new Promise<void>((done) => (answer = done));
+    await context.route("**/api/ride", async (r) => {
+      const method = r.request().method(), key = r.request().headers()["ride-key"]!;
+      if (method === "GET") return r.fulfill({ status: r.request().headers()["ride-token"] ? 503 : 400 });
+      if (method === "DELETE") return down ? r.abort() : (live.delete(key), r.fulfill({ json: { ended: true } }));
+      const id = "abc"[made++]!.repeat(22);
+      await held;
+      live.add(id);
+      return r.fulfill({ status: 201, json: { link: id, key: id, expiresAt: recording.recordedAt + 7200 } });
+    });
+    for (const tab of tabs) {
+      await tab.setViewportSize({ width, height });
+      await open(tab);
+      await tab.getByRole("button", { name: "Watch My Train" }).click();
+      await press(tab, "Create ride link");
+    }
+    await expect(other.getByText("Creating…")).toBeVisible();
+    answer();
+    for (const tab of tabs) await expect(tab.locator("#h-recipient")).toHaveAttribute("href", new RegExp(`#${"a".repeat(22)}$`));
+    expect([made, [...live]]).toEqual([1, ["a".repeat(22)]]);
+
+    down = true;
+    await press(other, "Revoke link");
+    await expect(other.getByRole("status")).toContainText("We couldn’t revoke the link.");
+    await expect(other.getByRole("button", { name: "Create ride link" })).toHaveCount(0);
+    down = false;
+    await press(other, "Revoke link");
+    await expect(other.getByRole("dialog")).toContainText("Recipients can no longer follow this trip.");
+    expect([...live]).toEqual([]);
+    await expect(page.getByRole("button", { name: "Create ride link" })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Create ride link" })).toBeVisible();
+  });
+}
