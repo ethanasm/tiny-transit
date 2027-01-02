@@ -100,7 +100,7 @@ const brightness = (page: Page) => page.locator(".h-art").evaluate((e) => {
 test("Auto turns the map and the list dark after sunset, and a choice stays", async ({ page }) => {
   // The recording's clock stands by the server's own, so only the sun's moves.
   await page.clock.setFixedTime(new Date("2026-12-14T22:00:00Z"));
-  await open(page);
+  await open(page, { light: "auto" });
   const sheet = page.locator(".h-sheet");
   await expect(sheet).toHaveCSS("background-color", cream);
   await expect.poll(() => brightness(page)).toBeGreaterThan(110);
@@ -114,14 +114,13 @@ test("Auto turns the map and the list dark after sunset, and a choice stays", as
   await dialog.getByRole("button", { name: "Day", exact: true }).click();
   await expect(sheet).toHaveCSS("background-color", cream);
   await expect.poll(() => brightness(page)).toBeGreaterThan(110);
-  await open(page);
+  await open(page, { light: "auto" });
   await expect(sheet).toHaveCSS("background-color", cream);
   await expect((await menu(page)).getByRole("button", { name: "Day", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("every text on the night page can be read", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("mapLighting", "night"));
-  await open(page, { notices: [{ id: "n", header: "Stop moved", description: "Half a block west.", about: [{ line: "7" }] }] });
+  await open(page, { light: "night", notices: [{ id: "n", header: "Stop moved", description: "Half a block west.", about: [{ line: "7" }] }] });
   /** Texts with less than 4.5 to 1 against the nearest ground behind them. */
   const faint = () => page.evaluate(() => {
     const rgba = (s: string) => (s.match(/[\d.]+/g) ?? []).map(Number), lum = (c: number[]) => {
