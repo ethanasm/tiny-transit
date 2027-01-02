@@ -81,6 +81,8 @@ async function start(): Promise<void> {
   if (params.get("home") === "new" && !["fixture", "from", "to"].some((key) => params.has(key))) {
     return (await import("./home/home")).start(app, outcome);
   }
+  // Metro Board, which goes on to this page while the server has it switched off.
+  if (params.has("board") && await (await import("./board/board")).start(app, outcome)) return;
   // What the map is, read in one go so its parts belong together: from the server, or from the
   // set a service worker in control was installed with.
   const mapFiles = await readMapFiles(import.meta.env.BASE_URL);

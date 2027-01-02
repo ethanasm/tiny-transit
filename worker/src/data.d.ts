@@ -56,7 +56,7 @@ declare module "*/data/city-network.json" {
     grid: { cols: number; rows: number; values: number[] };
     rail: {
       routes: { line: string; agency: string; mode: string; color: string; paths: number[][][]; directions: number[] }[];
-      stops: { name: string; x: number; y: number; lines: string[] }[];
+      stops: import("@tms/shared/rail-stops").RailStop[];
       labels: { name: string; x: number; y: number }[];
     };
   };

@@ -31,7 +31,7 @@ export interface RailRoute {
   directions?: number[];
 }
 export interface Label extends Pt { name: string }
-export interface Stop extends Label { lines: string[]; major?: boolean }
+export interface Stop extends Label { lines: string[]; major?: boolean; /** BART's code for its station. */ bart?: string; /** See rail-stops.ts. */ oneWay?: Record<string, number>; rarely?: Record<string, number[]> }
 export interface Network { routes: RailRoute[]; stops: Stop[]; labels: Label[] }
 export interface BusRoute {
   line: string;
