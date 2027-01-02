@@ -9,7 +9,7 @@ import { makePass } from "../src/billing/pass";
 import { callsInHour } from "../src/budget";
 import { MuniSchedule } from "../src/muni-schedule";
 import { memoryStore, Poller } from "../src/poller";
-import { progress, type Ride } from "../src/ride";
+import { headway, progress, type Ride } from "../src/ride";
 import { serve, type ServeEnv } from "../src/serve";
 import { clearRides, handleShare, LINK_SECONDS, MOST, MOST_EACH } from "../src/share";
 import { appStore } from "./apple-signing";
@@ -155,6 +155,19 @@ describe("switched off", () => {
       const res = await serve(new Request(ORIGIN + path, { headers: { authorization: `Bearer ${(await makePass(SECRET, T + 86_400, T)).pass}` } }), env, { ...noTrips, ride: () => Promise.reject(new Error()), sfVehicles: (b) => poller.sfVehicles(now, b), snapshot: () => poller.snapshot(now), health: () => poller.health(now) }, () => {}, () => {});
       expect(res.status, path).toBe(200);
     }
+  });
+
+  it("has no page until it is switched on", async () => {
+    const page = async (path: string) => {
+      const files: string[] = [];
+      env.ASSETS = { fetch: async (r) => (files.push(new URL(r.url).pathname), new Response("")) };
+      await serve(new Request(ORIGIN + path), env, { ...noTrips, ride: () => Promise.reject(new Error()), sfVehicles: (b) => poller.sfVehicles(now, b), snapshot: () => poller.snapshot(now), health: () => poller.health(now) }, () => {}, () => {});
+      return files;
+    };
+    expect(await page("/r")).toEqual(["/r"]);
+    env.RIDE_LINKS = undefined;
+    for (const path of ["/r", "/r.html"]) expect(await page(path)).toEqual(["/404-ride"]);
+    expect(await page("/routes")).toEqual(["/routes"]);
   });
 
   it("is off as the Worker ships", () => {
@@ -310,7 +323,7 @@ describe("watching", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
     const ride = await res.json() as Record<string, any>;
     expect(ride).toMatchObject({ generatedAt: T, expiresAt, state: "live", line: "N", stop: "Powell", stale: false, vehicle: { id: "muni:2004", line: "N", time: T - 10 } });
-    expect(Object.keys(ride).sort()).toEqual(["expiresAt", "generatedAt", "line", "stale", "state", "stop", "vehicle"]);
+    expect(Object.keys(ride).sort()).toEqual(["expiresAt", "generatedAt", "line", "stale", "state", "stop", "vehicle", "way"]);
     const times = JSON.stringify({ ...ride, expiresAt: 0 }).match(/(?<![\d.])\d{10}(?!\d)/g)!.map(Number);
     expect(Math.max(...times)).toBeLessThanOrEqual(T);
     for (const field of ["stops", "due", "next", "later", "timetable"]) expect(ride.vehicle).not.toHaveProperty(field);
@@ -425,7 +438,10 @@ describe("the end of a link", () => {
     const { link } = await made();
     report = { stopId: POWELL, sequence: 4, status: 1 };
     now = T + 91;
-    expect((await watch(link)).status).toBe(410);
+    const res = await watch(link);
+    expect([res.status, await res.json()]).toEqual([410, { error: "arrived" }]);
+    // Nothing is left of it to tell the next one.
+    expect(await (await watch(link)).json()).toEqual({ error: "ended" });
     report = { stopId: MONTGOMERY, sequence: 5, status: 2 };
     now += 91;
     expect((await create()).status).toBe(409);
@@ -545,6 +561,20 @@ describe("buses and BART", () => {
   });
 });
 
+describe("a BART train that the map doesn't draw yet", () => {
+  it("is on its way, and not lost", async () => {
+    now = decodeFeed(BART).timestamp + 5;
+    const { upcoming } = await poller.sfVehicles(now);
+    const train = upcoming!.find((v) => v.id.startsWith("bart:") && Object.values(v.stops ?? {}).every((at) => at > now + 60))!;
+    const { link } = await made({ vehicle: train.id, line: train.line, stop: Object.keys(train.stops!)[0] });
+    expect(await seen(link)).toMatchObject({ state: "coming", vehicle: null, way: null });
+    // Too old to say so.
+    down = true;
+    now += 1800;
+    expect(await seen(link)).toMatchObject({ state: "unavailable" });
+  });
+});
+
 describe("BART's last stop in the city", () => {
   it("ends the link, though the train is still drawn on its way out", async () => {
     // The recording's own time.
@@ -617,4 +647,42 @@ it("logs no link, key, vehicle, stop or account", async () => {
   for (const secret of [link, key, token, userId, `${SUBJECT}@example.com`, "2004", "Powell", "n1"]) expect(all).not.toContain(secret);
   expect(lines.map((l) => JSON.parse(l)).filter((l) => l.event === "http.request").map((l) => [l.method, l.route, l.status]))
     .toEqual([["POST", "/api/ride", 201], ["GET", "/api/ride", 200], ["GET", "/api/ride", 503], ["DELETE", "/api/ride", 200], ["GET", "/api/ride", 410]]);
+});
+
+describe("how far it has come", () => {
+  const stop = (name: string, index?: number) => ({ name, index });
+  const call = (name: string) => ({ name, at: T });
+  const bart = (stop: string, ...calls: string[]) => headway({ vehicle: "bart:1", stop, stopIndex: null }, { calls: calls.map(call), along: null });
+
+  it("counts a Muni trip's stops, from its first and not from where the rider got on", async () => {
+    const { link } = await made();
+    expect((await seen(link)).way).toBeNull();
+    report = { stopId: CIVIC, sequence: 3, status: 2 };
+    now = T + 91;
+    expect(await seen(link)).toMatchObject({ way: { from: "Church", done: 0.5 } });
+    unnamed = true;
+    now += 91;
+    expect(await seen(link)).toMatchObject({ vehicle: null, way: null });
+  });
+
+  it("tells two stops of one name apart, and has none at the first stop", () => {
+    const along = { made: [stop("A", 0), stop("B", 1)], left: [stop("C", 2), stop("B", 3)] };
+    expect(headway({ vehicle: "muni:1", stop: "B", stopIndex: 3 }, { calls: null, along })).toEqual({ from: "A", done: 0.5 });
+    expect(headway({ vehicle: "muni:1", stop: "A", stopIndex: 0 }, { calls: null, along: { made: [], left: along.made } })).toBeNull();
+    expect(headway({ vehicle: "muni:1", stop: "B", stopIndex: null }, { calls: null, along: { made: [], left: along.made } })).toEqual({ from: "A", done: 0 });
+  });
+
+  it("knows BART's stations both ways", () => {
+    expect(bart("Civic Center", "Montgomery", "Powell", "Civic Center", "16th Street / Mission")).toEqual({ from: "Embarcadero", done: 0.5 / 3 });
+    expect(bart("Embarcadero", "Embarcadero")).toEqual({ from: "Balboa Park", done: 6.5 / 7 });
+    expect(bart("Balboa Park", "Balboa Park")).toEqual({ from: "Embarcadero", done: 6.5 / 7 });
+    expect(bart("Embarcadero", "Embarcadero", "Montgomery")).toBeNull();
+    expect(bart("Powell", "Elsewhere", "Powell")).toBeNull();
+    expect(bart("Powell")).toBeNull();
+  });
+
+  it("has every BART station in the city by the map's name", () => {
+    const { stops } = read<{ stops: { name: string; bart?: string }[] }>("../../web/public/sf/rail.json");
+    for (const { name, bart: id } of stops) if (id && name !== "Embarcadero") expect(name === "Balboa Park" ? bart(name, name) : bart(name, name, "Balboa Park"), name).not.toBeNull();
+  });
 });

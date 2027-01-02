@@ -6,6 +6,7 @@ import { type CityFleet, lineBadge } from "../map/sf-fleet";
 import { shortSign } from "../ui/departures";
 import { badgeShape } from "../ui/format";
 import { HomeCamera } from "./camera";
+import { COLORS } from "./colors";
 import { esc, icon, put } from "./html";
 import { type Path, type Route, arrowsAlong, beside, pickVehicles, spaced } from "./routes";
 import type { Way } from "./times";
@@ -315,9 +316,6 @@ export class HomeMap {
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 /** The approved colours. They are the agencies' own, a little darker or warmer where those are hard to read on the art. */
-const COLORS: Record<string, string> = {
-  L: "#922983", M: "#00785a", T: "#b42b47", J: "#985214", K: "#356ca0", F: "#ffc439", Yellow: "#ffdc32", Caltrain: "#bf3030",
-};
 export function badgeOf(line: string, mode: string) {
   const own = lineBadge(line, mode as Parameters<typeof lineBadge>[1], () => undefined);
   return { ...own, bg: COLORS[line] ?? own.bg };
