@@ -244,9 +244,12 @@ export function trips(from: Place, to: Place, vehicles: Vehicle[], now: number, 
   return choose(options, kept).map(o => withTrains(o.trip(), fleet, now));
 }
 
-/** Every way to go on foot and by train, the best of each set of lines. `kept` is the one on `keep`'s route. */
+/**
+ * Every way to go on foot and by train, the best of each set of lines. `kept` is the one on `keep`'s route.
+ * The rider sets off at `setOff` or later, and the minutes count from there.
+ */
 export function railOptions(from: Place, to: Place, access: ReturnType<typeof walksFrom>, egress: ReturnType<typeof walksFrom>,
-  fleet: Map<Run, Train[]>, vehicles: Vehicle[], now: number, excludedModes: readonly string[], known: Working, keep?: Pick<Trip, "legs">): { options: Option[]; kept?: Option } {
+  fleet: Map<Run, Train[]>, vehicles: Vehicle[], now: number, excludedModes: readonly string[], known: Working, keep?: Pick<Trip, "legs">, setOff = now): { options: Option[]; kept?: Option } {
   const active = new Set(vehicles.filter(v => now - v.time < RUNNING).flatMap(v => v.next ? [v.line, v.next.line] : [v.line]));
   const anyTrain = runs.some(r => active.has(r.line));
   // Caltrain's reports stop at the edge of the city, so there can be none here between two trains.
@@ -262,7 +265,7 @@ export function railOptions(from: Place, to: Place, access: ReturnType<typeof wa
     const taken: (() => Leg)[] = [];
     let minutes = 0, walking = 0, live = false, changes = 0;
     // When the rider is free for the next leg, to the second, as `follow` will have it.
-    let clock = now;
+    let clock = setOff;
     const services: string[] = [];
     for (const part of parts) {
       if ("kind" in part) {
@@ -287,7 +290,7 @@ export function railOptions(from: Place, to: Place, access: ReturnType<typeof wa
       // rider who gets there late in that hour can take one from after it, but none sooner.
       if (!boarding && run.mode === "bart" && bartListed && clock - now < 1800) return;
       // Whole minutes, for the summary. The times themselves are in seconds.
-      const wait = boarding ? Math.max(0, Math.floor((boarding.startAt - now) / 60) - minutes)
+      const wait = boarding ? Math.max(0, Math.floor((boarding.startAt - setOff) / 60) - minutes)
         : Math.max(buffer + (ESTIMATED_WAIT[run.mode] ?? 6), run.mode === "bart" && bartListed ? Math.ceil((now + 3600 - clock) / 60) : 0);
       const riding = boarding ? Math.max(1, Math.round((boarding.endAt - boarding.startAt) / 60)) : ride;
       if (boarding) live = true;
@@ -314,7 +317,7 @@ export function railOptions(from: Place, to: Place, access: ReturnType<typeof wa
       let i = 0;
       return legs.map(l => l.kind === "ride" ? { ...l, path: ridePath(rides[i++]!) } : l);
     };
-    const option = { key, score, minutes, walking, changes, trip: () => ({ minutes, walking, live, legs: schedule(drawn(), now) }) };
+    const option = { key, score, minutes, walking, changes, trip: () => ({ minutes, walking, live, legs: schedule(drawn(), setOff) }) };
     if (best) options.set(key, option);
     if (keeping) kept = option;
   }
@@ -332,7 +335,7 @@ export function railOptions(from: Place, to: Place, access: ReturnType<typeof wa
   function hopeless(key: string, { run, end }: Segment, walking: number, out: number, changes: number) {
     const best = key !== keepLines && options.get(key)?.score;
     if (!best) return false;
-    const seen = (firstAt(run, run.calls[end]!) - now) / 60 - 2 + out, unseen = walking + LEAST_WAIT;
+    const seen = (firstAt(run, run.calls[end]!) - setOff) / 60 - 2 + out, unseen = walking + LEAST_WAIT;
     return Math.max(walking, Math.min(seen, unseen)) + walking * COST.walking + changes * COST.change >= best;
   }
   const directWalk = access(to);

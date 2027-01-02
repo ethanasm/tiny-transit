@@ -52,6 +52,24 @@ describe("trips with buses on a recorded morning", () => {
     expect(all.every(({ found }) => found.length > 0 && found.length <= 10)).toBe(true);
   });
 
+  it("set off at the time asked for, and count their minutes from it", () => {
+    const after = now + 1500;
+    const later = places.flatMap(from => places.filter(to => to !== from).map(to => ({ from, to, found: journeys(from, to, vehicles, now, [], undefined, undefined, after) })));
+    for (const { from, to, found } of later) {
+      expect(found.length, `${from.name} to ${to.name}`).toBeGreaterThan(0);
+      for (const trip of found) {
+        expect(trip.legs[0]!.startAt).toBeGreaterThanOrEqual(after);
+        expect(Math.abs((trip.legs.at(-1)!.endAt! - after) / 60 - trip.minutes)).toBeLessThanOrEqual(2);
+        for (const [i, leg] of trip.legs.entries()) if (i) expect(leg.startAt).toBeGreaterThanOrEqual(trip.legs[i - 1]!.endAt! - 1);
+      }
+    }
+    expect(later.flatMap(({ from, to, found }) => problems(from, to, found, vehicles, now, routes, timetable).map(p => `${from.name} to ${to.name}: ${p}`))).toEqual([]);
+    // Most still go by vehicles that are on the road now, at their own times.
+    expect(later.filter(({ found }) => found.some(t => t.live)).length).toBeGreaterThan(50);
+    // A time that has passed is no different from now.
+    expect(journeys(places[0]!, places[3]!, vehicles, now, [], undefined, undefined, now - 600)).toEqual(all[2]!.found);
+  });
+
   it("join buses and trains, and are never slower than the trains alone", () => {
     const mixed = all.flatMap(a => a.found).filter(t => new Set(rides(t).map(r => r.mode === "bus")).size === 2);
     expect(mixed.length).toBeGreaterThan(40);

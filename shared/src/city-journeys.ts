@@ -190,9 +190,9 @@ function onwards(destination: string, { indexes, at }: { indexes: number[]; at: 
   return { indexes: trip.stops.slice(i + 1), at: trip.at.slice(i + 1).map(t => t + late), trip: trip.stops };
 }
 
-/** Everything to board in the next hour and a quarter, or to change to, by train and on the `wanted` buses. Trains that call at no `useful` stop are left out. */
+/** Everything to board in the hour and a quarter after `from`, or to change to, by train and on the `wanted` buses. Trains that call at no `useful` stop are left out. */
 export function sailings(vehicles: Vehicle[], fleet: Map<Run, Train[]>, now: number, excluded: readonly string[], known: Working, wanted: (run: BusRun) => boolean,
-  useful: (stop: Stop) => boolean = () => true): Sailing[] {
+  useful: (stop: Stop) => boolean = () => true, from = now): Sailing[] {
   const out: Sailing[] = [];
   for (const [run, trains] of fleet) {
     if (excluded.includes(run.mode)) continue;
@@ -243,7 +243,7 @@ export function sailings(vehicles: Vehicle[], fleet: Map<Run, Train[]>, now: num
   const told = vehicles.some(v => v.due?.length && v.due[0] === keys.get(v.line) && fresh(v, now));
   /** When the last live bus of each line calls at each stop. */
   const last = new Map<BusRun, number[]>();
-  const timetable = scheduledTrips(now, now + HORIZON, wanted);
+  const timetable = scheduledTrips(now, from + HORIZON, wanted);
   const byRun = new Map<BusRun, ScheduledTrip[]>();
   for (const trip of timetable) {
     const same = byRun.get(trip.run);
@@ -294,15 +294,16 @@ const sure = (one: Pick<Ride, "sailing" | "end">, { sailing, start, end }: Ride)
  * Up to ten trips, best first, by train and by bus, with one change at most. The trips by train alone are
  * those of `trips`. A bus counts at the stops that Muni predicts for it, and where the trip goes on after the last of
  * them, at the rest in the timetable. One without predictions, or too far ahead for them, comes from the timetable.
- * `keep` is as for `trips`.
+ * `keep` is as for `trips`. The rider sets off at `after`, if it is later than now, and the minutes count from there.
  */
 export function journeys(from: Place, to: Place, vehicles: Vehicle[], now: number, excludedModes: readonly string[] = [],
-  known: Working = working(vehicles, now), keep?: Pick<Trip, "legs">): Trip[] {
+  known: Working = working(vehicles, now), keep?: Pick<Trip, "legs">, after = now): Trip[] {
+  const setOff = Math.max(now, after);
   if (distance(from, to) < 0.1) return [];
   build();
   const access = walksFrom(from), egress = walksFrom(to);
   const fleet = vehiclesOnLines(vehicles, now, true);
-  const byTrain = railOptions(from, to, access, egress, fleet, vehicles, now, excludedModes, known, keep);
+  const byTrain = railOptions(from, to, access, egress, fleet, vehicles, now, excludedModes, known, keep, setOff);
   const walks = (place: Place, walk: typeof access, reverse: boolean, found: (Leg | null | undefined)[]) =>
     (stop: Stop) => {
       const known = found[stop.id];
@@ -317,7 +318,7 @@ export function journeys(from: Place, to: Place, vehicles: Vehicle[], now: numbe
   // Most buses in the city pass neither end, and most of the rest only one.
   const fromHere = passing(from, walkIn), toThere = passing(to, walkOut);
   const all = sailings(vehicles, fleet, now, excludedModes, known, run => fromHere.has(run) || toThere.has(run),
-    stop => !!walkIn(stop) || !!walkOut(stop));
+    stop => !!walkIn(stop) || !!walkOut(stop), setOff);
 
   const onFoot = byTrain.options.find(o => !o.key)?.minutes ?? Infinity;
   let quickest = Math.min(onFoot, ...byTrain.options.map(o => o.minutes));
@@ -327,7 +328,7 @@ export function journeys(from: Place, to: Place, vehicles: Vehicle[], now: numbe
     const score = minutes + walking * COST.walking + changes * COST.change + (live ? 0 : COST.unseen);
     if (!worth(minutes) || score >= (best.get(key)?.score ?? Infinity)) return;
     quickest = Math.min(quickest, minutes);
-    best.set(key, { key, score, minutes: Math.round(minutes), walking: Math.round(walking), changes, trip: () => assemble(parts(), all, now) });
+    best.set(key, { key, score, minutes: Math.round(minutes), walking: Math.round(walking), changes, trip: () => assemble(parts(), all, now, setOff) });
   };
 
   // The first ride: for each vehicle, the stop to board it that is the shortest walk.
@@ -345,17 +346,17 @@ export function journeys(from: Place, to: Place, vehicles: Vehicle[], now: numbe
         if (out === undefined) out = walkOut(stop);
         if (out) {
           const off = out;
-          consider(line, (at - now) / 60 + off.minutes, walk.minutes + off.minutes, live, 0, () => [walk, { sailing, start, end: i }, off]);
+          consider(line, (at - setOff) / 60 + off.minutes, walk.minutes + off.minutes, live, 0, () => [walk, { sailing, start, end: i }, off]);
         }
         const here = reached[stop.id] ??= [];
         let same = 0;
         while (same < here.length && here[same]!.sailing.line !== line) same++;
         if (same === here.length || cost(at, walk) < cost(here[same]!.at, here[same]!.walk)) here[same] = { sailing, start, end: i, at, walk };
       }
-      if (!sailing.board[i] || at > now + HORIZON) continue;
+      if (!sailing.board[i] || at > setOff + HORIZON) continue;
       let walk = ins[stop.id];
       if (walk === undefined) walk = walkIn(stop);
-      if (walk && (!on || walk.minutes < on.walk.minutes) && at >= now + walk.minutes * 60 + (walk.metres < 12 ? 0 : stairs(stop))) on = { start: i, walk };
+      if (walk && (!on || walk.minutes < on.walk.minutes) && at >= setOff + walk.minutes * 60 + (walk.metres < 12 ? 0 : stairs(stop))) on = { start: i, walk };
     }
   }
 
@@ -374,8 +375,8 @@ export function journeys(from: Place, to: Place, vehicles: Vehicle[], now: numbe
     let last: { end: number; out: Leg; cost: number } | undefined;
     for (let i = sailing.stops.length - 1; i >= 0; i--) {
       const stop = sailing.stops[i]!, at = sailing.at[i]!;
-      if (last && sailing.board[i] && at <= now + HORIZON) {
-        const { end, out } = last, minutes = (sailing.at[end]! - now) / 60 + out.minutes;
+      if (last && sailing.board[i] && at <= setOff + HORIZON) {
+        const { end, out } = last, minutes = (sailing.at[end]! - setOff) / 60 + out.minutes;
         for (const { first, off, metres } of worth(minutes) ? feeding(stop) : []) {
           if (first.at > at) break;
           const one = first.sailing;
@@ -406,12 +407,12 @@ export function journeys(from: Place, to: Place, vehicles: Vehicle[], now: numbe
     consider(key, minutes, before + walk.minutes, !!(one.sailing.vehicleId || on.sailing.vehicleId), 1, () => [first.walk, one, walk, on, out]);
   }
 
-  const again = keep && keep.legs.some(l => l.mode === "bus") ? repeat(keep, all, walkIn, walkOut, now) : undefined;
+  const again = keep && keep.legs.some(l => l.mode === "bus") ? repeat(keep, all, walkIn, walkOut, now, setOff) : undefined;
   return choose([...byTrain.options, ...best.values()], again ?? byTrain.kept).map(o => withTrains(o.trip(), fleet, now));
 }
 
 /** The same lines between the same stops as a trip that has a bus, on the next vehicles that can be caught. */
-function repeat(keep: Pick<Trip, "legs">, all: Sailing[], walkIn: (stop: Stop) => Leg | null, walkOut: (stop: Stop) => Leg | null, now: number): Option | undefined {
+function repeat(keep: Pick<Trip, "legs">, all: Sailing[], walkIn: (stop: Stop) => Leg | null, walkOut: (stop: Stop) => Leg | null, now: number, setOff: number): Option | undefined {
   const wanted = keep.legs.filter(l => l.kind === "ride"), parts: (Leg | Ride)[] = [], rides: Ride[] = [];
   let walking = 0;
   for (const { line, from, to } of wanted) {
@@ -426,7 +427,7 @@ function repeat(keep: Pick<Trip, "legs">, all: Sailing[], walkIn: (stop: Stop) =
       const walk = off ? change(off, stop) : walkIn(stop);
       if (!walk) continue;
       const ready = before ? before.sailing.at[before.end]! + needs(walk.metres, off!, stop, sure(before, { sailing, start, end }))
-        : now + walk.minutes * 60 + (walk.metres < 12 ? 0 : stairs(stop));
+        : setOff + walk.minutes * 60 + (walk.metres < 12 ? 0 : stairs(stop));
       if (sailing.at[start]! >= ready) next = { ride: { sailing, start, end }, walk };
     }
     if (!next) return;
@@ -436,16 +437,16 @@ function repeat(keep: Pick<Trip, "legs">, all: Sailing[], walkIn: (stop: Stop) =
   }
   const last = rides.at(-1)!, out = walkOut(last.sailing.stops[last.end]!);
   if (!out) return;
-  const minutes = Math.round((last.sailing.at[last.end]! - now) / 60) + out.minutes;
-  const trip = () => assemble([...parts, out], all, now);
+  const minutes = Math.round((last.sailing.at[last.end]! - setOff) / 60) + out.minutes;
+  const trip = () => assemble([...parts, out], all, now, setOff);
   return routeKey(trip()) !== routeKey(keep) ? undefined :
     { key: wanted.map(l => l.line).join("/"), score: 0, minutes, walking: walking + out.minutes, changes: rides.length - 1, trip };
 }
 
 /** A trip with the clock times of every leg. The rider sets off in time for the first vehicle and no sooner. */
-function assemble(parts: (Leg | Ride)[], all: Sailing[], now: number): Trip {
+function assemble(parts: (Leg | Ride)[], all: Sailing[], now: number, setOff: number): Trip {
   const legs: Leg[] = [];
-  let clock = now, before: Ride | undefined, walked: Leg | undefined;
+  let clock = setOff, before: Ride | undefined, walked: Leg | undefined;
   for (const part of parts) {
     if ("kind" in part) {
       walked = part;
@@ -461,7 +462,7 @@ function assemble(parts: (Leg | Ride)[], all: Sailing[], now: number): Trip {
     const ride = sailing.leg(start, end, now), first = legs[0];
     const platform = stairs(on) / 60;
     if (!before && first) {
-      first.startAt = Math.max(now, ride.startAt - (first.minutes + platform) * 60);
+      first.startAt = Math.max(setOff, ride.startAt - (first.minutes + platform) * 60);
       first.endAt = first.startAt + first.minutes * 60;
     }
     const off = before?.sailing.stops[before.end];
@@ -479,7 +480,7 @@ function assemble(parts: (Leg | Ride)[], all: Sailing[], now: number): Trip {
     before = part;
   }
   return {
-    legs, live: legs.some(l => l.vehicleId !== ""), minutes: Math.max(1, Math.round((clock - now) / 60)),
+    legs, live: legs.some(l => l.vehicleId !== ""), minutes: Math.max(1, Math.round((clock - setOff) / 60)),
     walking: legs.reduce((sum, l) => sum + (l.kind === "walk" ? l.minutes : 0), 0),
   };
 }
