@@ -63,6 +63,7 @@ label.b-line { cursor: pointer; }
   box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 3vw; padding: 5vw;
   background: linear-gradient(90deg, #09193170, transparent 70%);
 }
+.b-scroll { display: contents; }
 .b-clock {
   align-self: flex-start; min-width: 0; padding: 12px 18px; border-radius: 20px; background: #0d182de8;
   font-size: clamp(3rem, 7vw, 7rem); font-weight: 675; line-height: 1; letter-spacing: -0.065em;
@@ -74,6 +75,9 @@ label.b-line { cursor: pointer; }
 }
 #app[data-board] .b-board h1 { margin: 0 0 6px; font-size: clamp(1.5rem, 3.45vw, 4.1rem); line-height: 1.05; }
 .b-board p { margin: 0 0 18px; color: #d2dfec; font-size: clamp(0.93rem, 1.3vw, 1.65rem); line-height: 1.4; }
+/* The room the usual line takes, while it connects. */
+.b-board p[data-room] { display: grid; }
+.b-board p[data-room]::after { content: "Updated 59s ago · Minutes · BART estimated"; visibility: hidden; margin-top: -1.4em; }
 .b-board ul { margin: 0; padding: 0; list-style: none; }
 .b-board li {
   display: grid; grid-template-columns: 2.1em minmax(0, 1fr) auto; align-items: center; gap: 0.5em; padding: 0.75em 0;
@@ -107,14 +111,17 @@ label.b-line { cursor: pointer; }
 .b-dim { position: fixed; inset: 0; z-index: 3; background: #000; opacity: 0.24; pointer-events: none; }
 
 @media (max-width: 860px) and (min-height: 480px), (orientation: portrait) {
-  .b-face[data-is="board"] { display: block; padding: 5vw; }
+  .b-face[data-is="board"] { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; padding: 0; overflow: hidden; }
+  .b-scroll { display: block; flex: 0 1 auto; min-height: 0; padding: 5vw 5vw 0; overflow: auto; }
   .b-clock { width: fit-content; max-width: 100%; box-sizing: border-box; font-size: clamp(3rem, 11vw, 6.3rem); }
   .b-board { width: 100%; margin: clamp(40px, 12vh, 220px) auto 24px; }
   #app[data-board] .b-board h1 { font-size: clamp(1.5rem, 5vw, 3rem); }
   .b-board li { font-size: clamp(1rem, 3.8vw, 2.25rem); }
   .b-face footer { position: static; flex-wrap: wrap; }
-  /* In sight also where the rest is taller than the screen. */
-  .b-controls { position: sticky; bottom: 10px; justify-content: start; width: fit-content; margin: 12px 0; }
+  /* Below the part that scrolls, so in sight and clear of it also where that is taller than the screen. */
+  .b-controls { --gap: 12px; position: static; flex: none; justify-content: start; max-width: none; margin: var(--gap) 5vw; }
+  /* Out of sight, they leave their room to the rest. */
+  .b-face:not([data-awake]) .b-controls:not(:has(:focus-visible)) { height: 0; margin-bottom: calc(-1 * var(--gap)); }
   #app[data-board] .b-controls .b-button { padding: 8px 13px; font-size: max(14px, 0.84rem); }
 }
 @media (max-height: 730px) {
@@ -122,10 +129,15 @@ label.b-line { cursor: pointer; }
   .b-board li { padding: 0.5em 0; }
 }
 @media (max-height: 820px) and (orientation: portrait) {
-  .b-face[data-is="board"] { padding-block: 8px; }
+  .b-scroll { padding-top: 8px; }
+  .b-controls { --gap: 8px; }
   .b-clock { font-size: 2.4rem; }
   .b-board { margin: 10px auto; }
   .b-board li { padding: 0.3em 0; }
+}
+/* The smallest phones, where the status takes two lines: the credits still fit. */
+@media (max-height: 619px) and (orientation: portrait) {
+  .b-face footer .b-lockup { padding: 6px 14px; }
 }
 #app[data-board] .b-button:disabled { opacity: 0.5; }
 /* A small TV browser, such as 960 by 540. */
