@@ -846,7 +846,11 @@ struct AllSFView: View {
   }
 
   private func toggleTracking() {
-    if tracking { endTracking(); return }
+    if tracking { endTracking() } else { track() }
+  }
+
+  /// A card that is there already makes way for the new one.
+  private func track() {
     guard let trip = cityActivity, trip.state.arriveAt > .now, !journey.isOver(at: store.serverNow) else {
       activities.problem = "The estimated arrival has passed. Choose a new trip to track."
       return
@@ -994,7 +998,7 @@ struct AllSFView: View {
     refused = false
     UserDefaults.standard.removeObject(forKey: ActivityPush.key)
     // Guidance has begun, and goes on whatever they say.
-    guard ActivityPush.offered else { return }
+    guard updatable else { return }
     guard question else { return asked = .updates }
     let id = journey.id
     Task {
@@ -1003,9 +1007,13 @@ struct AllSFView: View {
     }
   }
 
+  /// Whether this trip can have updates while the phone is locked.
+  private var updatable: Bool { ActivityPush.offered && journey.selected.map(UpdatedTrip.covers) == true }
+
   private var updates: PhoneTripSheet.Updates {
-    if !ActivityPush.offered { return .local(shown: tracking) }
-    return tracking && !refused ? .on : .refused
+    if !updatable { return .local(shown: tracking) }
+    // A trip by bus that now goes by train has a card, and no yes yet.
+    return tracking && !refused && UserDefaults.standard.bool(forKey: ActivityPush.key) ? .on : .refused
   }
 
   private func answer(_ alert: PhoneTripAlert, _ yes: Bool) {
@@ -1013,7 +1021,8 @@ struct AllSFView: View {
     case .updates:
       refused = !yes
       UserDefaults.standard.set(yes, forKey: ActivityPush.key)
-      if yes, !tracking { toggleTracking() }
+      // Also in place of a card that was put there without updates, as that one can't get any.
+      if yes { track() }
     case .noUpdates:
       guard yes else { return }
       refused = true

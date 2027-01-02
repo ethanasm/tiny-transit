@@ -1,5 +1,5 @@
 // Shared rides, as the page sees them: making a link, ending it, and watching the vehicle that one is for. The
-// server is in worker/src/share.ts, switched off. The new home makes them (home/share.ts), and ride/page.ts shows them. A link opens /r#<link>: what comes
+// server is in worker/src/share.ts. The new home makes them (home/share.ts), and ride/page.ts shows them. A link opens /r#<link>: what comes
 // after the # stays in the browser, so it is never in an address that the server or Cloudflare keeps.
 import { ACCOUNT_KEY, FORGOTTEN_KEY, isAway, RIDES_KEY } from "../ui/account-key";
 import type { KeyValue } from "../ui/places";

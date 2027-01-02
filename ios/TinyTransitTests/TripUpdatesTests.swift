@@ -55,10 +55,11 @@ struct TripUpdatesTests {
     return UpdatedTrip(trip: .init(legs: [walk, ride] + (home == nil ? [] : [last]), minutes: 10, walking: 3, live: true), progress: progress, clock: clock, styles: [:])
   }
 
-  @Test func areNotAvailableYet() {
-    #expect(!ActivityPush.available)
-    let updates = TripUpdates(access: Access(api: AccountAPI(baseURL: URL(string: "https://example.test")!), shop: SampleShop()), defaults: defaults())
-    #expect(!updates.enabled && updates.pushType == nil)
+  @Test func askForATokenOnlyWithTheRidersYes() {
+    for yes in [false, true] {
+      let updates = TripUpdates(access: Access(api: AccountAPI(baseURL: URL(string: "https://example.test")!), shop: SampleShop()), defaults: defaults(on: yes))
+      #expect(updates.enabled == yes && (updates.pushType != nil) == yes)
+    }
   }
 
   @Test func sendNothingUntilTheRiderWantsThem() async {
@@ -234,5 +235,11 @@ struct TripUpdatesTests {
 
   @Test func leaveOutTripsByBus() {
     #expect(trip(mode: "bus") == nil && trip() != nil)
+    let bus = CityPlanner.Leg(kind: "ride", from: "A", to: "B", line: "22", mode: "bus", destination: "C", vehicleId: "bus:1", path: [], minutes: 5, stops: 2, wait: 0, metres: 0)
+    var train = bus
+    train.mode = "metro"
+    #expect(UpdatedTrip.covers(.init(legs: [train], minutes: 5, walking: 0, live: true)))
+    #expect(!UpdatedTrip.covers(.init(legs: [train, bus], minutes: 10, walking: 0, live: true)))
+    #expect(!UpdatedTrip.covers(.init(legs: [], minutes: 0, walking: 0, live: true)))
   }
 }
