@@ -46,6 +46,7 @@ export interface Change {
   toward?: string;
   /** When the agency said so. */
   time?: number;
+  stop: string;
 }
 /** Seconds past its time that a trip is still told of, and seconds ahead from which it is. */
 const PAST = 120, AHEAD = 3600;
@@ -55,9 +56,18 @@ const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) <= HERE;
 export const stationOf = (network: Network, stop: Named): string | undefined =>
   network.stops.find((s) => s.bart && s.name === stop.name && near(s, stop))?.bart;
 
+/** Seconds after which an answer no longer says that all is well. What it says is wrong still holds. */
+const LASTS = 300;
+/** The server's last answer as it counts now: once it is old, whatever it doesn't say is unknown. */
+export function current(service: Service | undefined, now: number): Service | undefined {
+  if (!service || now - service.generatedAt < LASTS) return service;
+  const { notices: { muni, bart }, elevators } = service;
+  return { ...service, notices: { muni: { ...muni, known: false }, bart: { ...bart, known: false } }, elevators: { ...elevators, known: false } };
+}
+
 /** What is called off at a stop in the next hour, soonest first. */
 export function changesAt(service: Service | undefined, stop: Named, network: Network, buses: readonly BusRoute[], now: number): Change[] {
-  const { trips, trains } = service ?? {}, code = stationOf(network, stop), out: Change[] = [];
+  const { trips, trains } = service ?? {}, code = stationOf(network, stop), out: Omit<Change, "stop">[] = [];
   const told = (time: number | null | undefined) => (time ? { time } : {});
   const routes = new Map(buses.map((b) => [b.line, b]));
   const calls = (line: string, index: number | undefined) => {
@@ -79,7 +89,7 @@ export function changesAt(service: Service | undefined, stop: Named, network: Ne
   for (const { station, sign, line, direction, time } of trains?.cancelled ?? []) {
     if (code && station === code) out.push({ id: `bart:${line}:${sign}:${time}`, agency: "BART", line, direction, at: time, skips: false, ...(sign && { toward: sign }), ...told(trains!.time) });
   }
-  return out.filter((c) => c.at > now - PAST && c.at < now + AHEAD).sort((a, b) => a.at - b.at);
+  return out.map((c) => ({ ...c, stop: stop.name })).filter((c) => c.at > now - PAST && c.at < now + AHEAD).sort((a, b) => a.at - b.at);
 }
 
 // ---------- elevators ----------
@@ -115,6 +125,21 @@ const concerns = ({ about }: Notice, lines: ReadonlySet<string>) =>
 export const aboutRow = ({ about }: Notice, line: string, direction: number, stop: string) =>
   about.some((a) => a.line === line && (a.direction === undefined || a.direction === direction) && (a.stopId === undefined || a.stop === stop));
 
+/** The stop that it is about and no other, if it is for one alone. */
+export function onlyAt({ about }: Notice): string | undefined {
+  const stops = new Set(about.map((a) => a.stop));
+  return stops.size === 1 ? [...stops][0] : undefined;
+}
+/**
+ * Whether an agency has told all that it knows for these lines: its notices, and which trips it has called off. A Muni
+ * trip that is called off without a time may be about to leave, or one from tonight.
+ */
+export function toldAll({ notices, trips, trains }: Service, agency: "muni" | "bart", lines: ReadonlySet<string>): boolean {
+  if (!notices[agency].known) return false;
+  if (agency === "bart") return trains?.known !== false;
+  return trips?.known !== false && !trips?.cancelled?.some((c) => lines.has(c.line) && !c.stops && !c.due);
+}
+
 /** What is known for these lines and BART stations. It is only clear when every agency that they belong to has said so. */
 export function summary(service: Service | undefined, lines: ReadonlySet<string>, stations: readonly string[] = [], changes: readonly Change[] = []): Summary {
   const feeds = new Set([...lines].map(feedOf));
@@ -125,11 +150,11 @@ export function summary(service: Service | undefined, lines: ReadonlySet<string>
   const notices: Notice[] = [];
   if (feeds.has("muni")) {
     notices.push(...muni.items.filter((n) => concerns(n, lines)));
-    known &&= muni.known;
+    known &&= toldAll(service, "muni", lines);
   }
   if (feeds.has("bart")) {
     notices.push(...bart.items);
-    known &&= bart.known;
+    known &&= toldAll(service, "bart", lines);
   }
   const lifts = new Map(stations.map((code) => [code, liftAt(elevators, code)]));
   return { notices, lifts, changes, known: known && [...lifts.values()].every((l) => l.is !== "unknown") };

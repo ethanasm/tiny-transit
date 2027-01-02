@@ -202,6 +202,12 @@ describe("notices", () => {
     expect(inForce(of({ header: { en: "x" } }), T)).toHaveLength(1);
   });
 
+  it("names bus stops as well as train stops", () => {
+    const codes = JSON.parse(readFileSync(new URL("../src/sf-bus-stops.json", import.meta.url), "utf8")) as Record<string, (string | null)[]>;
+    const bus = JSON.parse(readFileSync(new URL("../../web/public/sf/bus.json", import.meta.url), "utf8")) as { routes: { line: string; stops: { name: string }[] }[] };
+    const i = codes["7"]!.findIndex(Boolean), stopId = codes["7"]![i]!;
+    expect(of({ header: { en: "Closed" }, informed: [{ routeId: "7", stopId }] })[0]!.about).toEqual([{ line: "7", stopId, stop: bus.routes.find((r) => r.line === "7")!.stops[i]!.name }]);
+  });
   it("keeps the dates to come of a notice with many, and says what it shortened", () => {
     const nights = Array.from({ length: 60 }, (_, i) => ({ start: T - 100 + (i - 59) * 86_400, end: T + 100 + (i - 59) * 86_400 }));
     const got = of({ header: { en: "x" }, periods: nights });

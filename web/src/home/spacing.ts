@@ -12,6 +12,8 @@ export interface Spacing {
   time: number | null;
   expires: number | null;
   known: boolean;
+  /** Lines whose spacing could be judged. */
+  judged?: string[];
   late: (Event & Who)[];
   bunches: Pair[];
   gaps: Pair[];
@@ -66,14 +68,16 @@ export function spacingScreen(page: Page): Screen<View<"spacing">> {
     refresh: ({ stop }) => void page.list(stop),
     html({ line }) {
       const now = page.now(), word = wordFor(page.network, line);
-      const known = !!answer?.known && answer.expires !== null && answer.expires > now;
+      const known = !!answer?.known && !!answer.judged?.includes(line) && answer.expires !== null && answer.expires > now;
+      // One whose time is up may still be so, and only a newer answer can say more.
+      const lapsed = !!answer && [...answer.late, ...answer.bunches, ...answer.gaps].some((e) => e.line === line && (e.expires <= now || e.at <= now));
       const facts = spacingFacts(answer, line, word, now, (id) => page.fixes.find((f) => f.id === id)?.destination) ?? [];
       const body = page.checking || (!answer && !failed) ? '<p class="h-none">Checking Muni’s predictions…</p>' : [
         ...facts.map((f) => `<div id="h-f-${f.id.replace(/[^\w-]/g, "")}">${card(f.fact)}</div>`),
-        ...(!known ? [card({ kind: "neutral", title: `${line} · Spacing unavailable`, text: "There isn’t enough recent news from Muni. Check again later.", source: answer?.time ? `Muni · Last update ${clockAndHalf(answer.time)}` : "Muni · No recent report" })]
-          : facts.length ? [] : [card({ kind: "neutral", title: `${line} · Nothing unusual found`, text: `We found no ${many(word)} running late or close together. Muni doesn’t report every missing ${word}.`, source: `Muni · ${ago(now - answer!.time!)}` })]),
+        ...(facts.length ? [] : !known || lapsed ? [card({ kind: "neutral", title: `${line} · Spacing unavailable`, text: "There isn’t enough recent news from Muni. Check again later.", source: answer?.time ? `Muni · Last update ${clockAndHalf(answer.time)}` : "Muni · No recent report" })]
+          : [card({ kind: "neutral", title: `${line} · Nothing unusual found`, text: `We found no ${many(word)} running late or close together. Muni doesn’t report every missing ${word}.`, source: `Muni · ${ago(now - answer!.time!)}` })]),
       ].join("");
-      const since = known ? ` · ${ago(now - answer!.time!)}` : "";
+      const since = answer?.time && (known || facts.length) ? ` · ${ago(now - answer.time)}` : "";
       return `${page.head("Service spacing", `<span class="h-fresh">Muni · Predicted intervals${since}</span>`)}<div class="h-facts">${body}</div>`;
     },
     scene: ({ stop, line }) => page.sceneAt(stop, line),

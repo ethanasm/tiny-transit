@@ -102,8 +102,8 @@ export class TrainDetails {
   private explain(row: Row, stop: Named) {
     const { platform, delay, cars } = this.of(row, stop), [first] = row.times, { answer, page } = this, made = answer?.time;
     const lines = [
-      platform ? `Platform ${platform}, from BART’s live times.` : "BART hasn’t said which platform.",
-      cars ? `${cars} cars.` : "The train’s length isn’t known.",
+      !this.recent ? "BART’s train list hasn’t loaded yet." : platform ? `Platform ${platform}, from BART’s live times.` : "BART hasn’t said which platform.",
+      !this.recent ? "" : cars ? `${cars} cars.` : "The train’s length isn’t known.",
       !first ? "" : delay === undefined ? `Expected about ${clockAndHalf(first.at)}. Its delay isn’t known.`
         : delay < 60 ? `Expected about ${clockAndHalf(first.at)}, on time.` : `Scheduled about ${clockAndHalf(first.at - delay)}. Expected about ${clockAndHalf(first.at)}, ${lateness(delay)}.`,
       made ? `BART · Updated ${ago(page.now() - made)}` : "",

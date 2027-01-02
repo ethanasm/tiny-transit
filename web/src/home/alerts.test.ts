@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { BusRoute, Network } from "../map/sf";
 import { card, changeFact, liftFact, more, rowFacts } from "./alerts";
 import type { RowId } from "./screens";
-import { type Notice, type Service, changesAt, liftAt, summary, summaryText } from "./service";
+import { type Notice, type Service, changesAt, current, liftAt, onlyAt, summary, summaryText } from "./service";
 import { type Pair, type Spacing, spacingFacts } from "./spacing";
 import { ahead, lateness, trainOf } from "./trains";
 
@@ -36,7 +36,7 @@ describe("trips that are called off", () => {
     { ...run("n", "N", 0), stops: { Powell: NOW + 5 * M, "Ocean Beach": NOW + 50 * M } },
   ] } });
   it("finds those due here in the next hour, by the stop's own times", () => {
-    expect(at(off)).toEqual([{ id: "a:20261230", agency: "Muni", line: "7", direction: 0, at: NOW + 18 * M, skips: false, toward: "Ocean Beach", time: NOW - 12 }]);
+    expect(at(off)).toEqual([{ id: "a:20261230", agency: "Muni", line: "7", direction: 0, at: NOW + 18 * M, skips: false, toward: "Ocean Beach", time: NOW - 12, stop: PIERCE.name }]);
     expect(at(off, POWELL).map((c) => [c.id, c.toward])).toEqual([["n:20261230", "Ocean Beach"]]);
     expect(at(off, { ...PIERCE, x: 400 })).toEqual([]);
     expect(at(off, { ...PIERCE, name: "toString" })).toEqual([]);
@@ -94,6 +94,35 @@ describe("the count of notices", () => {
   it("only calls it clear when every agency has said so", () => {
     expect(text(service(), [], "7")).toBe("No active notices");
     for (const s of [text(undefined, [], "7"), text(service({}, [], false), [], "7"), text(service(), [], "7", "Caltrain"), text(service(), []), text(service({ elevators: { known: false, text: "", stations: [] } }), ["POWL"], "Yellow")]) expect(s).toBe("Notices unavailable");
+  });
+});
+
+describe("what isn't known", () => {
+  const count = (s: Service, now: number, ...lines: string[]) => summaryText(summary(current(s, now), new Set(lines), ["POWL"]));
+  it("doesn't call all clear on an old answer, nor the elevators", () => {
+    expect([299, 300].map((s) => count(service(), NOW + s, "7", "Yellow"))).toEqual(["No active notices", "Notices unavailable"]);
+    expect(liftAt(current(service(), NOW + 300)!.elevators, "POWL").is).toBe("unknown");
+    // What was wrong still is, as far as anyone has said.
+    expect(count(service({}, [notice("a", "7")]), NOW + 7200, "7")).toBe("1 active notice");
+  });
+  it("counts a trip that is called off without a time, and a list that is not whole", () => {
+    for (const trips of [{ known: false }, { known: true, cancelled: [run("x", "7", 0)] }]) expect(count(service({ trips }), NOW, "7")).toBe("Notices unavailable");
+    expect(count(service({ trips: { known: true, cancelled: [run("x", "22", 0)] } }), NOW, "7")).toBe("No active notices");
+    expect(count(service({ trains: { time: null, known: false, cancelled: [] } }), NOW, "Yellow")).toBe("Notices unavailable");
+  });
+  it("counts a trip that is called off on a line with no row left", () => {
+    const s = service({ trips: { known: true, cancelled: [{ ...run("a", "7", 0), due: due([1, NOW + 5 * M], [2, NOW + 40 * M]) }] } });
+    expect(summaryText(summary(s, new Set(["22"]), [], at(s)))).toBe("1 active notice");
+    expect(summaryText(summary(s, new Set(), [], at(s)))).toBe("1 active notice");
+  });
+  it("says which stop a notice is for, if it is one", () => {
+    const about = (...stops: (string | undefined)[]) => onlyAt({ id: "", header: "", about: stops.map((stop) => ({ line: "7", ...(stop && { stop }) })) });
+    expect([about("A", "A"), about("A", "B"), about("A", undefined), about()]).toEqual(["A", undefined, undefined, undefined]);
+  });
+  it("doesn't give a trip that is called off the sign of another one that way", () => {
+    const s = service({ trips: { known: true, cancelled: [{ ...run("a", "7", 0), due: due([0, NOW], [1, NOW + 5 * M], [2, NOW + 40 * M]) }] } });
+    const rows = [row("7", "bus", "Ortega", 1), row("7", "bus", "Divisadero", 1)];
+    expect(rowFacts(rows, () => "bus", at(s), undefined, PIERCE.name, NOW).get("7:Ortega")![0]!.fact.text).toBe("This bus to Ocean Beach won’t run at any stop.");
   });
 });
 

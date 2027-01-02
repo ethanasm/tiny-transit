@@ -23,7 +23,7 @@ async function open(page: Page, { url = "/?home=new", located = true, feed = tru
     elevators: { time: now(), known: true, text: "All elevators are in service.", stations: [] }, trips: {}, ...service,
   } }));
   await page.route("**/api/bart-trains", (r) => trains ? r.fulfill({ json: { generatedAt: now(), time: now() - 9, known: true, cancelled: [], ...trains } }) : r.fulfill({ status: 503, json: {} }));
-  await page.route("**/api/muni-spacing", (r) => spacing ? r.fulfill({ json: { generatedAt: now(), time: now() - 13, expires: now() + 500, known: true, late: [], bunches: [], gaps: [], ...spacing } }) : r.fulfill({ status: 503, json: {} }));
+  await page.route("**/api/muni-spacing", (r) => spacing ? r.fulfill({ json: { generatedAt: now(), time: now() - 13, expires: now() + 500, known: true, judged: ["7"], late: [], bunches: [], gaps: [], ...spacing } }) : r.fulfill({ status: 503, json: {} }));
   await page.goto(url);
   if (rows) await expect(page.locator(".h-row").first()).toBeVisible();
 }
@@ -283,6 +283,26 @@ test("notices say how many there are, in the agency's words, and have a screen o
   await expect(page.locator(".h-notice")).toBeFocused();
 });
 
+test("a notice for another stop of the line says which, and without any stops there is still an answer", async ({ page }) => {
+  const at = (id: string, stop: string) => ({ id, header: `${id} closed`, description: `${id} closed`, about: [{ line: "7", stopId: id, stop }] });
+  await open(page, { notices: [at("a", "Haight St & Pierce St"), at("b", "Haight St & Stanyan St")] });
+  await page.locator(".h-stop").first().click();
+  await expect(page.locator(".h-fact")).toHaveCount(1);
+  await expect(page.locator(".h-fact")).toHaveText(/^a closed\s*Muni · \d+s ago$/);
+  await page.locator(".h-notice").click();
+  await expect(page.locator(".h-fact")).toHaveCount(2);
+  await page.locator(".h-fact", { hasText: "b closed" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Haight St & Stanyan St");
+  await expect(page.getByRole("dialog")).not.toContainText("Pierce");
+  await page.context().clearPermissions();
+  await page.goto("about:blank");
+  await open(page, { located: false, rows: false });
+  await page.evaluate(() => history.replaceState(null, ""));
+  await page.reload();
+  await page.locator(".h-notice").click();
+  await expect(page.locator(".h-fact")).toContainText("Open a stop to see the notices for its lines");
+});
+
 /** The 7 at Haight & Pierce to Ocean Beach, and its stops there: see bus.json. */
 const SEVEN = read("../public/sf/bus.json").routes.find((r: { line: string }) => r.line === "7");
 const PIERCE = "Haight St & Pierce St", T0: number = recording.recordedAt;
@@ -306,7 +326,7 @@ test("a Muni line's spacing never claims that nothing is canceled", async ({ pag
   const who = (id: string) => ({ tripId: id, vehicleId: `muni:${id}` });
   let spacing: object = { bunches: [{ ...event, first: who("1"), second: who("2") }] };
   await open(page);
-  await page.route("**/api/muni-spacing", (r) => r.fulfill({ json: { time: T0, expires: T0 + 600, known: true, late: [], bunches: [], gaps: [], ...spacing } }));
+  await page.route("**/api/muni-spacing", (r) => r.fulfill({ json: { time: T0, expires: T0 + 600, known: true, judged: ["7"], late: [], bunches: [], gaps: [], ...spacing } }));
   const look = async () => {
     await page.locator(".h-row").first().click();
     await page.getByRole("button", { name: "Service spacing" }).click();
@@ -319,9 +339,12 @@ test("a Muni line's spacing never claims that nothing is canceled", async ({ pag
   await page.reload();
   await expect(page.locator(".h-fact")).toContainText("Muni doesn’t report every missing bus");
   await expect(page.locator(".h-sheet")).not.toContainText(/cancel/i);
-  spacing = { known: false };
-  await page.reload();
-  await expect(page.locator(".h-fact")).toContainText("Spacing unavailable");
+  // The feed works, and the line has too few vehicles, or the last that was said of it has run out.
+  for (const unknown of [{ known: false }, { judged: [] }, { late: [{ ...event, ...who("3"), expires: T0 }] }]) {
+    spacing = unknown;
+    await page.reload();
+    await expect(page.locator(".h-fact")).toContainText("Spacing unavailable");
+  }
 });
 
 const MISSION = { latitude: 37.765062, longitude: -122.419694 };

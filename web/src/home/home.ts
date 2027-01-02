@@ -19,7 +19,7 @@ import { moreScreens } from "./more";
 import { Asking, Poll } from "./poll";
 import { busCalls, railHeading, routesFor } from "./routes";
 import type { Named, Page, RowId, Screen, Screens, View } from "./screens";
-import { type Service, type Summary, changesAt, countOf, summaryText } from "./service";
+import { type Service, type Summary, changesAt, countOf, current, summaryText } from "./service";
 import { summaryAt } from "./service-screen";
 import { Fresh, PATIENCE, type ListedStop, type Row, type Way, ago, bound, clockAndHalf, feedOf, heading, large, listStops, note, routeDirection, rowsFor, spoken, tone, wayFor } from "./times";
 import { TrainDetails } from "./trains";
@@ -256,7 +256,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
 
   function compareRow(stop: Named, row: Row): string {
     const id = `h-b-${row.key}`, way = ways.get(row.key), platform = trains.platform(row, stop);
-    return `<button class="h-compare" ${act(id, () => go({ is: "detail", stop, row }, id))} aria-label="${esc(describe(row, way))}">${badge(row)}<span class="h-dest">${esc(row.sign)}</span>${when(row.times[0])}${icon("chevron", 16, 2.5)}
+    return `<button class="h-compare" ${act(id, () => go({ is: "detail", stop, row }, id))} aria-label="${esc(describe(row, way) + (platform ? `, platform ${platform}` : ""))}">${badge(row)}<span class="h-dest">${esc(row.sign)}</span>${when(row.times[0])}${icon("chevron", 16, 2.5)}
       <span class="h-follow">${platform ? `Platform ${esc(platform)}` : way ? `${icon(way, 17, 2.35)}${bound(way)}` : ""}${esc([platform || way ? " " : "", after(row)].filter(Boolean).join("· "))}</span></button>`;
   }
 
@@ -290,7 +290,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     const now = notices(), count = countOf(now), clear = now.known && !count;
     return `<button class="h-notice" ${act("h-notice", openService)}>${icon(clear ? "check" : "info", 21)}<span>Service &amp; accessibility${view.is === "home" && clear ? "" : `<span class="h-sub">${summaryText(now)}</span>`}</span>${icon("chevron", 17)}</button>`;
   }
-const shownLines = () => [...new Set(shownRows().map((r) => r.line))];
+  const shownLines = () => [...new Set(shownRows().map((r) => r.line))];
   const places = (): Named[] => view.is === "home" ? stops : "stop" in view && view.stop ? [view.stop] : [];
   const notices = (): Summary => summaryAt(page, places(), new Set(shownLines()));
   const openService = () => go({ is: "service", lines: shownLines(), nearby: view.is === "home" ? stops : [], ...(view.is !== "home" && { stop: places()[0]! }) }, "h-notice");
@@ -338,7 +338,7 @@ const shownLines = () => [...new Set(shownRows().map((r) => r.line))];
     get buses() { return buses; },
     get fixes() { return fixes; },
     get fresh() { return fresh; },
-    get service() { return service; },
+    get service() { return current(service, serverNow()); },
     get me() { return me; },
     get checking() { return checking; },
   };

@@ -48,7 +48,7 @@ export function changeFact(c: Change, word: Word, now: number, titled = false): 
 }
 
 export function noticeFact(n: Notice, agency: "Muni" | "BART", time: number | null | undefined, now: number): Fact {
-  return { kind: "warn", title: n.header, source: since(agency, time, now), ...(n.description && { text: n.description }), ...(n.url && { url: n.url }) };
+  return { kind: "warn", title: n.header, source: since(agency, time, now), ...(n.description && n.description !== n.header && { text: n.description }), ...(n.url && { url: n.url }) };
 }
 
 /**
@@ -61,8 +61,8 @@ export function rowFacts(rows: readonly RowId[], word: (line: string) => Word, c
     const fits = rows.filter((r) => r.line === c.line && (c.direction === null || c.direction === wayOf(r)));
     const row = fits.find((r) => r.sign === c.toward) ?? fits[0], key = row?.key ?? "";
     if (out.has(key)) continue;
-    // A Muni trip's last stop isn't what its sign says, and BART has several signs on one line.
-    const own = row && (c.agency === "Muni" || row.sign === c.toward);
+    // A Muni trip's last stop isn't what its sign says. With several signs one way, it isn't known which was its own.
+    const own = row && (row.sign === c.toward || (c.agency === "Muni" && fits.length === 1));
     out.set(key, [{ id: c.id, fact: changeFact(own ? { ...c, toward: row.sign } : c, word(c.line), now, !own) }]);
   }
   for (const r of rows) {

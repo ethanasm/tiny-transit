@@ -149,6 +149,11 @@ describe("one feed", () => {
     expect(see(service(T, { 4: { late: 8, vehicleId: "v5" } })).bunches).toEqual([]);
   });
 
+  it("says which lines it could judge", () => {
+    expect([...see(service(T)).judged]).toEqual(["9"]);
+    expect(told(follow(nothingObserved(), feed(service(T)), T, schedule), T, 600).judged).toEqual(["9"]);
+    expect(told(nothingObserved(), T, 600).judged).toEqual([]);
+  });
   it("lists a trip once that is in the feed under both directions", () => {
     const trips = service(T, { 4: { late: 8 } }), twin = trips.map((t) => ({ ...t, trip: { ...t.trip, directionId: 1 } }));
     expect(see([...trips, ...twin])).toEqual(see(trips));

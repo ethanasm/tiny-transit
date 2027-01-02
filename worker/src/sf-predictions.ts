@@ -32,6 +32,14 @@ const BUS_WITHIN = 2700;
 const lines = new Set(rail.routes.filter((r) => r.agency === "muni").map((r) => r.line));
 const names = new Map(Object.entries(stopNames));
 
+const busNames = new Map<string, string>();
+for (const { line, stops } of bus.routes as { line: string; stops?: { name: string }[] }[]) stops?.forEach(({ name }, i) => {
+  const code = busStops[line as keyof typeof busStops]?.[i];
+  if (code && !busNames.has(code)) busNames.set(code, name);
+});
+/** What the city map calls a Muni stop, by 511's code. */
+export const stopNameOf = (code: string): string | undefined => names.get(code) ?? busNames.get(code);
+
 /** Where each code is in a bus line's list of stops, by line and direction. A loop can call at one twice. */
 const places = new Map<string, Map<string, number[]>>();
 const codes: Record<string, string[]> = busStops;
