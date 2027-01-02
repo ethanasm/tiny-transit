@@ -180,15 +180,54 @@ test("after a while away the times are worked out at once, and home shows the wh
     document.dispatchEvent(new Event("visibilitychange"));
     return document.querySelector(".h-fresh")!.textContent;
   }, away);
+  // The feed answers late.
+  let answer = () => {};
+  const asked = new Promise<void>((done) => { answer = done; });
+  await page.route("**/api/sf-vehicles?buses=1", async (r) => { await asked; await r.fallback(); });
   await look(true);
   await page.evaluate(() => { const real = Date.now; Date.now = () => real() + 11 * 60_000; });
-  expect(await look(false)).toContain("Live times unavailable");
+  expect(await look(false)).toBe("Checking live times…");
+  await expect(ocean(page)).toContainText("Checking…");
   await page.goBack();
   await expect.poll(() => art(page)).toBe(whole);
+  await expect(page.locator(".h-fresh")).toHaveText("Checking live times…");
+  await expect(page.locator(".h-row").first()).toHaveAccessibleName("7 to Ocean Beach: checking");
+  answer();
+  await expect(page.locator(".h-row").first()).toHaveAccessibleName(/minutes/);
   expect(zoomed).not.toBe(whole);
   await page.goForward();
   await page.goBack();
   await expect.poll(() => art(page)).toBe(whole);
+});
+
+test("coming back keeps the list and its place while the feed is asked again", async ({ page }) => {
+  await resize(page, "desktop");
+  await open(page);
+  await expect(page.locator(".h-row", { hasText: "scheduled" }).first()).toBeAttached();
+  const panel = page.locator(".h-panel"), names = () => page.locator(".h-stop").allTextContents(), stops = await names();
+  await panel.evaluate((e) => { e.scrollTop = 200; });
+  let fail = () => {};
+  const asked = new Promise<void>((done) => { fail = done; });
+  await page.route("**/api/sf-vehicles?buses=1", async (r) => { await asked; await r.fulfill({ status: 503, json: {} }); });
+  await page.evaluate(() => {
+    const real = Date.now, mono = performance.now.bind(performance);
+    let away = true;
+    Object.defineProperty(document, "hidden", { get: () => away });
+    document.dispatchEvent(new Event("visibilitychange"));
+    Date.now = () => real() + 4 * 60_000;
+    performance.now = () => mono() + 4 * 60_000;
+    away = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(page.locator(".h-fresh")).toHaveText("Checking live times…");
+  // Longer than the page goes between updates.
+  await page.waitForTimeout(5500);
+  expect(await names()).toEqual(stops);
+  expect(await panel.evaluate((e) => e.scrollTop)).toBe(200);
+  await expect(page.locator(".h-when:not(.clock)")).toHaveCount(0);
+  // Only now is it known that there are none.
+  fail();
+  await expect(page.locator(".h-sheet")).toContainText(/[Ll]ive (times|departures are) unavailable/);
 });
 
 test("search finds a stop by name or line, away from the rider too", async ({ page }) => {

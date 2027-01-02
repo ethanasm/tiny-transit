@@ -87,7 +87,7 @@ function when(a: Arrival | undefined) {
 }
 const walk = (minutes: number) => `<span class="h-walk">${icon("walk", 16)} ${Math.max(1, Math.round(minutes))} min</span>`;
 const walking = (minutes: number) => `${Math.max(1, Math.round(minutes))} minute walk`;
-const times = (row: Row) => row.times.length ? row.times.slice(0, 2).map(spoken).join(", then ") : "no prediction";
+const times = (row: Row, none: string) => row.times.length ? row.times.slice(0, 2).map(spoken).join(", then ") : none;
 const bound = (way: Way) => `${way[0]!.toUpperCase()}${way.slice(1)}bound`;
 const ago = (seconds: number) => seconds < 60 ? `${Math.floor(seconds)}s ago` : `${Math.floor(seconds / 60)} min ago`;
 const byName = (stop: Named) => `${stop.name}@${stop.x},${stop.y}`;
@@ -121,6 +121,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   let finder: Finder | undefined;
   let planner: CityPlanner | undefined;
   let waiting = true;
+  /** The rider is back after a while, and the feed hasn't answered yet. What was listed stays, without its old minutes. */
+  let checking = false;
   const look = async () => {
     const feed = await live<Feed>("/api/sf-vehicles?buses=1");
     fixes = feed.vehicles.filter((f) => f.id && [f.x, f.y, f.time, f.angle].every(Number.isFinite));
@@ -174,15 +176,17 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     const vehicles = [...fixes, ...(upcoming ?? []).map((t) => ({ ...t, x: 0, y: 0, angle: 0 }))] as Parameters<CityPlanner["nearby"]>[1];
     // Without recent reports there is no last live bus to go on from, so the timetable has them all.
     const muni = fresh.has("N") ? vehicles : [];
-    // Everything that leaves is listed, as the timetable's are: what can still be caught is for the rider to judge.
-    const near = me ? city.nearby(me, vehicles, now, [], true) : [];
-    const leaves = (stop: Named) => (a: Arrival) => !endsAt(a.destination, stop.name);
-    stops = listStops(
-      near.map((s) => ({ ...s, lines: s.lines.map((l) => ({ ...l, times: l.times.filter(leaves(s)) })) })),
-      city.timetabled(near, muni, now).map((list, i) => list.filter(leaves(near[i]!))), fresh,
-      (i) => city.board(near[i]!, vehicles, now).arrivals.filter(leaves(near[i]!)),
-    );
-    listedAt = me;
+    const leaves = (stop: Named) => (a: Arrival) => !endsAt(a.destination.replace(/ via .*/i, ""), stop.name);
+    if (!checking) {
+      // Everything that leaves is listed, as the timetable's are: what can still be caught is for the rider to judge.
+      const near = me ? city.nearby(me, vehicles, now, [], true) : [];
+      stops = listStops(
+        near.map((s) => ({ ...s, lines: s.lines.map((l) => ({ ...l, times: l.times.filter(leaves(s)) })) })),
+        city.timetabled(near, muni, now).map((list, i) => list.filter(leaves(near[i]!))), fresh,
+        (i) => city.board(near[i]!, vehicles, now).arrivals.filter(leaves(near[i]!)),
+      );
+      listedAt = me;
+    }
     if (view.is === "home") return void (rows = []);
     const { stop } = view, { arrivals } = city.board({ name: stop.name, x: stop.x, y: stop.y }, vehicles, now);
     rows = rowsFor(arrivals.filter(leaves(stop)), city.timetabled([stop], muni, now)[0]!.filter(leaves(stop)), fresh, 4);
@@ -193,6 +197,17 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     }));
   }
 
+  /** Takes the minutes off what is listed, until the feed answers. */
+  function check() {
+    checking = true;
+    answered = undefined;
+    fresh = new Fresh(fixes, serverNow());
+    const now = serverNow(), planned = (r: Row): Row => ({ ...r, times: r.times.filter((a) => a.scheduled && a.at > now) });
+    stops = stops.map((s) => ({ ...s, rows: s.rows.map(planned) }));
+    rows = rows.map(planned);
+  }
+  const after = (row: Row) => checking && !row.times.length ? "Checking…" : note(row);
+
   /** The open row, which stays open when nothing more is coming. */
   const openRow = (): Row | undefined => view.is === "detail" ? rows.find((r) => r.key === (view as { row: RowId }).row.key) ?? { ...view.row, times: [] } : undefined;
   const shownRows = () => view.is === "home" ? stops.flatMap((s) => s.rows) : view.is === "both" ? rows : [openRow()!];
@@ -200,6 +215,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   function status(): string {
     const list = shownRows();
     if (view.is === "home" && !list.length) return "";
+    if (checking) return '<span class="h-fresh">Checking live times…</span>';
     const s = fresh.status(list), sign = (word: string) => `<b>${icon("signal", 17, 2.4)} ${word}</b>`;
     const text = s.is === "live" ? `${sign("Live")} · ${ago(s.age)}` : s.is === "estimated" ? `Estimated · ${ago(s.age)}`
       : s.is === "quiet" ? `No live predictions · Checked ${ago(s.checked)}`
@@ -211,7 +227,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     presses.set(id, press);
     return `id="${esc(id)}" type="button"`;
   };
-  const describe = (row: Row, way?: Way) => `${titleOf({ id: row.mode === "bart" ? "bart:" : "", line: row.line })} to ${row.sign}${way ? `, ${bound(way)}` : ""}: ${times(row)}`;
+  const describe = (row: Row, way?: Way) => `${titleOf({ id: row.mode === "bart" ? "bart:" : "", line: row.line })} to ${row.sign}${way ? `, ${bound(way)}` : ""}: ${times(row, checking ? "checking" : "no prediction")}`;
 
   function homeRows(stop: ListedStop): string {
     const at = byName(stop), id = `h-s-${at}`;
@@ -219,14 +235,14 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       <button class="h-stop" ${act(id, () => go({ is: "both", stop }, id))} aria-label="${esc(`${stop.name}, ${walking(stop.walk)}`)}"><span>${esc(stop.name)} ${icon("chevron", 14, 2.5)}</span>${walk(stop.walk)}</button>
       ${stop.rows.map((row) => {
         const own = `h-r-${at}-${row.key}`;
-        return `<button class="h-row" ${act(own, () => go({ is: "detail", stop, row }, own))} aria-label="${esc(describe(row))}">${badge(row)}<span class="h-copy"><span class="h-dest">${esc(row.sign)}</span><span class="h-sub">${esc(note(row))}</span></span>${when(row.times[0])}</button>`;
+        return `<button class="h-row" ${act(own, () => go({ is: "detail", stop, row }, own))} aria-label="${esc(describe(row))}">${badge(row)}<span class="h-copy"><span class="h-dest">${esc(row.sign)}</span><span class="h-sub">${esc(after(row))}</span></span>${when(row.times[0])}</button>`;
       }).join("")}</div>`;
   }
 
   function compareRow(stop: Named, row: Row): string {
     const id = `h-b-${row.key}`, way = ways.get(row.key);
     return `<button class="h-compare" ${act(id, () => go({ is: "detail", stop, row }, id))} aria-label="${esc(describe(row, way))}">${badge(row)}<span class="h-dest">${esc(row.sign)}</span>${when(row.times[0])}${icon("chevron", 16, 2.5)}
-      <span class="h-follow">${way ? `${icon(way, 17, 2.35)}${bound(way)}` : ""}${esc([way ? " " : "", note(row)].filter(Boolean).join("· "))}</span></button>`;
+      <span class="h-follow">${way ? `${icon(way, 17, 2.35)}${bound(way)}` : ""}${esc([way ? " " : "", after(row)].filter(Boolean).join("· "))}</span></button>`;
   }
 
   function oneWay(row: Row): string {
@@ -234,7 +250,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     const exact = first && (first.scheduled ? "Scheduled" : `${tone(first) === "estimated" ? "About " : ""}${clockAndHalf(first.at)}`);
     return `<div class="h-next">${badge(row)}<div class="h-copy"><h2 class="h-dest">${esc(row.sign)}</h2>${way ? `<span class="h-way">${icon(way, 17, 2.4)} ${bound(way)}</span>` : ""}</div>
       ${first ? `<div class="h-first">${when(first)}<span class="h-sub">${exact}</span></div>` : ""}</div>
-      ${first ? "" : '<p class="h-none">No prediction available</p>'}
+      ${first ? "" : `<p class="h-none">${checking ? "Checking live times…" : "No prediction available"}</p>`}
       ${later.map((a) => `<div class="h-later"><span>${clockAndHalf(a.at)}</span>${a.scheduled ? '<span class="h-sub">Scheduled</span>' : `<strong>${large(a).number} ${large(a).unit}</strong>`}</div>`).join("")}`;
   }
 
@@ -254,7 +270,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   }
 
   function nothing(): string {
-    if (whereabouts === "finding" || (waiting && !whereabouts)) return '<p class="h-empty">Finding what’s leaving near you…</p>';
+    if (whereabouts === "finding" || ((waiting || checking) && !whereabouts)) return '<p class="h-empty">Finding what’s leaving near you…</p>';
     const words = { ask: "See what’s leaving near you.", off: "Location is off. Search for a stop to see its departures.",
       outside: "You’re outside San Francisco. Search for a stop to see its departures.", unknown: "Your location isn’t available. Search for a stop to see its departures." };
     if (whereabouts) return `<div class="h-empty">${words[whereabouts]}${whereabouts === "ask" || whereabouts === "unknown" ? `<button ${act("h-use", watch)}>Use my location</button>` : ""}</div>`;
@@ -271,7 +287,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       const { stop } = view, last = steps.at(-1)?.view.is, close = view.is === "both" && (last === "home" || !last);
       const leave = `<button class="h-round" ${act("h-back", back)} aria-label="${close ? "Close stop" : last === "both" ? "Back" : "Back to nearby stops"}">${icon(close ? "close" : "back")}</button>`;
       put(panel, `<div class="h-stopped"><div class="h-main"><header class="h-head">${close ? "" : leave}<div class="h-title"><h1 tabindex="-1">${esc(stop.name)}</h1>${status()}</div>${close ? leave : ""}</header>
-        ${view.is === "detail" ? oneWay(openRow()!) : rows.map((r) => compareRow(stop, r)).join("") || '<p class="h-none">Nothing leaves here right now.</p>'}
+        ${view.is === "detail" ? oneWay(openRow()!) : rows.map((r) => compareRow(stop, r)).join("") || `<p class="h-none">${checking ? "Checking live times…" : "Nothing leaves here right now."}</p>`}
         ${noticeButton()}</div>${others(stop)}</div>`);
     }
     put(foot, `${view.is === "home" ? noticeButton() : ""}<div class="h-credits"><span>${link(CORNER_CREDIT)} · ${link(CORNER_OSM)}</span><button ${act("h-credits", showCredits)}>Credits</button></div>`);
@@ -291,8 +307,9 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       vehicles: list.map((r) => ({ ids: r.times.flatMap((t) => t.id || []), label: `${r.line} to ${r.sign}` })),
     };
   }
-  function update() {
-    recalculate();
+  /** While the feed is asked again, only a view that wasn't there before is worked out. */
+  function update(anew = !checking) {
+    if (anew) recalculate();
     picture();
     render();
     map.queue();
@@ -313,7 +330,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   function open(next: View) {
     view = next;
     panel.textContent = "";
-    update();
+    update(true);
     panel.scrollTop = sheet.scrollTop = 0;
   }
   function restore({ now, steps: before }: NonNullable<Saved["home"]>) {
@@ -517,12 +534,12 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   /** Runs `work` now and then again, for as long as the page is looked at. */
   const poll = async () => {
     clearTimeout(polling);
-    await look().then(seen, update);
+    await look().then(() => { checking = false; seen(); }, () => { checking = false; update(); });
     if (!document.hidden) polling = setTimeout(poll, POLL_MS);
   };
   const askService = async () => {
     clearTimeout(asking);
-    await ask().then(update, () => {});
+    await ask().then(() => update(), () => {});
     if (!document.hidden) asking = setTimeout(askService, SERVICE_MS);
   };
   let hiddenAt: number | undefined, seconds = 0;
@@ -535,7 +552,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     }
     const away = hiddenAt === undefined ? 0 : Date.now() - hiddenAt;
     // The server's clock here can stand still while the phone sleeps, so it may not know how old the last answer is.
-    if (away > PATIENCE * 1000) answered = undefined;
+    if (away > PATIENCE * 1000) check();
     if (away > LONG_AWAY) {
       startOver = true;
       startedOver();
