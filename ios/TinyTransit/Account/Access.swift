@@ -25,6 +25,10 @@ final class Access: PassSource {
   /// Whether the server has said that payment is switched on.
   private(set) var billing: Bool
   private(set) var account: AccountAPI.Account?
+  /// Someone is signing in, and whether their account opens the map isn't known yet.
+  private(set) var joining = false
+  /// The last question about the account got no answer.
+  private(set) var unreached = false
   /// Set once someone has subscribed. Without an account, the thank-you also asks whether to sign in.
   var thanks: Thanks?
 
@@ -90,6 +94,8 @@ final class Access: PassSource {
   }
 
   var signedIn: Bool { account?.signedIn == true }
+  /// Someone is signed in here, and the server hasn't said who yet.
+  var unread: Bool { billing && account == nil && vault.token != nil }
 
   // MARK: - Passes
 
@@ -189,6 +195,7 @@ final class Access: PassSource {
     do {
       let answer = try await api.account(token: vault.token)
       guard era == asked else { return }
+      unreached = false
       billing = true
       if vault.token != nil && !answer.signedIn { return await endSession(leaving: answer) }
       account = answer
@@ -202,12 +209,14 @@ final class Access: PassSource {
       }
     } catch let error as HTTPError where error.status == 404 {
       guard era == asked else { return }
+      unreached = false
       billing = false
       account = nil
       defaults.set(false, forKey: Self.failedKey)
       locked = false
     } catch {
       // Offline, or the server is having trouble: what we knew stands.
+      if era == asked { unreached = true }
     }
   }
 
@@ -225,6 +234,8 @@ final class Access: PassSource {
 
   /// `token` is the new session. The purchase on this iPhone, if any, moves to the account.
   func finishSignIn(token: String) async {
+    joining = true
+    defer { joining = false }
     era += 1
     vault.token = token
     pass = nil

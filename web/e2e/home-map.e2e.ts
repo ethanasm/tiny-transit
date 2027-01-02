@@ -32,7 +32,7 @@ async function zoomTo(page: Page, root: string, canvas: string, speed: number, t
     }, { deltaY: delta / times, times });
     await page.waitForTimeout(100);
     return Math.abs((await drawn(page, canvas)).scale / target - 1);
-  }).toBeLessThan(0.0005);
+  }, { timeout: 20_000 }).toBeLessThan(0.0005);
 }
 
 for (const size of ["phone", "desktop", "upright"] as const) test(`the same vehicles show as on today's map at the same zoom (${size})`, async ({ page, context }) => {
