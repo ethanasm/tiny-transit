@@ -564,6 +564,7 @@ struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
   @State private var held = false
   /// The list is pulled down past its top.
   @State private var pulled = false
+  @State private var caught = false
   @Environment(\.phoneLow) private var low
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -649,7 +650,11 @@ struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
     .scrollDisabled(grows)
     .scrollDismissesKeyboard(.immediately)
     .scrollBounceBehavior(side || !pulls ? .basedOnSize : .always)
-    .onScrollPhaseChange { _, phase in held = phase == .interacting }
+    .onScrollPhaseChange { was, phase in
+      // A finger that catches the list as it bounces at its top isn't pulling it down.
+      if was == .decelerating, phase != .idle, pulled { caught = true } else if phase == .idle { caught = false }
+      held = phase == .interacting && !caught
+    }
     // Pulled down from its top, the list hands the drag on to the sheet.
     .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < -24 } action: { pulled = $1 }
     // Either can be told first.
