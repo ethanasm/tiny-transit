@@ -1,7 +1,7 @@
 // What the agencies say about service: notices, trips that won't run, elevators. The answer is PublicService in
 // worker/src/public-data.ts. All of it is public, so the free map can use it too.
 import { type BusTimes, type StopTime, stopsKey, unpackTimes } from "@tms/shared/city-bus-times";
-import type { Leg, Point } from "@tms/shared/city-planner";
+import type { Leg, Point, Vehicle } from "@tms/shared/city-planner";
 import type { BusRoute, Network } from "../map/sf";
 import { busCalls, wayBetween } from "./routes";
 import { HERE, feedOf } from "./times";
@@ -145,7 +145,7 @@ export function saidOf(service: Service | undefined, { line, from, to, path, des
             skips.add(e.name);
             continue;
           }
-          if (!vehicleId && off > SAME_TRIP) continue;
+          if (!(vehicleId && s.vehicle) && off > (vehicleId ? SAME_LAP : SAME_TRIP)) continue;
         }
         unsure = true;
       }
@@ -163,11 +163,14 @@ export function saidOf(service: Service | undefined, { line, from, to, path, des
 }
 
 /** When a live bus will be where the rider gets on, by its own times. Muni has none for stops off the usual way, so there it is what the trip had last. */
-export function busDue({ line, from, path, vehicleId, startAt }: Leg, vehicles: readonly { id: string; due?: BusTimes }[], buses: readonly BusRoute[]): number | undefined {
-  const stops = buses.find((b) => b.line === line)?.stops, due = vehicles.find((v) => v.id === vehicleId)?.due, at = path[0];
-  if (!stops || !due || !at) return;
+export function busDue({ line, from, path, vehicleId, startAt }: Leg, vehicles: readonly Pick<Vehicle, "id" | "due" | "later">[], buses: readonly BusRoute[]): number | undefined {
+  const stops = buses.find((b) => b.line === line)?.stops, bus = vehicles.find((v) => v.id === vehicleId), at = path[0];
+  if (!stops || !bus || !at || startAt === undefined) return;
   const here = (s: Named) => isNearest(s, from, at, stops);
-  return stops.find(here)?.variant ? startAt : unpackTimes(stopsKey(stops), due)?.find(({ index }) => here(stops[index]!))?.at;
+  if (stops.find(here)?.variant) return startAt;
+  // It may still be on the trip before the rider's.
+  const times = [bus.due, bus.later?.due].flatMap((due) => due && unpackTimes(stopsKey(stops), due)?.find(({ index }) => here(stops[index]!))?.at || []);
+  return times.sort((a, b) => Math.abs(a - startAt) - Math.abs(b - startAt))[0];
 }
 
 // ---------- elevators ----------

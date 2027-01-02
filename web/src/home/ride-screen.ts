@@ -152,6 +152,9 @@ export function rideScreen(host: Host) {
     return `${clockAndHalf(ride.startAt!)} ${noun(ride)} ${skips ? `skips ${skips}` : "canceled"}`;
   };
 
+  /** On board one that skips where the rider gets off: "This bus skips 16th St & Mission St" */
+  const passWords = (stop: string) => `This ${noun(currentRide(active!)!)} skips ${stop}`;
+
   const isLost = (ride: Leg | undefined) => {
     const { checking, fresh } = host.known();
     return !!ride && !ride.scheduled && !checking && !fresh(ride.line);
@@ -238,7 +241,7 @@ export function rideScreen(host: Host) {
     const own = change("own"), connection = change("connection"), next = own?.trip && rideOf(own.trip, own.step);
     const off = own?.why === "off" ? own : undefined, later = connection?.why === "off" ? connection : undefined, after = later?.trip?.legs[later.step];
     const passes = skipsExit(active, now);
-    const which = passes ? box("warn", `This ${noun(ride!)} skips ${passes}`, ["Ask the driver for the closest stop", lost ? "Using saved times" : "Tracking this trip"])
+    const which = passes ? box("warn", passWords(passes), ["Ask the driver for the closest stop", lost ? "Using saved times" : "Tracking this trip"])
       : off ? box("warn", lost ? "Using saved times" : offWords(off.step), [lost ? offWords(off.step) : next ? `Arrival depends on another ${noun(ride!)}` : `No later ${noun(ride!)} in sight yet`, lost ? "Check station displays" : "Tracking this trip"])
       : lost ? box("warn", "Using saved times", [words.title, later ? `Connecting ${offWords(later.step)}` : "", "Last confirmed · Check station displays"])
       : later ? box("warn", words.title, [`Connecting ${offWords(later.step)}`, "Arrival depends on your connection"])
@@ -312,8 +315,8 @@ export function rideScreen(host: Host) {
     /** The way back to the trip, over the nearby stops. */
     homeRow(): string {
       if (!active) return "";
-      const off = active.trip.legs.findIndex((_, i) => offAt(active!, i));
-      return row("h-trip", "route", "Return to your trip", `${active.ask.to.name} · ${off >= 0 ? offWords(off) : isLost(currentRide(active)) ? "Offline" : "In progress"}`, () => host.go({ is: "ride" }, "h-trip"));
+      const off = active.trip.legs.findIndex((_, i) => offAt(active!, i)), passes = skipsExit(active, host.known().now);
+      return row("h-trip", "route", "Return to your trip", `${active.ask.to.name} · ${off >= 0 ? offWords(off) : passes ? passWords(passes) : isLost(currentRide(active)) ? "Offline" : "In progress"}`, () => host.go({ is: "ride" }, "h-trip"));
     },
     /**
      * Starts the planner's own trip, once the rider has pressed Start. With one under way, they are asked first.

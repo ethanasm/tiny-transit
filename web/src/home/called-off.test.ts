@@ -90,6 +90,7 @@ describe("what an agency says of a ride", () => {
     expect(said(skips(bus.from, { index: across }), bus)).toBe("runs");
     expect(said(skips(bus.from, { at: bus.startAt! + 3600 }, undefined), { ...bus, vehicleId: "", scheduled: true })).toBe("runs");
     expect(said(muni({ skipping: [{ ...skips(bus.from).trips!.skipping![0]!, vehicle: undefined }] }), bus)).toBeUndefined();
+    expect(said(muni({ skipping: [{ ...skips(bus.from, { at: bus.startAt! + 7200 }).trips!.skipping![0]!, vehicle: undefined }] }), bus)).toBe("runs");
     // Without a time or a place it can't be told whether that is theirs.
     for (const more of [{ at: undefined }, { index: undefined }]) expect(said(skips(bus.from, more), bus)).toBeUndefined();
   });
@@ -118,6 +119,9 @@ describe("what an agency says of a ride", () => {
     const now = bus.startAt! + 60, then = (vehicles: Vehicle[]) => keepUp(active, known(service([], { generatedAt: now }), { now, vehicles }), follow).active.off;
     expect(then(late)).toBeUndefined();
     expect(then(past)).toHaveLength(1);
+    // Still on the trip before the rider's.
+    const before = vehicles.map((v) => v.id === bus.vehicleId ? { ...v, due: packTimes(v.due![0]!, [{ index: place(bus.to), at: T + 60 }]), later: { direction: 0, due: v.due! } } : v);
+    expect(busDue(bus, before, buses)).toBe(bus.startAt);
   });
   it("keeps a rider on the bus that skips where they get off, whether they said so or the clock did", () => {
     const now = bus.startAt! + 120, past = known(skips(bus.to), { now, vehicles: vehicles.map((v) => v.id === bus.vehicleId ? { ...v, time: now - 20 } : v) });
@@ -133,6 +137,10 @@ describe("what an agency says of a ride", () => {
       expect(skipsExit(heardOnly(again, { ...past, said: () => "runs" }, {}).active, now)).toBeUndefined();
       expect(advance(active, "exit", now)).toMatchObject({ step: 2 });
     }
+    // Heard with no reports yet, on a page that still has them on the walk to it.
+    const opened = heardOnly(at(0), past, {}).active;
+    expect(offAt(opened, 1)).toBeUndefined();
+    expect(skipsExit(keepUp(opened, past, follow).active, now)).toBe(bus.to);
     // Told before it came, so they weren't taken along by the clock, until they say that they got on.
     const told = keepUp(at(1), known(skips(bus.to)), follow).active;
     expect(offAt(told, 1)?.skips).toBe(bus.to);

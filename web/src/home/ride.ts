@@ -100,14 +100,15 @@ function keeps(was: Leg, is: Leg): boolean {
 /** Notes which of the rides ahead are called off. One is back only when its agency's answer is recent and whole, and it is seen to run. */
 function marked(active: Active, { said, vehicles, fresh, now, due: dueOf }: Known): Active {
   const { off: _, ...rest } = active;
-  const riding = aboard(active, now);
+  // Their own one has left, with them as far as the clock knows, also when the trip hasn't moved on from the walk to it yet.
+  const own = indexOf(active), left = active.on || (!!currentRide(active) && !offAt(active, own) && boarded(active.trip, own, now));
   const off = active.trip.legs.flatMap((leg, i): Off[] => {
     if (leg.kind !== "ride" || i < active.step) return [];
-    if (riding && i === active.step) {
+    if (left && i === own) {
       const is = said?.(leg), skips = typeof is === "object" ? is.skips : [];
       // The clock can't have taken them along from a stop that it skips.
       if (active.on || (is !== "off" && !skips.includes(leg.from))) {
-        if (skips.includes(leg.to)) return [{ step: i, vehicleId: leg.vehicleId, at: leg.startAt!, skips: leg.to, riding }];
+        if (skips.includes(leg.to)) return [{ step: i, vehicleId: leg.vehicleId, at: leg.startAt!, skips: leg.to, riding: true }];
         const was = active.off?.find((o) => o.riding && o.step === i && o.vehicleId === leg.vehicleId);
         return was && is !== "runs" ? [was] : [];
       }

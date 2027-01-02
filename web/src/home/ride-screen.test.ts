@@ -394,6 +394,7 @@ describe("a ride that an agency has called off", () => {
     on.known.said = skips(bus.to);
     on.ride.heard();
     expect(on.show()).toMatch(/h-fact warn.*This bus skips 16th St &amp; Mission St.*Ask the driver for the closest stop/s);
+    expect(on.ride.homeRow()).toContain("This bus skips 16th St &amp; Mission St");
   });
   it("hears of it between two reports, without answering the rider's Reconnect", () => {
     const tab = browser(kept({ step: 1, on: true })).open();
