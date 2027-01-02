@@ -2,7 +2,7 @@
 // wheel scrolls the map, so a mouse without a pinch needs another way to zoom.
 import type { MapView } from "../map/view";
 import { Camera } from "../map/view";
-import { keysBelongElsewhere } from "./scrubber";
+import { keysBelongElsewhere } from "./keys";
 
 export interface ZoomOptions {
   /** Called when a button or key zooms the map, as a pinch does. */
