@@ -242,7 +242,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       now: serverNow(), answers: answered !== undefined && serverNow() - answered < PATIENCE }),
     act: (id, press) => act(id, press), go: (next, origin) => go(next, origin), back: () => back(), update: () => update(), leave: (next) => leave(next),
     reconnect: () => polls[0]!.start(),
-    focus: (id) => queueMicrotask(() => focusOn(id)),
+    focus: (from, to) => { if (document.activeElement?.id === from) queueMicrotask(() => focusOn(to)); },
     confirm(title, body, press, then, grave) {
       pop(title, `<p>${esc(body)}</p><button type="button" class="h-do${grave ? " grave" : ""}" id="h-yes">${esc(press)}</button>`)
         .querySelector<HTMLElement>("#h-yes")!.onclick = () => {

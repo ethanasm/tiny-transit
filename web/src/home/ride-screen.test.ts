@@ -35,7 +35,7 @@ function browser(kept?: string) {
     vi.stubGlobal("addEventListener", (_: string, hear: (e: object) => void) => tab.heard.push(hear));
     const ride = rideScreen({ store, network, follow, known: () => known, badge: (l) => l.line, ago: (s) => `${s}s ago`, update() {}, back() {}, reconnect() {},
       act: (id, press) => { presses.set(id, press); return `id="${id}"`; }, go: (view) => void went.push(view), leave: (view) => void went.push(view),
-      focus: (id) => void focused.push(id), confirm: (title, _b, _p, then) => void asked.push({ title, then }) });
+      focus: (_, id) => void focused.push(id), confirm: (title, _b, _p, then) => void asked.push({ title, then }) });
     const show = () => { presses.clear(); return ride.screens.ride.html({ is: "ride" }); };
     return { ride, store, known, asked, went, focused, show, press: (id: string) => presses.get(id)!() };
   };
@@ -112,6 +112,27 @@ describe("two tabs", () => {
       expect(two.ride.active).toBeUndefined();
     }
   });
+});
+
+it("takes another tab's press before a report of its own is kept", () => {
+  const b = browser(kept({ step: 1 })), one = b.open(), two = b.open();
+  one.show();
+  one.press("h-onward");
+  // Before it has heard of that.
+  two.ride.follow();
+  expect(two.ride.active).toMatchObject({ step: 1, on: true });
+  expect(JSON.parse(b.values.get(ACTIVE_TRIP_KEY)!).on).toBe(true);
+});
+
+it("keeps the last known change while the reports are lost, and never says that all is well", () => {
+  const tab = browser(kept({ step: 1, on: true })).open({ vehicles: late(480) });
+  const view = (next = false) => tab.ride.screens.change.html({ is: "change", of: "connection", next });
+  tab.ride.follow();
+  expect(view()).toContain("Connection missed");
+  tab.known.fresh = () => false;
+  tab.ride.follow();
+  expect(view()).toContain("Connection missed");
+  expect(tab.ride.screens.change.html({ is: "change", of: "own", next: false })).toContain("Using saved times");
 });
 
 it("ends again what a busy tab puts back after it was stopped", () => {

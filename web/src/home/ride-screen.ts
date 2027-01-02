@@ -44,8 +44,8 @@ export interface Host {
   update(): void;
   /** Asks for live times at once. `follow` runs with the answer, or without one. */
   reconnect(): void;
-  /** Once the page has been drawn again. */
-  focus(id: string): void;
+  /** Once the page has been drawn again, if `from` has the focus now. */
+  focus(from: string, to: string): void;
   /** Asks first. `press` is the button's own words. */
   confirm(title: string, body: string, press: string, then: () => void, grave?: boolean): void;
 }
@@ -63,6 +63,13 @@ export type RideScreen = ReturnType<typeof rideScreen>;
 
 export function rideScreen(host: Host) {
   const { store, act } = host;
+  const raw = () => {
+    try {
+      return store?.getItem(ACTIVE_TRIP_KEY) ?? null;
+    } catch {
+      return null;
+    }
+  };
   let active = readActive(store, host.known().now);
   let changes: Changes = {};
   /** The reports stopped while the trip was under way, and when they came back. */
@@ -72,6 +79,8 @@ export function rideScreen(host: Host) {
   let said: Does | undefined, turned = -Infinity, pressedAt = -Infinity;
   /** This trip is in the browser, so without it there, another tab has ended it. */
   let stored = !!active;
+  /** What the browser had when this tab last looked or wrote. */
+  let seen = raw();
   /** The trips that were ended here. A tab that was busy just then can still put one back. */
   const over = new Set<string>();
   const ended: (() => void)[] = [];
@@ -85,6 +94,7 @@ export function rideScreen(host: Host) {
     if (keep && active && next?.id !== active.id) over.add(active.id);
     active = next;
     stored = keep ? keepActive(store, next) && !!next : !!next;
+    seen = raw();
     legMayHaveEnded();
   }
   /** Takes what another tab has made of the trip, or the end of it there. */
@@ -118,17 +128,16 @@ export function rideScreen(host: Host) {
   /** Goes with every report, and with every failure to get one. Without any, a trip runs on the clock. */
   function follow(keep = true) {
     if (!active) return;
-    if (keep && stored && readActive(store, host.known().now)?.id !== active.id) reread();
+    if (keep && stored && raw() !== seen) reread();
     if (!active) return;
     const known = host.known(), ride = currentRide(active), lost = isLost(ride);
     if (known.checking) return;
     if (reconnecting) {
       [reconnecting, failed] = [false, lost];
-      if (!lost) host.focus("h-onward");
+      if (!lost) host.focus("h-reconnect", "h-onward");
     }
     if (lost) {
       wasLost = true;
-      changes = {};
       return set(byTheClock(active, known.now), keep);
     }
     failed = false;
@@ -207,11 +216,13 @@ export function rideScreen(host: Host) {
   /** A ride that may have gone, or the trip on the one after it. Nothing changes until the rider says so. */
   function changed({ of, next }: RideView<"change">): string {
     if (!active) return none();
-    const now = changes[of], other = now?.trip;
+    // One that the clock has left behind is no longer of use.
+    const now = changes[of]?.step! >= active.step ? changes[of] : undefined, other = now?.trip;
     const shown: Trip = next && other ? other : active.trip;
     const ride = now && active.trip.legs[now.step]!, taken = now && shown.legs[now.step]!;
     if (!now || !ride || !taken) {
-      return `${head(active.ask.to.name, status(currentRide(active)))}${box("good", "Nothing to change now", ["Your trip has the latest times."])}${button("h-keep", "Back to your trip", host.back)}`;
+      const lost = isLost(currentRide(active));
+      return `${head(active.ask.to.name, status(currentRide(active)))}${lost ? box("warn", "Using saved times", ["Check station displays"]) : box("good", "Nothing to change now", ["Your trip has the latest times."])}${button("h-keep", "Back to your trip", host.back)}`;
     }
     const before = shown.legs.slice(0, now.step).filter((l) => l.kind === "ride").at(-1), at = clockAndHalf(ride.startAt!), by = other?.legs[now.step]!;
     const aboardFirst = before && active.trip.legs.indexOf(currentRide(active)!) < now.step && aboard(active, host.known().now);

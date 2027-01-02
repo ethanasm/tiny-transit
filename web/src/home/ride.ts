@@ -67,8 +67,14 @@ const SAME = 300;
 /** The planner leaves out which of the later ones are from the timetable: those without a vehicle. */
 const marked = (l: Leg): Leg => l.mode !== "bus" || l.startAt === undefined ? l : { ...l, scheduled: l.vehicleId ? undefined : true };
 /** Whether a ride is still on the vehicle that the rider agreed to. One that nobody knew has none to keep to. */
-const keeps = (was: Leg, is: Leg) => was.vehicleId ? is.vehicleId === was.vehicleId
-  : !was.scheduled || was.startAt === undefined || (is.line === was.line && is.startAt !== undefined && Math.abs(is.startAt - was.startAt) <= SAME);
+function keeps(was: Leg, is: Leg): boolean {
+  if (was.vehicleId) return is.vehicleId === was.vehicleId;
+  if (!was.scheduled || was.startAt === undefined) return true;
+  if (is.line !== was.line || is.startAt === undefined) return false;
+  const off = (at: number) => Math.abs(is.startAt! - at), own = off(was.startAt);
+  // On a frequent line the next one is as close as a live bus that runs late, so that has to be nearest to theirs.
+  return is.vehicleId ? own <= SAME && !was.later?.some((b) => b.line === was.line && off(b.startAt) < own) : own <= 1;
+}
 
 /** Brings a trip up to date on its own vehicles. `changes` are what the rider may want to change, which waits for them. */
 export function keepUp(active: Active, known: Known, follow: Follow): { active: Active; changes: Changes } {

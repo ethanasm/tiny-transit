@@ -152,6 +152,21 @@ describe("a trip by the timetable", () => {
       expect(changes.connection).toBeUndefined();
     }
   });
+  it("doesn't take the next one on a frequent line for the rider's own", () => {
+    const from = places("Sacramento St & Fillmore", "1"), to = places("Sacramento St & Kearny", "1"), now = T;
+    const trip = journeys(from, to, [], now).find((t) => t.legs.some((l) => l.scheduled && l.later?.some((b) => b.line === l.line && b.startAt - l.startAt! <= 300)))!;
+    const step = trip.legs.findIndex((l) => l.scheduled), own = trip.legs[step]!, frequent: Active = { id: "f", ask: { from, to }, trip, step, on: false };
+    for (const late of [5, 30, 90]) {
+      const { active } = keepUp(frequent, none(own.startAt! + late), follow);
+      expect(active.trip.legs[step]!.startAt).toBe(own.startAt);
+      expect(aboard(active, own.startAt! + late)).toBe(late > 20);
+    }
+    // As the connection, with a rider who gets there too late for it.
+    const held = { ...own, startAt: own.startAt! - 1200, endAt: own.startAt! + 30, line: "24", calls: [{ name: own.from, at: own.startAt! + 30 }], to: own.from, later: [] };
+    const { active, changes } = keepUp({ ...frequent, trip: { ...trip, legs: [held, own] }, step: 0, on: true }, none(own.startAt! - 200), follow);
+    expect(active.trip.legs[1]!.startAt).toBe(own.startAt);
+    expect(changes.connection!.trip!.legs[1]!.startAt!).toBeGreaterThan(own.startAt!);
+  });
   it("offers the next one from the timetable, as scheduled", () => {
     const { changes: { own } } = keepUp(planned, none(first.startAt! + 60), follow), next = own!.trip!.legs[a]!;
     expect(own!.why).toBe("unsure");
