@@ -229,7 +229,7 @@
   .h-marks button:hover .h-vehicle { box-shadow: 0 2px 8px #10203055, 0 0 0 4px #fff9; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  :is(.h-compare, .h-next) { animation: h-arrive 140ms ease-out; }
+  #app:not([data-still]) :is(.h-compare, .h-next) { animation: h-arrive 140ms ease-out; }
   @keyframes h-arrive { from { opacity: 0.45; transform: translateY(4px); } }
 }
 

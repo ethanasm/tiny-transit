@@ -4,4 +4,4 @@ import type { Page, Screens } from "./screens";
 import { shareScreen } from "./share";
 
 /** `ride` is the trip under way, which goes on while its screens are closed. */
-export const moreScreens = (page: Page, ride: RideScreen) => ({ ...ride.screens, share: shareScreen(page, ride) }) satisfies Omit<Screens, "home" | "both" | "detail">;
+export const moreScreens = (page: Page, ride: RideScreen) => ({ ...ride.screens, share: shareScreen(page, ride) }) satisfies Omit<Screens, "home" | "both" | "detail" | "account">;
