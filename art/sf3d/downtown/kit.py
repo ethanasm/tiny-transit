@@ -5,6 +5,7 @@ import json
 import sys
 import zipfile
 from importlib.metadata import distribution
+import neighborhood
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
@@ -23,6 +24,7 @@ allowed.update(
     f"data/sample/tt-mat-{kind}-v1.png"
     for kind in ["stone", "glass", "roof", "stone-windows", "glass-windows"]
 )
+allowed.update(f"data/neighborhood/{name}.png" for name in neighborhood.FILES)
 allowed.add("data/city.jpg")
 allowed.update(f"data/context/{x}_{y}.jpg" for x in range(6, 10) for y in range(1, 5))
 files["NOTICE.md"] = (here.parents[2] / "NOTICE.md").read_bytes()

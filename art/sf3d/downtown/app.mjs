@@ -1,3 +1,4 @@
+import { neighborhood } from "./neighborhood.mjs";
 import { makeDetail } from "./detail.mjs";
 import * as T from "../node_modules/three/build/three.module.min.js";
 import { View, gestures, terrainPicker } from "../camera.mjs";
@@ -380,6 +381,7 @@ async function start() {
   view.motion.onchange = syncMotion;
   let traces = -1,
     uiTop;
+  const offsets = new Map();
   function labels() {
     const portal = selected?.level === "portal" && cut.open && !view.motion.matches;
     const opacity = portal ? String(1 - cut.strength) : "";
@@ -402,6 +404,10 @@ async function start() {
     }
     trace.clearStems();
     const occupied = cut.annotate();
+    // Place the selected train first. Reserve its full projection even if
+    // the badge falls behind a control or the car is only partly on screen.
+    const reserve = selected?.route?.line === "N" ? rail.bounds(selected, view) : null;
+    if (!reserve) offsets.clear();
     if (dirty || uiTop == null) uiTop = document.querySelector("section").getBoundingClientRect().top;
     let count = 0;
     const priority = state.cross ? [...links, ...items.filter((v) => !v.fixed)] : items;
@@ -440,26 +446,57 @@ async function start() {
               ? view.projectGround([v.at[0], v.at[1], v.at[2] + 84])[1] - ay - 32
               : 0;
       const x = Math.round(Math.min(innerWidth - w / 2 - 5, Math.max(w / 2 + 5, ax + x0)));
-      const y = Math.round(ay + y0);
-      const left = x - w / 2,
-        top = y - 17;
-      const overlap = occupied.some(
-        ([a, t, width]) => left < a + width + 4 && left + w + 4 > a && Math.abs(top - t) < 41,
-      );
-      const hidden =
-        z > 1 ||
-        z < -1 ||
-        ax < 0 ||
-        ax > innerWidth ||
-        top < 4 ||
-        top > innerHeight - 44 ||
-        (left < 401 && (top < 72 || top > uiTop - 42)) ||
-        (left + w > innerWidth - 75 && top < 339) ||
-        overlap;
+      const left = x - w / 2;
+      let y = Math.round(ay + y0);
+      const unavailable = (cy) => {
+        const top = cy - 17;
+        return (
+          top < 4 ||
+          top > innerHeight - 44 ||
+          (left < 401 && (top < 72 || top > uiTop - 42)) ||
+          (left + w > innerWidth - 75 && top < 339) ||
+          occupied.some(([a, t, width]) => left < a + width + 4 && left + w + 4 > a && Math.abs(top - t) < 41)
+        );
+      };
+      let hidden = z > 1 || z < -1 || ax < 0 || ax > innerWidth || ay < 0 || ay > innerHeight;
+      let stem;
+      if (reserve && !focus && !hidden) {
+        const { top, bottom, right, left: edge } = reserve;
+        // Keep a chosen side until there is room to return to the anchor.
+        const previous = offsets.get(v);
+        const gap = previous ? 15 : 7;
+        if (left < right + gap && left + w > edge - gap && y + 35 > top - gap && y - 35 < bottom + gap) {
+          if (!v.name) hidden = true;
+          else {
+            const above = Math.floor(top - 42),
+              below = Math.ceil(bottom + 42);
+            const prefer = previous ?? (y - top < bottom - y ? -1 : 1);
+            const side = [prefer, -prefer].find((dir) => {
+              const cy = dir < 0 ? above : below;
+              return Math.abs(cy - ay) <= 174 && !unavailable(cy);
+            });
+            if (side) {
+              offsets.set(v, side);
+              y = side < 0 ? above : below;
+              // Clip the displaced label's line to the outside of the
+              // reservation. Never draw a new line across the roof.
+              stem = side < 0 ? Math.min(ay, top - 6) : Math.max(ay, bottom + 6);
+            } else hidden = true;
+          }
+        } else offsets.delete(v);
+      } else offsets.delete(v);
+      hidden ||= unavailable(y);
       b.hidden = hidden;
       if (hidden) continue;
-      occupied.push([left, top, w]);
+      occupied.push([left, y - 17, w]);
       count++;
+      if (focus && reserve) {
+        reserve.left = Math.min(reserve.left, ax, x - 22);
+        reserve.right = Math.max(reserve.right, ax, x + 22);
+        reserve.top = Math.min(reserve.top, ay, y - 22);
+        reserve.bottom = Math.max(reserve.bottom, ay, y + 22);
+      }
+      if (stem !== undefined) trace.stem(x, stem, 0, y - stem, state.night ? "#fffcf1" : "#215961");
       if (line && (x0 || y0)) trace.stem(ax, ay, x - ax, y - ay, colors[line]);
 
       b.classList.toggle("picked", focus);
@@ -623,7 +660,13 @@ async function start() {
     if (requested) return;
     requested = loadingFinish = true;
     try {
-      sample = await surfaces(renderer, view.pickTerrain, true, "fast");
+      const base = await surfaces(renderer, view.pickTerrain, true, "fast");
+      try {
+        sample = await neighborhood(base, renderer);
+      } catch (error) {
+        console.warn(error.message);
+        sample = base;
+      }
       sample.lighting(state.night);
     } catch (e) {
       console.warn(e.message);

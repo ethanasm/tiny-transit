@@ -6,6 +6,10 @@ import { recording, provenance, advance } from "./service.mjs";
 import { windowFor } from "./section.mjs";
 import { terrainPicker } from "../camera.mjs";
 import { Ray, Vector3 } from "../node_modules/three/build/three.module.min.js";
+import { assign } from "./neighborhood.mjs";
+import { blocks } from "../model.mjs";
+import { project } from "../surfaces.mjs";
+import { Group } from "../node_modules/three/build/three.module.min.js";
 const read = (k) => JSON.parse(readFileSync(process.argv[2] + "/data/" + k + ".json"));
 const scene = read("scene"),
   source = read("replay"),
@@ -111,4 +115,53 @@ test("cut follows source vertices and stays local", () => {
     assert.ok(section && section.route.points.every((pt) => r.points.includes(pt)));
     assert.equal(windowFor(r, [-1000, -1000], level), null);
   }
+});
+
+test("neighborhood assignments are unique high-overlap matches with approved finishes", () => {
+  const manifest = read("build").neighborhood;
+  const rows = read("blocks");
+  assert.equal(rows.length, 660);
+  const counts = {};
+  for (const row of rows) {
+    const link = manifest.assignments[row.id];
+    assert.equal(!!link, !!(row.wall || row.roof));
+    if (!link) continue;
+    assert(link[1] >= 0.9 && link[1] <= 1);
+    if (row.roof) assert(["roof-dark-bur", "roof-pale-membrane"].includes(row.roof));
+    if (row.wall) assert(["stone", "glass", "industrial-loft", "brick-warehouse"].includes(row.wall));
+    for (const id of [row.wall, row.roof]) if (id) counts[id] = (counts[id] || 0) + 1;
+  }
+  assert.equal(Object.keys(manifest.assignments).length, 118);
+  assert.deepEqual(counts, manifest.counts);
+});
+
+test("neighborhood pages preserve the geometry, whole bays and blank returns", () => {
+  const rows = ["brick-warehouse", "industrial-loft"].map((wall, i) => ({
+    id: String(i + 10),
+    wall,
+    roof: i ? "roof-dark-bur" : "roof-pale-membrane",
+    base: 0,
+    top: 24,
+    rings: [
+      [
+        [20 * i, 0],
+        [20 * i + 16, 0],
+        [20 * i + 16, 1],
+        [20 * i, 1],
+      ],
+    ],
+  }));
+  const batch = blocks(new Group(), rows);
+  const { position, uv } = batch.mesh.geometry.attributes;
+  const before = position.array.slice();
+  project(batch, rows, () => 0, { attrBytes: 0, blank: 0, stone: 0, glass: 0 }, true);
+  assign(batch, rows);
+  const { surface } = batch.mesh.geometry.attributes;
+  assert.deepEqual(before, position.array);
+  batch.spans.forEach(({ firstWall: j, firstRoof }, i) => {
+    assert.equal(surface.getX(firstRoof), 7 - i);
+    assert.equal(surface.getX(j), 4 + i);
+    assert.equal(uv.getX(j + 1), 1);
+    assert.equal(surface.getX(j + 6), 3);
+  });
 });

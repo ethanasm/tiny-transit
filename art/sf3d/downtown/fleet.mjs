@@ -128,6 +128,30 @@ export function railway(metrics) {
     visibleIn(parent) {
       return [...bodies].filter(([, mesh]) => mesh.visible && mesh.parent === parent).map(([v]) => v.id);
     },
+    // Use the actual instance extents, including roof fittings and cab ends.
+    // The local matrix already includes the portal's changing rail clearance.
+    bounds(item, view) {
+      const mesh = bodies.get(item);
+      if (!mesh?.visible) return null;
+      if (!mesh.boundingBox) mesh.computeBoundingBox();
+      const { min, max } = mesh.boundingBox;
+      const point = new T.Vector3();
+      let left = Infinity,
+        top = Infinity,
+        right = -Infinity,
+        bottom = -Infinity;
+      for (let i = 0; i < 8; i++) {
+        point
+          .set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z)
+          .applyMatrix4(mesh.matrix);
+        const [x, y] = view.projectGround(point.toArray());
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
+      return { left, top, right, bottom };
+    },
     // Offset the picked badge perpendicular to the projected car, even on turns.
     badge(item, view) {
       const mesh = bodies.get(item);

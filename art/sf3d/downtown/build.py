@@ -13,6 +13,7 @@ base = here.parent
 repo = base.parents[1]
 sys.path.insert(0, str(base))
 import compile as sf
+import neighborhood
 import shapely as geo
 from shapely.geometry import Point, Polygon, box
 
@@ -143,6 +144,7 @@ blocks = [
     for b in sf.buildings(survey["solids"]["solids"], height)
     if land.covers(Polygon(b["rings"][0], b["rings"][1:]))
 ]
+manifest["neighborhood"] = neighborhood.bind(brain, survey, blocks, write)
 write("data/blocks.json", blocks)
 for s in stations:
     for door in s["doors"]:
