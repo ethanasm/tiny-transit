@@ -359,12 +359,12 @@ final class CityJourney {
         // The list has the next few of each line, which are often gone by the time that the rider is there.
         let here = CityRail.Stop(name: stop.name, x: stop.x, y: stop.y, lines: [])
         let board = (try? await planner.board(here, vehicles: vehicles, now: now, hidden: hidden))?.arrivals ?? []
-        let live = (stop.lines.flatMap(\.times) + board).filter { ($0.scheduled == true || fresh.isFresh($0.line)) && !endsHere($0.destination, stop: stop.name) }
+        let live = (stop.lines.flatMap(\.times) + board).filter { !endsHere($0.destination, stop: stop.name) }
         around.append((stop, live + (planned.indices.contains(i) ? planned[i] : [])))
       }
       let reach = (try? await planner.reach(from: rider, to: around)) ?? []
       walks = reach.map(\.walk)
-      leaves = zip(around, reach).flatMap { phoneLeaves($0.arrivals, ready: $1.ready, at: $0.stop, now: now) }
+      leaves = zip(around, reach).flatMap { phoneLeaves($0.arrivals, ready: $1.ready, at: $0.stop, fresh: fresh) }
     }
     guard !Task.isCancelled, hidden == hiddenAgencies, looking == look.place else { return }
     nearby = next ?? []

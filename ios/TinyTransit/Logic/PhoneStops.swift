@@ -145,6 +145,8 @@ struct PhoneRow: Sendable, Identifiable, Equatable {
       (minutes, arrival, self.stop) = (left(first), first, .init(x: stop.x, y: stop.y))
     }
 
+    /// The timetable's have no id.
+    func isFor(_ time: CityPlanner.Arrival) -> Bool { arrival.id == time.id && arrival.at == time.at }
     func isFor(_ key: Key) -> Bool { arrival.line == key.line && arrival.direction == key.direction && signOf(arrival) == key.sign }
     var text: String { minutes == 0 ? "leave now" : "leave in \(arrival.tone == .estimated ? "~" : "")\(minutes) min" }
     var spoken: String { minutes == 0 ? "leave now" : "leave in \(arrival.tone == .estimated ? "about " : "")\(minutes) \(minutes == 1 ? "minute" : "minutes")" }
@@ -154,18 +156,19 @@ struct PhoneRow: Sendable, Identifiable, Equatable {
   func note(_ leave: Leave?) -> String {
     guard let leave, let first = times.first else { return note }
     let big = { (s: String) in s.prefix(1).uppercased() + s.dropFirst() }
-    if first.id == leave.arrival.id, first.tone != .scheduled {
+    if leave.isFor(first), first.tone != .scheduled {
       let next = times.dropFirst().first.map { $0.tone == .scheduled ? clockTime($0.at) + " scheduled" : "then " + Time($0).text.lowercased() }
       return [big(leave.text), next].compactMap { $0 }.joined(separator: " · ")
     }
     // One further on than those shown is named, so that it's clear which it is for.
-    let named = times.prefix(2).contains { $0.id == leave.arrival.id } ? "" : ", \(Time(leave.arrival).text)"
+    if first.tone == .scheduled { return [note, leave.isFor(first) ? nil : Time(leave.arrival).text, leave.text].compactMap { $0 }.joined(separator: " · ") }
+    let named = times.prefix(2).contains(where: leave.isFor) ? "" : ", \(Time(leave.arrival).text)"
     return note.isEmpty ? big(leave.text) : "\(note)\(named) · \(leave.text)"
   }
 
   func spokenTimes(_ leave: Leave?) -> String {
     guard let leave else { return spokenTimes }
-    return "\(spokenTimes), \(leave.spoken)\(times.count > 1 || times.first?.id != leave.arrival.id ? (leave.arrival.tone == .scheduled ? " for the one " : leave.arrival.minutes == 0 ? " for the one here " : " for the one in ") + Self.spoken(leave.arrival) : "")"
+    return "\(spokenTimes), \(leave.spoken)\(times.count > 1 || times.first.map(leave.isFor) != true ? (leave.arrival.tone == .scheduled ? " for the one " : leave.arrival.minutes == 0 ? " for the one here " : " for the one in ") + Self.spoken(leave.arrival) : "")"
   }
 
   var spokenTimes: String {
@@ -234,9 +237,10 @@ private func signOf(_ a: CityPlanner.Arrival) -> String { shortSign(a.destinatio
 func wayID(_ a: CityPlanner.Arrival) -> String { "\(a.line):\(a.direction)" }
 
 /// When to set off for what comes to a stop around another place, from where the rider is. `ready` goes with `arrivals`.
-func phoneLeaves(_ arrivals: [CityPlanner.Arrival], ready: [Double?], at stop: CityPlanner.NearbyStop, now: Double) -> [PhoneRow.Leave] {
-  Dictionary(grouping: zip(arrivals, ready), by: { PhoneRow.Key(line: $0.0.line, sign: signOf($0.0), direction: $0.0.direction) }).values.compactMap { group in
-    group.first?.1.flatMap { PhoneRow.Leave(group.map(\.0), ready: $0, at: stop, now: now) }
+/// Minutes that are no longer recent are left out.
+func phoneLeaves(_ arrivals: [CityPlanner.Arrival], ready: [Double?], at stop: CityPlanner.NearbyStop, fresh: PhoneFresh) -> [PhoneRow.Leave] {
+  Dictionary(grouping: zip(arrivals, ready).filter { $0.0.scheduled == true || fresh.isFresh($0.0.line) }, by: { PhoneRow.Key(line: $0.0.line, sign: signOf($0.0), direction: $0.0.direction) }).values.compactMap { group in
+    group.first?.1.flatMap { PhoneRow.Leave(group.map(\.0), ready: $0, at: stop, now: fresh.now) }
   }
 }
 
