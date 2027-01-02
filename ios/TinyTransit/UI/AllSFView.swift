@@ -737,7 +737,8 @@ struct AllSFView: View {
 
   private func sendTrip() {
     guard let updates = activities.updates, updates.enabled || updates.owes, let trip = journey.selected else { return }
-    updates.follow(!updates.enabled ? nil : UpdatedTrip(trip: trip, progress: journey.progress, clock: store.clock, styles: styles))
+    // The Worker isn't told what is called off, and would count down to it again.
+    updates.follow(!updates.enabled || (phone && journey.warning != nil) ? nil : UpdatedTrip(trip: trip, progress: journey.progress, clock: store.clock, styles: styles))
   }
 
   /// What the map is framed on. A trip in progress is framed at each leg, not as its walk shortens.

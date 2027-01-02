@@ -12,7 +12,6 @@ struct TripUpdatesTests {
     var errors: [any Error] = []
     var waits = 0
     var offline = false
-    var ends = 9_000.0
     var now = 5_007.0
 
     func updates(_ defaults: UserDefaults) -> TripUpdates {
@@ -22,7 +21,6 @@ struct TripUpdatesTests {
           let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(body)) as? [String: Any]
           self.puts.append((key, json ?? [:]))
           if !self.errors.isEmpty { throw self.errors.removeFirst() }
-          return self.ends
         },
         drop: {
           self.drops.append($0)
@@ -118,12 +116,12 @@ struct TripUpdatesTests {
     updates.received(Data([1]), for: "a")
     updates.follow(trip())
     await worker.settle()
-    // The phone's clock is seven seconds ahead.
-    worker.now = 9_006
+    // Just short of three hours.
+    worker.now = 15_806
     updates.follow(trip(vehicle: "muni:2"))
     await worker.settle()
     #expect(worker.puts.count == 2)
-    worker.now = 9_007
+    worker.now = 15_807
     updates.follow(trip(vehicle: "muni:3"))
     updates.follow(nil)
     updates.follow(trip(vehicle: "muni:3"))

@@ -184,5 +184,7 @@ struct TripOffTests {
                             warning: .init(first: "9:40 AM bus canceled", second: "Open Tiny Transit for another", waits: true))
     #expect(card?.state.city?.now.first == "9:40 AM bus canceled" && card?.state.city?.next == nil)
     #expect(card?.state.city?.now.off == true && card?.state.city?.now.badge.isEmpty == false)
+    // The same again is no update.
+    #expect(card.map { $0.state.matches($0.state) } == true)
   }
 }

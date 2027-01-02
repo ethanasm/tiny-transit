@@ -126,12 +126,12 @@ struct TripActivityAttributes: ActivityAttributes {
 extension TripActivityAttributes.CityStage {
   func at(_ until: Date) -> Self {
     .init(badge: badge, background: background, foreground: foreground, kicker: kicker, title: title, detail: detail,
-          until: until, unit: unit, leg: leg, sign: sign, first: first, second: second)
+          until: until, unit: unit, leg: leg, sign: sign, first: first, second: second, off: off)
   }
 
   func titled(_ title: String) -> Self {
     .init(badge: badge, background: background, foreground: foreground, kicker: kicker, title: title, detail: detail,
-          until: until, unit: unit, leg: leg, sign: sign, first: first, second: second)
+          until: until, unit: unit, leg: leg, sign: sign, first: first, second: second, off: off)
   }
 }
 

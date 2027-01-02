@@ -96,12 +96,9 @@ struct AccountAPI: Sendable {
   func signOut(token: String) async throws { let _: Nothing = try await call("POST", "auth/sign-out", token: token) }
   func deleteAccount(token: String) async throws { let _: Nothing = try await call("DELETE", "account", token: token) }
 
-  /// When the Worker stops following the trip, unix seconds.
-  func updateTrip(key: String, body: UpdateRequest, _ credential: Credential) async throws -> Double {
-    struct Tracked: Decodable { let expiresAt: Double }
+  func updateTrip(key: String, body: UpdateRequest, _ credential: Credential) async throws {
     let token: String? = if case .session(let token) = credential { token } else { nil }
-    let tracked: Tracked = try await call("PUT", "trip-updates", token: token, headers: ["trip-key": key], body: body)
-    return tracked.expiresAt
+    let _: Nothing = try await call("PUT", "trip-updates", token: token, headers: ["trip-key": key], body: body)
   }
 
   func endTripUpdates(key: String) async throws { let _: Nothing = try await call("DELETE", "trip-updates", headers: ["trip-key": key]) }
