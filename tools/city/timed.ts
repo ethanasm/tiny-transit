@@ -134,7 +134,7 @@ function latest(from: Place, to: Place, target: number, all: Service[], floor: n
     let leave = -Infinity, from = -1, end = -1;
     s.stops.forEach((stop, i) => {
       const out = s.at[i]! <= target ? walk(stop, outs, egress, true) : null;
-      if (out && s.at[i]! + (out.metres < 12 ? 0 : out.metres / PACE * 60) <= target) {
+      if (out && s.at[i]! + (out.metres < 12 ? 0 : stop.platform + out.metres / PACE * 60) <= target) {
         end = i;
         if (from >= 0) better(leave, `${s.line} ${s.stops[from]!.place.name} ${clock(s.at[from]!)} to ${stop.place.name} ${clock(s.at[i]!)}`);
       }

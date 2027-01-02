@@ -39,7 +39,7 @@ export function timedItinerary(trip: Trip, when: When, from: string, to: string)
       board(leg),
       ...(i || !change ? [] : [step(change.arrive, leg.to, `${Math.ceil(change.allow / 60)} min to transfer · ${spareText(change.spare).toLowerCase()}`)]),
     ]),
-    ...(rides.length ? [step(rides.at(-1)!.endAt!, rides.at(-1)!.to, `Get off${last.kind === "walk" ? ` · Walk ${last.minutes} min` : ""}`)] : []),
+    ...(rides.length ? [step(rides.at(-1)!.endAt!, rides.at(-1)!.to, `Get off${last.kind === "walk" ? ` · Walk${last.platform ? " and exit ·" : ""} ${last.minutes + (last.platform ?? 0)} min` : ""}`)] : []),
     step(b, to, `${on(b)}Arrive at your destination`),
   ];
   return `<ol class="h-steps">${steps.join("")}</ol>`;

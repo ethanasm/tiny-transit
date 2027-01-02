@@ -463,8 +463,14 @@ function repeat(keep: Pick<Trip, "legs">, all: Sailing[], walkIn: (stop: Stop) =
     { key: wanted.map(l => l.line).join("/"), score: 0, minutes, walking: walking + out.minutes, changes: rides.length - 1, trip };
 }
 
-/** A trip with the clock times of every leg. The rider sets off in time for the first vehicle and no sooner. */
-export function assemble(parts: (Leg | Ride)[], all: Sailing[], now: number, setOff: number): Trip {
+/** Seconds from getting off to the end of the trip's last walk. Where that leaves a station, the way up comes first. */
+export const walkedOut = (stop: Stop, { metres }: Leg) => metres < 12 ? 0 : stairs(stop) + metres / PACE * 60;
+
+/**
+ * A trip with the clock times of every leg. The rider sets off in time for the first vehicle and no sooner. `exits`
+ * counts the way up from the last platform, as `walkedOut` does.
+ */
+export function assemble(parts: (Leg | Ride)[], all: Sailing[], now: number, setOff: number, exits = false): Trip {
   const legs: Leg[] = [];
   let clock = setOff, before: Ride | undefined, walked: Leg | undefined;
   for (const part of parts) {
@@ -473,8 +479,9 @@ export function assemble(parts: (Leg | Ride)[], all: Sailing[], now: number, set
       // On the corner already.
       if (part.metres < 12) continue;
       // To the second after a ride, as its margin is.
-      const seconds = before ? part.metres / PACE * 60 : part.minutes * 60;
-      legs.push({ ...part, startAt: Math.round(clock), endAt: Math.round(clock + seconds) });
+      const from = exits && part === parts.at(-1) ? before?.sailing.stops[before.end] : undefined, platform = from ? stairs(from) / 60 : 0;
+      const seconds = from ? walkedOut(from, part) : before ? part.metres / PACE * 60 : part.minutes * 60;
+      legs.push({ ...part, ...(platform && { platform }), startAt: Math.round(clock), endAt: Math.round(clock + seconds) });
       clock += seconds;
       continue;
     }

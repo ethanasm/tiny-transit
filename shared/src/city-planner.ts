@@ -65,7 +65,10 @@ export type Leg = {
   scheduled?: true;
   /** Where its train was last seen, a ride can't board before this. Only while waiting for it, and only when later than `startAt`. */
   boardBy?: number;
-  /** Minutes from the street to the platform, on the first ride after a walk. */
+  /**
+   * Minutes from the street to the platform, on the first ride after a walk. On the last walk of a timed trip, those
+   * from the platform up to the street: its times count them, and its `minutes` are only the walk.
+   */
   platform?: number;
   /** Both times of a ride come from the agency's predictions. */
   predicted?: boolean;

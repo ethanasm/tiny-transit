@@ -247,7 +247,7 @@ export function advance(active: Active, does: Does, now: number): Active | "fini
   if (does === "board") return { ...active, step: indexOf(active), on: true };
   const step = active.step + 1;
   // A walk after a ride starts when they say that they are off it, whenever that was due.
-  const legs = active.trip.legs.map((l, i) => i === step && l.kind === "walk" ? { ...l, startAt: now, endAt: now + l.minutes * 60 } : l);
+  const legs = active.trip.legs.map((l, i) => i === step && l.kind === "walk" ? { ...l, startAt: now, endAt: now + (l.minutes + (l.platform ?? 0)) * 60 } : l);
   return { ...active, trip: { ...active.trip, legs }, step, on: false };
 }
 

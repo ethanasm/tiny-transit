@@ -108,7 +108,7 @@ export function itinerary(trip: Trip, now: number): string {
     if (kind === "guess") sub.push("No live time yet");
     return `<button type="button" id="${legId(i)}" class="h-leg">${badge(leg)}<span class="h-copy"><b>${esc(signOf(leg))}</b><small>${esc(sub.join(" · "))}</small></span><strong>${about(leg)}${clockTime(leg.startAt!)}</strong>${icon("chevron", 15)}</button>`;
   };
-  const onFoot = (leg: Leg, to: string, when = "") => `<p class="h-on-foot">${icon("walk", 20)}<span>Walk ${leg.minutes} min${to && ` to ${esc(to)}`}</span>${when && `<strong>${when}</strong>`}</p>`;
+  const onFoot = (leg: Leg, to: string, when = "") => `<p class="h-on-foot">${icon("walk", 20)}<span>Walk${leg.platform ? " and exit ·" : ""} ${leg.minutes + (leg.platform ?? 0)} min${to && ` to ${esc(to)}`}</span>${when && `<strong>${when}</strong>`}</p>`;
   const before = first!.kind === "walk" && rides.length ? onFoot(first!, rides[0]!.from, first!.startAt! <= now + 30 ? "Leave now" : `Leave ${clockTime(first!.startAt!)}`) : "";
   const after = last.kind === "walk" ? onFoot(last, rides.length ? "" : "there") : "";
   const changing = change && `<button type="button" id="${TRANSFER_ID}" class="h-change" data-is="${change.is}"><span><b>${esc(change.from.to)}</b><strong>${about(change.from)}${clockTime(change.arrive)}</strong></span>

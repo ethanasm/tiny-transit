@@ -3,7 +3,7 @@ import bus from "../../web/public/sf/bus.json";
 import demo from "../../web/public/demo/sf.json";
 import busTimes from "../data/city-timetable.json";
 import railTimes from "../data/rail-timetable.json";
-import { type BusRoute, journeys, locate, type CalledOff, type Place, type RailTimetable, search, setBuses, setCancelled, setRailTimetable, setTimetable, type Timetable, timedJourneys, type Trip, type Vehicle, type When } from "./city-planner";
+import { type BusRoute, follow, journeys, locate, type CalledOff, type Place, type RailTimetable, search, setBuses, setCancelled, setRailTimetable, setTimetable, type Timetable, timedJourneys, type Trip, type Vehicle, type When } from "./city-planner";
 import { runs } from "./city-lines";
 import { PACE } from "./city-walk";
 
@@ -58,7 +58,40 @@ describe("a trip to leave by a time, or to be there by one", () => {
   it("counts the walk to the first stop, and from the last one", () => {
     const [trip] = find("arrive", time(17, 43), "direct").trips, [walk] = trip!.legs, ride = rides(trip!)[0]!, last = trip!.legs.at(-1)!;
     expect(ride.startAt! - starts(trip!)).toBe((walk!.minutes + (ride.platform ?? 0)) * 60);
-    if (last.kind === "walk") expect(ends(trip!) - ride.endAt!).toBe(Math.round(last.metres / PACE * 60));
+    if (last.kind === "walk") expect(ends(trip!) - ride.endAt!).toBe(Math.round(last.metres / PACE * 60) + (last.platform ?? 0) * 60);
+  });
+  it("counts the way up from an underground platform once, and none off the street or at the platform itself", () => {
+    const last = (t: Trip) => rides(t).at(-1)!, walk = (t: Trip) => t.legs.at(-1)!;
+    const on = (to: Place, line: string, off: string, changes = 0) => [7, 9, 12, 17, 20].flatMap(h => find("arrive", time(h, 30), "all", at("Duboce Park"), to).trips)
+      .find(t => rides(t).length === changes + 1 && last(t).line === line && last(t).to === off);
+    const ferry = at("Ferry Building");
+    for (const [trip, up] of [[on(ferry, "N", "Embarcadero"), 1], [on(at("4th St & King St"), "N", "4th & King"), 0], [on(at("Embarcadero"), "N", "Embarcadero"), 0]] as const) {
+      expect(trip).toBeDefined();
+      const end = walk(trip!), feet = end.kind === "walk" ? Math.round(end.metres / PACE * 60) : 0;
+      expect(end.kind === "walk" ? end.platform ?? 0 : 0).toBe(up);
+      expect(ends(trip!) - last(trip!).endAt!).toBe(feet + up * 60);
+    }
+  });
+  it("is there by the second with the way up, on one ride and on two", () => {
+    for (const wanted of [1, 2]) {
+      const from = wanted === 1 ? at("Duboce Park") : home, to = at("Ferry Building");
+      const list = (at: number) => find("arrive", at, "all", from, to).trips;
+      const trip = [8, 12, 17].flatMap(h => list(time(h, 30))).find(t => rides(t).length === wanted && t.legs.at(-1)!.platform)!;
+      expect(trip, `${wanted} rides`).toBeDefined();
+      const has = (at: number) => list(at).some(o => lines(o) === lines(trip) && starts(o) === starts(trip));
+      expect([has(ends(trip) - 1), has(ends(trip)), has(ends(trip) + 1)]).toEqual([false, true, true]);
+    }
+  });
+  it("keeps that minute once started, until the rider is out on the street", () => {
+    const trip = find("arrive", time(17, 43), "direct", at("Duboce Park"), at("Ferry Building")).trips.find(t => t.legs.at(-1)!.platform)!;
+    const off = trip.legs.length - 1, ride = trip.legs[off - 1]!, walk = trip.legs[off]!;
+    expect(ends(follow(trip, off - 1, true, [], ride.startAt! + 60))).toBe(ends(trip));
+    const down = { name: "", detail: "", ...ride.path.at(-1)! }, out = { name: "", detail: "", ...walk.path[Math.floor(walk.path.length / 2)]! };
+    const then = ride.endAt! + 20, left = (here?: Place) => follow(trip, off, false, [], then, here).legs.at(-1)!;
+    expect(left().endAt).toBe(walk.endAt);
+    expect(left(down)).toMatchObject({ platform: 1 });
+    expect(left(out).platform).toBeUndefined();
+    expect(left(out).endAt).toBe(then + left(out).minutes * 60);
   });
   it("gets there by leaving the latest first, with an earlier one among the rest", () => {
     const { trips } = find("arrive", time(17, 43));

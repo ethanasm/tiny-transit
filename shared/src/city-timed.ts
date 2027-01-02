@@ -2,7 +2,7 @@
 // from live times where those already reach.
 import { choose, COST, type Option, routeKey, type Trip, type Leg, type Place, type Vehicle, type Working, withTrains, working } from "./city-planner";
 import { type BusRun, busRuns } from "./city-bus";
-import { assemble, build, change, EXPECTED, HORIZON, type Kind, near, needs, passing, platformsOf, type Ride, type Sailing, sailings, SAME, stairs, type Stop, stopCount, sure, walksAt } from "./city-journeys";
+import { assemble, build, change, EXPECTED, HORIZON, type Kind, near, needs, passing, platformsOf, type Ride, type Sailing, sailings, SAME, stairs, type Stop, stopCount, sure, walkedOut, walksAt } from "./city-journeys";
 import { type Run, runs, vehiclesOnLines } from "./city-lines";
 import { distance } from "./city-places";
 import { type Agency, agencyOf, covers, scheduledTrains } from "./city-timetable";
@@ -97,8 +97,6 @@ const without = (all: Sailing[], off: readonly CalledOff[], skipped: WeakMap<Sai
 
 /** A train's times that are only worked out from where it is say nothing sure. */
 const sureOf = ({ rail, scheduled, predicted }: Sailing, i: number) => !rail || scheduled || predicted[i]!;
-/** As `assemble` counts a walk after a ride. */
-const walked = ({ metres }: Leg) => metres < 12 ? 0 : metres / PACE * 60;
 
 /** The best trip of each set of lines that keeps to the time, and the one that leaves last. */
 function look({ all, walkIn, walkOut, onFoot, now, kind, skipped }: Search, { mode, at: target }: When): { options: Found[]; latest?: Found } {
@@ -111,7 +109,7 @@ function look({ all, walkIn, walkOut, onFoot, now, kind, skipped }: Search, { mo
   const worth = (minutes: number) => minutes <= Math.max(quickest * 2, quickest + FAR_SLOWER);
   const consider = (key: string, leave: number, arrive: number, walking: number, changes: number, parts: () => (Leg | Ride)[]) => {
     const minutes = cost(leave, arrive), score = minutes + walking * COST.walking + changes * COST.change;
-    const found = { key, score, minutes, walking: Math.round(walking), changes, leave, arrive, trip: () => assemble(parts(), all, now, leave) };
+    const found = { key, score, minutes, walking: Math.round(walking), changes, leave, arrive, trip: () => assemble(parts(), all, now, leave, true) };
     quickest = Math.min(quickest, minutes);
     if (score < (best.get(key)?.score ?? Infinity)) best.set(key, found);
     if (key && (!latest || leave > latest.leave || (leave === latest.leave && score < latest.score))) latest = found;
@@ -132,7 +130,7 @@ function look({ all, walkIn, walkOut, onFoot, now, kind, skipped }: Search, { mo
       for (const from of !on || !told(sailing, i) ? [] : on === late ? [on] : [on, late!]) {
         const { walk, leave, start } = from, ride = { sailing, start, end: i }, out = kind === "mixed" ? null : walkOut(stop);
         if (out) {
-          const arrive = at + walked(out);
+          const arrive = at + walkedOut(stop, out);
           if (byLeaving || arrive <= target) consider(line, leave, arrive, walk.minutes + out.minutes, 0, () => [walk, ride, out]);
         }
         if (kind === "direct") continue;
@@ -201,7 +199,7 @@ function look({ all, walkIn, walkOut, onFoot, now, kind, skipped }: Search, { mo
       }
       const out = told(sailing, i) ? walkOut(stop) : null;
       if (!out) continue;
-      const arrive = at + walked(out), total = arrive + out.minutes * 60 * COST.walking;
+      const arrive = at + walkedOut(stop, out), total = arrive + out.minutes * 60 * COST.walking;
       if ((byLeaving || arrive <= target) && (!last || total < last.total)) last = { end: i, out, arrive, total };
     }
   }
@@ -227,8 +225,8 @@ const same = (a: Trip, b: Trip) => routeKey(a) === routeKey(b) && Math.abs(start
 /**
  * Up to ten trips that keep to a time. To leave by it, the best comes first: near that time, and quick. To be there by
  * it, the one that leaves the latest does, unless walking all the way is better. One that is earlier by a few minutes
- * is always among them if there is any. Changes are as in `journeys`, one at most, and as there the walk from the last
- * stop starts at the platform. Nothing that is in `off` is used.
+ * is always among them if there is any. Changes are as in `journeys`, one at most. Unlike there, the way up
+ * from the last platform to the street counts. Nothing that is in `off` is used.
  */
 export function timed(from: Place, to: Place, when: When, vehicles: Vehicle[], now: number, kind: Kind = "all",
   excludedModes: readonly string[] = [], known: Working = working(vehicles, now), off: readonly CalledOff[] = []): Timed {

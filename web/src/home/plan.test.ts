@@ -201,6 +201,18 @@ describe("at a time that the rider chose", () => {
     expect(view).toMatchObject({ is: "trip", starts: AT - 1800 });
     expect(shown(plans)).toMatch(/Trip details.*Scheduled · Arrive at 9:40 AM · Tomorrow.*Haight.*9:10 AM.*Check before starting/s);
   });
+  it("counts the way up to the street with the last walk", async () => {
+    const end = AT - 540, out = { kind: "walk", from: "Embarcadero", to: "Ferry Building", minutes: 4, metres: 296, startAt: end, endAt: end + 288, path: [], stops: 0, wait: 0, line: "", mode: "", destination: "", vehicleId: "" } as unknown as Leg;
+    const words = async (more: Partial<Leg>) => {
+      asks.length = 0;
+      const on = leg(840, { endAt: end }), plans = await listed([{ ...trip(on), legs: [on, { ...out, ...more }] }]);
+      shown(plans);
+      presses.get(`h-p-t-J-${AT - 840}`)!();
+      return shown(plans);
+    };
+    expect(await words({ platform: 1 })).toContain("Get off · Walk and exit · 5 min");
+    expect(await words({})).toContain("Get off · Walk 4 min");
+  });
   it("doesn’t start one that is a day away, and says so", async () => {
     const plans = await listed();
     shown(plans);
