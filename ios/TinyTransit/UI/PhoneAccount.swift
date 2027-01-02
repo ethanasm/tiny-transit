@@ -91,7 +91,7 @@ struct PhoneAccount: View {
   private func sheet(_ page: PhoneDesk.Page) -> some View {
     PhoneSheet(form: form, onTop: desk.pop == nil, top: safe.top, height: expanded ? layout.tallest : layout.home, range: layout.home...layout.tallest,
                dragged: { up in if up || expanded { expanded = up } else { desk.close() } }) {
-      header(page)
+      header(page).modifier(Column(form: form))
     } content: {
       VStack(alignment: .leading, spacing: 0) {
         if desk.pop == nil, let said = desk.said { PhoneSaid(said: said).padding(.bottom, 10) }
@@ -105,6 +105,8 @@ struct PhoneAccount: View {
         }
       }
       .padding(.bottom, 12)
+      .environment(\.phoneLine, form == .phone ? 58 : 64)
+      .modifier(Column(form: form))
     } footer: {
       VStack(spacing: 0) {
         PhoneTheme.rule.frame(height: 1)
@@ -282,7 +284,7 @@ private struct PhoneDialog: View {
         .onGeometryChange(for: Double.self) { $0.size.height } action: { height = $0 }
       }
       .scrollBounceBehavior(.basedOnSize)
-      .frame(width: min(400, screen.width - 36))
+      .frame(width: min(428, screen.width - 36))
       .frame(height: min(room, max(height, 120)))
       .background(PhoneTheme.paper, in: .rect(cornerRadius: 24))
       .clipShape(.rect(cornerRadius: 24))
@@ -378,13 +380,23 @@ private struct PhoneDialog: View {
       Button("Try again", action: desk.tryAgain).buttonStyle(AccountAction())
     }
     Button("Restore purchases") { Task { await desk.restore() } }.buttonStyle(AccountAction(.soft)).disabled(desk.busy)
-    FlowRow(spacing: 24) {
-      if !access.signedIn { Button("Sign in") { desk.show(.signIn) }.frame(minWidth: 44, minHeight: 44) }
-      Link("Terms", destination: AppConfig.defaultBaseURL.appending(path: "terms")).frame(minWidth: 44, minHeight: 44)
-      Link("Privacy", destination: AppConfig.defaultBaseURL.appending(path: "privacy")).frame(minWidth: 44, minHeight: 44)
+    // Side by side, or under each other where large text needs the width.
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 8) { links }
+      VStack(spacing: 4) { links }
     }
     .phoneType(14.5, .semibold)
-    .tint(PhoneTheme.action)
+    .foregroundStyle(PhoneTheme.action)
+  }
+
+  @ViewBuilder private var links: some View {
+    if !access.signedIn { Button { desk.show(.signIn) } label: { link("Sign in") }.buttonStyle(PressScale()) }
+    Link(destination: AppConfig.defaultBaseURL.appending(path: "terms")) { link("Terms") }
+    Link(destination: AppConfig.defaultBaseURL.appending(path: "privacy")) { link("Privacy") }
+  }
+
+  private func link(_ label: String) -> some View {
+    Text(label).lineLimit(1).fixedSize().frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
   }
 
   private func pick(_ plan: Plan) -> some View {
@@ -408,6 +420,19 @@ private struct PhoneDialog: View {
 }
 
 // MARK: - Parts
+
+extension EnvironmentValues {
+  /// How tall a row is at least.
+  @Entry fileprivate var phoneLine = 58.0
+}
+
+/// An upright iPad's sheet is as wide as its screen, and its text isn't.
+private struct Column: ViewModifier {
+  let form: PhoneLayout.Form
+  func body(content: Content) -> some View {
+    content.frame(maxWidth: form == .tall ? 620 : .infinity).frame(maxWidth: .infinity)
+  }
+}
 
 private struct AccountWords: View {
   let text: String
@@ -487,6 +512,7 @@ private struct PhoneLink: View {
 private struct PhoneLineLabel: View {
   let label, symbol, sub: String
   let last: Bool
+  @Environment(\.phoneLine) private var height
 
   var body: some View {
     VStack(spacing: 0) {
@@ -501,7 +527,7 @@ private struct PhoneLineLabel: View {
         Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(PhoneTheme.chevron).accessibilityHidden(true)
       }
       .padding(.vertical, 8)
-      .frame(minHeight: 58)
+      .frame(minHeight: height)
       if !last { PhoneTheme.rule.frame(height: 1) }
     }
     .contentShape(.rect)
