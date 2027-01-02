@@ -82,6 +82,17 @@ test("coming back restores the list's place and the map's", async ({ page }) => 
   await expect.poll(async () => ({ scroll: await scroll(), at: await art(page) })).toEqual(before);
 });
 
+test("a view that this version of the page doesn't have opens home", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const { state } = history;
+    history.replaceState({ ...state, home: { ...state.home, now: { ...state.home.now, view: { is: "gone" } } } }, "");
+  });
+  await page.reload();
+  await expect(title(page)).toContainText("Nearby stops");
+  await expect(page.locator(".h-row").first()).toBeVisible();
+});
+
 test("another nearby stop adds to the way back", async ({ page }) => {
   await resize(page, "desktop");
   await open(page);
@@ -297,14 +308,15 @@ for (const size of Object.keys(SIZES) as (keyof typeof SIZES)[]) for (const text
       // Nothing is wider than what holds it.
       expect(await page.evaluate(() => [document.documentElement, ...document.querySelectorAll(".h-sheet, .h-panel, .h-foot, .h-nav, .h-panel *, .h-foot *")]
         .filter((e) => e instanceof HTMLElement && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline").map((e) => `${e.className} ${e.scrollWidth}>${e.clientWidth}`))).toEqual([]);
+      // The map may take a vehicle off between finding its button and measuring it.
       const buttons = page.locator("#app button:visible");
-      const small = await buttons.evaluateAll((all) => all.map((b) => ({ id: b.id, r: b.getBoundingClientRect() })).filter(({ r }) => r.width < 43.9 || r.height < 43.9).map(({ id, r }) => `${id} ${r.width}x${r.height}`));
+      const small = await buttons.evaluateAll((all) => all.filter((b) => b.isConnected).map((b) => ({ id: b.id, r: b.getBoundingClientRect() })).filter(({ r }) => r.width < 43.9 || r.height < 43.9).map(({ id, r }) => `${id} ${r.width}x${r.height}`));
       expect(small).toEqual([]);
       // Each can be brought to where nothing covers its middle.
       const covered = await buttons.evaluateAll((all) => all.filter((b) => {
         b.scrollIntoView({ block: "center" });
         const r = b.getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-        return !top || !(b.contains(top) || top.contains(b) && top.closest("button") === b);
+        return b.isConnected && (!top || !(b.contains(top) || top.contains(b) && top.closest("button") === b));
       }).map((b) => b.id));
       expect(covered).toEqual([]);
       for (const name of ["Powered by 511.org", "© OpenStreetMap"]) {

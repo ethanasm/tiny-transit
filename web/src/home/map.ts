@@ -334,3 +334,9 @@ export function titleOf({ id, line }: Pick<Fix, "id" | "line">) {
   const shape = badgeShape(line);
   return shape === "circle" ? `${line} Muni Metro` : shape === "diamond" ? `${line} streetcar` : line;
 }
+
+/** A line in a list. */
+export function badge({ line, mode }: { line: string; mode: string }) {
+  const { text, bg, fg } = badgeOf(line, mode);
+  return `<span class="h-badge" data-shape="${badgeShape(text)}" style="background:${esc(bg)};color:${esc(fg)}"><b>${esc(text)}</b></span>`;
+}

@@ -113,6 +113,7 @@ export function vehicleWay(fix: Fix, network: Network, buses: readonly BusRoute[
 }
 
 // ---------- markup ----------
+export const sheetOf = (html: string) => `<div class="h-page">${html}</div>`;
 /** `attrs` has the id and what it does. */
 export const choice = (attrs: string, mark: Icon, label: string, sub = "") =>
   `<button class="h-choice" ${attrs}>${icon(mark, 21, 2.22)}<span>${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ""}</span>${icon("chevron", 16, 2.22)}</button>`;
