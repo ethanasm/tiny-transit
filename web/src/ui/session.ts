@@ -29,6 +29,31 @@ export function leaveWhenForgotten(store: Storage | null, forgotten: string): vo
   });
 }
 
+const RETURN_KEY = "tt-return";
+/** The payment page sends everyone back to the plain address, so this tab keeps the one it left from. */
+export function returnHere(): void {
+  try {
+    sessionStorage.setItem(RETURN_KEY, location.search);
+  } catch {
+    // They come back to the ordinary page.
+  }
+}
+/** The address's query, with what it was before the payment page that this browser has just come back from. */
+export function returned(): URLSearchParams {
+  const now = new URLSearchParams(location.search);
+  try {
+    const left = sessionStorage.getItem(RETURN_KEY), subscribe = now.get("subscribe");
+    sessionStorage.removeItem(RETURN_KEY);
+    if (!left || !subscribe) return now;
+    const before = new URLSearchParams(left);
+    before.set("subscribe", subscribe);
+    history.replaceState(history.state, "", `/?${before}`);
+    return before;
+  } catch {
+    return now;
+  }
+}
+
 /** Its script loads only for someone who has signed in here before, or is turned away. */
 export const account = () => import("./account");
 

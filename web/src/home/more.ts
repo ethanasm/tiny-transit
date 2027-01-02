@@ -11,4 +11,4 @@ export const moreScreens = (page: Page, ride: RideScreen) => ({
   station: stationScreen(page),
   vehicle: vehicleScreen(page),
   search: searchScreen(page),
-}) satisfies Omit<Screens, "home" | "both" | "detail" | "permit" | "nowhere" | "manual">;
+}) satisfies Omit<Screens, "home" | "both" | "detail" | "permit" | "nowhere" | "manual" | "account">;

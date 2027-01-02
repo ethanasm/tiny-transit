@@ -30,7 +30,7 @@ import { locate, resolveOrigin } from "./ui/locate";
 import { type Located, type SearchRequest, openPicker, type Step } from "./ui/picker";
 import { type Endpoint, placeList as buildPlaceList, inCity, loadRecents, onCorridor, rideMinutes, sameEnd, saveRecents } from "./ui/places";
 import { marketScrubber } from "./ui/scrubber";
-import { account, leaveWhenForgotten, offerAccount, openSession } from "./ui/session";
+import { account, leaveWhenForgotten, offerAccount, openSession, returned } from "./ui/session";
 import { type ResultRow, resultsNote, resultsTitle, rowModel, stopsBefore } from "./ui/results";
 import { Sheet, type StripModel } from "./ui/sheet";
 import { button, el } from "./ui/sf-elements";
@@ -48,7 +48,7 @@ import { SurfaceRails } from "./vehicles/surface-rails";
 import { RegionalBuses } from "./vehicles/regional";
 import { loadSprites } from "./vehicles/sprites";
 
-const params = new URLSearchParams(location.search);
+const params = returned();
 /** How a sign-in or a payment went. The page's address drops them when it is next written. */
 const outcome = { signin: params.get("signin"), subscribe: params.get("subscribe") };
 const WALK_M_PER_MIN = 80;

@@ -9,7 +9,8 @@ import type { BusNetwork, BusRoute, Fix, Network } from "../map/sf";
 import { CityFleet, POLL_MS } from "../map/sf-fleet";
 import { endsAt } from "../ui/city-board";
 import { creditList, CORNER_CREDIT, CORNER_OSM } from "../ui/credits";
-import { type Outcome, leaveWhenForgotten, offerAccount, openSession } from "../ui/session";
+import { type Outcome, leaveWhenForgotten, openSession } from "../ui/session";
+import { Access } from "./account/access";
 import type { Spot } from "./camera";
 import { Finder, type Stop, allStops } from "./finder";
 import { choice, coming, groupsOf, isStation, lineName, linesAt, main, sheetOf, stopNote } from "./explore";
@@ -17,12 +18,13 @@ import { exploreList } from "./free";
 import { esc, icon, put } from "./html";
 import { HomeMap, NOTHING, type Scene, badge, titleOf } from "./map";
 import { moreScreens } from "./more";
-import { openAccount, openOffer } from "./offer";
+import { openAccount, openOffer, setAccess } from "./offer";
 import { type Whereabouts, placeScreens } from "./place";
 import { Poll } from "./poll";
-import { rideScreen } from "./ride-screen";
+import { type RideViews, rideScreen } from "./ride-screen";
 import { busCalls, railHeading, routesFor } from "./routes";
 import type { Named, Page, RowId, Screen, Screens, View } from "./screens";
+import type { ShareViews } from "./share";
 import { type Service, type Summary, countOf, summary, summaryText } from "./service";
 import { Fresh, PATIENCE, type ListedStop, type Row, type Way, ago, bound, byName, clockAndHalf, heading, keptStop, large, listStops, note, routeDirection, rowsFor, spoken, tone, wayFor } from "./times";
 import "./home.css";
@@ -35,6 +37,8 @@ const LONG_AWAY = 10 * 60_000;
 const NEAR = 2.1;
 /** What the free map had open when the rider went to sign in or pay, which may come back as a new page. */
 const LEFT_KEY = "tt-home-left";
+/** The views that the free map has none of. */
+const OF_A_TRIP: Record<keyof RideViews | keyof ShareViews, true> = { ride: true, change: true, finished: true, share: true };
 /** Map units that the rider moves before the list is worked out again. */
 const MOVED = 1;
 
@@ -72,7 +76,7 @@ const SHELL = `
     <nav class="h-nav" aria-label="Search and account">
       <div class="h-brand"><img alt="" src="${import.meta.env.BASE_URL}front/mark.svg">Tiny Transit</div>
       <button type="button" class="h-find" id="h-find" aria-label="Search stops or lines">${icon("find", 22, 2.3)}<span>Search stops or lines</span></button>
-      <button type="button" class="h-account map-account" id="h-account" aria-label="Account">${icon("person", 23)}</button>
+      <button type="button" class="h-account" id="h-account" aria-label="Account">${icon("person", 23)}</button>
     </nav>
     <section class="h-sheet" aria-label="Departures"><div class="h-panel"></div><div class="h-foot"></div></section>
   </div>
@@ -174,14 +178,9 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   // ---------- the page ----------
   document.getElementById("map")?.remove();
   app.toggleAttribute("data-home", true);
-  app.toggleAttribute("data-guest", guest);
   app.insertAdjacentHTML("beforeend", SHELL);
   const find = <T extends HTMLElement>(selector: string) => app.querySelector<T>(selector)!;
-  // The account's own script opens what has this class.
-  if (guest) {
-    find(".h-account").classList.remove("map-account");
-    find(".h-sheet").setAttribute("aria-label", "Stops and vehicles");
-  }
+  if (guest) find(".h-sheet").setAttribute("aria-label", "Stops and vehicles");
   const sheet = find(".h-sheet"), panel = find(".h-panel"), foot = find(".h-foot"), dialog = find<HTMLDialogElement>(".h-dialog");
   const fleet = new CityFleet(network);
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -363,7 +362,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   const offerButton = () => guest ? main(act("h-offer", () => offer()), "See live departures") : "";
   /** The same stop is open afterwards, with its times or without. */
   function offer() {
-    leaveOpen();
+    history.replaceState(saved(stepNow("")), "");
     openOffer({ onPass: renewed, onDismiss: () => focusOn("h-offer") });
   }
   function renewed() {
@@ -377,6 +376,11 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       sessionStorage.setItem(LEFT_KEY, JSON.stringify(now));
     } catch { /* The history has it too, for as long as the page isn't a new one. */ }
   }
+
+  // To sign in or to pay, from the offer.
+  addEventListener("pagehide", () => {
+    if (access.asking) leaveOpen();
+  });
 
   /** The nearest stops with a line that runs now. */
   const closeTo = (at: Point, limit?: number) => finder?.around(at, (s) => linesAt(s, city, network, fixes).map((r) => r.line), limit) ?? [];
@@ -461,6 +465,20 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     get me() { return me; },
     get checking() { return checking; },
   };
+  const access = new Access(app, page, {
+    store, home, calm: () => calm.matches, update: () => { if (view.is === "account") render(); },
+    credits: () => showCredits(), layers: () => showLayers(), notices: () => showNotices(),
+  });
+  setAccess(access);
+  map.still = () => access.still;
+  /** The whole city, and the nearest stop. */
+  const wholeCity = {
+    scene: around,
+    pressPin() {
+      const [nearest] = guest ? near : stops;
+      if (nearest) openStop(nearest, "h-pin");
+    },
+  };
   const screens: Screens = {
     home: {
       html() {
@@ -470,12 +488,9 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
         return guest ? sheetOf(top + exploreList(page)) : `${ride.homeRow()}${top}${stops.length ? `<div class="h-groups">${stops.map(homeRows).join("")}</div>` : nothing()}`;
       },
       foot: () => guest ? "" : noticeButton(),
-      scene: around,
-      pressPin() {
-        const [nearest] = guest ? near : stops;
-        if (nearest) openStop(nearest, "h-pin");
-      },
+      ...wholeCity,
     },
+    account: { html: (v) => access.html(v.page), ...wholeCity },
     both: {
       refresh: ({ stop, only }) => listRows(stop, [], only),
       html: ({ stop }) => atStop(stop, rows.map((r) => compareRow(stop, r)).join("") || `<p class="h-none">${checking ? "Checking live times…" : guest && !finder ? "The lines are still loading." : guest ? "No lines are running here right now." : "Nothing leaves here right now."}</p>`),
@@ -524,6 +539,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
 
   function render() {
     presses = new Map();
+    app.toggleAttribute("data-still", access.still);
     sheet.dataset.view = guest && view.is === "home" ? "explore" : view.is;
     sheet.toggleAttribute("data-expanded", view.is === "home" && expanded);
     put(panel, screen().html(view));
@@ -561,6 +577,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   function open(next: View) {
     view = next;
     triedAgain = far = false;
+    access.entered(next.is === "account");
     keepOwn();
     panel.textContent = "";
     update(true);
@@ -578,12 +595,13 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   }
   function restore({ now, steps: before }: NonNullable<Saved["home"]>) {
     if (dialog.open) dialog.close();
+    access.dismiss();
     ({ expanded } = now);
     steps = before;
     map.camera.spot = now.spot;
     // Another version of the page may have left a view that this one doesn't have.
     // A trip under way goes by live times, so the free map has none.
-    const gone = !Object.hasOwn(screens, now.view.is) || (guest && ["ride", "change", "finished", "share"].includes(now.view.is)), last: View = gone ? { is: "home" } : now.view;
+    const gone = !Object.hasOwn(screens, now.view.is) || (guest && Object.hasOwn(OF_A_TRIP, now.view.is)), last: View = gone ? { is: "home" } : now.view;
     if (gone) steps = [];
     // A station lists lines without times, which is only for the free map.
     open(last.is === "station" && !guest ? { is: "both", stop: last.stop } : last);
@@ -606,6 +624,17 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     // Nothing says where the map was before.
     whole();
     focusOn("");
+  }
+  /** To the home that this was opened from, however many pages ago. */
+  function home() {
+    const at = steps.map((s) => s.view.is).lastIndexOf("home");
+    if (at >= 0) return history.go(at - steps.length);
+    steps = [];
+    open({ is: "home" });
+    // Nothing says where the map was before.
+    whole();
+    focusOn("");
+    history.replaceState(saved(stepNow("")), "");
   }
   /** To what was pressed, or else the title. */
   function focusOn(id: string) {
@@ -685,12 +714,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   };
 
   const fixed: Record<string, () => void> = {
-    "h-find": showSearch, "h-layers": showLayers, "h-in": () => zoom(1.4), "h-out": () => zoom(1 / 1.4), "h-pin": () => screen().pressPin?.(view),
-    "h-account": () => {
-      if (!guest) return;
-      leaveOpen();
-      openAccount();
-    },
+    "h-find": showSearch, "h-account": () => openAccount(), "h-layers": showLayers, "h-in": () => zoom(1.4), "h-out": () => zoom(1 / 1.4), "h-pin": () => screen().pressPin?.(view),
     "h-locate": () => {
       if (map.scene.journey) {
         map.frame();
@@ -786,7 +810,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     ride.follow();
   };
   const seen = () => {
-    fleet.update(fixes, serverNow(), performance.now(), calm.matches);
+    fleet.update(fixes, serverNow(), performance.now(), access.still);
     followed();
     update();
   };
@@ -862,12 +886,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     update();
     history.replaceState(saved(stepNow("")), "");
   }
-  if (!guest) offerAccount(app, store, outcome);
-  else if (outcome.signin || outcome.subscribe) {
-    // It may go on from here to the payment.
-    leaveOpen();
-    openAccount(outcome);
-  }
+  void access.start(outcome);
   seen();
   if (!document.hidden) {
     polls[0]!.start(answered === undefined ? 1000 : POLL_MS);
