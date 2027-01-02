@@ -660,12 +660,11 @@ async function start() {
     if (requested) return;
     requested = loadingFinish = true;
     try {
-      const base = await surfaces(renderer, view.pickTerrain, true, "fast");
       try {
-        sample = await neighborhood(base, renderer);
+        sample = await neighborhood(renderer, view.pickTerrain, state.night);
       } catch (error) {
         console.warn(error.message);
-        sample = base;
+        sample = await surfaces(renderer, view.pickTerrain, true, "fast");
       }
       sample.lighting(state.night);
     } catch (e) {

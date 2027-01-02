@@ -132,7 +132,7 @@ async function run(browser, width) {
     a.render();
   });
   const report = await p.evaluate(() => downtown.sample.neighborhood);
-  assert.equal(report?.bytes, 1048576);
+  assert.equal(report?.bytes, 1835008);
   assert.equal(report.events[0].type, "upload");
   await shot("loft-dusk");
   await p.click("#light");

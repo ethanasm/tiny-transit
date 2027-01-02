@@ -32,7 +32,7 @@ The N reservation uses all eight corners of the instanced body bounds, including
 
 The build verifies the blocks-v1 assignment engine and archive and checks each additional PNG against the approved neighborhood archive. Use a Brain checkout at 69d2409a to reproduce the original source versions. The pilot solid IDs and the architecture assignment indices are distinct. A unique footprint match at intersection over union of at least 0.90 permits a style assignment. IDs, overlap, rule and fallback flags are in the generated manifest. These are visual treatments, with no claim about actual cladding.
 
-Six additional PNGs cover brick and loft walls, paired masks and two roofs. The renderer packs four 256 px RGBA layers on approach, retains the CPU backing for reload and retires the GPU array after 650 ms at overview. The material extends the existing batched shader. Missing optional files retain the five-file Downtown sample. The standalone fleet and environment packs have no runtime import here.
+Six additional PNGs cover brick and loft walls, paired masks and two roofs. The renderer downsamples all eleven source images into one seven-layer 256 px RGBA array on approach. Each wall mask uses the matching alpha channel. A single lookup supplies the batched material. The CPU backing persists for reload. The GPU array retires after 650 ms at overview. Reducing the working resolution trades fine surface detail for lower memory and sampling cost. The source PNGs are unchanged. Missing optional files retain the five-file Downtown sample. The standalone fleet and environment packs have no runtime import here.
 
 ## Check
 

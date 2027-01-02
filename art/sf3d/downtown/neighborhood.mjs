@@ -1,5 +1,5 @@
 import * as T from "../node_modules/three/build/three.module.min.js";
-import { lifetime } from "../surfaces.mjs";
+import { lifetime, project } from "../surfaces.mjs";
 
 const walls = ["brick-warehouse", "industrial-loft"];
 const roofs = ["roof-dark-bur", "roof-pale-membrane"];
@@ -11,9 +11,14 @@ async function pages() {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  const bytes = new Uint8Array(4 * size * size * 4);
-  async function read(name) {
-    const r = await fetch("data/neighborhood/" + name + ".png");
+  const bytes = new Uint8Array(7 * size * size * 4);
+  const lookup = Uint8Array.from({ length: 256 }, (_, i) =>
+    Math.round(255 * T.ColorManagement.colorSpaceToWorking(new T.Color(i / 255, 0, 0), T.SRGBColorSpace).r),
+  );
+  async function read(name, base) {
+    const r = await fetch(
+      base ? "data/sample/tt-mat-" + name + "-v1.png" : "data/neighborhood/" + name + ".png",
+    );
     if (!r.ok) throw Error("Missing neighborhood texture " + name);
     const bitmap = await createImageBitmap(await r.blob(), { colorSpaceConversion: "none" });
     try {
@@ -24,16 +29,21 @@ async function pages() {
       bitmap.close();
     }
   }
-  for (const [layer, name] of [...walls, ...roofs].entries()) {
-    const pixels = await read(name);
-    if (layer < 2) {
-      const mask = await read(name + "-windows");
+  for (const [layer, name] of ["roof", "stone", "glass", ...walls, ...roofs].entries()) {
+    const pixels = await read(name, layer < 3);
+    if (layer >= 1 && layer <= 4) {
+      const mask = await read(name + "-windows", layer < 3);
       for (let i = 0; i < mask.length; i += 4) pixels[i + 3] = mask[i];
     }
-    bytes.set(pixels, layer * pixels.length);
+    for (let i = 0; i < pixels.length; i += 4) {
+      const offset = layer * pixels.length + i;
+      bytes[offset] = lookup[pixels[i]];
+      bytes[offset + 1] = lookup[pixels[i + 1]];
+      bytes[offset + 2] = lookup[pixels[i + 2]];
+      bytes[offset + 3] = pixels[i + 3];
+    }
   }
-  const array = new T.DataArrayTexture(bytes, size, size, 4);
-  array.colorSpace = T.SRGBColorSpace;
+  const array = new T.DataArrayTexture(bytes, size, size, 7);
   array.wrapS = array.wrapT = T.RepeatWrapping;
   array.generateMipmaps = true;
   array.minFilter = T.LinearMipmapLinearFilter;
@@ -68,47 +78,86 @@ export function assign(batch, rows) {
   });
 }
 
-// Extend the Downtown shader at the texture lookup. Preserve the pinned pilot,
-// its vertex format, local floor limits, dusk hash, and one draw per batch.
-export async function neighborhood(base, renderer) {
+// One sampler for the complete close-range palette. Layers 0..2 retain
+// the sample order. Kind 3 is the blank plinth, so 4..7 use layers 3..6.
+export async function neighborhood(renderer, pick, nightMode) {
   const array = await pages();
-  const report = { events: [], bytes: array.image.data.byteLength };
-  const update = lifetime(array, renderer, report);
+  const report = {
+    events: [],
+    bytes: array.image.data.byteLength,
+    attrBytes: 0,
+    stone: 0,
+    glass: 0,
+    blank: 0,
+  };
+  const weight = { value: 0 },
+    night = { value: Number(nightMode) };
+  const ray = new T.Ray(new T.Vector3(), new T.Vector3(0, 0, -1)),
+    floor = new T.Vector3();
+  function height(x, y) {
+    ray.origin.set(x, y, 1000);
+    return pick(ray, 1, floor.set(x, y, 0)).z;
+  }
   return {
-    ...base,
     neighborhood: report,
-    residency(zoom, time) {
-      base.residency(zoom, time);
-      update(zoom, time);
+    residency: lifetime(array, renderer, report),
+    lighting(enabled) {
+      night.value = Number(enabled);
+    },
+    fade(zoom) {
+      weight.value = T.MathUtils.smoothstep(zoom, 4.4, 6.4);
+    },
+    within() {
+      return weight.value > 0;
     },
     apply(batch, rows) {
-      base.apply(batch, rows);
+      project(batch, rows, height, report, true);
       assign(batch, rows);
     },
     material(plain) {
-      const m = base.material(plain),
-        original = m.onBeforeCompile;
-      m.customProgramCacheKey = () => "downtown-neighborhood-v1";
-      m.onBeforeCompile = (s, r) => {
-        original(s, r);
-        s.uniforms.finishes = { value: array };
-        const lookup = "vec4 texel=texture(pages,vec3(vLocal.x,-vLocal.y,min(kind,2.)));";
-        if (!s.fragmentShader.includes(lookup)) throw Error("Unexpected pilot shader");
-        s.fragmentShader =
-          "uniform highp sampler2DArray finishes;\n" +
-          s.fragmentShader
-            .replace(
-              lookup,
-              `
-          vec2 coord=vec2(vLocal.x,-vLocal.y);
-          vec2 dx=dFdx(coord),dy=dFdy(coord);
-          vec4 texel=kind>=4.?
-            textureGrad(finishes,vec3(coord,kind-4.),dx,dy):
-            textureGrad(pages,vec3(coord,min(kind,2.)),dx,dy);
-          if(kind>=6.)kind=0.;
+      const m = plain.clone();
+      m.customProgramCacheKey = () => "downtown-neighborhood-v2";
+      m.onBeforeCompile = (s) => {
+        Object.assign(s.uniforms, { pages: { value: array }, night, weight });
+        const vars = "varying vec2 localUV; varying vec4 finish; varying vec2 cells;\n";
+        s.vertexShader =
+          vars +
+          "attribute vec3 surface;\n" +
+          s.vertexShader.replace(
+            "#include <uv_vertex>",
+            `
+          localUV=uv;
+          float parcel=floor(surface.y/1024.);
+          float kind=surface.x;
+          float page=kind<3.?kind:kind-1.;
+          finish=vec4(page,mod(surface.y,1024.)+parcel,surface.z,fract(parcel*.618034)-.5);
+          cells=vec2(kind==5.?2.:(kind==2.?8.:4.),kind==3.?0.:4.);
         `,
-            )
-            .replace("kind>1.5?8.:4.", "kind==5.?2.:(kind==2.?8.:4.)");
+          );
+        s.fragmentShader =
+          vars +
+          "uniform highp sampler2DArray pages; uniform float night,weight;\n" +
+          s.fragmentShader.replace(
+            "#include <color_fragment>",
+            `
+          #include <color_fragment>
+          float page=round(finish.x);
+          vec4 texel=texture(pages,vec3(localUV.x,-localUV.y,page));
+          bool roof=page<0.5||page>4.5;
+          float panes=cells.y<0.5||roof?0.:1.-smoothstep(finish.z-.02,finish.z+.02,-4.*localUV.y);
+          vec3 base=diffuseColor.rgb;
+          vec3 tone=texel.rgb*(.87+base*.22+vec3(.36,.23,.12)*finish.w);
+          vec3 wall=mix(base*.84,tone,panes);
+          diffuseColor.rgb=mix(base,roof?mix(base,texel.rgb*(.55+.70*base),.46):wall,weight);
+          vec2 cell=floor(localUV*cells);
+          float size=max(length(dFdx(localUV)*cells),length(dFdy(localUV)*cells));
+          uint h=uint(round(finish.y))*2246822519u ^ uint(cell.x)*3266489917u ^ uint(max(0.,-cell.y))*668265263u;
+          h=(h^(h>>16u))*2246822519u;
+          float hash=float((h^(h>>13u))&65535u)/65536.;
+          float on=step(.876,hash)*(1.-smoothstep(.10,.34,size));
+          totalEmissiveRadiance+=vec3(.54,.30,.11)*on*texel.a*panes*weight*night;
+        `,
+          );
       };
       return m;
     },
