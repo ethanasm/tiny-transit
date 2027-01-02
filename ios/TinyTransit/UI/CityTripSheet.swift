@@ -72,10 +72,6 @@ struct CityOptionsSheet: View {
         Text(notice).font(.rowDetail).foregroundStyle(Theme.text).padding(.bottom, 10)
           .onAppear { AccessibilityNotification.Announcement(notice).post() }
       }
-      if let after = later {
-        Text("After \(clockAndHalf(after))").font(.rowTitle).foregroundStyle(Theme.ink).padding(.horizontal, 14).padding(.bottom, 10)
-          .accessibilityIdentifier("leave-after")
-      }
       if journey.loading, trips.isEmpty {
         EmptyState(text: "Looking for trips…", busy: true)
       } else if trips.isEmpty {
@@ -96,12 +92,9 @@ struct CityOptionsSheet: View {
     .padding(.horizontal, trips.isEmpty ? 14 : 0)
   }
 
-  /// The commute's time to leave after, while that is still to come. Until then there is nothing to start.
-  private var later: Double? { journey.after.flatMap { $0 > now ? $0 : nil } }
-
   private var empty: String {
     if journey.failed { return "Trip planning isn’t available." }
-    if journey.closed { return journey.commute == nil ? "No trains are running there right now." : "Nothing is running there right now." }
+    if journey.closed { return "No trains are running there right now." }
     return journey.hiddenAgencies.excludedModes.isEmpty ? "No trips found right now." : "No trips found with the services you have on. Turn on more in the map menu."
   }
 
@@ -114,14 +107,12 @@ struct CityOptionsSheet: View {
         .accessibilityAddTraits(open ? [.isButton, .isSelected] : .isButton)
         .accessibilityHint(open ? "" : "Draws this trip on the map")
       if open {
-        if later == nil {
-          Button("Start this trip") {
-            if journey.selected != trip { journey.selected = trip }
-            start()
-          }
-          .buttonStyle(.action)
-          .accessibilityIdentifier("city-start")
+        Button("Start this trip") {
+          if journey.selected != trip { journey.selected = trip }
+          start()
         }
+        .buttonStyle(.action)
+        .accessibilityIdentifier("city-start")
         if let save {
           Button("Save commute") { save() }.buttonStyle(.quiet).accessibilityIdentifier("save-commute")
         }

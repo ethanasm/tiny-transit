@@ -119,7 +119,7 @@ test("following holds until the map is dragged, and says when the vehicle is los
   state.change = (all) => all.filter((v) => v.line !== "N");
   // The page asks again when it is looked at.
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-  await expect(page.locator(".h-head")).toContainText("Position");
+  await expect(page.locator(".h-head")).toContainText(/Last position (\d+s|1 min) ago/);
   state.change = (all) => all.map((v) => v.line === "N" ? { ...v, time: v.time - 420 } : v);
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(page.locator(".h-say")).toContainText("Following pauses until this vehicle reports again.");

@@ -713,16 +713,20 @@ struct AllSFView: View {
   private func search() {
     journey.location.request(center: false)
     if phone {
-      // A trip under way goes on behind it.
-      if journey.phase == .active { journey.aside = true }
-      tripPage = .ride
-      state.clearSelection()
-      // What is open over a trip being planned goes, or it would hide the next one.
-      (over, planNotices) = (nil, false)
-      desk.close(forMap: true)
+      makeWayForPlan()
       return journey.planning.begin(here: journey.location.place)
     }
     journey.picker = journey.location.message == nil ? .to : .from
+  }
+
+  private func makeWayForPlan() {
+    // A trip under way goes on behind it.
+    if journey.phase == .active { journey.aside = true }
+    tripPage = .ride
+    state.clearSelection()
+    // What is open over a trip being planned goes, or it would hide the next one.
+    (over, planNotices) = (nil, false)
+    desk.close(forMap: true)
   }
 
   // MARK: - The sheet
@@ -883,10 +887,10 @@ struct AllSFView: View {
     if tracking { activities.end() }
   }
 
-  private func plan(_ pair: CityJourney.Pair, riding vehicle: String? = nil, commute: Commute? = nil) {
+  private func plan(_ pair: CityJourney.Pair, riding vehicle: String? = nil) {
     state.clearSelection()
     state.modeFilter = nil
-    journey.ask(pair, riding: vehicle, commute: commute)
+    journey.ask(pair, riding: vehicle)
   }
 
   /// Swap a station's sheet for the card of a vehicle on its board.
@@ -1025,8 +1029,8 @@ struct AllSFView: View {
     let retries: Int
   }
 
-  private func begin(_ trip: CityPlanner.Trip, _ pair: CityJourney.Pair, asked: Bool = false) {
-    journey.begin(trip, pair, now: store.serverNow)
+  private func begin(_ trip: CityPlanner.Trip, _ pair: CityJourney.Pair, for commute: Commute? = nil, asked: Bool = false) {
+    journey.begin(trip, pair, for: commute, now: store.serverNow)
     start(after: asked)
   }
 
@@ -1080,8 +1084,8 @@ struct AllSFView: View {
         state.modeFilter = nil
         if let trip = next.trip {
           endTracking()
-          begin(trip, next.pair, asked: true)
-        } else { journey.plan(next.pair, riding: next.riding, commute: next.commute) }
+          begin(trip, next.pair, for: next.commute, asked: true)
+        } else { journey.plan(next.pair, riding: next.riding) }
       }
       journey.replacing = nil
     }
@@ -1601,18 +1605,19 @@ struct AllSFView: View {
     }
   }
 
-  /// Plans its trip, or asks where from when it starts at the rider and that isn't known.
+  /// Shows its trips, or asks where from when it starts at the rider and that isn't known.
   private func use(_ commute: Commute) {
     commuteTask?.cancel()
     commuteTask = Task {
       let pair = await journey.commutes.pair(for: commute, here: journey.location.place)
-      guard !Task.isCancelled else { return }
-      if let pair { return plan(pair, commute: commute) }
-      guard let to = await journey.commutes.end(of: commute), !Task.isCancelled else { return }
-      // The search would rather have the ends of a trip that is open.
-      if journey.phase == .active { (tripPage, journey.aside) = (.ride, true) } else if journey.pair != nil { close() }
-      journey.wanted = SearchPlace(to)
-      journey.wantedBy = commute
+      let after = try? await journey.planner.leaveAfter(commute, now: store.serverNow)
+      guard let to = await journey.commutes.end(of: commute), !Task.isCancelled, phone, !guest else { return }
+      // Trips that were only being looked at go.
+      if journey.phase != .active, journey.pair != nil { close() }
+      makeWayForPlan()
+      journey.planning.begin(commute, to: to, pair: pair, after: after ?? nil)
+      guard pair == nil else { return }
+      journey.planning.choosing = true
       journey.picker = .from
     }
   }
@@ -1638,7 +1643,7 @@ struct AllSFView: View {
   /// The ends as the rider chose them, so that one from where they are stays that.
   private func savePlanned(direct: Bool) async -> Bool {
     let ask = journey.planning.ask
-    guard let from = ask.from, let to = ask.to, let draft = await journey.commutes.draft(from: from, to: to, like: nil, direct: direct) else { return false }
+    guard let from = ask.from, let to = ask.to, let draft = await journey.commutes.draft(from: from, to: to, like: ask.commute, direct: direct) else { return false }
     // The rider may have gone on meanwhile.
     if planShown, journey.planning.ask == ask { commutesPage = PhoneCommutesPage(first: draft) }
     return true
@@ -1688,7 +1693,8 @@ struct AllSFView: View {
         Task { await refreshPlan() }
       },
       start: { trip, pair in
-        if journey.phase == .active { journey.replace(by: trip, pair) } else { begin(trip, pair) }
+        let commute = planning.ask.commute
+        if journey.phase == .active { journey.replace(by: trip, pair, for: commute) } else { begin(trip, pair, for: commute) }
       },
       notices: { planNotices = true }, commutes: { commutesPage = PhoneCommutesPage() }, save: { await savePlanned(direct: $0) }, credits: credits)
   }

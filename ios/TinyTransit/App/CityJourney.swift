@@ -21,15 +21,9 @@ final class CityJourney {
   /// The end the search is open for, on either map.
   var picker: PickerStep?
   /// Where a trip should go that still needs a start, for the search to open with.
-  var wanted: SearchPlace? {
-    didSet { wantedBy = nil }
-  }
-  /// The saved commute that `wanted` is the end of.
-  var wantedBy: Commute?
-  /// The saved commute that the trips are for. They go by its preferences, and have buses too.
+  var wanted: SearchPlace?
+  /// The saved commute that the trip was found for, which another one like it takes its preferences from.
   private(set) var commute: Commute?
-  /// Its time to leave after, as the trips were planned.
-  private(set) var after: Double?
   /// Names the trip in hand, for its Live Activity.
   private(set) var id = UUID().uuidString
   /// Market Street's places on this map, once `locateCorridor` has run.
@@ -134,9 +128,9 @@ final class CityJourney {
   }
 
   /// Another trip takes the place of the one under way only once the rider has said so.
-  func ask(_ pair: Pair, riding: String? = nil, commute: Commute? = nil) {
-    guard asks, phase == .active else { return plan(pair, riding: riding, commute: commute) }
-    replacing = (pair, riding, commute ?? (wanted?.city == pair.to ? wantedBy : nil), nil)
+  func ask(_ pair: Pair, riding: String? = nil) {
+    guard asks, phase == .active else { return plan(pair, riding: riding) }
+    replacing = (pair, riding, nil, nil)
     replacements += 1
   }
 
@@ -146,14 +140,14 @@ final class CityJourney {
   }
 
   /// A planned trip takes its place the same way.
-  func replace(by trip: Trip, _ pair: Pair) {
-    replacing = (pair, nil, nil, trip)
+  func replace(by trip: Trip, _ pair: Pair, for commute: Commute? = nil) {
+    replacing = (pair, nil, commute, trip)
     replacements += 1
   }
 
   /// A planned trip begins, in place of the one in hand.
-  func begin(_ trip: Trip, _ pair: Pair, now: Double) {
-    take(trip, on: pair)
+  func begin(_ trip: Trip, _ pair: Pair, for commute: Commute? = nil, now: Double) {
+    take(trip, on: pair, for: commute)
     estimatedAt = now
     phase = .active
   }
@@ -611,8 +605,7 @@ final class CityJourney {
 
   /// `riding` is the train to ride, from its next stop.
   func plan(_ next: Pair?, riding: String? = nil, commute: Commute? = nil) {
-    self.commute = commute ?? (next != nil && wanted?.city == next?.to ? wantedBy : nil)
-    after = nil
+    self.commute = commute
     resetBoard()
     self.riding = riding
     ridingDirection = nil
@@ -624,7 +617,7 @@ final class CityJourney {
     progress = TripProgress()
     (off, aside, changes, calledOff, restoredAt, wasLost) = (false, false, [:], [], nil, false)
     KeptTrip.forget(defaults)
-    // A commute, or a trip from elsewhere, takes the place of the one being planned.
+    // A trip from elsewhere takes the place of the one being planned.
     if next != nil { planning.close() }
     pair = next
     phase = next == nil ? .browse : .choices
@@ -715,28 +708,20 @@ final class CityJourney {
         // Not a ride that was given up just now.
         let previewed = riding == nil && phase == .preview ? selected : nil
         let kept = riding == nil ? pending(hidden: hidden, now: now) : []
-        let commute = self.commute
-        let planned = if let commute {
-          try await planner.trips(for: commute, from: pair.from, to: pair.to, vehicles: vehicles, now: now, hidden: hidden,
-                                  stale: fed ? stale : nil, keeping: previewed)
-        } else {
-          try await planner.trips(from: pair.from, to: pair.to, vehicles: vehicles, now: now, hidden: hidden,
-                                  stale: fed ? stale : nil, keeping: previewed)
-        }
-        let after: Double? = if let commute { try await planner.leaveAfter(commute, now: now) } else { nil }
+        let planned = try await planner.trips(from: pair.from, to: pair.to, vehicles: vehicles, now: now, hidden: hidden,
+                                              stale: fed ? stale : nil, keeping: previewed)
         // In place of the same routes, whose known times would become a guess.
         let options = kept.filter { old in !planned.contains { $0.follows(old) } }
           + planned.map { new in kept.first { $0.follows(new) } ?? new }
         // Without any reports the planner lists what would run. Only an agency known to be reporting has lines left out.
         let closed = options.isEmpty
           ? try await !planner.trips(from: pair.from, to: pair.to, vehicles: [], now: now, hidden: hidden).isEmpty : false
-        guard !Task.isCancelled, hidden == hiddenAgencies, pair == self.pair, riding == self.riding, commute == self.commute, phase != .active else { return }
+        guard !Task.isCancelled, hidden == hiddenAgencies, pair == self.pair, riding == self.riding, phase != .active else { return }
         // A preview opened or closed meanwhile: plan again for what is on screen now.
         guard previewed == (riding == nil && phase == .preview ? selected : nil) else {
           return await refresh(stop: stop, vehicles: vehicles, now: now)
         }
         self.closed = closed
-        self.after = after
         let current = selected.flatMap { previous in
           options.first { $0.vehicleIDs == previous.vehicleIDs && $0.follows(previous) }
             ?? options.first { $0.follows(previous) }

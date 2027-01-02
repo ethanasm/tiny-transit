@@ -394,17 +394,9 @@ actor CityPlanner {
     return try call("trips", [from.object, to.object, reports(vehicles), now, hidden.excludedModes, known] + keep)
   }
 
-  /// What a saved commute's row on the home goes by: with Muni's buses, and its own preferences.
-  func trips(for commute: Commute, from: Place, to: Place, vehicles: [CitySnapshot.Vehicle], now: Double, hidden: HiddenAgencies = [],
-             stale: Snapshot.Stale? = nil, keeping kept: Trip? = nil) throws -> [Trip] {
-    let keep: Any = try kept.map { try object($0) } ?? NSNull()
-    let all: [Trip] = try call("journeys", [from.object, to.object, reports(vehicles, includeBuses: true), now, left(out: commute, hidden),
-                                            working(vehicles, now: now, stale: stale), keep, leaveAfter(commute, now: now) ?? now])
-    return commute.direct == true ? all.filter { $0.rides.count < 2 } + all.filter { $0.rides.count > 1 } : all
-  }
-  private func left(out commute: Commute, _ hidden: HiddenAgencies) -> [String] {
-    commute.avoid + hidden.hiddenModes.filter { !commute.avoid.contains($0) }
-  }
+  /// The best stay first within each.
+  static func directFirst(_ trips: [Trip]) -> [Trip] { trips.filter { $0.rides.count < 2 } + trips.filter { $0.rides.count > 1 } }
+  private func left(out avoid: [String], _ hidden: HiddenAgencies) -> [String] { avoid + hidden.hiddenModes.filter { !avoid.contains($0) } }
 
   /// See `working` in shared/src/city-planner.ts. The buses it goes by aren't always passed on, so it is done here.
   private func working(_ vehicles: [CitySnapshot.Vehicle], now: Double, stale: Snapshot.Stale?) -> [String: Bool] {
@@ -459,18 +451,18 @@ actor CityPlanner {
   func now(_ commute: Commute, here: Place?, vehicles: [CitySnapshot.Vehicle], now: Double, hidden: HiddenAgencies = [],
            stale: Snapshot.Stale? = nil, down: Bool = false, before: Commute.Now? = nil) throws -> Commute.Now {
     var commute = commute
-    commute.avoid = left(out: commute, hidden)
+    commute.avoid = left(out: commute.avoid, hidden)
     var options: [String: Any] = ["known": working(vehicles, now: now, stale: stale), "down": down, "buses": true]
     if let before { options["before"] = try object(before) }
     return try call("commuteNow", [object(commute), here.map { $0.object as Any } ?? NSNull(), reports(vehicles, includeBuses: true), now, options])
   }
 
-  /// Trips by bus and train that leave now. See `journeys` in shared/src/city-journeys.ts.
+  /// Trips by bus and train that leave now, or after a time that is still to come. See `journeys` in shared/src/city-journeys.ts.
   func journeys(from: Place, to: Place, vehicles: [CitySnapshot.Vehicle], now: Double, kind: TripKind = .all, hidden: HiddenAgencies = [],
-                stale: Snapshot.Stale? = nil, keeping kept: Trip? = nil) throws -> [Trip] {
+                avoid: [String] = [], stale: Snapshot.Stale? = nil, keeping kept: Trip? = nil, after: Double? = nil) throws -> [Trip] {
     let keep: Any = try kept.map { try JSONSerialization.jsonObject(with: JSONEncoder().encode($0)) } ?? NSNull()
-    return try call("journeys", [from.object, to.object, reports(vehicles, includeBuses: true), now, hidden.hiddenModes, working(vehicles, now: now, stale: stale),
-                                 keep, now, kind.rawValue])
+    return try call("journeys", [from.object, to.object, reports(vehicles, includeBuses: true), now, left(out: avoid, hidden), working(vehicles, now: now, stale: stale),
+                                 keep, after ?? now, kind.rawValue])
   }
 
   struct Timed: Decodable, Sendable, Equatable {
@@ -481,8 +473,8 @@ actor CityPlanner {
 
   /// Trips that keep to a time that the rider chose. See `timed` in shared/src/city-timed.ts.
   func timedJourneys(from: Place, to: Place, time: TripTime, vehicles: [CitySnapshot.Vehicle], now: Double, kind: TripKind = .all, hidden: HiddenAgencies = [],
-                     stale: Snapshot.Stale? = nil, off: [CalledOff] = []) throws -> Timed {
+                     avoid: [String] = [], stale: Snapshot.Stale? = nil, off: [CalledOff] = []) throws -> Timed {
     try call("timedJourneys", [from.object, to.object, ["mode": time.mode.rawValue, "at": time.at], reports(vehicles, includeBuses: true), now, kind.rawValue,
-                               hidden.hiddenModes, working(vehicles, now: now, stale: stale), off.map(\.object)])
+                               left(out: avoid, hidden), working(vehicles, now: now, stale: stale), off.map(\.object)])
   }
 }
