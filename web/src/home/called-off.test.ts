@@ -94,6 +94,20 @@ describe("what an agency says of a ride", () => {
     // Without a time or a place it can't be told whether that is theirs.
     for (const more of [{ at: undefined }, { index: undefined }]) expect(said(skips(bus.from, more), bus)).toBeUndefined();
   });
+  it("keeps a skip that the rider was told of while the line's stops haven't loaded, as after a reload", () => {
+    const early = (s: Service): Partial<Known> => ({ said: (leg) => saidOf(s, leg, network, [], T), due: (leg) => busDue(leg, vehicles, []) });
+    expect(saidOf(skips(bus.to), bus, network, [], T)).toBeUndefined();
+    expect(saidOf(skips(bus.to, {}, "muni:1"), bus, network, [], T)).toBe("runs");
+    // On board, and still waiting for it.
+    for (const [active, stop] of [[at(1, true), bus.to], [at(0), bus.from]] as const) {
+      const s = skips(stop), told = keepUp(active, known(s), follow).active;
+      expect(told.off?.[0]?.skips).toBe(stop);
+      expect(keepUp(told, known(s, early(s)), follow).active.off).toEqual(told.off);
+      expect(heardOnly(told, known(s, early(s)), {}).active.off).toEqual(told.off);
+      // Muni's own word that it skips nothing clears it on board, with the stops or without.
+      if (active.on) for (const more of [{}, early(muni({}))]) expect(keepUp(told, known(muni({}), more), follow).active.off).toBeUndefined();
+    }
+  });
   it("tells a train's platforms apart by its way", () => {
     const ride: Leg = { ...bus, line: "N", mode: "metro", from: "Duboce Park", to: "Civic Center", vehicleId: "muni:2124", path: [{ x: 745, y: 535 }, { x: 901, y: 463 }] };
     const way = wayBetween(network, ride)!, skip = (direction: number | null) => muni({ skipping: [{ tripId: "1", serviceDay: "20261230", line: "N", direction, vehicle: ride.vehicleId, stops: [{ stop: ride.from, at: ride.startAt! + 60 }] }] });

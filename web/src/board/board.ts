@@ -427,14 +427,16 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
       const { text, clock } = shown(a);
       return `<${tag} ${clock ? 'class="clock"' : ""}>${text}</${tag}>`;
     };
-    return `<div class="b-clock" data-covers ${night ? "data-night" : ""}><time>${clockTime(now)}</time><small>${esc(forecast ?? "San Francisco")}</small></div>
-      <article class="b-board" data-covers><h1 tabindex="-1">${esc(at.is === "stop" ? at.name : "Next connections")}</h1><p>${esc(words)}</p>
+    // Empty rows, as tall as the departures that take their place, so nothing moves when those arrive. A commute has one for each ride.
+    const room = `<ul aria-hidden="true">${'<li><span class="h-badge"></span><b>&nbsp;</b><span class="b-times"><strong>&nbsp;</strong><small>&nbsp;</small></span></li>'.repeat(at.is === "commute" ? 1 : most())}</ul>`;
+    return `<div class="b-scroll"><div class="b-clock" data-covers ${night ? "data-night" : ""}><time>${clockTime(now)}</time><small>${esc(forecast ?? "San Francisco")}</small></div>
+      <article class="b-board" data-covers><h1 tabindex="-1">${esc(at.is === "stop" ? at.name : "Next connections")}</h1><p ${answered ? "" : "data-room"}>${esc(words)}</p>
         ${rows.length ? `<ul>${rows.map((r) => {
           const { text, bg, fg } = badgeOf(r.line, r.mode);
           return `<li><span class="h-badge" data-shape="${badgeShape(text)}" style="background:${esc(bg)};color:${esc(fg)}"><i>${esc(text)}</i></span><b>${esc(r.sign)}</b><span class="b-said">${esc(said(r))}</span><span class="b-times" aria-hidden="true">${cell(r.times[0], "strong")}${r.times[1] || !r.times[0] ? cell(r.times[1], "small") : "<small></small>"}</span></li>`;
-        }).join("")}</ul>` : answered ? `<p class="b-none">${at.is === "commute" ? "No connections right now." : "Nothing leaves here right now."}</p>` : ""}
+        }).join("")}</ul>` : answered ? `<p class="b-none">${at.is === "commute" ? "No connections right now." : "Nothing leaves here right now."}</p>` : room}
         ${awake.refused ? '<p class="b-wake">Wake lock unavailable · Screen may sleep</p>' : ""}</article>
-      <footer>${lockup.replace("<span", "<span data-covers")}<span class="b-credit" data-covers>${CREDIT}${forecast ? ` · ${esc(weather!.source)}` : ""}</span></footer>
+      <footer>${lockup.replace("<span", "<span data-covers")}<span class="b-credit" data-covers>${CREDIT}${forecast ? ` · ${esc(weather!.source)}` : ""}</span></footer></div>
       <div class="b-controls" data-covers role="group" aria-label="Display">${cut || state().is === "unreachable" ? button("again", "Reconnect", () => (view === "own" ? own : paired)?.retry()) : ""}${button("settings", "Settings", () => back())}${button("full", "Fullscreen", fullscreen)}${button("exit", "Exit", exit)}</div>
       ${night ? '<div class="b-dim"></div>' : ""}`;
   }
@@ -499,7 +501,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
     }
     if (view === "pair" && me?.signedIn) void list();
     panel.textContent = "";
-    panel.scrollTop = face.scrollTop = 0;
+    for (const e of [panel, face, face.querySelector(".b-scroll")]) if (e) e.scrollTop = 0;
     render();
     recalculate();
     look();
@@ -580,7 +582,10 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
     e.preventDefault();
     e.stopPropagation();
   }, true);
-  for (const kind of ["pointermove", "pointerdown", "focusin", "keydown"]) face.addEventListener(kind, reveal);
+  // A touch on a link, such as a credit, is for the link: the controls would come in right under the finger.
+  for (const kind of ["pointermove", "pointerdown", "focusin", "keydown"]) face.addEventListener(kind, (e) => {
+    if (!unseen || kind === "keydown" || !(e.target as Element).closest("a")) reveal();
+  });
   function pop(title: string, body: string) {
     dialog.innerHTML = `<header><h2 id="b-heading">${esc(title)}</h2><button type="button" class="h-round" data-dismiss aria-label="Close">${icon("close")}</button></header>${body}`;
     dialog.showModal();
@@ -621,6 +626,13 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
   // A TV's remote has arrows and no Tab.
   document.addEventListener("keydown", (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || document.querySelector("dialog[open]")) return;
+    // The controls stand below the part that scrolls, and the keys that scroll work from them too.
+    const part = onDisplay() && face.querySelector(".b-scroll"), by = { PageDown: 0.9, PageUp: -0.9, Home: -Infinity, End: Infinity }[e.key];
+    if (part && by && part.scrollHeight > part.clientHeight) {
+      e.preventDefault();
+      part.scrollTop = Number.isFinite(by) ? part.scrollTop + by * part.clientHeight : by > 0 ? part.scrollHeight : 0;
+      return;
+    }
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
     const field = (e.target as Element).matches('input:not([type="checkbox"])');
     if (!step || (field && /Left|Right/.test(e.key))) return;
