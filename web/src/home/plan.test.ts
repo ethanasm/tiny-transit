@@ -13,13 +13,13 @@ const ride = (line: string, from: string, to: string, start: number, more: Parti
   startAt: T + start, endAt: T + start + 300, ...more,
 });
 const trip = (...legs: Leg[]): Trip => ({ legs, minutes: 20, walking: 0, live: true });
-const two = trip(ride("J", "Church", "Van Ness", 600), ride("N", "Van Ness", "Embarcadero", 1300, { margin: 240 }));
+const two = trip(ride("J", "Church", "Van Ness", 600, { later: [{ line: "J", vehicleId: "b", startAt: T + 1200, endAt: T + 1500, predicted: true }] }), ride("N", "Van Ness", "Embarcadero", 1300, { margin: 240 }));
 /** The same lines, changing somewhere else. */
 const elsewhere = trip(ride("J", "Church", "Powell", 600), ride("N", "Powell", "Embarcadero", 1300, { margin: 240 }));
 
 let now: number, me: Place | undefined, lost: string | undefined, view: PlanView;
 let asks: { args: unknown[]; answer: (trips: Trip[]) => void; fail: () => void }[];
-let presses: Map<string, () => void>;
+let presses: Map<string, () => void>, dialog = "";
 function host(): Host {
   const city = { search: (q: string) => q === "work" ? [work] : [], working: () => ({ muni: true, bart: true }), routeKey: (t: Trip) => JSON.stringify(t.legs.map((l) => [l.line, l.from, l.to])) };
   return {
@@ -27,7 +27,7 @@ function host(): Host {
     search: async () => ({ ask: (_lane: string, _kind: string, ...args: unknown[]) => new Promise((answer, no) => asks.push({ args, answer: answer as never, fail: () => no(new Error("broken")) })) }) as never,
     now: () => now, vehicles: () => [], stale: () => undefined, me: () => me, lost: () => lost, locate() {},
     act: (id, press) => { presses.set(id, press); return `id="${id}"`; },
-    view: () => view, go: (v) => { view = v; }, back() {}, before: () => "trips", pop: () => null as never, update() {}, remember() {},
+    view: () => view, go: (v) => { view = v; }, back() {}, before: () => "trips", pop: (_title, body) => (dialog = body) as never, update() {}, remember() {},
     status: () => "STATUS", notices: () => "", hooks: { start() {} },
   };
 }
@@ -65,6 +65,8 @@ describe("an open trip", () => {
     const html = shown(plans);
     expect(html).toMatch(/These times may be out of date. The trip search is offline.*~9:50.*Connection unconfirmed/s);
     expect(html).not.toMatch(/STATUS|h-p-start/);
+    presses.get("h-p-leg-0")!();
+    expect(dialog).toContain("After that: ~10:00 AM");
     void plans.refresh();
     await settle();
     asks[2]!.answer([two]);
@@ -84,6 +86,38 @@ describe("an open trip", () => {
     plans.forget();
     expect(shown(plans)).toMatch(/STATUS.*Connection unconfirmed/s);
     expect(shown(plans)).not.toContain("out of date");
+  });
+  it("isn't being checked any more once the search after a while away has failed, or can't be made", async () => {
+    const plans = await opened();
+    plans.forget();
+    void plans.refresh();
+    await settle();
+    asks[1]!.fail();
+    await settle();
+    expect(shown(plans)).toContain("These times may be out of date. The trip search is offline.");
+    expect(shown(plans)).not.toContain("STATUS");
+  });
+  it("isn't being checked without the rider's place either", async () => {
+    me = home;
+    const plans = await opened("here");
+    plans.forget();
+    [me, lost] = [undefined, "Location is off."];
+    await plans.refresh();
+    expect(shown(plans)).toContain("These times may be out of date. Location is off.");
+    expect(shown(plans)).not.toContain("STATUS");
+  });
+  it("stays gone while the search fails", async () => {
+    const plans = await opened();
+    void plans.refresh();
+    await settle();
+    asks[1]!.answer([elsewhere]);
+    await settle();
+    void plans.refresh();
+    await settle();
+    asks[2]!.fail();
+    await settle();
+    expect(shown(plans)).toContain("can’t be made any more");
+    expect(shown(plans)).not.toContain("h-p-start");
   });
   it("is only gone once it was asked for by name", async () => {
     view = { is: "trips", ask: { from: home, to: work } };
@@ -129,6 +163,19 @@ describe("a trip from a place that isn't known yet", () => {
     expect(shown(plans)).toContain("Location is off.");
     expect(view.is).toBe("plan");
   });
+});
+
+it("isn't searched for again at every report of a rider who is out of the city", async () => {
+  me = home;
+  const plans = await opened("here");
+  [me, lost] = [undefined, "You’re outside San Francisco."];
+  for (let i = 0; i < 5; i++) plans.placed();
+  await settle();
+  expect(asks).toHaveLength(1);
+  me = home;
+  plans.placed();
+  await settle();
+  expect(asks).toHaveLength(2);
 });
 
 it("offers the next half hour that is a quarter of an hour away", () => {

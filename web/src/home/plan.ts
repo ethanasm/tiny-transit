@@ -72,7 +72,7 @@ const same = (a: Place, b: Place) => Math.hypot(a.x - b.x, a.y - b.y) < 1;
 const routeOf = (trip: Trip): Route => ridesOf(trip).map(({ kind, line, mode, from, to }) => ({ kind, line, mode, from, to }));
 const here = ({ from, to }: Ask) => from === "here" || to === "here";
 /** As it was last known, when nobody can say that it still goes like that. */
-const aged = (trip: Trip): Trip => ({ ...trip, legs: trip.legs.map((l) => l.kind === "ride" ? { ...l, predicted: false } : l) });
+const aged = (trip: Trip): Trip => ({ ...trip, legs: trip.legs.map((l) => l.kind === "ride" ? { ...l, predicted: false, ...(l.later && { later: l.later.map((n) => ({ ...n, predicted: false })) }) } : l) });
 const idOf = ({ from, to, after }: Ask) => JSON.stringify([from, to, after]);
 
 export function planning(page: Host) {
@@ -110,7 +110,11 @@ export function planning(page: Host) {
     const v = view();
     if (!isPlan(v) || v.is === "plan") return;
     const id = idOf(v.ask), asked = ends(v.ask), now = page.now(), vehicles = page.vehicles(), kept = v.is === "trip" && keyOf(v.rides), keep = v.is === "trip" && v.rides.length ? { legs: v.rides as Leg[] } : undefined;
-    if (!asked) return;
+    if (!asked) {
+      // Nobody knows where the rider is, so nothing is being checked either.
+      if (page.lost()) checking = false;
+      return;
+    }
     let slow: ReturnType<typeof setTimeout> | undefined;
     try {
       const ready = await Promise.race([page.search(), new Promise<never>((_, no) => { slow = setTimeout(() => no(new Error("The search is slow to start")), SLOW); })]);
@@ -122,6 +126,7 @@ export function planning(page: Host) {
       checking = false;
     } catch {
       failed = id;
+      checking = false;
     } finally {
       clearTimeout(slow);
     }
@@ -131,7 +136,7 @@ export function planning(page: Host) {
       if (trip) open = { id, key, trip, at: now, gone: false };
       // Without having been asked to, the planner may leave it out for another stop or a better way.
       else if (!failed && kept !== key) void refresh();
-      else if (was) was.gone = !failed;
+      else if (was && !failed) was.gone = true;
     }
     page.update();
   }
@@ -335,14 +340,14 @@ export function planning(page: Host) {
       if (open) open.at = -Infinity;
       checking = true;
     },
-    /** The rider's place is known, or why it isn't. */
+    /** The rider's place is known after a while without, or there is a reason why it isn't, which may come again and again. */
     placed() {
-      if (waiting && view().is === "plan") {
-        if (page.me()) return search();
-        hint = page.lost() ?? hint;
-        return page.update();
-      }
-      void refresh();
+      const v = view(), known = !!page.me();
+      if (isPlan(v) && v.is !== "plan") return void (known && here(v.ask) && refresh());
+      if (!waiting || v.is !== "plan") return;
+      if (known) return search();
+      hint = page.lost() ?? hint;
+      page.update();
     },
     /** The rides on the page, as rows of departures, for what is said about the lines. */
     rows(): Row[] {
