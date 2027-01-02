@@ -159,7 +159,7 @@ actor CityPlanner {
     let ahead: [String]
 
     /// The card's line. `opened` is the vehicle whose card was opened first. `next` is where its vehicle still stops, and
-    /// `beside` the same for those closest to it.
+    /// `beside` the same for the others.
     func line(of vehicle: CitySnapshot.Vehicle, in vehicles: [CitySnapshot.Vehicle], opened: String?, next: [NextStop] = [],
               beside: [String: [NextStop]] = [:], now: Double) -> LineAlong {
       let names = stops.map(\.name), bart = BadgeShape.bartLabels[vehicle.line] != nil
@@ -178,7 +178,9 @@ actor CityPlanner {
             let side = front ? "ahead" : "behind"
             return gap.minutes == 0 ? "Just \(side)" : "\(gap.about ? "~" : "")\(abs(gap.minutes)) min \(side)"
           }
-          let after = i.flatMap { i in here.map { front ? max(i, $0) : min(i, $0 - 1) } }
+          // By its own times where it has them, as the gap is: it can have passed the stop that its last report is next to.
+          let due = beside[id].flatMap { LineAlong.places($0, in: stops).keys.min() }.map { $0 - 1 } ?? i
+          let after = due.flatMap { i in here.map { front ? max(i, $0 - 1) : min(i, $0 - 1) } }
           return .init(id: id, title: fix.destination ?? fix.heading, stop: i.map { stops[$0].name }, gap: gap, after: after)
         }
       }

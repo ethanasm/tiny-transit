@@ -130,11 +130,12 @@ struct PhoneRow: Sendable, Identifiable, Equatable {
   struct Leave: Equatable, Sendable {
     let minutes: Int
     let arrival: CityPlanner.Arrival
+    let stop: CityPlanner.Point
 
     /// Nil without one, and for one that is over an hour off.
-    init?(_ line: CityPlanner.NearbyLine) {
+    init?(_ line: CityPlanner.NearbyLine, at stop: CityPlanner.NearbyStop) {
       guard let first = line.times.first, (0...60).contains(line.leave) else { return nil }
-      (minutes, arrival) = (line.leave, first)
+      (minutes, arrival, self.stop) = (line.leave, first, .init(x: stop.x, y: stop.y))
     }
 
     func isFor(_ key: Key) -> Bool { arrival.line == key.line && arrival.direction == key.direction && signOf(arrival) == key.sign }
@@ -254,8 +255,8 @@ func phoneStops(_ stops: [CityPlanner.NearbyStop], planned: [[CityPlanner.Arriva
     let more = live.indices.contains(i) ? live[i] : []
     let rows = phoneRows(stop.lines.flatMap(\.times) + more, planned: here, fresh: fresh, elsewhere: shown, limit: 2)
     shown.formUnion(here.map(wayID))
-    // Only for times that are still shown.
-    return PhoneStop(stop: stop, rows: rows, leaves: leaves.filter { fresh.isFresh($0.arrival.line) })
+    // Only for times that are still shown, and for the walk to this stop.
+    return PhoneStop(stop: stop, rows: rows, leaves: leaves.filter { fresh.isFresh($0.arrival.line) && hypot($0.stop.x - stop.x, $0.stop.y - stop.y) < 10 })
   }
 }
 

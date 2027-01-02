@@ -63,7 +63,7 @@ struct AllSFView: View {
     let key: LineRequest
     let details: CityPlanner.Followers?
     let next: [CityPlanner.NextStop]
-    /// The same for the closest vehicle each way.
+    /// The same for the others on the line.
     let beside: [String: [CityPlanner.NextStop]]
   }
   private var lineRequest: LineRequest? {
@@ -91,8 +91,12 @@ struct AllSFView: View {
     let next = try? await journey.planner.nextStops(of: lead, bus: bus, now: now)
     let details = try? await journey.planner.followers(of: lead, rail: rail, bus: bus,
                                                        vehicles: hiddenAgencies.visible(vehicles), now: now)
+    guard !Task.isCancelled, lineRequest == key else { return }
+    // A card that has just opened doesn't wait for the others' times.
+    if cardLine == nil { line = CardLine(key: key, details: details, next: next ?? [], beside: [:]) }
     var beside: [String: [CityPlanner.NextStop]] = [:]
-    for id in [details?.ahead.first, details?.ids.first].compactMap(\.self) {
+    for id in (details?.ahead ?? []) + (details?.ids ?? []) {
+      guard !Task.isCancelled else { return }
       guard let other = vehicles.first(where: { $0.key == id }) else { continue }
       beside[id] = try? await journey.planner.nextStops(of: other, bus: bus, now: now)
     }

@@ -210,5 +210,20 @@ struct CityFollowersTests {
     #expect(line.behind.first?.gap == "8 min behind")
     #expect(line.behind.first?.after == 0)
     #expect(line.ahead.first?.toward == "To End")
+    // By its times it has left C, though its last report is from B: after C, where the gap has it.
+    let late = fix("front", 21)
+    let moved = CityPlanner.Followers(direction: 0, stops: [.init(name: "A", x: 0, y: 0), .init(name: "B", x: 20, y: 0), .init(name: "C", x: 40, y: 0), .init(name: "D", x: 60, y: 0)],
+                                      ids: [], ahead: [late.key])
+    func after(_ next: [CityPlanner.NextStop]) -> Int? {
+      moved.line(of: fix("lead", 1), in: [late], opened: nil, next: [stop("B", 20, 1120), stop("C", 40, 1180), stop("D", 60, 1300)], beside: [late.key: next], now: 1000).ahead.first?.after
+    }
+    #expect(after([stop("D", 60, 1000)]) == 2)
+    // One that waits at the start is before every stop.
+    let waiting = fix("back", 0)
+    let start = CityPlanner.Followers(direction: 0, stops: moved.stops, ids: [waiting.key], ahead: [])
+      .line(of: fix("lead", 41), in: [waiting], opened: nil, next: [stop("D", 60, 1060)], beside: [waiting.key: [stop("A", 0, 1060), stop("D", 60, 1600)]], now: 1000)
+    #expect(start.here == 3 && start.behind.first?.after == -1)
+    // With the same stop next it is between this one and that stop.
+    #expect(after([stop("B", 20, 1060), stop("C", 40, 1120)]) == 0)
   }
 }
