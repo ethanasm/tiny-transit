@@ -7,6 +7,7 @@ import type { BusRoute, Fix, Network } from "../map/sf";
 import type { Place, Point } from "@tms/shared/city-planner";
 import type { PageId } from "./account/access";
 import type { Scene } from "./map";
+import type { RideViews } from "./ride-screen";
 import type { Service } from "./service";
 import type { Fresh, Row } from "./times";
 
@@ -14,7 +15,7 @@ export type Named = Point & { name: string };
 export type RowId = Pick<Row, "key" | "line" | "mode" | "sign" | "direction">;
 
 /** What each view is of. It goes into the browser's history, so it is plain data, and the rider's times don't belong in it. */
-export interface Views {
+export interface Views extends RideViews {
   home: object;
   /** Both ways from a stop. */
   both: { stop: Named };
