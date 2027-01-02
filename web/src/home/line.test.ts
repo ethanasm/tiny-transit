@@ -24,13 +24,23 @@ it("keeps the order on the track, and gives no time that it doesn't have", () =>
   expect(beside(set({ b1: [] }))).toEqual([expect.objectContaining({ id: "b1", side: "behind" })]);
 });
 
+it("rounds the interval once, even when the two countdowns cross a minute boundary at different times", () => {
+  for (const seconds of [7, 21, 36]) {
+    const due = (at: number) => ({ ...stops[0]!, at, minutes: Math.floor((at - seconds) / 60), predicted: true });
+    const line = alongLine({ direction: 0, stops, ids: ["behind"], ahead: ["ahead"] }, { id: "own" },
+      new Map(), (id) => [due(720 + (id === "own" ? 0 : id === "ahead" ? -558 : 558))]);
+    expect(beside(line).map((t) => t.gap)).toEqual([9, 9]);
+  }
+  expect(beside(set({ b1: calls(3, 1090) }))[0]?.gap).toBe(2);
+});
+
 it("says when a time is worked out", () => {
-  expect(gapText({ side: "behind", gap: 6, about: true })).toBe("~6 min behind");
-  expect(gapText({ side: "ahead", gap: 0, about: true })).toBe("Just ahead");
+  expect(gapText({ side: "behind", gap: 6, about: true })).toBe("Expected ~6 min behind");
+  expect(gapText({ side: "ahead", gap: 0, about: true })).toBe("Expected <1 min ahead");
   expect(gapText({ side: "behind", about: true })).toBe("Behind");
 });
 
-it("agrees with the times beside it, for every vehicle of a recorded morning", () => {
+it("supports every gap with two forecasts at a shared stop on a recorded morning", () => {
   const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
   const { recordedAt, frames: [{ changed }] } = read("../../public/demo/sf.json"), rail = read("../../public/sf/rail.json"), now = recordedAt + 65;
   const routes: Parameters<typeof followers>[0][] = [...rail.routes, ...read("../../public/sf/bus.json").routes.filter((r: { line: string }) => !r.line.includes(":"))];
@@ -45,11 +55,17 @@ it("agrees with the times beside it, for every vehicle of a recorded morning", (
       const times = list.flatMap((s) => s.call?.at ?? []);
       if (times.some((at, i) => at < (times[i - 1] ?? 0))) wrong.push(`${own.id} on the ${route.line} has times out of order`);
       if (times.length < calls.get(own.id)!.length) wrong.push(`${own.id} on the ${route.line} has ${times.length} of ${calls.get(own.id)!.length} times`);
-      list.forEach(({ call, stop, trains }, i) => trains.forEach((t) => {
+      list.forEach(({ trains }, i) => trains.forEach((t) => {
         if (t === "own" || t.gap === undefined) return;
         compared++;
-        // One that is on its way to a stop is no further ahead than that stop is.
-        if (t.side === "ahead" && call && t.gap > call.minutes) wrong.push(`${own.id} ${stop.name}: ${t.gap} min ahead, due in ${call.minutes}`);
+        // Check the interval against the timestamps to within half a minute.
+        const seconds = t.gap * 60;
+        const supported = list.some(({ stop, call }) => call && calls.get(t.id)!.some((other) => {
+          if (other.name !== stop.name || Math.hypot(other.x - stop.x, other.y - stop.y) >= 30) return false;
+          const interval = t.side === "ahead" ? call.at - other.at : other.at - call.at;
+          return interval >= 0 && interval >= seconds - 30 && interval < seconds + 30;
+        }));
+        if (!supported) wrong.push(`${own.id} to ${t.id}: ${t.gap} min ${t.side}`);
         // One behind is before the open one's place, and one ahead is not.
         const here = list.findIndex((s) => s.trains.includes("own"));
         if (t.side === "behind" ? i > here : i < here) wrong.push(`${own.id} ${t.id} is out of place`);
