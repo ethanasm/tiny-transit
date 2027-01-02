@@ -121,6 +121,10 @@ export function planning(page: Host) {
       if (page.lost()) checking = false;
       return;
     }
+    if (v.is === "trip" && v.on) {
+      ridden(v, v.on, now, vehicles);
+      return page.update();
+    }
     let slow: ReturnType<typeof setTimeout> | undefined;
     try {
       const ready = await Promise.race([page.search(), new Promise<never>((_, no) => { slow = setTimeout(() => no(new Error("The search is slow to start")), SLOW); })]);
@@ -145,6 +149,17 @@ export function planning(page: Host) {
       else if (was && !failed) was.gone = true;
     }
     page.update();
+  }
+
+  /** The ride goes on from where its vehicle is now, or ends once that can't be taken. */
+  function ridden(v: View<"trip">, on: string, now: number, vehicles: readonly Vehicle[]) {
+    checking = false;
+    const id = idOf(v.ask), vehicle = vehicles.find((f) => f.id === on), was = openTrip(v);
+    const { trip, next } = vehicle ? city.ride(vehicle, v.ask.to as Place, now) : { trip: null, next: null };
+    if (trip) open = { id, key: keyOf(v.rides), trip, at: now, gone: false };
+    // One bad report or an empty feed is not the end of the ride.
+    else if (was && next !== null) was.gone = true;
+    else if (!was) found = { id, trips: [], at: now };
   }
 
   // ---------- where from and to ----------
@@ -270,21 +285,27 @@ export function planning(page: Host) {
   }
   function one(v: PlanView & { is: "trip" }): string {
     const shown = openTrip(v), { start, save } = page.hooks;
+    const others = () => more(act, "h-p-others", "See other trips", "route", () => {
+      page.go({ is: "trips", ask: v.ask }, "h-p-others");
+      void refresh();
+    });
+    if (!shown && v.on) return header(nameOf(v.ask.to), `From ${fromName(v.ask.from)}`) + (answer(idOf(v.ask)) ? `<p class="h-none">That vehicle can no longer take you there.</p>${others()}` : '<p class="h-none" role="status">Finding trips…</p>');
     if (!shown) {
       const gone = answer(idOf(v.ask))?.length;
       return header(nameOf(v.ask.to), `From ${fromName(v.ask.from)}`) + (gone
         ? `<p class="h-none">This trip can’t be made right now.</p>${more(act, "h-p-others", "See other trips", "route", () => page.go({ is: "trips", ask: v.ask }, "h-p-others"))}`
         : without(v.ask, answer(idOf(v.ask))));
     }
-    const { gone } = shown, old = page.now() - shown.at > OLD, trip = old ? aged(shown.trip) : shown.trip, rides = ridesOf(trip), change = transferOf(trip), asked = ends(v.ask);
+    const { gone } = shown, old = page.now() - shown.at > OLD, trip = old ? aged(shown.trip) : shown.trip, rides = ridesOf(trip), change = transferOf(trip), [first] = rides;
+    const from = v.on && first ? { name: first.from, detail: "Station", ...first.path[0]! } : v.ask.from, asked = ends({ ...v.ask, from });
     rides.forEach((leg, i) => act(`h-p-leg-${i}`, () => { const { title, body } = legDetails(leg); page.pop(title, body); }));
     if (change) act(TRANSFER_ID, () => { const { title, body } = transferDetails(change); page.pop(title, body); });
     const what = change ? "1 transfer" : rides.length ? "No transfers" : "On foot";
-    return `${header(nameOf(v.ask.to), `${what} · From ${fromName(v.ask.from)}`, rides.length && (!old || checking) ? page.status() : "")}
+    return `${header(nameOf(v.ask.to), `${what} · From ${fromName(from)}`, rides.length && (!old || checking) ? page.status() : "")}
       ${old && !checking && !gone ? `<p class="h-gone" role="status">These times may be out of date. ${esc((here(v.ask) && !page.me() && page.lost()) || "The trip search is offline.")}</p>` : ""}
-      ${gone ? '<p class="h-gone" role="status">This trip can’t be made any more. Go back for the others.</p>' : ""}${itinerary(trip, page.now())}
+      ${gone ? `<p class="h-gone" role="status">This trip can’t be made any more. ${v.on ? "" : " Go back for the others."}</p>` : ""}${itinerary(trip, page.now())}
       ${start && asked && !gone && !old ? primary(act, "h-p-start", "Start trip", () => start(trip, asked, "h-p-start"), "east") : ""}
-      ${save ? more(act, "h-p-save", "Save commute", "save", () => save(v.ask, trip, "h-p-save")) : ""}${rides.length ? page.notices() : ""}`;
+      ${v.on ? others() : save ? more(act, "h-p-save", "Save commute", "save", () => save(v.ask, trip, "h-p-save")) : ""}${rides.length ? page.notices() : ""}`;
   }
 
   const render = (v: PlanView) => `<div class="h-plan">${v.is === "plan" ? form() : v.is === "trips" ? choices(v.ask) : one(v)}</div>`;
@@ -294,7 +315,7 @@ export function planning(page: Host) {
     if (!trip) return plain;
     const journey = journeyOf(trip, ridesOf(trip)[0], page.network), start = trip.legs[0]!.path[0];
     // The rider's own dot is there otherwise.
-    if (start && v.ask.from !== "here") journey.places.unshift({ name: nameOf(v.ask.from), x: start.x, y: start.y });
+    if (start && v.ask.from !== "here") journey.places.unshift({ name: v.is === "trip" && v.on ? trip.legs[0]!.from : nameOf(v.ask.from), x: start.x, y: start.y });
     return { ...plain, journey };
   }
   const screen = <V extends PlanView>(): Screen<V> => ({ html: render, scene: picture, kept: (v) => structuredClone(v) });
@@ -324,6 +345,14 @@ export function planning(page: Host) {
       if (trip) open = { id: idOf(ask), key: city.routeKey(trip), trip, at: page.now(), gone: false };
       page.go(trip ? { is: "trip", ask, rides: routeOf(trip) } : { is: "trips", ask }, origin);
       void refresh();
+    },
+    /** Opens the ride on a vehicle from its next stop to a later one. */
+    ride(on: string, to: Named, origin: string) {
+      const vehicle = page.vehicles().find((f) => f.id === on), trip = vehicle && city.ride(vehicle, to, page.now()).trip;
+      if (!trip) return;
+      const [leg] = trip.legs, place = ({ name, x, y }: Named): Place => ({ name, detail: "Station", x, y }), ask: Ask = { from: place({ ...leg!.path[0]!, name: leg!.from }), to: place(to) }, rides = routeOf(trip);
+      open = { id: idOf(ask), key: keyOf(rides), trip, at: page.now(), gone: false };
+      page.go({ is: "trip", ask, rides, on }, origin);
     },
     /** After the page has the markup: what a field holds isn't part of that. */
     filled() {

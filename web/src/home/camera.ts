@@ -92,6 +92,8 @@ export class HomeCamera {
     this.bound();
   }
   /** Zooms in to a point, and never out. */
+  /** A stop that was picked from a list, as close as today's map shows one. */
+  find(p: Pt) { this.spot = { zoom: Math.max(6 / this.fit.least, this.zoom), x: p.x, y: p.y }; }
   close(p: Pt, zoom: number) { this.spot = { zoom: Math.max(zoom, this.zoom), x: p.x, y: p.y }; }
   /** As close as all of these fit, with this much room to leave at each edge. */
   frame(points: readonly Pt[], { top, right, bottom, left }: { top: number; right: number; bottom: number; left: number }) {

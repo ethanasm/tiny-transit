@@ -1,21 +1,21 @@
 // The pages that the free map is made of, most of which subscribers have too: a station, a vehicle and the search.
-import { followers } from "@tms/shared";
+import { type LineSelection, followers } from "@tms/shared";
+import type { Point } from "@tms/shared/city-planner";
 import type { Mode } from "../map/sf";
-import { cityCard, stopAt } from "../ui/city-card";
+import { cityCard, stopAt, stopKey } from "../ui/city-card";
 import { shortSign } from "../ui/departures";
+import { clockTime } from "../ui/format";
 import { type Group, ahead, choice, groupsOf, isRecent, lineName, linesAt, linesNote, main, modeName, nearestOf, say, sheetOf, soft, under, vehicleWay } from "./explore";
 import type { Stop } from "./finder";
 import { esc, icon } from "./html";
+import { type Other, alongLine, beside, gapText } from "./line";
 import { NOTHING, badge, badgeOf } from "./map";
 import { recentPlaces } from "./recents";
-import { routesFor } from "./routes";
 import type { Page, Screen, View } from "./screens";
-import { type Row, ago, bound, byName, keptStop, routeDirection } from "./times";
+import { type Row, ago, bound, byName, keptStop } from "./times";
 
 /** How far in the map comes to a vehicle. */
 const BESIDE = 1.85;
-/** As many of the vehicles either side as fit in a row. */
-const NEAR = 5;
 
 export function stopRow(page: Page, stop: Stop, prefix: string): string {
   const id = `${prefix}-${byName(stop)}`, rail = stop.lines.some((l) => page.network.routes.some((r) => r.line === l));
@@ -52,28 +52,55 @@ export const stationScreen = (page: Page): Screen<View<"station">> => ({
 export const vehicleScreen = (page: Page): Screen<View<"vehicle">> => {
   /** The open vehicle, as it last reported. */
   let watched: Page["fixes"][number] | undefined;
-  /** The next stops with their times, and the vehicles either side on its line: what the older map's card says. */
-  function details(fix: Page["fixes"][number], mode: Mode | "bus", next: ReturnType<typeof ahead>): string {
-    const { network, buses, fixes } = page, now = page.now(), { line } = fix;
+  /** Its stops with their times, and the whole line with the others on it. The older map's card says the same. */
+  function details(v: View<"vehicle">, fix: Page["fixes"][number], mode: Mode | "bus", next: ReturnType<typeof ahead>): string {
+    const { network, buses, fixes, city } = page, now = page.now(), { line } = fix, bus = mode === "bus";
     const route = network.routes.find((r) => r.line === line) ?? buses.find((b) => b.line === line);
     const selection = route && followers(route as Parameters<typeof followers>[0], network.stops, fixes.filter((f) => f.line === line && isRecent(f, now)), fix.id, now);
-    const model = cityCard({ fix, mode, badge: badgeOf(line, mode), now, next: route || buses.length ? next : undefined, selection, following: false });
+    const model = cityCard({ fix, mode, badge: badgeOf(line, mode), now, next: route || buses.length ? next : undefined, selection, opened: v.opened && fixes.some((f) => f.id === v.opened && isRecent(f, now)) ? v.opened : undefined, following: false });
+    const find = (at: Point) => () => {
+      if (v.follow) v.loose = true;
+      page.find(at);
+      page.update();
+    };
     const stops = model.stops.map((s) => {
-      const { x, y } = stopAt(s.placeId), id = `h-c-${s.placeId}`, soon = s.minutes === "now" ? "now" : `in ${s.minutes.replace("~", "about ")}`;
-      return `<li><button class="h-call" ${page.act(id, () => page.openStop({ name: s.name, x, y }, id))} aria-label="${esc(`${s.name}, ${soon}`)}"><span>${esc(s.name)}</span><strong>${esc(s.minutes)}</strong><small>${esc(s.clock)}</small></button></li>`;
+      const at = { name: s.name, ...stopAt(s.placeId) }, id = `h-c-${s.placeId}`, soon = s.minutes === "now" ? "now" : `in ${s.minutes.replace("~", "about ")}`;
+      return `<li><button class="h-call" ${page.act(id, s.rideable ? () => page.ride(fix.id, at, id) : find(at))} aria-label="${esc(`${s.rideable ? `Ride to ${s.name}` : `Find ${s.name} on the map`}, ${soon}`)}"><span>${esc(s.name)}</span><strong>${esc(s.minutes)}</strong><small>${esc(s.clock)}</small></button></li>`;
     });
-    const near = ([["ahead", model.line?.ahead], ["behind", model.line?.behind]] as const).flatMap(([side, ids]) => ids?.length ? [`<div class="h-near"><span>${ids.length} ${side}</span>${ids.slice(0, NEAR).map((to, i) => {
-      const id = `h-n-${to}`;
-      return `<button ${page.act(id, () => step(to, id))} aria-label="${esc(`Vehicle ${i + 1} ${side} on ${lineName(line, buses)}`)}">${i + 1}</button>`;
-    }).join("")}</div>`] : []);
-    return `${model.statusNote ? `<p class="h-copyline">${esc(model.statusNote)}</p>` : ""}${stops.length ? `<h2 class="h-part">Next stops</h2><ol class="h-calling">${stops.join("")}</ol>` : model.noStops ? `<p class="h-none">${esc(model.noStops)}</p>` : ""}
-      ${model.footer ? `<p class="h-copyline">${esc(model.footer)}</p>` : ""}${near.join("")}`;
+    const back = model.line?.back;
+    return `${back ? `<button class="h-more h-opened" ${page.act("h-opened", () => step(v, back.id))}>${icon("back", 21)}<span>${esc(back.text)}${back.where ? `<small>${esc(back.where)}</small>` : ""}</span></button>` : ""}
+      ${model.statusNote ? `<p class="h-copyline">${esc(model.statusNote)}</p>` : ""}
+      ${stops.length ? `<h2 class="h-part">Next stops<small>${bus ? "Tap one to find it on the map" : model.stops.some((s) => s.rideable) ? "Tap one to ride there" : ""}</small></h2><ol class="h-calling">${stops.join("")}</ol>` : model.noStops ? `<p class="h-none">${esc(model.noStops)}</p>` : ""}
+      ${model.footer ? `<p class="h-copyline">${esc(model.footer)}</p>` : ""}${selection?.stops.length ? whole(v, fix, mode, selection, (id) => id === fix.id ? next : ahead(fixes.find((f) => f.id === id)!, city, network, buses, now), find) : ""}`;
   }
-  /** To another on the same line, where the map goes too. */
-  function step(id: string, origin: string) {
+  /** Every stop, in the order that it goes, with the line's other vehicles between the stops where they are. */
+  function whole(v: View<"vehicle">, fix: Page["fixes"][number], mode: Mode | "bus", selection: LineSelection, calls: (id: string) => ReturnType<typeof ahead>, find: (at: Point) => () => void): string {
+    const { fixes } = page, { line } = fix, kind = mode === "bus" ? "bus" : mode === "f" ? "streetcar" : mode === "cable" ? "cable car" : "train", ordered = selection.direction >= 0;
+    const list = alongLine(selection, fix, new Map(fixes.map((f) => [f.id, f])), calls), { length } = list;
+    const about = mode === "bart", mark = badge({ line, mode });
+    /** Another one on the line: where it goes, how far off it is, and a press opens it. */
+    const train = (t: Other, prefix: string, look = "") => {
+      const id = `${prefix}-${t.id}`, to = t.destination ? `To ${shortSign(t.destination)}` : lineName(line, page.buses), gap = gapText({ ...t, about: t.about || about });
+      return `<button ${look}${page.act(id, () => step(v, t.id))} aria-label="${esc(`${lineName(line, page.buses)} ${kind} ${to.replace(/^T/, "t")}, ${gap.replace("~", "about ")}. Open it`)}">${mark}<span>${esc(to)}<small>${esc(gap)}</small></span>${icon("chevron", 16)}</button>`;
+    };
+    const near = ordered ? beside(list).map((t) => train(t, "h-b", 'class="h-more" ')).join("") : "";
+    const toggle = `${near}<button class="h-all" ${page.act("h-all", () => {
+      v.all = !v.all;
+      page.update();
+      // The list begins at the far end of the line, which can be a long way before the vehicle.
+      if (v.all) document.getElementById("h-own")?.scrollIntoView({ block: "center" });
+    })} aria-expanded="${!!v.all}"><span>${length === 1 ? "1 stop" : `All ${length} stops`}${ordered ? "" : "<small>Direction unknown</small>"}</span>${icon("chevron", 18)}</button>`;
+    if (!v.all) return toggle;
+    return `${toggle}<ol class="h-line" aria-label="${ordered ? "Stops in travel order" : "Stops on this line"}" style="--line:${esc(badgeOf(line, mode).bg)}">${list.map(({ stop, call, trains }) => {
+      const id = `h-s-${stopKey(stop)}`, sure = call && ((call.predicted && !about) || call.scheduled) ? "" : "~", when = call ? call.minutes ? `${sure}${call.minutes} min` : "now" : "";
+      return `${ordered ? trains.map((t) => t === "own" ? `<li class="h-train" id="h-own"><div>${mark}<span>This ${kind}</span></div></li>` : `<li class="h-train">${train(t, "h-n")}</li>`).join("") : ""}<li${call || !ordered ? "" : ' class="h-past"'}><button ${page.act(id, find(stop))} aria-label="${esc(`Find ${stop.name} on the map${when ? `, ${when === "now" ? "now" : `in ${when.replace("~", "about ")}`}` : ""}`)}"><span>${esc(stop.name)}</span>${call ? `<strong>${esc(when)}</strong><small>${esc(sure + clockTime(call.at))}</small>` : ""}</button></li>`;
+    }).join("")}</ol>`;
+  }
+  /** To another on the same line, where the map goes too. The way back is from the first one. */
+  function step(v: View<"vehicle">, id: string) {
     const to = page.fixes.find((f) => f.id === id);
     if (!to) return;
-    page.go({ is: "vehicle", id, line: to.line }, origin);
+    page.swap({ ...v, id, line: to.line, opened: v.opened ?? v.id });
     page.close(to, BESIDE);
   }
   function follow(v: View<"vehicle">) {
@@ -97,20 +124,24 @@ export const vehicleScreen = (page: Page): Screen<View<"vehicle">> => {
       const { network, buses, city } = page, now = page.now(), fix = watched, seen = isRecent(fix, now), following = v.follow && !v.loose;
       const mode = modeName(fix ?? v, network), by = network.routes.find((r) => r.line === v.line)?.mode ?? "bus";
       const age = fix && ago(Math.max(0, now - fix.time)), calls = fix && seen ? ahead(fix, city, network, buses, now) : [], [next] = calls;
+      const name = buses.find((b) => b.line === v.line)?.name;
       // Stopping goes back to the map as it was before.
       const press = following ? soft(page.act("h-stop-follow", page.back), "Stop following") : main(page.act("h-follow", () => follow(v)), "Follow vehicle");
-      return sheetOf(`${page.head(fix?.destination ? shortSign(fix.destination) : lineName(v.line, buses), under(`${mode}${age ? ` · ${seen ? "Position" : "Last position"} ${age}` : ""}`), true)}
+      return sheetOf(`${page.head(fix?.destination ? shortSign(fix.destination) : lineName(v.line, buses), under(`${mode}${name ? ` · ${name}` : ""}${age ? ` · ${seen ? "Position" : "Last position"} ${age}` : ""}`), true)}
         <div class="h-identity">${badge({ line: v.line, mode: by })}<span><b>${fix ? bound(vehicleWay(fix, network, buses)) : esc(lineName(v.line, buses))}</b>${next ? `<small>Next · ${esc(next.name)}</small>` : ""}</span></div>
         <div role="status">${seen ? "" : say("Position unavailable", following ? "Following pauses until this vehicle reports again." : "This vehicle hasn’t reported lately.")}</div>
         ${seen ? press : `${main(page.act("h-retry", page.retry), "Retry")}${following ? press : ""}`}
-        ${!page.guest && fix && seen ? details(fix, by, calls) : ""}
+        ${!page.guest && fix && seen ? details(v, fix, by, calls) : ""}
         ${page.guest && next ? choice(page.act("h-next-stop", () => page.openStop({ name: next.name, x: next.x, y: next.y }, "h-next-stop")), "train", `View ${next.name}`) : ""}${page.noticeRow()}`);
     },
     scene(v) {
-      const bus = watched && page.buses.find((b) => b.line === watched!.line), way = watched?.direction;
-      // The trains' lines are on the map already.
-      const row = bus && way !== undefined ? [{ key: "", line: bus.line, mode: "bus" as const, sign: "", direction: routeDirection(bus.line, "bus", way), times: [] }] : [];
-      return { ...NOTHING, routes: routesFor(row, page.network, page.buses), oneWay: true, only: { id: isRecent(watched, page.now()) ? v.id : "", follow: !!v.follow && !v.loose } };
+      return { ...NOTHING, only: { id: isRecent(watched, page.now()) ? v.id : "", line: v.line, follow: !!v.follow && !v.loose } };
+    },
+    // Along the same line it stays one page, whose way back is out of it.
+    pressVehicle(v, id) {
+      if (id === v.id || page.fixes.find((f) => f.id === id)?.line !== v.line) return false;
+      step(v, id);
+      return true;
     },
     dragged(v) {
       // The rider looks elsewhere, so the map stops moving by itself.

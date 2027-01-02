@@ -85,12 +85,54 @@ test("a vehicle has its next stops with their times, and those ahead and behind"
   await expect(page.locator(".h-call").first()).toContainText(/(now|\d+ min)\s*~?\d+:\d\d/);
   await expect(page.locator(".h-calling li")).toHaveCount(5);
   const stops = await page.locator(".h-calling").innerText();
-  await page.locator(".h-near button").first().click();
+  // The map has its whole line, and the stops of no other.
+  await expect.poll(async () => (await page.locator(".h-stops").getAttribute("data-line"))).toBe("N");
+  // To the next one behind, and back to the first.
+  await page.locator('[id^="h-b-"]', { hasText: "behind" }).click();
   await expect.poll(() => page.locator(".h-calling").innerText()).not.toBe(stops);
+  await page.locator("#h-opened").click();
+  await expect.poll(() => page.locator(".h-calling").innerText()).toBe(stops);
+  await expect(page.locator("#h-opened")).toHaveCount(0);
+  // The whole line, with the others where they are. A press on a stop shows it on the map.
+  await page.locator("#h-all").click();
+  await expect(page.locator("#h-own")).toBeInViewport();
+  await expect(page.locator(".h-train button")).not.toHaveCount(0);
+  const before = await map(page);
+  await page.locator("li:not(.h-train):not(.h-past) > button", { hasText: "Powell" }).last().click();
+  await expect.poll(async () => await scale(page)).toBeGreaterThan(5.9);
+  expect((await map(page)).x).not.toBeCloseTo(before.x, 0);
+  // Along the line it stayed one page.
   await page.goBack();
-  const first = (await page.locator(".h-call span").first().innerText()).trim();
-  await page.locator(".h-call").first().click();
-  await expect(title(page)).toHaveText(first);
+  await expect(title(page)).toContainText("Find a stop");
+  await page.goBack();
+  await expect.poll(() => page.locator(".h-stops").getAttribute("data-line")).toBe("");
+});
+
+test("a train's later stop leads to the ride on that train", async ({ page }) => {
+  await open(page);
+  await page.locator("#h-find").click();
+  await page.locator("#h-query").fill("N");
+  await page.locator("[data-found]").first().click();
+  const calls = page.locator(".h-call span"), from = await calls.nth(0).innerText(), to = await calls.nth(3).innerText();
+  await calls.nth(3).click();
+  await expect(title(page)).toHaveText(to);
+  await expect(page.locator(".h-head")).toContainText(`From ${from}`);
+  await expect(page.locator(".h-plan")).toContainText("N");
+  await expect(page.getByRole("button", { name: "Start trip" })).toBeVisible();
+  await page.reload();
+  await expect(title(page)).toHaveText(to);
+  await expect(page.locator(".h-head")).toContainText(`From ${from}`);
+  await page.getByRole("button", { name: "See other trips" }).click();
+  await expect(page.locator(".h-way-to").first()).toBeVisible();
+});
+
+for (const [kind, find, line] of [["bus", "22", "22"], ["BART train", "Yellow", "Yellow"]] as const) test(`a ${kind} lights its line too`, async ({ page }) => {
+  await open(page);
+  await page.locator("#h-find").click();
+  await page.locator("#h-query").fill(find);
+  await page.locator("[data-found]").first().click();
+  await expect.poll(() => page.locator(".h-stops").getAttribute("data-line")).toBe(line);
+  await expect(page.locator(".h-call").first()).toBeVisible();
 });
 
 test("the arrow keys move the map, and plus and minus zoom it", async ({ page }) => {

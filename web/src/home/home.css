@@ -226,9 +226,29 @@
 .h-call > span { flex: 1; min-width: 0; font-weight: 620; overflow-wrap: anywhere; }
 .h-call strong { font-weight: 720; white-space: nowrap; }
 .h-call small { min-width: 4.4em; color: var(--sub); font-size: 0.91rem; text-align: right; white-space: nowrap; }
-.h-near { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 0; color: var(--sub); font-weight: 620; }
-.h-near span { flex: 1 0 5.5em; }
-.h-near button { display: grid; place-items: center; min-width: 44px; min-height: 44px; border-radius: 14px; background: #eef2f5; color: #005b95; font-weight: 700; }
+.h-part small { float: right; font-size: 0.91rem; font-weight: 530; }
+.h-all { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 0; border-top: 1px solid var(--rule); font-size: 1.05rem; font-weight: 690; letter-spacing: -0.015em; text-align: left; }
+.h-all > span { flex: 1; min-width: 0; }
+.h-all small, .h-train small { display: block; margin-top: 3px; color: var(--sub); font-size: 0.91rem; font-weight: 530; }
+.h-all > svg { transform: rotate(90deg); }
+.h-all[aria-expanded="true"] > svg { transform: rotate(-90deg); }
+/* The line runs down the side, with a ring at each stop and the vehicles over it. */
+.h-line { margin: 0 0 10px; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+.h-line li { position: relative; padding-left: 42px; }
+.h-line li::before { content: ""; position: absolute; top: 0; bottom: 0; left: 13px; width: 6px; background: var(--line); }
+.h-line li:first-child::before { top: 50%; }
+.h-line li:last-child::before { bottom: 50%; }
+.h-line li:not(.h-train)::after { content: ""; position: absolute; top: calc(50% - 6px); left: 10px; width: 12px; height: 12px; box-sizing: border-box; border: 2.5px solid var(--line); border-radius: 50%; background: #fff; }
+.h-line li > * { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 0; text-align: left; }
+.h-line span { flex: 1; min-width: 0; font-weight: 620; overflow-wrap: anywhere; }
+.h-line .h-past span { color: var(--sub); font-weight: 530; }
+.h-line li:not(.h-train) small { min-width: 4.4em; color: var(--sub); font-size: 0.91rem; text-align: right; white-space: nowrap; }
+.h-line strong { font-weight: 720; white-space: nowrap; }
+.h-line .h-train { padding-block: 4px; }
+.h-line .h-train > * { min-height: 56px; padding: 8px 12px; border-radius: 14px; background: #eef2f5; }
+.h-line .h-train .h-badge { position: absolute; left: 16px; top: 50%; min-width: 1.75rem; height: 1.75rem; margin: 0; font-size: 0.82rem; transform: translate(-50%, -50%); }
+.h-line .h-train .h-badge[data-shape="diamond"] { transform: translate(-50%, -50%) rotate(45deg); }
+.h-line #h-own > div { border: 2px solid var(--line); background: #fff; font-weight: 690; }
 .h-copyline { padding: 4px 0 8px; color: var(--sub); line-height: 1.38; }
 .h-field { display: block; margin-top: 2px; color: var(--sub); font-size: 0.91rem; font-weight: 650; }
 .h-field input {

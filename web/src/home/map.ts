@@ -1,4 +1,5 @@
 // The home's map: the whole network over the art, or the open stop's lines over a quiet one, with a few markers.
+import type { LineSelection } from "@tms/shared";
 import type { Point } from "@tms/shared/city-planner";
 import { cityFilter } from "../map/agencies";
 import { type BusNetwork, type Fix, type Network, type Stop, FULL_SPRITES, SF_ART, VEHICLE_DETAIL, clamp, isStreetRail, streetRailFrom } from "../map/sf";
@@ -33,7 +34,7 @@ export interface Scene {
   /** Where the rider is, and the stop that their dot opens. */
   me?: { at: Point; label: string };
   /** The one vehicle that shows, by its id. With `follow` the map stays on it. */
-  only?: { id: string; follow: boolean };
+  only?: { id: string; line: string; follow: boolean };
   /** The middle of the map is being chosen as a place to start from. */
   choosing?: boolean;
 }
@@ -130,6 +131,14 @@ export class HomeMap {
   private get showsStops() {
     const { pin, journey } = this.scene;
     return !!this.press && this.rail && !journey && (!pin || this.camera.scale >= VEHICLE_DETAIL);
+  }
+  /** An open vehicle's line in its own color with its stops, and no other, as on today's map. */
+  light(line?: string, selection?: LineSelection) {
+    const { lines } = this;
+    if (line === undefined) return void (lines.highlight = undefined);
+    const mode = this.network.routes.find((r) => r.line === line)?.mode ?? "bus", color = badgeOf(line, mode).bg;
+    if (selection?.stops.length) lines.highlightLine(line, color, selection.direction, selection.stops);
+    else lines.highlight = { line, color };
   }
   setBuses(data: BusNetwork) {
     this.lines.setBuses(data);
@@ -275,7 +284,7 @@ export class HomeMap {
       over.setTransform(dpr, 0, 0, dpr, 0, 0);
       this.lines.draw(over, cam, false);
       over.restore();
-      this.drawNetwork(over);
+      if (!this.lines.lit) this.drawNetwork(over);
     }
     for (const route of this.scene.routes) this.drawRoute(ctx, route);
     if (this.scene.journey) this.drawJourney(ctx, this.scene.journey);
@@ -294,6 +303,7 @@ export class HomeMap {
     lines.signs = this.stations.drawExits(ctx, cam);
     if (this.showsStops) lines.drawStops(ctx, cam, false, vehicles?.reserved(cam, fleet, this.still(), now) ?? []);
     else lines.labels = [...lines.controls, ...lines.signs];
+    stops.dataset.line = lines.lit ? lines.highlight!.line : "";
     stops.dataset.names = lines.labels.flatMap((l) => l.stop?.name ?? []).join("|");
     this.nextLayout = ms + 250;
   }
@@ -482,7 +492,7 @@ export class HomeMap {
         for (const dy of west ? [...under, -28, ...over] : [...over, ...under]) if (text({ x: cx, y: y + dy }, end.name, "h-end", rx, 16)) break;
       }
     }
-    if (this.names && !journey) for (const [x, y, name, kind] of wide ? pin ? WIDE_NAMES.map((n): Name => n[2] === "Sunset" ? [310, 699, n[2]] : n) : WIDE_NAMES : pin ? STOP_NAMES : HOME_NAMES) {
+    if (this.names && !journey && !this.lines.lit) for (const [x, y, name, kind] of wide ? pin ? WIDE_NAMES.map((n): Name => n[2] === "Sunset" ? [310, 699, n[2]] : n) : WIDE_NAMES : pin ? STOP_NAMES : HOME_NAMES) {
       text(cam.screen({ x, y }), name, `h-name ${wide && kind || ""}`, name.length * (wide ? 3.96 : 3.1), 10);
     }
     put(this.marks, texts.join("") + buttons.join(""));

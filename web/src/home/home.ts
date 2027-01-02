@@ -533,6 +533,12 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     },
     retry: () => polls[0]!.start(),
     plan: (origin, to) => plans.plan(origin, to),
+    ride: (vehicle, to, origin) => plans.ride(vehicle, to, origin),
+    find(at) {
+      map.free();
+      map.camera.find(at);
+      map.queue();
+    },
     get guest() { return guest; },
     get finder() { return finder; },
     get near() { return guest ? near : stops.map((s) => ({ ...s, lines: [...new Set(s.rows.map((r) => r.line))] })); },
@@ -667,7 +673,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     map.camera.free = !!map.scene.choosing;
     // As on today's map, those before and behind an open vehicle on its line stay in sight.
     const { only } = map.scene;
-    fleet.select(only?.id ? fleet.get(only.id)?.fix : undefined, serverNow());
+    map.light(only?.line, fleet.select(only?.id ? fleet.get(only.id)?.fix : undefined, serverNow()));
   }
   /** While the feed is asked again, only a view that wasn't there before is worked out. */
   function update(anew = !checking) {
@@ -872,7 +878,11 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     map.free();
     move();
     map.queue();
-    if (screen().dragged?.(view)) update(false);
+    if (!screen().dragged?.(view)) return;
+    // The button that stopped it is gone, and the one in its place gets the focus.
+    const held = document.activeElement?.id === "h-stop-follow";
+    update(false);
+    if (held) focusOn("h-follow");
   };
   /** Near the rider, or as today's map opens. The free map, which is for looking around, opens on the whole city. */
   const opening = () => {
