@@ -377,7 +377,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   });
   /** What is saved is planned with the buses, and only while it shows. */
   function replan() {
-    if (view.is === "home" && !waiting && !checking && !document.hidden) void commutes.refresh();
+    if (view.is === "home" && !ride.active && !waiting && !checking && !document.hidden) void commutes.refresh();
   }
   const access = new Access(app, page, {
     store, home, calm: () => calm.matches, update: () => { if (view.is === "account") render(); },
@@ -490,6 +490,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     steps = [];
     framing = next.is === "ride";
     open(next);
+    replan();
     if (next.is === "home") whole();
     focusOn("");
     history.pushState(saved(stepNow("")), "");

@@ -88,6 +88,8 @@ describe("saving a commute", () => {
     commutes.keep();
     expect(form()).toContain("Choose a time to leave after");
     expect(list()).toEqual([]);
+    // Drawn anew, the field is as empty as the form takes it to be.
+    expect(form()).toMatch(/id="h-after"(?![^>]*value=)/);
     commutes.typed({ id: "h-after", value: "17:30" } as HTMLInputElement);
     commutes.keep();
     expect(list()).toMatchObject([{ after: 1050 }]);

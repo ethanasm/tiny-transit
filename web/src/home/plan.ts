@@ -16,8 +16,8 @@ import "./plan.css";
 export type Route = Pick<Leg, "kind" | "line" | "mode" | "from" | "to">[];
 /** One end of a trip. "here" is wherever the rider is at the time. */
 export type End = Place | "here";
-/** `after` is when to set off, in Unix seconds. Without it, or once it has passed, that is now. */
-export interface Ask { from: End; to: End; after?: number }
+/** `after` is when to set off, in Unix seconds. Without it, or once it has passed, that is now. `direct` lists the ways without a change first. */
+export interface Ask { from: End; to: End; after?: number; direct?: true }
 type Planned = "plan" | "trips" | "trip";
 export type PlanView = View<Planned>;
 export const isPlan = (view: { is: string }): view is PlanView => view.is === "plan" || view.is === "trips" || view.is === "trip";
@@ -76,7 +76,8 @@ const routeOf = (trip: Trip): Route => ridesOf(trip).map(({ kind, line, mode, fr
 const here = ({ from, to }: Ask) => from === "here" || to === "here";
 /** As it was last known, when nobody can say that it still goes like that. */
 const aged = (trip: Trip): Trip => ({ ...trip, legs: trip.legs.map((l) => l.kind === "ride" ? { ...l, predicted: false, ...(l.later && { later: l.later.map((n) => ({ ...n, predicted: false })) }) } : l) });
-const idOf = ({ from, to, after }: Ask) => JSON.stringify([from, to, after]);
+const idOf = ({ from, to, after, direct }: Ask) => JSON.stringify([from, to, after, direct]);
+const changes = (trip: Trip) => ridesOf(trip).length > 1;
 
 export function planning(page: Host) {
   const { city, act } = page;
@@ -124,7 +125,7 @@ export function planning(page: Host) {
       const trips = await ready.ask("plan", "journeys", asked.from, asked.to, vehicles, now, [], city.working(vehicles, now, page.stale()), keep, asked.after);
       // A newer question took its place.
       if (!trips) return;
-      found = { id, trips, at: now };
+      found = { id, trips: v.ask.direct ? [...trips.filter((t) => !changes(t)), ...trips.filter(changes)] : trips, at: now };
       failed = undefined;
       checking = false;
     } catch {

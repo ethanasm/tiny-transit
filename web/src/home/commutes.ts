@@ -108,9 +108,9 @@ export class Commutes {
     void this.refresh();
   }
 
-  private ask(c: Pick<Commute, "from" | "to" | "after">): Ask {
+  private ask(c: Pick<Commute, "from" | "to" | "after" | "direct">): Ask {
     const { city, now } = this.host, after = leaveAfter(c, now());
-    return { from: c.from === "here" ? "here" : city.commutePlace(c.from), to: city.commutePlace(c.to), ...(after !== undefined && { after }) };
+    return { from: c.from === "here" ? "here" : city.commutePlace(c.from), to: city.commutePlace(c.to), ...(after !== undefined && { after }), ...(c.direct && { direct: true as const }) };
   }
 
   // ---------- on Home ----------
@@ -173,7 +173,7 @@ export class Commutes {
       else host.use(this.ask(shown), id, trip);
     });
     // A trip starts from a place, so "here" is where the rider is now.
-    const asked = this.ask(shown), here = host.here(), from = asked.from !== "here" ? asked.from : typeof here === "string" ? undefined : here.place;
+    const { direct: _, ...asked } = this.ask(shown), here = host.here(), from = asked.from !== "here" ? asked.from : typeof here === "string" ? undefined : here.place;
     return `<div class="c-now"><button class="c-answer" ${act}>${icon("save", 21, 2.2)}<span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>${
       going && from && rides(going.trip).length ? `<button class="c-start" ${host.act("h-commute-start", () => host.start(going.trip, { ...asked, from, to: asked.to as Place }, "h-commute-start"))} aria-label="${esc(`Start ${shown.name}`)}">Start</button>` : ""}</div>`;
   }
@@ -251,7 +251,7 @@ export class Commutes {
       <p class="c-body">${ends(d)}</p>${back || ""}
       ${toggle("h-direct", "Prefer no transfers", !!d.direct)}
       ${toggle("h-later", `Leave after ${time(d.after)}`, d.later)}
-      ${d.later ? field("h-after", "Time", "", { type: "time", hint: "done", value: `${String(Math.floor(d.after / 60)).padStart(2, "0")}:${String(d.after % 60).padStart(2, "0")}`, more: "required" }) : ""}
+      ${d.later ? field("h-after", "Time", "", { type: "time", hint: "done", value: d.blank ? "" : `${String(Math.floor(d.after / 60)).padStart(2, "0")}:${String(d.after % 60).padStart(2, "0")}`, more: "required" }) : ""}
       ${problem ? `<p class="c-why" role="alert">${esc(PROBLEMS[problem])}</p>` : ""}
       ${primary(host.act, "h-save", "Save commute", () => this.keep())}
       ${d.id ? danger(host.act("h-delete", () => this.confirm()), "Delete commute") : ""}`);

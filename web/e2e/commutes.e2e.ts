@@ -155,7 +155,9 @@ test("starts the trip it shows, and comes back once that has ended", async ({ pa
   // The trip under way takes the commute's place, and can't be replaced by a slip.
   await expect(page.locator("#h-trip")).toContainText("Embarcadero");
   await expect(row(page)).toHaveCount(0);
-  await page.evaluate(() => localStorage.removeItem("tiny-transit:active-trip"));
-  await page.reload();
+  await page.locator("#h-trip").click();
+  await page.getByRole("button", { name: "Stop trip" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Stop trip" }).click();
+  await page.locator(".h-panel").getByRole("button", { name: /home|nearby|done|close/i }).first().click();
   await expect(page.getByRole("button", { name: "Start Work" })).toBeVisible();
 });
