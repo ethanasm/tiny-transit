@@ -83,7 +83,8 @@ function patternsOn<R extends { line: string; direction: number }>(timetable: Ti
   for (const [line, packed] of Object.entries(timetable.lines)) {
     for (const [direction, destination, stops, profiles, services] of packed.runs) {
       const run = known.get(`${line}:${direction}`);
-      if (run && key(run) === packed.key) out.push({ run, destination, stops, profiles: profiles.slice(), services: services.slice() });
+      // Muni's timetable writes "Fisherman`s Wharf", and its live times don't.
+      if (run && key(run) === packed.key) out.push({ run, destination: destination.replaceAll("`", "'"), stops, profiles: profiles.slice(), services: services.slice() });
     }
   }
   return out;
