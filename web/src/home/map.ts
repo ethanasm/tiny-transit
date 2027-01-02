@@ -22,6 +22,10 @@ export interface Scene {
   vehicles: { ids: string[]; label: string }[];
   /** Where the rider is, and the stop that their dot opens. */
   me?: { at: Point; label: string };
+  /** The one vehicle that shows, by its id. With `follow` the map stays on it. */
+  only?: { id: string; follow: boolean };
+  /** The middle of the map is being chosen as a place to start from. */
+  choosing?: boolean;
 }
 export const NOTHING: Scene = { routes: [], oneWay: false, vehicles: [] };
 
@@ -54,7 +58,7 @@ export class HomeMap {
 
   /** `fleet` says where vehicles are; `now` is the server's time. */
   constructor(private readonly root: HTMLElement, private readonly network: Network, private readonly fleet: CityFleet,
-    private fixes: () => readonly Fix[], private now: () => number, private moved: () => void) {
+    private fixes: () => readonly Fix[], private now: () => number, private dragged: () => void) {
     this.canvases = [root.querySelector(".h-art")!, root.querySelector(".h-net")!, root.querySelector(".h-lines")!];
     this.marks = root.querySelector(".h-marks")!;
     new ResizeObserver(() => this.fit()).observe(root);
@@ -96,7 +100,17 @@ export class HomeMap {
     });
   }
 
+  /** Where a vehicle is drawn now, in the map's units. */
+  private where(id: string) { return this.fleet.at(id, this.now(), performance.now(), calm.matches); }
+  /** Once a second. Following moves the map, and otherwise only the markers move. */
+  tick() {
+    if (this.scene.only?.follow) this.queue();
+    else this.place();
+  }
+
   private draw() {
+    const { only } = this.scene, followed = only?.follow && this.where(only.id);
+    if (followed) this.camera.centre(followed);
     const { camera: cam, canvases: [artCanvas, net, lines] } = this, dpr = lines.width / (cam.width || 1);
     if (!cam.width) return;
     const sky = Math.max(0, cam.oy);
@@ -118,7 +132,7 @@ export class HomeMap {
       return layer;
     }) as [CanvasRenderingContext2D, CanvasRenderingContext2D];
     // As one, so that lines on the same track are no stronger than one alone.
-    net.style.opacity = this.scene.pin ? "0.25" : "0.95";
+    net.style.opacity = this.scene.routes.length ? "0.25" : "0.95";
     if (this.rail) this.drawNetwork(over);
     for (const route of this.scene.routes) this.drawRoute(ctx, route);
     this.place();
@@ -212,10 +226,20 @@ export class HomeMap {
     const ms = performance.now(), now = this.now();
     const positions = this.fixes().flatMap((fix) => {
       const p = this.fleet.at(fix.id, now, ms, calm.matches), mode = this.fleet.get(fix.id)?.mode;
-      return p && mode && mode !== "cable" ? [{ id: fix.id, line: fix.line, mode, fix, at: cam.screen(p) }] : [];
+      return p && mode && (mode !== "cable" || fix.id === scene.only?.id) ? [{ id: fix.id, line: fix.line, mode, fix, at: cam.screen(p) }] : [];
     });
     const mark = (v: typeof positions[number], label: string, p = v.at) => button(p, `v-${v.id}`, label, marker(v.fix, v.mode));
-    if (pin) {
+    if (scene.only) {
+      const v = positions.find((p) => p.id === scene.only!.id);
+      if (v && this.inside(v.at, 0)) {
+        taken.push([v.at.x - 30, v.at.y - 30, v.at.x + 30, v.at.y + 30]);
+        texts.push(`<span id="h-watched" aria-hidden="true" ${at(v.at)}>${marker(v.fix, v.mode)}</span>`);
+      }
+    } else if (scene.choosing) {
+      const p = cam.middle;
+      taken.push([p.x - 60, p.y - 16, p.x + 60, p.y + 16]);
+      texts.push(`<span id="h-start" class="h-end" aria-hidden="true" ${at(p)}>+ Start here</span>`);
+    } else if (pin) {
       // Over the line, whose stops stay in sight, or under it. The soonest may be too close to the stop's own marker.
       for (const { ids, label } of scene.vehicles) ids.some((id) => {
         const v = positions.find((q) => q.id === id);
@@ -249,10 +273,7 @@ export class HomeMap {
       return { x: e.clientX - left, y: e.clientY - top };
     };
     let dragged = false;
-    const change = () => {
-      this.moved();
-      this.queue();
-    };
+    const change = () => this.queue();
     root.addEventListener("wheel", (e) => {
       e.preventDefault();
       camera.zoomBy(Math.exp(-0.002 * e.deltaY * (e.deltaMode ? 16 : 1)), local(e));
@@ -276,7 +297,10 @@ export class HomeMap {
         const far = (q: Point) => Math.max(1, Math.hypot(q.x - other.x, q.y - other.y));
         camera.zoomBy(far(p) / far(before), { x: (other.x + before.x) / 2, y: (other.y + before.y) / 2 });
         camera.pan((p.x - before.x) / 2, (p.y - before.y) / 2);
-      } else camera.pan(p.x - before.x, p.y - before.y);
+      } else {
+        camera.pan(p.x - before.x, p.y - before.y);
+        this.dragged();
+      }
       change();
     });
     const lift = (e: PointerEvent) => fingers.delete(e.pointerId);
@@ -307,4 +331,10 @@ export function titleOf({ id, line }: Pick<Fix, "id" | "line">) {
   if (id.startsWith("bart:")) return `BART ${line} Line`;
   const shape = badgeShape(line);
   return shape === "circle" ? `${line} Muni Metro` : shape === "diamond" ? `${line} streetcar` : line;
+}
+
+/** A line in a list. */
+export function badge({ line, mode }: { line: string; mode: string }) {
+  const { text, bg, fg } = badgeOf(line, mode);
+  return `<span class="h-badge" data-shape="${badgeShape(text)}" style="background:${esc(bg)};color:${esc(fg)}"><b>${esc(text)}</b></span>`;
 }

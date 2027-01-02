@@ -165,3 +165,10 @@ export function heading(calls: readonly (Point & { name: string })[], stop: Poin
   const a = calls[i]!, b = calls[i + 1]!;
   return Math.atan2(b.x - a.x, a.y - b.y) * 180 / Math.PI;
 }
+
+export const bound = (way: Way) => `${way[0]!.toUpperCase()}${way.slice(1)}bound`;
+export const ago = (seconds: number) => seconds < 60 ? `${Math.floor(seconds)}s ago` : `${Math.floor(seconds / 60)} min ago`;
+type Named = Point & { name: string };
+export const byName = (stop: Named) => `${stop.name}@${stop.x},${stop.y}`;
+/** Only what says which stop it is, for the browser's history. */
+export const keptStop = ({ name, x, y }: Named): Named => ({ name, x, y });
