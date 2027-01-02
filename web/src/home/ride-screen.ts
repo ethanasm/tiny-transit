@@ -9,7 +9,7 @@ import { shortSign } from "../ui/departures";
 import { rideOf } from "../ui/sf-guide";
 import { esc, icon } from "./html";
 import { type Scene, NOTHING } from "./map";
-import { type Active, type Ask, type Changes, type Does, type Known, accept, advance, aboard, begin, byTheClock, currentRide, keepActive, keepUp, readActive, sharedLeg, wordsOf } from "./ride";
+import { type Active, type Ask, type Change, type Changes, type Does, type Known, accept, advance, aboard, begin, byTheClock, currentRide, heardOnly, keepActive, keepUp, offAt, readActive, sharedLeg, wordsOf } from "./ride";
 import { journeyOf } from "./routes";
 import type { Screen } from "./screens";
 import { type Fresh, type Row, clockAndHalf } from "./times";
@@ -142,7 +142,14 @@ export function rideScreen(host: Host) {
   const change = (of: keyof Changes) => {
     const it = changes[of];
     if (!it || !active || it.step < active.step || (it.step === active.step && active.on)) return;
-    return (it.trip?.legs[it.step]?.startAt ?? Infinity) > host.known().now ? it : undefined;
+    if ((it.trip?.legs[it.step]?.startAt ?? Infinity) > host.known().now) return it;
+    // One that is called off stays so when the one after it has left too.
+    return it.why === "off" ? { ...it, trip: undefined } : undefined;
+  };
+  /** "8:52 AM train canceled" */
+  const offWords = ({ step, skips }: Change) => {
+    const ride = active!.trip.legs[step]!;
+    return `${clockAndHalf(ride.startAt!)} ${noun(ride)} ${skips ? "skips your stop" : "canceled"}`;
   };
 
   const isLost = (ride: Leg | undefined) => {
@@ -161,13 +168,18 @@ export function rideScreen(host: Host) {
       [reconnecting, failed] = [false, lost];
       if (!lost) host.focus("h-reconnect", "h-onward");
     }
+    const byClock = (next: Active) => {
+      const latest = heardOnly(next, known, changes);
+      changes = latest.changes;
+      set(latest.active, keep);
+    };
     if (lost) {
       wasLost = true;
-      return set(byTheClock(active, known.now), keep);
+      return byClock(byTheClock(active, known.now));
     }
     failed = false;
     if (wasLost) [wasLost, restoredAt] = [false, known.now];
-    if (!known.ready && active.trip.legs.some((l) => l.mode === "bus")) return;
+    if (!known.ready && active.trip.legs.some((l) => l.mode === "bus")) return byClock(active);
     const latest = keepUp(active, known, host.follow);
     changes = latest.changes;
     set(latest.active, keep);
@@ -224,27 +236,32 @@ export function rideScreen(host: Host) {
     if (said === "board" && words.does === "exit") turned = performance.now();
     said = words.does;
     const own = change("own"), connection = change("connection"), next = own?.trip && rideOf(own.trip, own.step);
+    const off = own?.why === "off" ? own : undefined, later = connection?.why === "off" ? connection : undefined, after = later?.trip?.legs[later.step];
+    const which = off ? box("warn", lost ? "Using saved times" : offWords(off), [lost ? offWords(off) : next ? `Arrival depends on another ${noun(ride!)}` : `No later ${noun(ride!)} in sight yet`, lost ? "Check station displays" : "Tracking this trip"])
+      : lost ? box("warn", "Using saved times", [words.title, later ? `Connecting ${offWords(later)}` : "", "Last confirmed · Check station displays"])
+      : later ? box("warn", words.title, [`Connecting ${offWords(later)}`, "Arrival depends on your connection"])
+      : box("good", words.title, [connection ? "Arrival depends on your connection" : words.arrive, "Tracking this trip"]);
     return `${head(active.ask.to.name, status(ride))}
-      <div class="h-identity">${ride ? host.badge(ride) : `<span class="h-onfoot">${icon("walk", 24)}</span>`}<div class="h-copy"><b class="h-dest">${esc(ride ? signOf(ride.destination) : active.ask.to.name)}</b><span class="h-sub">${esc(words.small)}</span></div></div>
-      <div aria-live="polite">${lost ? box("warn", "Using saved times", [words.title, "Last confirmed · Check station displays"]) : box("good", words.title, [connection ? "Arrival depends on your connection" : words.arrive, "Tracking this trip"])}</div>
+      <div class="h-identity">${ride ? host.badge(ride) : `<span class="h-onfoot">${icon("walk", 24)}</span>`}<div class="h-copy"><b class="h-dest">${esc(ride ? signOf(ride.destination) : active.ask.to.name)}</b><span class="h-sub">${esc(off ? `From ${ride!.from}` : words.small)}</span></div></div>
+      <div aria-live="polite">${which}</div>
       ${lost ? `<p class="h-tried" role="status">${reconnecting ? "Reconnecting…" : failed ? "Still no live times. Your trip goes on by the saved ones." : ""}</p>${button("h-reconnect", "Reconnect", () => {
         if (reconnecting) return;
         reconnecting = true;
         host.reconnect();
         host.update();
-      }, "", reconnecting)}` : ""}${button("h-onward", words.press, () => press(id, words.does), lost ? "soft" : "")}
-      ${own && next ? row("h-own", "both", `Missed the ${noun(ride!)}?`, `Next ${noun(next)} · ${clockAndHalf(next.startAt!)}`, () => host.go({ is: "change", of: "own", next: false }, "h-own")) : ""}
-      ${connection ? row("h-change", "both", "Check my connection", `New arrival · ${clockAndHalf(connection.arrive!)}`, () => host.go({ is: "change", of: "connection", next: false }, "h-change")) : ""}
-      ${words.stage !== "off" && share?.isOn() ? row("h-share", "share", "Watch My Train", "", () => share!.open("h-share")) : ""}
+      }, "", reconnecting)}` : ""}${button("h-onward", words.press, () => press(id, words.does), lost || off ? "soft" : "")}
+      ${own && next ? row("h-own", "both", off ? `Take another ${noun(ride!)}` : `Missed the ${noun(ride!)}?`, `Next ${noun(next)} · ${clockAndHalf(next.startAt!)}`, () => host.go({ is: "change", of: "own", next: false }, "h-own")) : ""}
+      ${connection ? row("h-change", "both", "Check my connection", !later ? `New arrival · ${clockAndHalf(connection.arrive!)}` : after ? `Next ${noun(after)} · ${clockAndHalf(after.startAt!)}` : "No later one in sight yet", () => host.go({ is: "change", of: "connection", next: false }, "h-change")) : ""}
+      ${words.stage !== "off" && !off && share?.isOn() ? row("h-share", "share", "Watch My Train", "", () => share!.open("h-share")) : ""}
       ${button("h-stop-trip", "Stop trip", stop, "grave")}`;
   }
 
   const leg = (ride: Leg, under: string) => `<div class="h-leg">${host.badge(ride)}<div class="h-copy"><b class="h-dest">${esc(signOf(ride.destination))}</b><span class="h-sub">${esc(under)}</span></div>${ride.startAt === undefined ? "" : `<strong>${clockAndHalf(ride.startAt)}</strong>`}</div>`;
 
   /** A ride that may have gone, or the trip on the one after it. Nothing changes until the rider says so. */
-  function changed({ of, next }: RideView<"change">): string {
+  function changed({ of, next: isNext }: RideView<"change">): string {
     if (!active) return none();
-    const { id } = active, now = change(of), other = now?.trip;
+    const { id } = active, now = change(of), other = now?.trip, next = isNext && (!now || !!other), off = now?.why === "off";
     const shown: Trip = next && other ? other : active.trip;
     const ride = now && active.trip.legs[now.step]!, taken = now && shown.legs[now.step]!;
     if (!now || !ride || !taken) {
@@ -253,14 +270,14 @@ export function rideScreen(host: Host) {
     }
     const before = shown.legs.slice(0, now.step).filter((l) => l.kind === "ride").at(-1), at = clockAndHalf(ride.startAt!), by = other?.legs[now.step]!;
     const aboardFirst = before && active.trip.legs.indexOf(currentRide(active)!) < now.step && aboard(active, host.known().now);
-    const title = next ? `Board at ${clockAndHalf(taken.startAt!)}` : now.why === "missed" ? now.arrive !== undefined ? "Connection missed" : `The ${at} has left` : now.arrive !== undefined ? "Connection unconfirmed" : `The ${at} may have left`;
-    const why = next ? "Your trip changes only if you use this one." : now.why === "unsure" ? "Check departures at the station."
+    const title = next ? `Board at ${clockAndHalf(taken.startAt!)}` : off ? offWords(now) : now.why === "missed" ? now.arrive !== undefined ? "Connection missed" : `The ${at} has left` : now.arrive !== undefined ? "Connection unconfirmed" : `The ${at} may have left`;
+    const why = next ? "Your trip changes only if you use this one." : off ? now.skips ? `It doesn’t stop at ${ride.from} on this trip.` : `This ${noun(ride)} won’t run.` : now.why === "unsure" ? "Check departures at the station."
       : before && now.arrive !== undefined ? `The ${at} ${noun(ride)} leaves before you arrive.` : `It was due to leave ${ride.from} at ${at}.`;
     const end = shown.legs.at(-1)!.endAt;
     return `${head(active.ask.to.name, status(currentRide(active)))}
       <div class="h-legs">${before ? leg(before, `${aboardFirst ? "Boarded at" : "From"} ${before.from}`) : ""}
-      <section class="h-change" data-why="${next ? "next" : now.why}"><div><b>${esc(ride.from)}</b>${now.arrive ? `<strong>${clockAndHalf(now.arrive)}</strong>` : ""}</div><p>${icon(next ? "both" : now.why === "missed" ? "warn" : "info", 18)} ${esc(title)}</p><span class="h-sub">${esc(why)}</span></section>
-      ${leg(taken, next ? `From ${taken.from}${taken.scheduled ? " · Scheduled" : ""}` : now.why === "missed" ? ride.startAt! < host.known().now ? `Departed · ${ride.from}` : "Leaves too soon" : `Not confirmed · ${ride.from}`)}
+      <section class="h-change" data-why="${next ? "next" : now.why}"><div><b>${esc(ride.from)}</b>${now.arrive ? `<strong>${clockAndHalf(now.arrive)}</strong>` : ""}</div><p>${icon(next ? "both" : now.why === "unsure" ? "info" : "warn", 18)} ${esc(title)}</p><span class="h-sub">${esc(why)}</span></section>
+      ${leg(taken, next ? `From ${taken.from}${taken.scheduled ? " · Scheduled" : ""}` : off ? `${now.skips ? "Skips" : "Canceled ·"} ${ride.from}` : now.why === "missed" ? ride.startAt! < host.known().now ? `Departed · ${ride.from}` : "Leaves too soon" : `Not confirmed · ${ride.from}`)}
       ${next ? `<div class="h-arrival"><i></i><span>Arrive at ${esc(active.ask.to.name)}</span><strong>${clockAndHalf(end!)}</strong></div>` : ""}</div>
       ${!other ? `<p class="h-none">No later ${noun(ride)} is in sight yet.</p>` : next ? button("h-use", `Use the ${clockAndHalf(by!.startAt!)} ${noun(by!)}`, () => {
         if (!isStill(id)) return host.update();
@@ -280,6 +297,8 @@ export function rideScreen(host: Host) {
   return {
     get active() { return active; },
     follow,
+    /** Goes with every word from the agencies, which doesn't answer the rider's "Reconnect". */
+    heard() { if (!reconnecting) follow(); },
     /** Opens over the map like any other. */
     screens: {
       ride: { html: () => wrap(trip()), scene: () => scene(active?.trip) },
@@ -290,7 +309,8 @@ export function rideScreen(host: Host) {
     /** The way back to the trip, over the nearby stops. */
     homeRow(): string {
       if (!active) return "";
-      return row("h-trip", "route", "Return to your trip", `${active.ask.to.name} · ${isLost(currentRide(active)) ? "Offline" : "In progress"}`, () => host.go({ is: "ride" }, "h-trip"));
+      const i = active.trip.legs.findIndex((_, i) => offAt(active!, i)), off = active.trip.legs[i];
+      return row("h-trip", "route", "Return to your trip", `${active.ask.to.name} · ${off ? offWords({ step: i, why: "off", skips: offAt(active, i)!.skips }) : isLost(currentRide(active)) ? "Offline" : "In progress"}`, () => host.go({ is: "ride" }, "h-trip"));
     },
     /**
      * Starts the planner's own trip, once the rider has pressed Start. With one under way, they are asked first.

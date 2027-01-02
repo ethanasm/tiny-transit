@@ -1,9 +1,9 @@
 // What the agencies say about service: notices, trips that won't run, elevators. The answer is PublicService in
 // worker/src/public-data.ts. All of it is public, so the free map can use it too.
 import { type BusTimes, stopsKey, unpackTimes } from "@tms/shared/city-bus-times";
-import type { Point } from "@tms/shared/city-planner";
+import type { Leg, Point } from "@tms/shared/city-planner";
 import type { BusRoute, Network } from "../map/sf";
-import { busCalls } from "./routes";
+import { busCalls, wayBetween } from "./routes";
 import { HERE, feedOf } from "./times";
 
 export interface Notice {
@@ -90,6 +90,24 @@ export function changesAt(service: Service | undefined, stop: Named, network: Ne
     if (code && station === code) out.push({ id: `bart:${line}:${sign}:${time}`, agency: "BART", line, direction, at: time, skips: false, ...(sign && { toward: sign }), ...told(trains!.time) });
   }
   return out.map((c) => ({ ...c, stop: stop.name })).filter((c) => c.at > now - PAST && c.at < now + AHEAD).sort((a, b) => a.at - b.at);
+}
+
+/** Seconds between a train's time in BART's two feeds, one of which has whole minutes. The worker's APART. */
+const SAME_TRAIN = 90;
+/** Seconds between a Muni trip's time in the timetable or the predictions and in what is called off. */
+const SAME_TRIP = 60;
+/** What an agency says of one ride: that it won't come for the rider, or by a recent and whole answer nothing of the kind. */
+export type Said = { skips: boolean } | "runs" | undefined;
+export function saidOf(service: Service | undefined, ride: Leg, network: Network, buses: readonly BusRoute[], now: number): Said {
+  const [at] = ride.path, { startAt, line, mode } = ride, feed = feedOf(line);
+  if (!service || !at || startAt === undefined || feed === "caltrain") return;
+  const way = wayBetween(network, buses, ride), within = feed === "bart" ? SAME_TRAIN : SAME_TRIP;
+  const own = changesAt(service, { name: ride.from, x: at.x, y: at.y }, network, buses, now).find((c) => c.line === line && Math.abs(c.at - startAt) <= within &&
+    // A Muni bus that is on the map runs, whatever trip with about its time doesn't.
+    (c.direction === null ? c.toward === ride.destination : c.direction === way) && (c.agency === "BART" || c.skips || !ride.vehicleId));
+  if (own) return { skips: own.skips };
+  const { trips, trains } = service, all = mode === "bart" ? trains?.known : trips?.known && !trips.cancelled?.some((c) => c.line === line && !c.stops && !c.due);
+  return all && now - service.generatedAt < LASTS ? "runs" : undefined;
 }
 
 // ---------- elevators ----------
