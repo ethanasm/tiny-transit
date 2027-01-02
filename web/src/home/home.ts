@@ -287,7 +287,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   // ---------- the trip under way ----------
   const ride = rideScreen({
     store, network, follow: city.follow, badge, ago,
-    known: () => ({ vehicles: everything(), fixes, buses, checking, times: fresh, fresh: (line) => fresh.has(line), here: me, ready,
+    known: () => ({ vehicles: everything(), fixes, buses, checking, times: fresh, fresh: (line) => fresh.has(line), here: byHand ? undefined : me, ready,
       now: serverNow(), answers: answered !== undefined && serverNow() - answered < PATIENCE }),
     act: (id, press) => act(id, press), go: (next, origin) => go(next, origin), back: () => back(), update: () => update(), leave: (next) => leave(next),
     reconnect: () => polls[0]!.start(),
@@ -587,6 +587,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     if (gone) steps = [];
     // A station lists lines without times, which is only for the free map.
     open(last.is === "station" && !guest ? { is: "both", stop: last.stop } : last);
+    // The view that is gone may have left the map close to it.
+    if (gone) whole();
     map.reveal();
     [panel.scrollTop, sheet.scrollTop] = now.scroll;
   }
@@ -692,7 +694,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     "h-locate": () => {
       if (map.scene.journey) {
         map.frame();
-        if (!me) watch();
+        if (!me || byHand) watch();
         return;
       }
       // From a place chosen by hand it leads to the real one.
