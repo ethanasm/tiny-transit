@@ -58,6 +58,63 @@ struct PhoneTripTests {
     #expect(it.small == "No departure confirmed yet" && it.arrive == "Arrival time not known yet")
   }
 
+  // MARK: - Beside the rest of the home
+
+  @MainActor private func underWay(_ defaults: UserDefaults) -> CityJourney {
+    let journey = CityJourney(defaults: defaults)
+    journey.asks = true
+    journey.take(trip, on: .init(from: place("My location"), to: place("Ferry Building")))
+    journey.phase = .active
+    return journey
+  }
+  private func place(_ name: String) -> CityPlanner.Place { .init(name: name, detail: "", x: 700, y: 500) }
+
+  /// A stop that closes, the widget and the search's "Departures" all close what is open.
+  @Test @MainActor func aTripThatGoesOnBehindTheMapOutlastsWhatIsClosed() throws {
+    let defaults = try #require(UserDefaults(suiteName: "trip \(UUID().uuidString)"))
+    let journey = underWay(defaults), id = journey.id
+    journey.aside = true
+    journey.close()
+    #expect(journey.phase == .active && journey.id == id && journey.aside)
+    #expect(KeptTrip.read(defaults, now: start) != nil)
+    // The app was closed since, and the trip is back before anything else opens.
+    let again = CityJourney(defaults: defaults)
+    again.asks = true
+    again.restore(now: start)
+    #expect(again.phase == .active && again.id == id)
+    again.close()
+    #expect(again.phase == .browse && KeptTrip.read(defaults, now: start) == nil)
+  }
+
+  @Test @MainActor func everyOtherTripIsAskedAbout() throws {
+    let journey = underWay(try #require(UserDefaults(suiteName: "trip \(UUID().uuidString)"))), id = journey.id
+    let castro = place("Castro"), home = place("Home")
+    let commute = Commute(id: "1", name: "Home", from: .here, to: .init(name: "Home", detail: "", lat: 37.7, lon: -122.4))
+    journey.ask(.init(from: home, to: castro))
+    #expect(journey.replacing?.pair.to == castro && journey.replacements == 1 && journey.id == id)
+    // The first was never answered, as on the other map.
+    journey.ask(.init(from: castro, to: home), commute: commute)
+    #expect(journey.replacing?.pair.to == home && journey.replacing?.commute == commute && journey.replacements == 2 && journey.id == id)
+  }
+
+  /// From a saved commute, whose trips have buses.
+  @Test func followsABus() async throws {
+    struct Recording: Decodable {
+      struct Frame: Decodable { let changed: [CitySnapshot.Vehicle] }
+      let recordedAt: Double
+      let frames: [Frame]
+    }
+    struct Recorded: Decodable { let trip: CityPlanner.Trip }
+    let planner = CityPlanner()
+    try await planner.setBuses(Repo.decode(CityBus.self, "web/public/sf/bus.json"))
+    let recording = try Repo.decode(Recording.self, "web/public/demo/sf.json"), vehicles = try #require(recording.frames.first).changed
+    var trip = try Repo.decode(Recorded.self, "web/e2e/active-trip.json").trip
+    let end = try #require(trip.legs[1].endAt)
+    trip.legs[1].endAt = end + 600
+    let now = try await planner.follow(trip, step: 1, aboard: true, vehicles: vehicles, now: recording.recordedAt, here: nil)
+    #expect(now.legs[1].vehicleId == trip.legs[1].vehicleId && now.legs[1].endAt == end)
+  }
+
   // MARK: - What the rider decides
 
   @Test func nobodyIsPutOffATrainOrOnTheNextOne() {

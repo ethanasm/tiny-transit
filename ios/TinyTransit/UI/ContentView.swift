@@ -109,6 +109,7 @@ struct ContentView: View {
       journey.picker = nil
       journey.plan(nil)
       journey.forgetNearby()
+      journey.commutes.clear()
     }
   }
 

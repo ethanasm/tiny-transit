@@ -251,12 +251,10 @@ struct ServicePlaces: Sendable {
   /// When a cancelled bus was due at each of its stops, by their places in the line's list. Nil when nothing says.
   private func dueAt(_ trip: PublicService.Trips.Cancelled) -> [(index: Int, at: Double)]? {
     guard let stops = buses[trip.line]?.stops else { return nil }
-    let main = trip.due.map { unpack($0, line: trip.line) }
-    // Those off the usual way go by the same list, so they count only when it is ours.
-    if case .some(nil) = main { return nil }
+    // Those off the usual way go by the same list, and only the packed ones tell whether it is ours.
+    guard let due = trip.due, let main = unpack(due, line: trip.line) else { return nil }
     let branch = (trip.branch ?? []).filter { stops.indices.contains($0.index) && stops[$0.index].variant == true }.map { ($0.index, $0.at) }
-    let all = (main.flatMap { $0 } ?? []) + branch
-    return all.isEmpty ? nil : all.stableSorted { $0.at < $1.at }
+    return (main + branch).stableSorted { $0.at < $1.at }
   }
 
   /// BART's code for a stop on the map.

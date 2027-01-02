@@ -25,7 +25,10 @@ struct PhoneCommuteRow: View {
           .contentShape(.rect)
         }
         .buttonStyle(PressScale())
-        .accessibilityElement(children: .combine)
+        .disabled(line.press == .none)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(line.spoken)
+        .accessibilityAddTraits(line.press == .none ? [] : .isButton)
         .accessibilityIdentifier("phone-commute")
         if let start {
           Button(action: start) {
@@ -43,35 +46,40 @@ struct PhoneCommuteRow: View {
   }
 }
 
-/// Opens the list of saved commutes, or the form with a new one.
-struct PhoneCommutesPage: Identifiable {
-  let id = UUID()
-  var first: Commute?
-}
-
 /// Every saved commute, and the form that saves or changes one. A sheet of its own on the phone, and in place of the home's on an iPad.
 struct PhoneCommutesView: View {
   let commutes: PhoneCommutes
-  /// A new one to save, to begin with.
-  let first: Commute?
-  let use: (Commute) -> Void
-  let plan: () -> Void
+  @Bindable var page: PhoneCommutesPage
   let layout: PhoneLayout
   let safe: EdgeInsets
+  let use: (Commute) -> Void
+  let plan: () -> Void
   let credits: () -> Void
   let close: () -> Void
 
-  @State private var editing: Commute?
-
-  init(commutes: PhoneCommutes, first: Commute? = nil, layout: PhoneLayout, safe: EdgeInsets, use: @escaping (Commute) -> Void,
-       plan: @escaping () -> Void, credits: @escaping () -> Void, close: @escaping () -> Void) {
-    (self.commutes, self.first, self.layout, self.safe) = (commutes, first, layout, safe)
-    (self.use, self.plan, self.credits, self.close) = (use, plan, credits, close)
-    _editing = State(initialValue: first)
-  }
+  @AccessibilityFocusState private var focus: String?
 
   var body: some View {
-    if layout.form == .phone { own } else { page }
+    Group {
+      if layout.form == .phone { own } else { over }
+    }
+    // A feed that hasn't answered yet, or an open stop, hasn't read them.
+    .task { await commutes.load() }
+    .onChange(of: commutes.cleared) { _, _ in close() }
+    .onChange(of: page.draft == nil, initial: true) { _, _ in point() }
+  }
+
+  /// A moment later, when it is on screen.
+  private func point() {
+    let target = page.draft == nil ? page.last.flatMap { last in commutes.list.contains { $0.id == last } ? last : nil } ?? "title" : "title"
+    Task {
+      try? await Task.sleep(for: .milliseconds(200))
+      focus = target
+    }
+  }
+
+  private func back() {
+    if !page.back() { close() }
   }
 
   private var own: some View {
@@ -83,7 +91,7 @@ struct PhoneCommutesView: View {
       .presentationCornerRadius(30)
   }
 
-  private var page: some View {
+  private var over: some View {
     let side = layout.form == .side
     return PhoneSheet(form: layout.form, onTop: true, top: safe.top, height: layout.commutes, range: nil, dragged: { if !$0 { close() } }) {
       EmptyView()
@@ -97,21 +105,22 @@ struct PhoneCommutesView: View {
       .padding(.bottom, max(8, safe.bottom - 10))
     }
     // The list and the form each start at their top.
-    .id(editing?.id)
+    .id(page.draft?.commute.id)
     .frame(width: side ? layout.page : layout.screen.width, height: layout.screen.height, alignment: .bottom)
     .foregroundStyle(PhoneTheme.ink)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("phone-commutes")
-    .accessibilityAction(.escape) { if editing == nil { close() } else { leave() } }
+    .accessibilityAction(.escape) { back() }
   }
 
   /// No wider than it reads well.
   private var words: some View {
     VStack(alignment: .leading, spacing: 0) {
-      if let editing {
-        PhoneCommuteForm(commutes: commutes, commute: editing, isNew: !commutes.list.contains { $0.id == editing.id }, leave: leave) { self.editing = nil }
-          .id(editing.id)
+      if let draft = page.draft {
+        title(draft.was == nil ? "Save commute" : "Edit commute", "Kept on this device until you sign out.", label: "Back", symbol: "chevron.left", press: back)
+        PhoneCommuteForm(commutes: commutes, page: page, draft: draft)
       } else {
+        title("Saved commutes", "On this device", label: "Close", symbol: "xmark", press: close)
         every
       }
     }
@@ -119,18 +128,26 @@ struct PhoneCommutesView: View {
     .frame(maxWidth: .infinity)
   }
 
-  /// From a trip's own "Save commute" there is no list to go back to.
-  private func leave() {
-    if editing?.id == first?.id { close() } else { editing = nil }
+  private func title(_ title: String, _ under: String, label: String, symbol: String, press: @escaping () -> Void) -> some View {
+    HStack(alignment: .top, spacing: 11) {
+      VStack(alignment: .leading, spacing: 5) {
+        Text(title).phoneType(26.4, .bold, tight: 0.035, as: .title2).accessibilityAddTraits(.isHeader)
+          .accessibilityFocused($focus, equals: "title")
+        Text(under).phoneType(14.5).foregroundStyle(PhoneTheme.sub)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      PhoneRound(symbol: symbol, label: label, action: press)
+    }
+    .padding(.bottom, 10)
   }
 
   @ViewBuilder private var every: some View {
-    PhonePageTitle(title: "Saved commutes", under: "On this device", label: "Close", symbol: "xmark", leave: close)
     if commutes.list.isEmpty { Text("Save a trip to see it on Home.").phoneType(16.5).foregroundStyle(PhoneTheme.sub).padding(.vertical, 12) }
     ForEach(commutes.list) { commute in
       PhoneMoreRow(symbol: "bookmark", title: commute.name, under: "\(commute.from.name) → \(commute.to.name)",
                    spoken: "\(commute.name), \(commute.from.name) to \(commute.to.name)") { use(commute) }
-      PhoneMoreRow(symbol: "pencil", title: "Edit \(commute.name)") { editing = commute }
+      PhoneMoreRow(symbol: "pencil", title: "Edit \(commute.name)") { page.edit(commute) }
+        .accessibilityFocused($focus, equals: commute.id)
     }
     PhonePrimary(title: "Plan a trip", action: plan).padding(.top, 10)
   }
@@ -138,104 +155,66 @@ struct PhoneCommutesView: View {
 
 private struct PhoneCommuteForm: View {
   let commutes: PhoneCommutes
-  let leave: () -> Void
-  let done: () -> Void
-  @State private var commute: Commute
-  /// As it was opened. Nil for a new one.
-  @State private var was: Commute?
-  @State private var later: Bool
-  @State private var time: Date
-  @State private var problem: Commute.Problem?
+  @Bindable var page: PhoneCommutesPage
+  let draft: PhoneCommutesPage.Draft
   @State private var deleting = false
-  @FocusState private var naming: Bool
 
-  private static let calendar = {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = TimeZone(identifier: "America/Los_Angeles") ?? .current
-    return calendar
-  }()
-
-  init(commutes: PhoneCommutes, commute: Commute, isNew: Bool, leave: @escaping () -> Void, done: @escaping () -> Void) {
-    (self.commutes, self.leave, self.done) = (commutes, leave, done)
-    _commute = State(initialValue: commute)
-    _was = State(initialValue: isNew ? nil : commute)
-    _later = State(initialValue: commute.after != nil)
-    // Without a time of its own, one to begin from: the next full hour.
-    let calendar = Self.calendar, minutes = commute.after ?? (calendar.component(.hour, from: .now) + 1) % 24 * 60
-    _time = State(initialValue: calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: .now) ?? .now)
-  }
+  private var ends: (from: String, to: String) { (draft.commute.from.name, draft.commute.to.name) }
 
   var body: some View {
-    PhonePageTitle(title: was == nil ? "Save commute" : "Edit commute", under: "Kept on this device until you sign out.", label: "Back", symbol: "chevron.left", leave: leave)
     VStack(alignment: .leading, spacing: 6) {
       Text("Name").phoneType(14.5, .semibold).foregroundStyle(PhoneTheme.sub).accessibilityHidden(true)
-      TextField("Name", text: $commute.name)
-        .phoneType(16.6).focused($naming).submitLabel(.done).autocorrectionDisabled()
+      TextField("Name", text: $page.name)
+        .phoneType(16.6).submitLabel(.done).autocorrectionDisabled()
         .padding(.horizontal, 15).frame(minHeight: 52).background(PhoneTheme.card, in: RoundedRectangle(cornerRadius: 15))
         .accessibilityIdentifier("commute-name")
     }
     .padding(.top, 8)
-    Text("\(commute.from.name) → \(commute.to.name)").phoneType(16.5).foregroundStyle(PhoneTheme.sub).padding(.vertical, 12)
-      .accessibilityLabel("\(commute.from.name) to \(commute.to.name)")
-    if let back = commute.reversed {
-      PhoneMoreRow(symbol: "arrow.up.arrow.down", title: "Reverse direction") {
-        commute = back
-        problem = nil
-      }
+    Text("\(ends.from) → \(ends.to)").phoneType(16.5).foregroundStyle(PhoneTheme.sub).padding(.vertical, 12)
+      .accessibilityLabel("\(ends.from) to \(ends.to)")
+    if draft.commute.reversed != nil {
+      PhoneMoreRow(symbol: "arrow.up.arrow.down", title: "Reverse direction", action: page.reverse)
     }
     PhoneTheme.rule.frame(height: 1)
-    Toggle("Prefer no transfers", isOn: Binding(get: { commute.direct == true }, set: { commute.direct = $0 ? true : nil })).modifier(PhoneSwitch())
+    Toggle("Prefer no transfers", isOn: $page.direct).modifier(PhoneSwitch())
     PhoneTheme.rule.frame(height: 1)
-    Toggle("Leave after \(clockAndHalf(time.timeIntervalSince1970))", isOn: $later).modifier(PhoneSwitch())
-    if later {
-      DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute).phoneType(16.5)
-        .environment(\.timeZone, Self.calendar.timeZone)
+    Toggle("Leave after \(clockAndHalf(draft.time.timeIntervalSince1970))", isOn: $page.later).modifier(PhoneSwitch())
+    if draft.later {
+      DatePicker("Time", selection: $page.time, displayedComponents: .hourAndMinute).phoneType(16.5)
+        .environment(\.timeZone, PhoneCommutesPage.calendar.timeZone)
         .padding(.bottom, 10)
     }
-    if let problem {
+    if let problem = page.problem {
       Text(words(for: problem)).phoneType(14.5, .semibold).foregroundStyle(PhoneTheme.danger).padding(.vertical, 10)
         .accessibilityIdentifier("commute-problem")
     }
-    PhonePrimary(title: "Save commute", action: save).padding(.top, 10)
-    if was != nil {
+    buttons
+  }
+
+  @ViewBuilder private var buttons: some View {
+    PhonePrimary(title: "Save commute") { settle { await page.save(in: commutes) } }.disabled(page.saving).padding(.top, 10)
+    if let was = draft.was {
       Button { deleting = true } label: {
         Text("Delete commute").phoneType(16.5, .bold, tight: 0.015).foregroundStyle(PhoneTheme.danger)
           .frame(maxWidth: .infinity, minHeight: 52).background(PhoneTheme.card, in: RoundedRectangle(cornerRadius: 16))
       }
       .buttonStyle(PressScale())
+      .disabled(page.saving)
       .padding(.top, 12)
       .alert("Delete commute?", isPresented: $deleting) {
-        Button("Delete commute", role: .destructive, action: delete)
+        Button("Delete commute", role: .destructive) { settle { await page.delete(in: commutes) } }
         Button("Cancel", role: .cancel) {}
       } message: {
-        Text("Remove \(commute.name.isEmpty ? "this journey" : commute.name) from this device?")
+        Text("Remove \(was.name) from this device?")
       }
     }
   }
 
-  private func save() {
-    var next = commute
-    if next.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { next.name = "My trip" }
-    let at = Self.calendar.dateComponents([.hour, .minute], from: time)
-    next.after = later ? (at.hour ?? 0) * 60 + (at.minute ?? 0) : nil
+  private func settle(_ work: @escaping @MainActor () async -> Void) {
     Task {
-      problem = await commutes.save(next, was: was)
-      say(problem)
-      if problem == nil { done() }
+      await work()
+      if let problem = page.problem { AccessibilityNotification.Announcement(words(for: problem)).post() }
     }
-  }
-
-  private func delete() {
-    guard let was else { return }
-    Task {
-      problem = await commutes.delete(was)
-      say(problem)
-      if problem == nil { done() }
-    }
-  }
-
-  private func say(_ problem: Commute.Problem?) {
-    if let problem { AccessibilityNotification.Announcement(words(for: problem)).post() }
   }
 
   private func words(for problem: Commute.Problem) -> String {
@@ -251,23 +230,6 @@ private struct PhoneCommuteForm: View {
 }
 
 // MARK: - Parts
-
-private struct PhonePageTitle: View {
-  let title, under, label, symbol: String
-  let leave: () -> Void
-
-  var body: some View {
-    HStack(alignment: .top, spacing: 11) {
-      VStack(alignment: .leading, spacing: 5) {
-        Text(title).phoneType(26.4, .bold, tight: 0.035, as: .title2).accessibilityAddTraits(.isHeader)
-        Text(under).phoneType(14.5).foregroundStyle(PhoneTheme.sub)
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      PhoneRound(symbol: symbol, label: label, action: leave)
-    }
-    .padding(.bottom, 10)
-  }
-}
 
 private struct PhoneMoreRow: View {
   let symbol, title: String

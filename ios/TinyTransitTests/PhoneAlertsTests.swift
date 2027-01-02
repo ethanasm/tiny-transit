@@ -97,11 +97,12 @@ struct PhoneAlertsTests {
       return (places.changes(s, at: stop, now: now).map(\.at), places.toldAll(s, .muni, lines: ["7"]))
     }
     let branch = ",\"branch\":[{\"index\":6,\"at\":\(now + 9 * m)}]"
-    #expect(try found(branch) == ([now + 9 * m], true))
+    // Nothing tells whether it goes by this list.
+    #expect(try found(branch) == ([], false))
     #expect(try found(",\"due\":[\(key),0,\(now)]" + branch) == ([now + 9 * m], true))
     // Packed for another list, or for a place that isn't off the usual way here.
     #expect(try found(",\"due\":[1,0,\(now)]" + branch) == ([], false))
-    #expect(try found(",\"branch\":[{\"index\":1,\"at\":\(now + 9 * m)}]") == ([], false))
+    #expect(try found(",\"due\":[\(key),0,\(now)],\"branch\":[{\"index\":1,\"at\":\(now + 9 * m)}]") == ([], true))
   }
 
   @Test func aLineThatHasGoneFromTheBoardKeepsItsWay() throws {

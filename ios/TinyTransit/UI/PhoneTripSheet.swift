@@ -454,7 +454,8 @@ struct PhoneTripChanges: ViewModifier {
         guard height > 0, (try? await Task.sleep(for: .milliseconds(50))) != nil else { return }
         fit()
       }
-      .onChange(of: journey.replacing != nil) { _, asks in if asks { alert = .replace } }
+      // Also one from the other map, which was asked before this one was here.
+      .onChange(of: journey.replacements, initial: true) { _, _ in if journey.replacing != nil { alert = .replace } }
       .onChange(of: journey.phase) { _, phase in
         guard phase != .active else { return }
         // A question about a trip goes with it, or it would end the next one.

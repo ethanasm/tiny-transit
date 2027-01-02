@@ -25,6 +25,8 @@ final class PhoneNews {
     switch need {
     case .none: break
     case .trains:
+      // An earlier failure says nothing of this one.
+      trainsFailed = false
       await every(30) {
         let next = try? await source.loadTrains()
         guard !Task.isCancelled else { return }

@@ -174,7 +174,7 @@ stops, under the map menu's "Widget & Live Activities". What it is built on:
 - **Shared storage:** the App Group `group.me.ethanasm.tinytransit`, in both entitlements files and in `WidgetStore`.
   Without it nothing is shared, and the widget only says to choose a stop.
 - **After an update** the app moves the saved stops to where its map has them (`WidgetDesk.settle`).
-- **Still to do:** a saved commute as a favorite, once the app has saved commutes (`commuteStop` in the planner gives
+- **Still to do:** a saved commute as a favorite, now that the app has saved commutes (`commuteStop` in the planner gives
   its stop), and the checks on a phone.
 
 ### Parity with the TypeScript
@@ -375,7 +375,7 @@ and denied on a signed device.
 ### Updates while the phone is locked
 
 Built and switched off: `ActivityPush.available` is false, so the app asks for no push token and sends nothing.
-With it on, and with the rider's yes (`ActivityPush.key` in the defaults, which no screen sets yet), `TripUpdates` gives the
+With it on, and with the rider's yes (`ActivityPush.key` in the defaults, which the trip's own question sets), `TripUpdates` gives the
 Worker the activity's token and the trip: its stations, lines and times, never where it starts or ends. The Worker
 then sends the same card that `CityActivity` makes ([Trip updates](../worker/README.md#trip-updates)). The card fills in
 the destination by itself, and it stays right when no update arrives. All SF trips by train only.
