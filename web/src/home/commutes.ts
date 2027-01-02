@@ -23,7 +23,7 @@ export interface Host {
   /** The latest reports, and whether they are still coming in. */
   feed: () => { vehicles: Vehicle[]; stale?: { muni: boolean; bart: boolean }; down: boolean };
   /** Where the rider is, or why that isn't known. */
-  here: () => { place: Place; spot: Spot } | "ask" | "finding" | "off" | "outside" | "unknown";
+  here: () => { place: Place; /** Not for a point chosen on the map. */ spot?: Spot } | "ask" | "finding" | "off" | "outside" | "unknown";
   locate: () => void;
   /** Asks for the reports again, and then plans. */
   retry: () => void;

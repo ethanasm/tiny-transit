@@ -7,6 +7,16 @@ struct LineAlong: Sendable, Equatable {
     let title: String
     /// The stop it is closest to.
     let stop: String?
+    /// "8 min behind", from when each of the two comes to a stop that both still have ahead.
+    var gap: String? = nil
+    /// The place in `stops` of the one that it is listed after.
+    var after: Int? = nil
+    /// "To Ocean Beach", or the way that it heads when it says no more.
+    var toward: String { title.lowercased().hasSuffix("bound") || title.hasPrefix("Heading") ? title : "To " + title }
+  }
+  /// When the card's vehicle comes to a stop.
+  struct Time: Sendable, Equatable {
+    let minutes, clock: String
   }
   /// The way back to the vehicle whose card was opened first.
   struct Back: Sendable, Equatable {
@@ -25,6 +35,35 @@ struct LineAlong: Sendable, Equatable {
   var ahead: [Near]
   var behind: [Near]
   var back: Back?
+  /// The stops still to come, by their place in `stops`.
+  var times: [Int: Time] = [:]
+  /// "train", "bus" and so on.
+  var kind = "train"
+
+  /// The stop that it comes to next. Nil while that isn't known, and without an order.
+  var here: Int? { ordered ? times.keys.min() : nil }
+
+  /// How far apart two vehicles are at the first stop that both still come to. Nil without one.
+  /// From the minutes that are on screen, so that the two never disagree.
+  static func gap(_ next: [CityPlanner.NextStop], _ other: [CityPlanner.NextStop], estimated: Bool) -> (minutes: Int, about: Bool)? {
+    for stop in next {
+      guard let theirs = other.first(where: { $0.id == stop.id }) else { continue }
+      let sure = { (s: CityPlanner.NextStop) in s.predicted || s.scheduled == true }
+      return (theirs.minutes - stop.minutes, estimated || !sure(stop) || !sure(theirs))
+    }
+    return nil
+  }
+
+  /// Where each of `next` is in `stops`, from the far end, as a line can call at two stops of one name.
+  static func places(_ next: [CityPlanner.NextStop], in stops: [String]) -> [Int: CityPlanner.NextStop] {
+    var found: [Int: CityPlanner.NextStop] = [:], end = stops.count
+    for stop in next.reversed() {
+      guard let i = stops[..<end].lastIndex(of: stop.name) else { continue }
+      found[i] = stop
+      end = i
+    }
+    return found
+  }
 
   /// `opened` is nil once that vehicle has gone.
   static func back(to opened: String?, from id: String, kind: String, ahead: [Near], behind: [Near]) -> Back? {

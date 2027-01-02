@@ -169,20 +169,35 @@ actor CityPlanner {
     let ids: [String]
     let ahead: [String]
 
-    /// The card's line. `opened` is the vehicle whose card was opened first.
-    func line(of vehicle: CitySnapshot.Vehicle, in vehicles: [CitySnapshot.Vehicle], opened: String?, now: Double) -> LineAlong {
-      func near(_ ids: [String]) -> [LineAlong.Near] {
+    /// The card's line. `opened` is the vehicle whose card was opened first. `next` is where its vehicle still stops, and
+    /// `beside` the same for those closest to it.
+    func line(of vehicle: CitySnapshot.Vehicle, in vehicles: [CitySnapshot.Vehicle], opened: String?, next: [NextStop] = [],
+              beside: [String: [NextStop]] = [:], now: Double) -> LineAlong {
+      let names = stops.map(\.name), bart = BadgeShape.bartLabels[vehicle.line] != nil
+      let times = (direction < 0 ? [:] : LineAlong.places(next, in: names)).mapValues { stop -> LineAlong.Time in
+        let about = (stop.predicted && !bart) || stop.scheduled == true ? "" : "~"
+        return LineAlong.Time(minutes: stop.minutes == 0 ? "now" : "\(about)\(stop.minutes) min", clock: about + clockTime(stop.at))
+      }
+      let here = times.keys.min()
+      func near(_ ids: [String], front: Bool) -> [LineAlong.Near] {
         ids.compactMap { id in
           guard let fix = vehicles.first(where: { $0.key == id && $0.opacity(at: now) == 1 }) else { return nil }
-          let stop = stops.min { hypot($0.x - fix.x, $0.y - fix.y) < hypot($1.x - fix.x, $1.y - fix.y) }
-          return .init(id: id, title: fix.destination ?? fix.heading, stop: stop?.name)
+          let i = stops.indices.min { hypot(stops[$0].x - fix.x, stops[$0].y - fix.y) < hypot(stops[$1].x - fix.x, stops[$1].y - fix.y) }
+          let gap = beside[id].flatMap { LineAlong.gap(next, $0, estimated: bart) }.flatMap { gap -> String? in
+            // One that is overtaking has no side to be on.
+            guard front ? gap.minutes <= 0 : gap.minutes >= 0 else { return nil }
+            let side = front ? "ahead" : "behind"
+            return gap.minutes == 0 ? "Just \(side)" : "\(gap.about ? "~" : "")\(abs(gap.minutes)) min \(side)"
+          }
+          let after = i.flatMap { i in here.map { front ? max(i, $0) : min(i, $0 - 1) } }
+          return .init(id: id, title: fix.destination ?? fix.heading, stop: i.map { stops[$0].name }, gap: gap, after: after)
         }
       }
-      let front = near(ahead), back = near(ids)
+      let front = near(ahead, front: true), back = near(ids, front: false)
       let first = opened.flatMap { id in vehicles.first { $0.key == id && $0.opacity(at: now) > 0 } }
       let kind = vehicle.isBus ? "bus" : vehicle.line == "F" ? "streetcar" : ["CA", "PH", "PM"].contains(vehicle.line) ? "cable car" : "train"
-      return LineAlong(stops: stops.map(\.name), ordered: direction >= 0, ahead: front, behind: back,
-                       back: LineAlong.back(to: first?.key, from: vehicle.key, kind: kind, ahead: front, behind: back))
+      return LineAlong(stops: names, ordered: direction >= 0, ahead: front, behind: back,
+                       back: LineAlong.back(to: first?.key, from: vehicle.key, kind: kind, ahead: front, behind: back), times: times, kind: kind)
     }
   }
 

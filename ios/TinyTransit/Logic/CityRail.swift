@@ -346,6 +346,8 @@ struct CityCamera: Equatable {
   }
   /// The whole city is in view, or nearly, where there is only room for a few names and vehicles.
   var isOverview: Bool { cover != nil && scale < least * 1.6 }
+  /// All of it is in view, rather than a small screen's first look at downtown.
+  var isWhole: Bool { scale <= least * 1.02 }
   /// The city's names fade out before that ends, and the stations fade in after it.
   var overviewNames: Double { max(0, min(1, (1.6 - scale / least) / 0.25)) }
   var stationNames: Double { cover == nil ? 1 : max(0, min(1, (scale / least - 1.6) / 0.25)) }

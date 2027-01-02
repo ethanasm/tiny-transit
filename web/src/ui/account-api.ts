@@ -203,7 +203,7 @@ export function forget(closed = false, outcome?: Outcome): void {
   note(ACCOUNT_KEY, false);
   note(PAYING_KEY, false);
   const said = Object.entries(outcome ?? {}).filter((e): e is [string, string] => !!e[1]);
-  // Whoever asked for the new home gets it again, until it is everyone's.
+  // Whoever asked for the new home gets it again.
   if (new URLSearchParams(location.search).get("home") === "new") said.unshift(["home", "new"]);
   const address = said.length ? `/?${new URLSearchParams(said)}` : "/";
   putAway();

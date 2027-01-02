@@ -27,7 +27,7 @@ function host(): Host {
     search: async () => ({ ask: (_lane: string, _kind: string, ...args: unknown[]) => new Promise((answer, no) => asks.push({ args, answer: answer as never, fail: () => no(new Error("broken")) })) }) as never,
     now: () => now, vehicles: () => [], stale: () => undefined, off: () => [], me: () => me, lost: () => lost, locate() {},
     act: (id, press) => { presses.set(id, press); return `id="${id}"`; },
-    view: () => view, go: (v) => { view = v; }, back() {}, before: () => "trips", pop: (_title, body) => { dialog = body; return { querySelector: () => ({ addEventListener() {} }) } as never; }, update() {}, remember() {},
+    view: () => view, go: (v) => { view = v; }, back() {}, chosen() {}, before: () => "trips", pop: (_title, body) => { dialog = body; return { querySelector: () => ({ addEventListener() {} }) } as never; }, update() {}, remember() {},
     status: () => "STATUS", notices: () => "", hooks: { start() {} },
   };
 }
@@ -308,4 +308,23 @@ describe("trips for a commute that prefers no transfers", () => {
     await settle();
     expect(shown(plans)).toMatch(/h-p-t-7.*h-p-t-J-N/s);
   });
+});
+
+it("is searched for again at once for a later day when the rider's place is another one", async () => {
+  me = home;
+  view = { is: "trips", ask: { from: "here", to: work, when: { mode: "leave", at: T + 86400 } } };
+  const plans = planning(host());
+  void plans.refresh();
+  await settle();
+  asks[0]!.answer({ trips: [two], missing: [] } as never);
+  await settle();
+  now += 5;
+  plans.placed();
+  await settle();
+  expect(asks).toHaveLength(1);
+  me = { ...home, x: 40 };
+  plans.placed();
+  await settle();
+  expect(asks).toHaveLength(2);
+  expect(asks[1]!.args[0]).toMatchObject({ x: 40 });
 });

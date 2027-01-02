@@ -101,7 +101,7 @@ final class TripUpdates {
   private var sending: Task<Void, Never>?
   /// The Worker said no to this trip, and would again.
   private var refused = false
-  /// When the Worker first had this trip, in server time. It follows one for three hours (TRIP_SECONDS in
+  /// When the Worker first had this trip, or may have had it, in server time. It follows one for three hours (TRIP_SECONDS in
   /// worker/src/trip-push.ts), and would start over if it were sent again after that.
   private var since: Double?
   private static let longest = 10_800.0
@@ -200,6 +200,12 @@ final class TripUpdates {
         if key == self.key { refused = true }
       } catch {
         failed = true
+        // The Worker may have the trip, with only its answer lost on the way.
+        let unheard = (error as? HTTPError)?.status == 429 || (error as? URLError)?.code == .notConnectedToInternet
+        if !unheard, activity == self.activity, since == nil {
+          since = at
+          if key == self.key { keep(activity) }
+        }
       }
       // No signal, or the Worker is busy.
       if failed, key == self.key { await wait() }

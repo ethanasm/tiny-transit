@@ -56,6 +56,8 @@ export interface Host {
   before(): string | undefined;
   pop(title: string, body: string): HTMLElement;
   update(): void;
+  /** Keeps the places of a trip that was asked for. */
+  chosen(places: Place[]): void;
   /** Keeps the view as it is now in the browser's history. */
   remember(): void;
   /** The words under a title, and the button for the agencies' notices. */
@@ -99,7 +101,7 @@ export function planning(page: Host) {
   let aside: typeof typed = {};
   let editing: Side | undefined, offered: End[] = [];
   let hint = "";
-  let found: { id: string; trips: Trip[]; at: number; missing: Timed["missing"] } | undefined;
+  let found: { id: string; from: Place; to: Place; trips: Trip[]; at: number; missing: Timed["missing"] } | undefined;
   let failed: string | undefined;
   /** The open trip, as it was last found, and when that was. */
   let open: { id: string; key: string; trip: Trip; at: number; gone: boolean } | undefined;
@@ -162,13 +164,13 @@ export function planning(page: Host) {
       return;
     }
     // The timetable of another day is no different a few seconds later.
-    if (when && when.at > now + FAR * 2 && !checking && failed !== id && found?.id === id && now - found.at < OLD / 2) return;
+    if (when && when.at > now + FAR * 2 && !checking && failed !== id && found?.id === id && same(found.from, asked.from) && same(found.to, asked.to) && now - found.at < OLD / 2) return;
     try {
       const answer = when ? await timed(asked, when, kind, vehicles, now) : await (await search()).ask("plan", "journeys", asked.from, asked.to, vehicles, now, [], city.working(vehicles, now, page.stale()), keep, asked.after, kind);
       // A newer question took its place.
       if (!answer || elsewhere(id)) return;
       const trips = "trips" in answer ? answer.trips : answer;
-      found = { id, trips: direct ? [...trips.filter((t) => !changes(t)), ...trips.filter(changes)] : trips, at: now, missing: "trips" in answer ? answer.missing : [] };
+      found = { id, from: asked.from, to: asked.to, trips: direct ? [...trips.filter((t) => !changes(t)), ...trips.filter(changes)] : trips, at: now, missing: "trips" in answer ? answer.missing : [] };
       failed = undefined;
       checking = false;
     } catch {
@@ -252,6 +254,7 @@ export function planning(page: Host) {
     if (hint || !from || !to) return page.update();
     const after = setOff(ask), { when, kind } = ask;
     page.remember();
+    page.chosen([to, from].filter((end) => end !== "here"));
     page.go({ is: "trips", ask: { from, to, ...(after && !when && { after }), ...(when && { when }), ...(kind && { kind }) } }, "h-p-find");
     void refresh();
   }
@@ -421,11 +424,15 @@ export function planning(page: Host) {
     /** What the home opens for each of its views. */
     screens: { plan: screen<View<"plan">>(), trips: screen<View<"trips">>(), trip: screen<View<"trip">>(), when: screen<View<"when">>() },
     refresh,
-    /** Opens a new trip's ends. */
-    plan(origin: string) {
+    /** Opens a new trip's ends, or goes on to the trips where the rider's place is known. */
+    plan(origin: string, to?: Place) {
       // The search takes a moment to load, so it starts while the rider types.
       void page.search().catch(() => {});
-      page.go({ is: "plan", ask: page.me() ? { from: "here" } : {} }, origin);
+      if (to && page.me()) {
+        page.chosen([to]);
+        return this.use({ from: "here", to }, origin);
+      }
+      page.go({ is: "plan", ask: { ...(page.me() && { from: "here" }), ...(to && { to }) } }, origin);
     },
     /** Opens the ways to go between two places, or one of them. */
     use(ask: Ask, origin: string, trip?: Trip) {

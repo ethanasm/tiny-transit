@@ -6,6 +6,7 @@ import type { KeyValue } from "../ui/places";
 import { esc, icon } from "./html";
 import type { RideScreen } from "./ride-screen";
 import type { Page, Screen } from "./screens";
+import { clockAndHalf } from "./times";
 import "./share.css";
 
 export interface ShareViews {
@@ -13,7 +14,6 @@ export interface ShareViews {
   share: object;
 }
 
-const clock = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
 const PROBLEMS: Record<RideProblem, string> = {
   "signed out": "Sign in again to share a ride.",
   "no subscription": "Sharing a ride needs Commuter Pro.",
@@ -154,7 +154,7 @@ export class RideShare {
     // Under the main button, where it is seen on a phone too.
     const said = `<p class="s-said" role="status">${esc(this.said)}</p>`;
     return `<p>Anyone with the link can follow this trip. Your name and location stay private. Sharing ends on arrival, when you revoke it or after two hours, whichever comes first.</p>
-      ${shared ? `<p>Sharing to ${esc(shared.stop)} · Ends by ${clock.format(shared.expiresAt * 1000).replace(/\s/, "&nbsp;")}</p>
+      ${shared ? `<p>Sharing to ${esc(shared.stop)} · Ends by ${clockAndHalf(shared.expiresAt).replace(" ", "&nbsp;")}</p>
         ${button("h-copy", "Copy existing link", () => void this.copy(rideAddress(this.host.origin, shared.link)))}${said}
         <a class="h-choice" id="h-recipient" href="${esc(rideAddress(this.host.origin, shared.link))}" target="_blank" rel="noopener">${icon("eye", 21)}<span>View as recipient</span>${icon("chevron", 17)}</a>
         ${button("h-revoke", busy === "ending" ? "Revoking…" : "Revoke link", () => void this.end(shared), "grave", busy === "ending")}`

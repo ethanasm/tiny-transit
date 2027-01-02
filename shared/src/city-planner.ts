@@ -109,6 +109,7 @@ export { type Agency, type RailTimetable, setCancelled, setRailTimetable, type T
 export { journeys, prepare } from "./city-journeys";
 export { type Kind, type CalledOff, timed as timedJourneys, type Timed, type When } from "./city-timed";
 export { timetabled } from "./stop-timetable";
+export { calling, type Calling } from "./stop-lines";
 export { locate, placeAt, search } from "./city-places";
 export { board } from "./city-lines";
 export { followers } from "./city-followers";

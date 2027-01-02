@@ -52,6 +52,7 @@ struct PhoneTripSheet: View {
   /// What stays under the content: "Stop trip", so that it is never below the edge, and the credits.
   @State private var foot = 45.0
   @State private var presses = PhonePress()
+  @State private var showsRest = false
   @AccessibilityFocusState private var focus: String?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -233,6 +234,53 @@ struct PhoneTripSheet: View {
       PhoneChoice(symbol: "square.and.arrow.up", title: "Watch My Train", id: "phone-share") { go(.share) }
     }
     updatesRow
+    // For a rider who pressed the main button too early.
+    if journey.progress.step > 0 || journey.progress.aboard {
+      PhoneChoice(symbol: "arrow.uturn.backward", title: "Undo last step", id: "phone-undo") { journey.stepBack() }
+    }
+    PhoneChoice(symbol: "list.bullet", title: showsRest ? "Hide the rest of the trip" : "See the rest of the trip", id: "phone-rest") { showsRest.toggle() }
+      .accessibilityValue(showsRest ? "Expanded" : "Collapsed")
+    if showsRest { rest(trip) }
+  }
+
+  // MARK: - The rest of the trip
+
+  /// Where the next vehicle is, the stops ahead while on board, and every part still to come.
+  @ViewBuilder private func rest(_ trip: CityPlanner.Trip) -> some View {
+    let step = journey.progress.step, aboard = journey.progress.aboard
+    if let next = trip.legs.dropFirst(step).first(where: { !$0.walking }), let seen = next.trainNow(aboard: aboard, now: now, badge: lines.name(next)) {
+      restRow(seen.title, seen.detail, nil)
+    }
+    ForEach(Array(trip.legs.indices.dropFirst(step)), id: \.self) { i in
+      let part = trip.legs[i]
+      if part.walking {
+        restRow("Walk to \(part.to)", "\(part.minutes) min · \(TripStage.miles(part.metres))", part.startAt)
+      } else if i == step, aboard {
+        let ahead = (part.calls ?? []).filter { $0.passed > now }
+        ForEach(ahead.indices, id: \.self) { n in
+          restRow(ahead[n].name, n == ahead.count - 1 ? "Get off here" : n == 0 ? "Next stop" : "", ahead[n].at > now ? ahead[n].at : nil)
+        }
+      } else {
+        restRow("\(lines.name(part)) to \(shortSign(part.destination))", "From \(part.from) to \(part.to)", part.startAt)
+      }
+    }
+  }
+
+  private func restRow(_ title: String, _ sub: String, _ at: Double?) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 12) {
+      VStack(alignment: .leading, spacing: 3) {
+        Text(title).phoneType(16.3, .semibold, tight: 0.014)
+        if !sub.isEmpty { Text(sub).phoneType(14.6).foregroundStyle(PhoneTheme.sub) }
+      }
+      .fixedSize(horizontal: false, vertical: true)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      if let at { Text(clockAndHalf(at)).phoneType(15.4, .semibold) }
+    }
+    .padding(.vertical, 10)
+    .frame(minHeight: 49)
+    .overlay(alignment: .bottom) { PhoneTheme.rule.frame(height: 1) }
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("phone-rest-row")
   }
 
   private func calledOff(_ change: TripChange, _ trip: CityPlanner.Trip) -> String { PhoneTrip.off(trip.legs[change.step], skips: journey.off(change.step)?.skips) }

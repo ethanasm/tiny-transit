@@ -38,6 +38,19 @@ function dueAt({ due, branch = [] }: { due?: BusTimes; branch?: StopTime[] }, st
 }
 
 // ---------- trips that won't come ----------
+/**
+ * For the free map. A trip that is called off is told by when it was due, which is a departure time, so it isn't told at
+ * all. Its line stays on record as one with more to say, and nothing calls it clear.
+ */
+export function withoutTimes({ trips, trains, ...service }: Service): Service {
+  const held = [...(trips?.cancelled ?? []), ...(trips?.skipping ?? [])];
+  return {
+    ...service,
+    ...(trips && { trips: { ...trips, cancelled: held.map(({ tripId, line, direction, serviceDay }) => ({ tripId, line, direction, serviceDay })), skipping: [] } }),
+    ...(trains && { trains: { ...trains, known: trains.known && !trains.cancelled.length, cancelled: [] } }),
+  };
+}
+
 /** A departure from a stop that an agency has called off. */
 export interface Change {
   id: string;
