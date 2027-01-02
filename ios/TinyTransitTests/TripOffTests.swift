@@ -88,7 +88,7 @@ struct TripOffTests {
   }
 
   @Test func aBusIsDueByItsOwnTimes() throws {
-    let key = try #require(places.keys["7"]).map(Double.init)
+    let key = Double(try #require(places.keys["7"]))
     func vehicle(_ due: [Double?]?, later: [Double?]? = nil) -> CitySnapshot.Vehicle {
       var it = CitySnapshot.Vehicle(id: "muni:1", destination: nil, mode: "bus", line: "7", x: 0, y: 0, angle: 0, time: now)
       it.due = due

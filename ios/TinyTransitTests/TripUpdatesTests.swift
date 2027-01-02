@@ -133,6 +133,7 @@ struct TripUpdatesTests {
     await worker.settle()
     #expect(worker.puts.count == 3)
     // Also after the app was closed.
+    worker.now = 26_607
     let again = worker.updates(defaults)
     again.track("b")
     again.received(Data([2]), for: "b")
