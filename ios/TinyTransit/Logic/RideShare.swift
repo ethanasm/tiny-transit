@@ -93,6 +93,9 @@ final class RideShare {
   /// The open link to the trip's ride, also while there is no word of its vehicle.
   func link(at now: Double) -> Kept? { ride.flatMap { ride in kept.first { $0.ride == ride && !$0.over && $0.made.expiresAt > now } } }
 
+  /// Said before the account leaves this phone, as the links go with it.
+  func hasOpenLinks(at now: Double) -> Bool { kept.contains { !$0.over && $0.made.expiresAt > now } }
+
   /// What comes after the # stays in the browser, so it is never in an address that the server keeps.
   func address(_ link: RideLink) -> URL { URL(string: site.appending(path: "r").absoluteString + "#" + link.link)! }
 

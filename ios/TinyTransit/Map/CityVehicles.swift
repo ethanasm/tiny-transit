@@ -234,6 +234,10 @@ final class CityVehicles: UIView {
     if finish > clock { animate() }
   }
 
+  /// Milliseconds between two frames of a glide. Further out than a phone's map from before opens, vehicles move as
+  /// many points a frame as there, so the whole city, with every train at once, costs no more.
+  nonisolated static func glide(at scale: Double) -> Int { Int(40 * min(4, max(1, 0.8 / scale))) }
+
   /// Redraw while vehicles glide, and until every marker has settled.
   private func animate() {
     guard animation == nil else { return }
@@ -244,7 +248,7 @@ final class CityVehicles: UIView {
           animation = nil
           break
         }
-        try? await Task.sleep(for: .milliseconds(settling ? 20 : 40))
+        try? await Task.sleep(for: .milliseconds(settling ? 20 : Self.glide(at: camera.scale)))
       }
     }
   }

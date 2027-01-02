@@ -90,6 +90,7 @@ final class TripUpdates {
   private let put: Send
   private let drop: (_ key: String) async throws -> Void
   private let wait: @Sendable () async -> Void
+  private let now: () -> Double
 
   private var activity: String?
   private var key = ""
@@ -100,6 +101,10 @@ final class TripUpdates {
   private var sending: Task<Void, Never>?
   /// The Worker said no to this trip, and would again.
   private var refused = false
+  /// When the Worker first had this trip, or may have had it, in server time. It follows one for three hours (TRIP_SECONDS in
+  /// worker/src/trip-push.ts), and would start over if it were sent again after that.
+  private var since: Double?
+  private static let longest = 10_800.0
 
   /// The key of the activity that the Worker has, so that it can still be ended after the app was closed.
   private static let keptKey = "tripUpdateKey"
@@ -119,11 +124,13 @@ final class TripUpdates {
     }
     drop = { try await api.endTripUpdates(key: $0) }
     wait = { try? await Task.sleep(for: .seconds(30)) }
+    now = { Date.now.timeIntervalSince1970 }
   }
 
   /// For tests.
-  init(defaults: UserDefaults, put: @escaping Send, drop: @escaping (String) async throws -> Void, wait: @escaping @Sendable () async -> Void) {
-    (self.defaults, self.put, self.drop, self.wait, available) = (defaults, put, drop, wait, true)
+  init(defaults: UserDefaults, put: @escaping Send, drop: @escaping (String) async throws -> Void, wait: @escaping @Sendable () async -> Void,
+       now: @escaping () -> Double = { Date.now.timeIntervalSince1970 }) {
+    (self.defaults, self.put, self.drop, self.wait, self.now, available) = (defaults, put, drop, wait, now, true)
   }
 
   var enabled: Bool { available && defaults.bool(forKey: ActivityPush.key) }
@@ -137,7 +144,9 @@ final class TripUpdates {
     let kept = defaults.dictionary(forKey: Self.keptKey) as? [String: String]
     if let id, kept?["id"] == id, let key = kept?["key"] {
       self.key = key
+      since = kept?["since"].flatMap(Double.init)
     } else {
+      since = nil
       forget()
       key = Self.newKey()
     }
@@ -172,25 +181,43 @@ final class TripUpdates {
   private func send() {
     guard enabled, sending == nil, !refused, let activity, let token, let trip else { return }
     if let sent, sent.token == token, sent.trip.sameRide(as: trip) { return }
+    let at = now() - trip.skew
+    if let since, at >= since + Self.longest { return }
     let key = key
-    defaults.set(["id": activity, "key": key], forKey: Self.keptKey)
+    keep(activity)
     sending = Task {
       var failed = false
       do {
         try await put(key, UpdateRequest(token: token, trip: trip))
-        if key == self.key { sent = (token, trip) }
+        if activity == self.activity, since == nil { since = at }
+        if key == self.key {
+          sent = (token, trip)
+          keep(activity)
+        }
       } catch let error as HTTPError where (400..<500).contains(error.status) && error.status != 429 {
         if key == self.key { refused = true }
       } catch is SubscriptionNeeded {
         if key == self.key { refused = true }
       } catch {
         failed = true
+        // The Worker may have the trip, with only its answer lost on the way.
+        let unheard = (error as? HTTPError)?.status == 429 || (error as? URLError)?.code == .notConnectedToInternet
+        if !unheard, activity == self.activity, since == nil {
+          since = at
+          if key == self.key { keep(activity) }
+        }
       }
       // No signal, or the Worker is busy.
       if failed, key == self.key { await wait() }
       sending = nil
       send()
     }
+  }
+
+  private func keep(_ activity: String) {
+    var kept = ["id": activity, "key": key]
+    kept["since"] = since.map { String($0) }
+    defaults.set(kept, forKey: Self.keptKey)
   }
 
   private var over: [String] {

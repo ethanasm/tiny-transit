@@ -1,4 +1,4 @@
-# Tiny Transit for iPhone
+# Tiny Transit for iPhone and iPad
 
 ## Before sending to App Review
 
@@ -59,7 +59,13 @@
   [RevenueCat's guide to these answers](https://www.revenuecat.com/docs/platform-resources/apple-platform-resources/apple-app-privacy)
   doesn't ask for them.
 
-  Position, searches, trips and preferences stay on the device, Web
+  Position, searches and preferences stay on the device. So does a trip,
+  unless the rider shares it: a ride link (`RIDE_LINKS`, on) keeps that
+  ride's line, stops and times on the server until it ends. A screen paired
+  with Metro Board (`METRO_BOARD`, on) is kept with the account: what kind it
+  is, when it was paired and when it was last on. Lock Screen updates
+  (`TRIP_UPDATES`, off) would send a trip's rides too. **The table above is
+  older than all three. Recheck it against the policy before submitting.** Web
   Analytics is off, and the Worker's log lines name nobody. Keep the answers
   the same as the [policy](../web/public/privacy.html) and
   [privacy manifest](../ios/TinyTransit/PrivacyInfo.xcprivacy), and review them
@@ -201,7 +207,8 @@ Francisco by rail, streetcar and cable car. Preview your walks and rides
 on the map before you leave. Switch to Market Street for a closer look
 at departures between Castro and the Ferry Building.
 
-Bus positions appear on the map. The planner does not route trips by bus.
+Bus positions appear on the map. Saved commutes can use Muni buses. Other
+trips go by rail, streetcar and cable car.
 Walking routes are approximate and vehicle reports can be delayed. BART
 positions are estimated from arrival predictions. Tiny Transit is independent
 of the transit agencies. Data provided by 511.org. More data comes from BART,
@@ -232,6 +239,10 @@ clock is set to 9:41 and the recorded-data label is hidden. Compare them
 with the signed app first. The same folder has the plans screen, for the review
 screenshot that each subscription needs, and in `script` what took them all.
 
+They show the home from before, so take them again with the new one. The app also runs on iPad now, and
+App Store Connect then needs at least one 13-inch iPad screenshot: 2064x2752 or 2048x2732, or either
+on its side. Once a version for iPad is out, an update can't take iPad support away.
+
 To take them again after a visible change:
 
 1. Start a new branch from `main` and copy `script/.github` into it.
@@ -257,11 +268,11 @@ After the purchase the app offers sign-in with Apple or Google. Its only use is
 to open the same subscription on our website or a new phone. Not now skips it.
 A test purchase, such as yours, opens the app but not the website.
 Someone who signs in can delete their account on the account page: the person
-button beside Where to?.
+button beside the search.
 
-On the live map, choose Where to? and select Church as the starting point and
+On the live map, tap Search stops or lines, choose Plan a trip and select Church as the starting point and
 Ferry Building as the destination. Choose a trip to see the walk and ride, and
-Start this trip to begin. The x ends it. Select Church station and choose a
+Start this trip to begin. The x ends it. Then search for Church, open it and choose a
 direction. Live trains
 depend on the time of day and current service in San Francisco.
 

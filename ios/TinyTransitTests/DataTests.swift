@@ -321,6 +321,13 @@ struct LiveSourceTests {
     #expect(!city(selection: "0"))
   }
 
+  @Test func theNewHomeIsFirstUnlessTheMapMenuAsksForTheOneBefore() {
+    #expect(AppConfig.phoneHome(old: false, launch: nil))
+    #expect(!AppConfig.phoneHome(old: true, launch: nil))
+    #expect(!AppConfig.phoneHome(old: false, launch: "old"))
+    #expect(AppConfig.phoneHome(old: true, launch: "phone"))
+  }
+
   @Test func savedFixturePreferencesAreForDebugOnly() throws {
     let suite = UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))
