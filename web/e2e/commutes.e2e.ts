@@ -1,0 +1,163 @@
+// Saved commutes on the new home, over the same recorded morning as home.e2e.ts.
+import { readFileSync } from "node:fs";
+import { type Page, expect, test } from "@playwright/test";
+
+const recording = JSON.parse(readFileSync(new URL("../public/demo/sf.json", import.meta.url), "utf8")), [frame] = recording.frames;
+const FILLMORE = { name: "Fillmore St & Haight St", detail: "Stop", lat: 37.7718, lon: -122.4303 };
+const EMBARCADERO = { name: "Embarcadero", detail: "Station", lat: 37.7929, lon: -122.397 };
+const WORK = { id: "work", name: "Work", from: FILLMORE, to: EMBARCADERO, avoid: [] };
+const KEY = "tiny-transit:commutes";
+
+interface Setup { saved?: unknown[]; here?: { latitude: number; longitude: number }; size?: [number, number] }
+async function open(page: Page, { saved = [WORK], here = { latitude: 37.77145, longitude: -122.434 }, size = [390, 844] }: Setup = {}) {
+  const feed = { up: true }, began = Date.now();
+  await page.setViewportSize({ width: size[0], height: size[1] });
+  await page.context().grantPermissions(["geolocation"]);
+  await page.context().setGeolocation(here);
+  // Only once, as the page's own changes have to outlive a reload.
+  await page.addInitScript(([key, list]) => { localStorage.getItem(key!) ?? localStorage.setItem(key!, list!); }, [KEY, JSON.stringify(saved)]);
+  await page.route("**/api/account", (r) => r.fulfill({ json: { signedIn: true, access: true, free: true, subscriptions: [] } }));
+  await page.route("**/api/sf-vehicles?buses=1", (r) => feed.up
+    ? r.fulfill({ json: { vehicles: frame.changed, upcoming: frame.upcoming, stale: { muni: false, bart: false } } }) : r.fulfill({ status: 503, json: {} }));
+  await page.route("**/api/public/service", (r) => {
+    const time = recording.recordedAt + 5 + Math.floor((Date.now() - began) / 1000), none = { time, known: true, items: [] };
+    return r.fulfill({ json: { generatedAt: time, notices: { muni: none, bart: none }, elevators: { time, known: true, text: "", stations: [] }, trips: {} } });
+  });
+  await page.goto("/?home=new");
+  return feed;
+}
+const row = (page: Page) => page.locator(".c-answer");
+const title = (page: Page) => page.locator(".h-panel h1");
+const stored = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), KEY);
+async function list(page: Page) {
+  await page.getByRole("button", { name: "Map menu and layers" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Saved commutes" }).click();
+  await expect(title(page)).toHaveText("Saved commutes");
+}
+
+test("shows the saved trip over the nearby stops", async ({ page }) => {
+  await open(page);
+  await expect(row(page)).toContainText(/^Work · \S+( → \S+)?Board ~?\d+:\d\d.* · Arrive ~?\d+:\d\d · \d+(s| min) ago$/);
+  await expect(page.locator(".h-row").first()).toBeVisible();
+});
+
+test("shows nothing of commutes without one, and an empty list", async ({ page }) => {
+  await open(page, { saved: [] });
+  await expect(page.locator(".h-row").first()).toBeVisible();
+  await expect(page.locator(".c-now")).toHaveCount(0);
+  // The planner's thread is large, and there is nothing for it to do.
+  await page.waitForTimeout(1000);
+  expect(page.workers()).toHaveLength(0);
+  await list(page);
+  await expect(page.locator(".h-panel")).toContainText("Save a trip to see it on Home.");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.locator("#h-layers")).toBeVisible();
+  await expect(title(page)).toContainText("Nearby stops");
+});
+
+test("shows the way home at work, and the next one where that ends", async ({ page }) => {
+  const home = { ...WORK, id: "home", name: "Home", from: EMBARCADERO, to: FILLMORE }, gym = { ...WORK, id: "gym", name: "Gym", from: "here", to: EMBARCADERO };
+  await open(page, { saved: [WORK, home], here: { latitude: 37.7929, longitude: -122.397 } });
+  await expect(row(page)).toContainText(/^Home · .*Arrive/);
+  await page.evaluate(([key, list]) => localStorage.setItem(key!, list!), [KEY, JSON.stringify([gym, WORK])]);
+  await page.reload();
+  await expect(row(page)).toContainText(/^Work · .*Arrive/);
+});
+
+test("says that it is offline, and tries again when pressed", async ({ page }) => {
+  const feed = await open(page, { saved: [{ ...WORK, from: "here" }] });
+  await expect(row(page)).toContainText("Arrive");
+  feed.up = false;
+  await page.reload();
+  await expect(row(page)).toContainText(/Offline · /, { timeout: 15_000 });
+  await expect(row(page)).not.toContainText(/Board \d+:\d\d ·/);
+  feed.up = true;
+  if (await page.getByText("Tap to retry").count()) await row(page).click();
+  await expect(row(page)).toContainText(/Board ~?\d+:\d\d.* ago$/, { timeout: 20_000 });
+  await expect(row(page)).not.toContainText("Offline");
+});
+
+test("edits, reverses and deletes", async ({ page }) => {
+  await open(page);
+  await list(page);
+  await page.getByRole("button", { name: "Edit Work" }).click();
+  await expect(title(page)).toBeFocused();
+  await expect(title(page)).toHaveText("Edit commute");
+  await page.getByRole("textbox", { name: "Name" }).fill("Home again");
+  await page.getByRole("button", { name: "Reverse direction" }).click();
+  await expect(page.locator(".c-body")).toContainText(/Embarcadero.*Fillmore/);
+  await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("Home again");
+  await page.getByRole("switch", { name: "Prefer no transfers" }).check();
+  await page.getByRole("switch", { name: /^Leave after/ }).check();
+  await page.locator("#h-after").fill("17:30");
+  await expect(page.getByRole("switch", { name: "Leave after 5:30 PM" })).toBeChecked();
+  // The page draws itself again every few seconds.
+  await page.waitForTimeout(5500);
+  await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("Home again");
+  await page.getByRole("button", { name: "Save commute" }).click();
+  await expect(title(page)).toHaveText("Saved commutes");
+  expect(await stored(page)).toEqual([{ ...WORK, name: "Home again", from: EMBARCADERO, to: FILLMORE, direct: true, after: 1050 }]);
+
+  await page.reload();
+  await expect(title(page)).toHaveText("Saved commutes");
+  await page.getByRole("button", { name: "Edit Home again" }).click();
+  await page.getByRole("button", { name: "Delete commute" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Remove Home again from this device?");
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  expect(await stored(page)).toHaveLength(1);
+  await page.getByRole("button", { name: "Delete commute" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete commute" }).click();
+  await expect(page.locator(".h-panel")).toContainText("Save a trip to see it on Home.");
+  expect(await stored(page)).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(title(page)).toContainText("Nearby stops");
+  await expect(page.locator(".c-now")).toHaveCount(0);
+});
+
+test("saves a trip and opens it again from Home", async ({ page }) => {
+  await open(page, { saved: [] });
+  await page.getByRole("button", { name: "Map menu and layers" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Plan a trip" }).click();
+  await page.getByLabel("To", { exact: true }).fill("embarcadero");
+  await page.getByRole("group", { name: "Places to go" }).getByRole("button").first().click();
+  await page.getByRole("button", { name: "Find trips" }).click();
+  await page.locator(".h-way-to").first().click();
+  await page.getByRole("button", { name: "Save commute" }).click();
+  await expect(title(page)).toHaveText("Save commute");
+  await expect(page.getByRole("button", { name: "Reverse direction" })).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Name" }).fill("Work");
+  await page.keyboard.press("Enter");
+  await expect(title(page)).toHaveText("Saved commutes");
+  expect(await stored(page)).toMatchObject([{ name: "Work", from: "here", to: { name: "Embarcadero" } }]);
+
+  // Back goes to the trip that it was saved from.
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "Save commute" })).toBeVisible();
+  // The same address would open the same view again.
+  await page.goto("/terms.html");
+  await page.goto("/?home=new");
+  await expect(row(page)).toContainText(/^Work · .*Arrive/);
+  await row(page).click();
+  await expect(title(page)).toHaveText("Embarcadero");
+  await expect(page.locator(".h-leg").first()).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(row(page)).toBeFocused();
+  await list(page);
+  await page.getByRole("button", { name: /^Work/ }).click();
+  await expect(page.locator(".h-way-to").first()).toBeVisible();
+});
+
+test("starts the trip it shows, and comes back once that has ended", async ({ page }) => {
+  await open(page, { saved: [{ ...WORK, from: "here" }] });
+  await page.getByRole("button", { name: "Start Work" }).click();
+  await expect(page.locator(".h-sheet")).toHaveAttribute("data-view", "ride");
+  await page.goBack();
+  // The trip under way takes the commute's place, and can't be replaced by a slip.
+  await expect(page.locator("#h-trip")).toContainText("Embarcadero");
+  await expect(row(page)).toHaveCount(0);
+  await page.locator("#h-trip").click();
+  await page.getByRole("button", { name: "Stop trip" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Stop trip" }).click();
+  await page.locator(".h-panel").getByRole("button", { name: /home|nearby|done|close/i }).first().click();
+  await expect(page.getByRole("button", { name: "Start Work" })).toBeVisible();
+});

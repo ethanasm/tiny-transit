@@ -269,6 +269,19 @@ test("notices are free, without saying when a vehicle was due, and nothing that 
   expect(state.asked.filter((p) => /bart-trains|muni-spacing/.test(p))).toEqual([]);
 });
 
+test("planning and commutes lead to the offer", async ({ page }) => {
+  const state = await free(page);
+  for (const name of ["Plan a trip", "Saved commutes"]) {
+    await page.locator("#h-layers").click();
+    await page.getByRole("button", { name }).click();
+    await expect(page.locator("dialog[open]")).toContainText("Commuter Pro");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await expect(page.locator("#h-layers")).toBeFocused();
+  }
+  expect(state.asked.filter((p) => /bart-trains|muni-spacing|\/snapshot/.test(p))).toEqual([]);
+});
+
 test("the offer opens over the stop", async ({ page }) => {
   await free(page);
   await row(page, "Haight St & Pierce St").click();

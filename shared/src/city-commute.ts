@@ -5,7 +5,7 @@ import { journeys } from "./city-journeys";
 import { follow } from "./city-trip";
 import { project, unproject } from "./city-places";
 import { metres } from "./city-walk";
-import { APART, type Commute, type CommuteEnd } from "./commutes";
+import { APART, type Commute, type CommuteEnd, leaveAfter } from "./commutes";
 
 /** `live` is the agency's own prediction, `estimated` is worked out or from the timetable, and a `guess` has no vehicle in sight. */
 export type Confidence = "live" | "estimated" | "guess";
@@ -39,8 +39,10 @@ export function commuteEnd({ name, detail, x, y }: Place): CommuteEnd | "here" {
   return name === "My location" ? "here" : { name, detail: SERVICES.test(detail) ? "Station" : detail, ...unproject({ x, y }) };
 }
 
-const placeOf = ({ name, detail, lat, lon }: CommuteEnd): Place => ({ name, detail, ...project(lat, lon) });
+/** Back from `commuteEnd`, for the planner. */
+export const commutePlace = ({ name, detail, lat, lon }: CommuteEnd): Place => ({ name, detail, ...project(lat, lon) });
 const rides = (trip: Trip) => trip.legs.filter(l => l.kind === "ride");
+const direct = (trip: Trip) => rides(trip).length <= 1;
 const seen = (ride: Leg) => !!ride.vehicleId || !!ride.scheduled;
 // BART's times are estimates on every screen.
 const sure = (ride: Leg): Confidence => !seen(ride) ? "guess" : ride.vehicleId && ride.predicted && !ride.scheduled && ride.mode !== "bart" ? "live" : "estimated";
@@ -95,10 +97,11 @@ function held(trip: Trip, here: Place | null, now: number): Trip | null {
 /**
  * `here` is where the rider is, if that is known. `down` says that the reports can't be had any more, and then `before`,
  * the last answer, stands for as long as its vehicle can be caught. `buses` plans with Muni's buses too.
+ * Only then does the commute's time to leave after count.
  */
 export function commuteNow(commute: Commute, here: Place | null, vehicles: Vehicle[], now: number,
   { known, down = false, before, buses = false }: { known?: Working; down?: boolean; before?: CommuteNow; buses?: boolean } = {}): CommuteNow {
-  const from = commute.from === "here" ? here : placeOf(commute.from), to = placeOf(commute.to);
+  const from = commute.from === "here" ? here : commutePlace(commute.from), to = commutePlace(commute.to);
   // Two saved places are never this close, but on a steep slope the map can draw them so.
   if (commute.from === "here" && from && metres([from, to]) <= APART) return { state: "there" };
   const answer = (ways: Way[]): CommuteNow => {
@@ -106,7 +109,7 @@ export function commuteNow(commute: Commute, here: Place | null, vehicles: Vehic
     if (!first) return { state: "none" };
     const own = rides(first.trip)[0]?.vehicleId, after = first.leaveAt === undefined ? now : first.leaveAt + LATER;
     const next = others.filter(w => w.leaveAt !== undefined && w.leaveAt >= after && (!own || rides(w.trip)[0]!.vehicleId !== own))
-      .sort((a, b) => a.arriveAt - b.arriveAt)[0];
+      .sort((a, b) => (commute.direct ? Number(direct(b.trip)) - Number(direct(a.trip)) : 0) || a.arriveAt - b.arriveAt)[0];
     return { state: "trip", commute, ...first, ...(next && { next }) };
   };
 
@@ -119,7 +122,9 @@ export function commuteNow(commute: Commute, here: Place | null, vehicles: Vehic
   }
   if (!from) return { state: "locate" };
 
-  const found = (buses ? journeys : trips)(from, to, vehicles, now, commute.avoid, known);
+  const all = buses ? journeys(from, to, vehicles, now, commute.avoid, known, undefined, leaveAfter(commute, now)) : trips(from, to, vehicles, now, commute.avoid, known);
+  // The best stay first within each.
+  const found = commute.direct ? [...all.filter(direct), ...all.filter(t => !direct(t))] : all;
   const reported = new Map<string, number>();
   for (const v of vehicles) reported.set(v.id, Math.max(v.time, reported.get(v.id) ?? 0));
   return answer([...found, ...(found[0] ? onLater(found[0], vehicles, now, known) : [])].map(trip => {

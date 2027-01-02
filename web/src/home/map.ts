@@ -273,7 +273,8 @@ export class HomeMap {
     if (journey) {
       const end = (p: Journey["places"][number], dys: number[]) => {
         const { x, y } = cam.screen(p), rx = p.name.length * 3.8 + 11, near = Math.min(Math.max(x, rx + 8), Math.max(rx + 8, cam.width - rx - 8));
-        dys.some((dy) => text({ x: near, y: y + dy }, p.name, "h-end", rx, 15));
+        // To one side where the middle has no room, as beside the buttons.
+        [near, x - rx + 12, x + rx - 12].some((at) => dys.some((dy) => text({ x: at, y: y + dy }, p.name, "h-end", rx, 15)));
       };
       for (const p of journey.places) if (!p.way) {
         const { x, y } = cam.screen(p);

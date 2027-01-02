@@ -1,4 +1,4 @@
-// The rider's saved commutes in this browser. Nothing is sent to the server. No screen uses them yet.
+// The rider's saved commutes in this browser. Nothing is sent to the server. Only the unfinished home shows them.
 import { type Commute, putCommute, readCommutes, removeCommute, type Saved } from "../../../shared/src/commutes";
 import { COMMUTES_KEY, isAway } from "./account-key";
 import type { KeyValue } from "./places";
