@@ -50,6 +50,29 @@ func settle(_ now: Snap, pulled: Double, velocity: Double, _ snaps: SheetSnaps) 
   return pulled > 0 ? now.previous(in: snaps) : now.next(in: snaps)
 }
 
+/// A list that a finger pulls down past its top, rather than one that bounces there after a flick.
+struct ListPull: Equatable, Sendable {
+  enum Before: Sendable { case rest, glide, finger }
+
+  /// How far the list is past its top, in points. It follows the finger about half as far.
+  var past = 0.0 { didSet { caught = min(caught, past) } }
+  /// How far it was when the finger caught it, or less once it has come back since. At its top nothing is left of that.
+  private(set) var caught = 0.0
+  private(set) var held = false
+
+  var isPull: Bool { held && past - caught > 24 }
+
+  mutating func touch(from before: Before, held: Bool) {
+    switch before {
+    // A list at rest may have told its first points before this.
+    case .rest: caught = 0
+    case .glide: caught = past
+    case .finger: break
+    }
+    self.held = held
+  }
+}
+
 /// What the sheet holds, which decides the height it opens at.
 enum SheetKind: Sendable, Equatable {
   /// "Where to?" and what leaves around the rider, or from the place in view on Market Street.
