@@ -94,17 +94,6 @@ struct PhoneHomeTests {
     #expect(try row(three).spokenTimes(last).hasSuffix("leave in 6 minutes for the one scheduled at \(clockAndHalf(three[2].at))"))
   }
 
-  @Test func lateBusesMakeWayForSoonerOnes() throws {
-    func stop(_ name: String, _ lines: [CityPlanner.Arrival]) -> CityPlanner.NearbyStop { .init(name: name, x: 0, y: 0, walk: 1, lines: lines.map { .init(leave: 0, times: [$0]) }) }
-    let owl = arrival("NOWL", 83, scheduled: true), soon = arrival("91", 50, scheduled: true)
-    func lines(_ stops: [PhoneStop]) -> [[String]] { stops.map { $0.rows.map(\.key.line) } }
-    #expect(lines(phoneStops([stop("A", []), stop("B", [arrival("22", 12)])], planned: [[owl, soon], []], fresh: try fresh())) == [["91"], ["22"]])
-    // With nothing sooner they are all there is.
-    #expect(lines(phoneStops([stop("A", [])], planned: [[owl]], fresh: try fresh())) == [["NOWL"]])
-    // A live line whose next one is far off, or that has no prediction, stays.
-    #expect(lines(phoneStops([stop("A", [arrival("22", 12), arrival("7", 75)])], planned: [], fresh: try fresh())) == [["7", "22"]])
-  }
-
   @Test func aScheduledTimeIsAClockNeverMinutes() throws {
     let rows = phoneRows([arrival("7", 19)], planned: [arrival("7", 34, scheduled: true)], fresh: try fresh())
     #expect(rows.first?.note == "\(clockTime(now + 34 * 60)) scheduled")

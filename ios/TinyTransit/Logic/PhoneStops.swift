@@ -276,11 +276,10 @@ func unlisted(_ stops: [CityPlanner.NearbyStop], planned: [[CityPlanner.Arrival]
 }
 
 /// `planned` has a list for each stop, in the same order, and `live` what is coming there on its `unlisted` ways.
-/// `walks` has the rider's to each, for a list around another place. While something leaves within the hour, what is only
-/// in the timetable for later is left out: late at night it would push the next buses out of view.
+/// `walks` has the rider's to each, for a list around another place.
 func phoneStops(_ stops: [CityPlanner.NearbyStop], planned: [[CityPlanner.Arrival]], live: [[CityPlanner.Arrival]] = [], leaves: [PhoneRow.Leave] = [], walks: [Int?]? = nil, fresh: PhoneFresh) -> [PhoneStop] {
   var shown = Set(stops.flatMap { $0.lines.flatMap(\.times) }.map(wayID))
-  let all = stops.enumerated().map { i, stop in
+  return stops.enumerated().map { i, stop in
     let here = planned.indices.contains(i) ? planned[i] : []
     let more = live.indices.contains(i) ? live[i] : []
     let rows = phoneRows(stop.lines.flatMap(\.times) + more, planned: here, fresh: fresh, elsewhere: shown, limit: 2)
@@ -288,9 +287,6 @@ func phoneStops(_ stops: [CityPlanner.NearbyStop], planned: [[CityPlanner.Arriva
     // Only for times that are still shown, and for the walk to this stop.
     return PhoneStop(stop: stop, rows: rows, walk: walks.map { $0.indices.contains(i) ? $0[i] : nil } ?? stop.walk, leaves: leaves.filter { ($0.arrival.scheduled == true || fresh.isFresh($0.arrival.line)) && hypot($0.stop.x - stop.x, $0.stop.y - stop.y) < 10 })
   }
-  func isSoon(_ row: PhoneRow) -> Bool { row.times.first.map { $0.at - fresh.now <= 3600 } ?? false }
-  guard all.contains(where: { $0.rows.contains(where: isSoon) }) else { return all }
-  return all.map { PhoneStop(stop: $0.stop, rows: $0.rows.filter { isSoon($0) || $0.times.first?.tone != .scheduled }, walk: $0.walk, leaves: $0.leaves) }
 }
 
 /// Reports too old to list a line take it out of the list, and its stop with it. The timetable still has Muni's buses, so
