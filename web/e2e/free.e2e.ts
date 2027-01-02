@@ -21,6 +21,10 @@ async function free(page: Page, { url = "/?home=new", pass = false, open = true,
     : r.fulfill({ status: 402, json: {} }));
   await page.route("**/api/public/sf-vehicles?buses=1", (r) => open || state.pass
     ? r.fulfill({ json: { generatedAt: now(), vehicles: state.change(vehicles), stale: { muni: false, bart: false } } }) : r.fulfill({ status: 402, json: {} }));
+  // A station can ask for train details after sign-in. Keep Vite's current Date out of the recorded morning.
+  await page.route("**/api/bart-trains", (r) => r.fulfill({
+    headers: { date: new Date(now() * 1000).toUTCString() }, json: { generatedAt: now(), time: now(), known: true, trains: {}, cancelled: [] },
+  }));
   await page.route("**/api/public/service", (r) => r.fulfill({ json: {
     generatedAt: now(), notices: { muni: { time: now(), known: true, items: [] }, bart: { time: now(), known: true, items: [] } },
     elevators: { time: now(), known: true, text: "", stations: [] }, trips: {},
