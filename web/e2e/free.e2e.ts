@@ -255,6 +255,8 @@ test("notices are free, without saying when a vehicle was due, and nothing that 
   await expect(page.locator(".h-panel")).toContainText("7 Haight on detour");
   await expect(page.locator(".h-panel")).not.toContainText(/cancell?ed/i);
   await noTimes(page);
+  // Without a notice of its own, a line with a trip called off isn't said to be clear, and the others are.
+  await expect(page.getByRole("button", { name: /Service & accessibility/ })).toContainText("1 active notice");
   await page.getByRole("button", { name: /Service & accessibility/ }).click();
   await expect(page.locator(".h-panel")).toContainText("7 Haight on detour");
   await expect(page.locator(".h-panel")).not.toContainText(/cancell?ed|\d:\d\d/i);
@@ -267,6 +269,41 @@ test("notices are free, without saying when a vehicle was due, and nothing that 
   await expect(page.getByRole("button", { name: /Service spacing|Next stop/ })).toHaveCount(0);
   await noTimes(page);
   expect(state.asked.filter((p) => /bart-trains|muni-spacing/.test(p))).toEqual([]);
+});
+
+test("a line isn't called clear while the free map keeps something back", async ({ page }) => {
+  await free(page);
+  const now = recording.recordedAt + 5, run = { tripId: "x", serviceDay: "20261231", line: "7", direction: 0 };
+  const clear = { time: now, known: true, items: [] };
+  const button = page.getByRole("button", { name: /Service & accessibility/ });
+  for (const [trips, says] of [[{ known: true, cancelled: [{ ...run, stops: { "Haight St & Pierce St": now + 600 } }] }, "Notices unavailable"],
+    [{ known: false }, "Notices unavailable"], [{ known: true, cancelled: [{ ...run, line: "22" }] }, "No active notices"]] as const) {
+    await page.unroute("**/api/public/service");
+    await page.route("**/api/public/service", (r) => r.fulfill({ json: { generatedAt: now, notices: { muni: clear, bart: clear }, elevators: { time: now, known: true, text: "", stations: [] }, trips } }));
+    await page.goto("/?home=new");
+    await row(page, "Haight St & Pierce St").click();
+    await expect(button).toContainText(says);
+    await expect(page.locator(".h-panel")).not.toContainText(/cancell?ed/i);
+    await page.goBack();
+  }
+});
+
+test("a try for the real location that fails leaves the chosen point", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.geolocation, "watchPosition", { value: (_: unknown, fail: (e: object) => void) => { setTimeout(() => fail({ code: 3 }), 50); return 1; } });
+  });
+  await free(page);
+  await row(page, "Use my location").click();
+  await page.getByRole("button", { name: "Allow while using" }).click();
+  await expect(title(page)).toHaveText("Location unavailable");
+  await page.getByRole("button", { name: "Choose a point on the map" }).click();
+  await page.getByRole("button", { name: "Use this point" }).click();
+  await expect(page.locator(".h-panel")).toContainText("Near you");
+  await page.locator("#h-locate").click();
+  await page.getByRole("button", { name: "Allow while using" }).click();
+  await expect(title(page)).toHaveText("Location unavailable");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.locator(".h-panel")).toContainText("Near you");
 });
 
 test("planning and commutes lead to the offer", async ({ page }) => {
@@ -408,6 +445,29 @@ for (const [name, width, height] of [["phone", 390, 844], ["narrow", 320, 690], 
     await check();
   });
 }
+
+test("the free map leaves a saved trip as it was", async ({ page }) => {
+  const trip = JSON.parse(readFileSync(new URL("./active-trip.json", import.meta.url), "utf8"));
+  // It has begun, and without a bus it needs no timetable, so any answer could work it out again.
+  const [walk, , last, train] = trip.trip.legs;
+  const legs = [{ ...walk, to: last.to, path: [walk.path[0], last.path.at(-1)] }, train];
+  const kept = JSON.stringify({ ...trip, trip: { ...trip.trip, legs } }, (key, value) => ["startAt", "endAt", "at"].includes(key) ? value - 300 : value);
+  await page.addInitScript((value) => {
+    if (!sessionStorage.seen) localStorage.setItem("tiny-transit:active-trip", value);
+    sessionStorage.seen = "1";
+  }, kept);
+  await page.context().grantPermissions(["geolocation"]);
+  await page.context().setGeolocation({ latitude: 37.7715, longitude: -122.434 });
+  // Days after it, the trip would be over.
+  await page.clock.install({ time: (recording.recordedAt + 5) * 1000 });
+  await free(page);
+  // Once more with what the notices say already there.
+  const answer = page.waitForResponse("**/api/public/service");
+  await page.clock.runFor(61_000);
+  await answer;
+  await expect(page.locator(".h-panel")).toContainText("Near you");
+  expect(await page.evaluate(() => localStorage.getItem("tiny-transit:active-trip"))).toBe(kept);
+});
 
 test("a trip from before the subscription ended stays out of the free map", async ({ page }) => {
   const trip = readFileSync(new URL("./active-trip.json", import.meta.url), "utf8");
