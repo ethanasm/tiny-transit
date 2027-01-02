@@ -195,9 +195,11 @@ async function watch(request: Request, links: Links, data: RideData, now: number
   // The line is checked too, as the vehicle could be seen on the trip with another.
   // And with no predictions, nobody can say that it hasn't been at the stop, so it is no longer shown.
   const vehicle = !due && sighting.vehicle?.line === found.line ? sighting.vehicle : null;
+  // A BART train has times before the map draws it, on its way into the city.
+  const coming = !vehicle && !due && found.vehicle.startsWith("bart:") && sighting.calls?.some((c) => c.name === found.stop);
   // It may have been ended while the agencies were asked.
   if (!(await links.find(hash, now))) return gone();
-  return json({ generatedAt: now, expiresAt: found.expiresAt, state: vehicle ? "live" : "unavailable", line: found.line, stop: found.stop, stale: sighting.stale, vehicle, way: vehicle && headway(found, sighting) });
+  return json({ generatedAt: now, expiresAt: found.expiresAt, state: vehicle ? "live" : coming ? "coming" : "unavailable", line: found.line, stop: found.stop, stale: sighting.stale, vehicle, way: vehicle && headway(found, sighting) });
 }
 
 /** Needs no subscription: it may have run out since, and the key is known only to whoever made the link. */

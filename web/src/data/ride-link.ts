@@ -49,8 +49,8 @@ export interface Watched {
 }
 
 /**
- * What to show someone with a link. `waiting`: nothing is known yet. `live` and `unavailable` are the server's word,
- * the second when the vehicle can't be told to be on that trip. `offline`: this browser can't reach the server.
+ * What to show someone with a link. `waiting`: nothing is known yet. `live`, `coming` and `unavailable` are the
+ * server's word: `coming` for a BART train that isn't on the map yet, and `unavailable` when the vehicle can't be told to be on that trip. `offline`: this browser can't reach the server.
  * `known` is then the last that it heard, without the vehicle once that is too old to show. `ended`: for good, and
  * the same for a link that never was. `why` is there if the server said that the vehicle has come, or the time is up.
  */
@@ -58,7 +58,7 @@ export type Watching =
   | { state: "waiting" }
   | { state: "ended"; why?: "arrived" | "expired" }
   | { state: "live"; known: Known & { vehicle: Watched } }
-  | { state: "unavailable"; known: Known }
+  | { state: "coming" | "unavailable"; known: Known }
   | { state: "offline"; known?: Known };
 
 export interface Known {
@@ -208,7 +208,10 @@ export async function look(link: string, before: Watching): Promise<Watching> {
     const res = await fetch(PATH, { headers: { "ride-token": link }, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT) });
     // 400 is for what can't be a link, and 404 for when sharing is switched off.
     if ([400, 404].includes(res.status)) return { state: "ended" };
-    if (res.status === 410) return { state: "ended", ...((await res.json().catch(() => null))?.error === "arrived" && { why: "arrived" }) };
+    if (res.status === 410) {
+      if ((await res.json().catch(() => null))?.error === "arrived") return { state: "ended", why: "arrived" };
+      return "known" in before && before.known && seconds() >= before.known.until ? { state: "ended", why: "expired" } : { state: "ended" };
+    }
     if (!res.ok) throw new Error(`ride: HTTP ${res.status}`);
     const { state, line, stop, stale, expiresAt, generatedAt, vehicle, way } = await res.json();
     const now = seconds(), slow = now - asked > PROMPT;
@@ -216,7 +219,7 @@ export async function look(link: string, before: Watching): Promise<Watching> {
     const until = (slow ? now : asked) + expiresAt - generatedAt;
     if (!Number.isFinite(until)) throw new Error("ride: no end");
     const known = { line, stop, stale, heard: asked, until };
-    const seen: Watching = state === "live" && vehicle ? { state, known: { ...known, vehicle: { ...vehicle, time: vehicle.time + asked - generatedAt }, ...(way && { way }) } } : { state: "unavailable", known };
+    const seen: Watching = state === "live" && vehicle ? { state, known: { ...known, vehicle: { ...vehicle, time: vehicle.time + asked - generatedAt }, ...(way && { way }) } } : { state: state === "coming" ? state : "unavailable", known };
     return slow || now >= until ? offline(seen, now) : seen;
   } catch {
     return offline(before, seconds());
@@ -236,7 +239,11 @@ export function watchRide(link: string, show: (watching: Watching) => void, page
     clearTimeout(timer);
     if (stopped || page.hidden) return;
     // What was live before a long rest isn't any more, and the answer can take a while.
-    if ("known" in last && last.known && seconds() - last.known.heard > 3 * EVERY) tell(offline(last, seconds()));
+    // Told only if it changes something, or it would look like the answer.
+    if ("known" in last && last.known && seconds() - last.known.heard > 3 * EVERY) {
+      const now = offline(last, seconds());
+      if (JSON.stringify(now) !== JSON.stringify(last)) tell(now);
+    }
     if (looking || stopped) return;
     looking = true;
     const asked = seconds(), seen = await look(link, last);

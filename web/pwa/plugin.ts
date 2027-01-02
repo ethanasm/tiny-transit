@@ -18,7 +18,7 @@ const isDemo = (path: string) => path.startsWith("demo/") || path.startsWith("fr
 /** Parts of the new home, which nobody gets without asking for it. Goes once everyone has that home. */
 const isUnreleased = (name: string) => /^assets\/(home|city-timetable|hanken-grotesk-wide)-/.test(name);
 /** The page that a shared ride's link opens. It is for people without the app, and needs the network anyway. */
-const isRide = (name: string) => name === "r.html" || /^assets\/(ride|(day|dusk)(-tall)?)-/.test(name);
+const isRide = (name: string) => name === "r.html" || /^assets\/(ride-page|(day|dusk)(-tall)?)-/.test(name);
 const isShellPublicFile = (path: string) =>
   !isDemo(path) && !NOT_FOR_RIDERS.includes(path) && !path.endsWith(".html") &&
   !isCity(path) && (!isLidar(path) || SHELL_MAP_FILES.includes(path.slice("lidar/".length)));

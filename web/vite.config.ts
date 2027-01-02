@@ -11,6 +11,6 @@ export default defineConfig({
   build: {
     outDir: "dist", emptyOutDir: true,
     // The map, and the page that a shared ride's link opens.
-    rolldownOptions: { input: { index: `${import.meta.dirname}/index.html`, ride: `${import.meta.dirname}/r.html` } },
+    rolldownOptions: { input: { index: `${import.meta.dirname}/index.html`, "ride-page": `${import.meta.dirname}/r.html` } },
   },
 });

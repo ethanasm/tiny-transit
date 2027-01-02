@@ -28,6 +28,13 @@ describe("a shared ride's page", () => {
     expect(text(body)).toMatch(/^Muni 22 To 16th St &amp; Mission St Sharing to 16th St &amp; Mission St/);
   });
 
+  it("waits for a train that isn't on the map yet", () => {
+    const { title, body } = rideView({ state: "coming", known: { ...known, vehicle: undefined } }, T);
+    expect(title).toBe("On the way");
+    expect(text(body)).toMatch(/^Sharing to 16th St &amp; Mission St This train isn’t on the map yet\. .* Ends on arrival or by \d+:\d\d/);
+    expect(body).not.toContain("<button");
+  });
+
   it("gives away nothing of the trip once updates pause or it is over", () => {
     const paused = { ...known, vehicle: undefined };
     for (const [seen, title, words] of [

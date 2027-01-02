@@ -8,6 +8,7 @@ import { shortSign } from "../ui/departures";
 
 const clock = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
 const ago = (seconds: number) => seconds < 60 ? `${Math.max(0, Math.floor(seconds))}s ago` : `${Math.floor(seconds / 60)} min ago`;
+const ends = (until: number) => `Ends on arrival or by ${clock.format(until * 1000)}.`;
 const OVER = "<p>This ride is no longer being shared.</p>";
 
 /** As on the home's map (`badgeOf` in home/map.ts), which is too much to load for one badge. */
@@ -22,6 +23,11 @@ export function rideView(seen: Watching, now: number, checking = false): { title
   if (seen.state === "waiting") return { title: "Finding this ride…", body: "" };
   // Who ended it, and whether it got there, isn't known later: nothing is kept of a ride that is over.
   if (seen.state === "ended") return { title: seen.why === "arrived" ? "Ride complete" : seen.why === "expired" ? "Link expired" : "Link ended", body: OVER };
+  if (seen.state === "coming") {
+    return { title: "On the way", body: `<div class="ends"><span>Sharing to ${esc(seen.known.stop)}</span></div>
+      <p>This train isn’t on the map yet. Its position will show here once it is.</p>
+      <p>${ends(seen.known.until)}</p>` };
+  }
   if (seen.state !== "live") {
     return {
       title: seen.state === "offline" ? "Tracking offline" : "Trip match lost",
@@ -39,6 +45,6 @@ export function rideView(seen: Watching, now: number, checking = false): { title
       ${way ? `<div class="trace" aria-hidden="true"><i style="left:${Math.round(way.done * 1000) / 10}%"></i></div>
       <div class="ends"><span><span class="unseen">From </span>${esc(way.from)}</span><span><span class="unseen">to </span>${esc(stop)}</span></div>` : `<div class="ends"><span>Sharing to ${esc(stop)}</span></div>`}
       <p>${bart ? "Estimated" : "Vehicle"} position · ${ago(now - vehicle.time)}</p>
-      <p>Ends on arrival or by ${clock.format(until * 1000)}.</p>`,
+      <p>${ends(until)}</p>`,
   };
 }

@@ -561,6 +561,20 @@ describe("buses and BART", () => {
   });
 });
 
+describe("a BART train that the map doesn't draw yet", () => {
+  it("is on its way, and not lost", async () => {
+    now = decodeFeed(BART).timestamp + 5;
+    const { upcoming } = await poller.sfVehicles(now);
+    const train = upcoming!.find((v) => v.id.startsWith("bart:") && Object.values(v.stops ?? {}).every((at) => at > now + 60))!;
+    const { link } = await made({ vehicle: train.id, line: train.line, stop: Object.keys(train.stops!)[0] });
+    expect(await seen(link)).toMatchObject({ state: "coming", vehicle: null, way: null });
+    // Too old to say so.
+    down = true;
+    now += 1800;
+    expect(await seen(link)).toMatchObject({ state: "unavailable" });
+  });
+});
+
 describe("BART's last stop in the city", () => {
   it("ends the link, though the train is still drawn on its way out", async () => {
     // The recording's own time.
