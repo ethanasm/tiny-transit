@@ -9,10 +9,10 @@ struct ContentView: View {
   @State private var allSF: Bool
   @State private var city = CityMapState()
   @State private var journey = CityJourney()
+  @State private var desk: PhoneDesk
   @State private var showMenu = false
   @State private var showAccount = false
   @State private var showCredits = false
-  @State private var showOffer = false
   /// The height Market Street's sheet has settled at; 0 beside the map.
   @State private var sheetHeight = 0.0
   @State private var noteHeight = 0.0
@@ -25,6 +25,7 @@ struct ContentView: View {
   init(model: AppModel) {
     self.model = model
     _allSF = State(initialValue: model.opensAllSF)
+    _desk = State(initialValue: PhoneDesk(access: model.access))
   }
 
   var body: some View {
@@ -50,16 +51,16 @@ struct ContentView: View {
         } else if allSF || model.guest {
           AllSFView(state: city, journey: journey, screen: screen, safe: safe, store: model.store, fixture: model.fixture, night: night,
                     hiddenAgencies: model.hiddenAgencies, activities: model.activities, book: book, layout: layout,
-                    recents: model.recents, billing: model.access.billing, go: goCity, menu: { showMenu = true },
+                    recents: model.recents, desk: desk, clearRecents: model.clearRecents, billing: model.access.billing, go: goCity, menu: { showMenu = true },
                     account: { showAccount = true }, credits: { showCredits = true }, showServices: showServices,
-                    guest: model.guest, offer: { showOffer = true }, closed: { model.freeMapClosed = true })
+                    guest: model.guest, closed: { model.freeMapClosed = true })
         } else {
           marketStreet(SheetFrame(screen: screen, safe: safe, layout: layout, notes: noteHeight), night: night)
         }
       }
       .ignoresSafeArea()
       .modifier(Modals(model: model, journey: journey, allSF: $allSF, lighting: $lighting, showMenu: $showMenu,
-                       showAccount: $showAccount, showCredits: $showCredits, showOffer: $showOffer, searchView: searchView, searchClosed: searchClosed))
+                       showAccount: $showAccount, showCredits: $showCredits, searchView: searchView, searchClosed: searchClosed))
     }
     .ignoresSafeArea(.keyboard)
     .alert("Live Activity unavailable", isPresented: Binding(
@@ -278,7 +279,6 @@ private struct Modals: ViewModifier {
   @Binding var showMenu: Bool
   @Binding var showAccount: Bool
   @Binding var showCredits: Bool
-  @Binding var showOffer: Bool
   let searchView: (PickerStep) -> SearchView
   let searchClosed: () -> Void
   @State private var thanks: Thanks?
@@ -295,10 +295,6 @@ private struct Modals: ViewModifier {
       }
       .sheet(isPresented: $showAccount) { NavigationStack { AccountView(access: model.access, model: model, closes: true) } }
       .sheet(isPresented: $showCredits) { CreditsSheet() }
-      .sheet(isPresented: $showOffer) {
-        // A payment that failed is there to fix. Nobody should buy a second subscription over it.
-        if model.access.failing == nil { PlansView(access: model.access) } else { NavigationStack { AccountView(access: model.access, closes: true) } }
-      }
       .sheet(item: $thanks, onDismiss: { model.access.thanks = nil }) { ThanksView(access: model.access, offersSignIn: !model.access.signedIn, thanks: $0) }
       .task(id: model.access.thanks) {
         // The paywall's own sheet has to be gone first, or this one is dropped.

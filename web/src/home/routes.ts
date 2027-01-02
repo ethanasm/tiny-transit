@@ -152,27 +152,6 @@ export function middleOf(path: Path): Point {
   return { x: path[0]![0], y: path[0]![1] };
 }
 
-/** Lines in the order that they get a place on the map. */
-const ORDER = ["N", "F", "Yellow", "Caltrain", "T", "L", "M", "J", "K"];
-
-/**
- * At the scale of the whole city there is only room for one vehicle of each line. It stays the same one for as long as
- * it can, and the most different lines come first. `at` is where each is on the screen.
- */
-export function pickVehicles<V extends { id: string; line: string; at: Point }>(vehicles: readonly V[], held: ReadonlySet<string>,
-  taken: readonly Point[], fits: (p: Point) => boolean, apart = 44): V[] {
-  const placed = [...taken], out: V[] = [];
-  const room = (p: Point) => Math.min(Infinity, ...placed.map((q) => Math.hypot(p.x - q.x, p.y - q.y)));
-  for (const line of ORDER) {
-    const own = vehicles.filter((v) => v.line === line && fits(v.at)).map((v) => ({ v, room: room(v.at) })).filter((o) => o.room >= apart);
-    const best = own.find((o) => held.has(o.v.id)) ?? own.sort((a, b) => b.room - a.room || (a.v.id < b.v.id ? -1 : 1))[0];
-    if (!best) continue;
-    placed.push(best.v.at);
-    out.push(best.v);
-  }
-  return out;
-}
-
 /** Stops far enough apart to tell them from each other. */
 export function spaced<P extends Point>(points: readonly P[], apart: number): P[] {
   const out: P[] = [];
@@ -193,9 +172,4 @@ export function arrowsAlong(path: Path, every: number, clear: number): (Point & 
     left = Math.max(0, left - length);
   }
   return out;
-}
-
-/** Where tracks share Market Street they are drawn side by side. `by` is in the map's units. */
-export function beside(path: Path, by: number): Path {
-  return path.map(([x, y]) => x > 803 && x < 1020 && Math.abs(y - (-0.746 * x + 1136)) < 28 ? [x + 0.6 * by, y + 0.8 * by] : [x, y]);
 }

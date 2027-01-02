@@ -13,6 +13,9 @@ struct AllSFView: View {
   let book: BookLayout?
   let layout: ChromeLayout
   let recents: [SearchPlace]
+  /// The new home's account and offer.
+  let desk: PhoneDesk
+  let clearRecents: () -> Void
   let billing: Bool
   /// To a recent place from where the rider is.
   let go: (SearchPlace) -> Void
@@ -23,7 +26,6 @@ struct AllSFView: View {
   let showServices: (CityRail.Stop, CityRail) -> Void
   /// Someone without a subscription has the free map: lines and positions, no times. See PhoneFree.swift.
   let guest: Bool
-  let offer: () -> Void
   /// The server has no free map.
   let closed: () -> Void
   @State private var stations: [CityRail.Station] = []
@@ -114,6 +116,7 @@ struct AllSFView: View {
   @State private var finder = PhoneFinder([])
   /// Every stop on the map by its name, as looking one up in the rail data works all of them out again.
   @State private var platforms: [String: [CityRail.Stop]] = [:]
+  @AccessibilityFocusState private var onAccount: Bool
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
   @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
   @State private var leftAt: Date?
@@ -306,10 +309,15 @@ struct AllSFView: View {
       // Often enough for the age of a vehicle's last report.
       TimelineView(.periodic(from: .now, by: 5)) { _ in
         ZStack(alignment: .topLeading) {
-          if phone, guest { freeSheets } else if phone { phoneSheets.modifier(Shown(shown: phoneShown)) }
+          if phone, guest {
+            freeSheets.modifier(Shown(shown: desk.page == nil))
+          } else if phone {
+            phoneSheets.modifier(Shown(shown: phoneShown && desk.page == nil))
+          }
           if !phoneShown { sheet }
         }
       }
+      if phone { phoneAccount }
     }
     .frame(width: screen.width, height: screen.height)
     .onChange(of: mapSize, initial: true) { _, size in
@@ -477,7 +485,7 @@ struct AllSFView: View {
       TimelineView(.periodic(from: .now, by: 15)) { _ in
         CityMapView(state: state, rail: rail, bus: bus, styles: styles, night: night, safe: mapSafe,
                     vehicles: mapVehicles,
-                    hiddenAgencies: hiddenAgencies, followers: guest ? nil : lineDetails,
+                    hiddenAgencies: hiddenAgencies, followers: lineDetails,
                     now: store.serverNow, tileHost: CityTiles.host(fixture: fixture),
                     location: rider, trip: journey.displayedTrip,
                     openMap: openMap, uncovered: uncovered, controls: controls, stationBrowsing: journey.pair == nil,
@@ -506,7 +514,8 @@ struct AllSFView: View {
   @ViewBuilder private var overMap: some View {
     let right = screen.width - safe.trailing - MapControls.margin
     if phoneShown {
-      PhoneSearchBar(edge: phoneLayout.edge, billing: billing, search: { if guest { openFree(.search, from: "map") } else { searching = true } }, account: account)
+      PhoneSearchBar(edge: phoneLayout.edge, billing: billing, search: { if guest { openFree(.search, from: "map") } else { searching = true } },
+                     account: desk.openAccount, onAccount: $onAccount)
         .frame(width: phoneLayout.searchWidth).offset(x: mapStart, y: phoneLayout.top)
       PhoneControls(size: phoneLayout.control, hidden: hiddenAgencies, menu: menu, locate: locatePhone, zoom: phoneZooms ? zoomButtons : nil)
         .offset(x: mapStart + phoneControls.minX, y: phoneControls.minY)
@@ -844,9 +853,19 @@ struct AllSFView: View {
       service: summary(rows), way: way, showHidden: hiddenAgencies.isEmpty ? nil : { showServices(stop, rail) })
   }
 
+  private var phoneAccount: some View {
+    PhoneAccount(desk: desk, layout: phoneLayout, safe: safe, clearRecents: clearRecents, menu: menu, notices: { showNotices = true }, credits: credits, left: { onAccount = true })
+      // A stop or a vehicle that the rider pressed on the map, or found.
+      .onChange(of: flow.screen) { _, _ in desk.close(forMap: true) }
+      .onChange(of: flow.stop) { _, _ in desk.close(forMap: true) }
+      .onChange(of: free.page) { _, _ in desk.close(forMap: true) }
+      .onChange(of: phoneShown) { _, shown in if !shown { desk.close(forMap: true) } }
+      .task { if AppConfig.phoneOffer { desk.openOffer() } }
+  }
+
   private var phoneSheets: some View {
     PhoneSheets(
-      flow: flow, layout: phoneLayout, safe: safe, home: phoneHomeContent, stop: phoneStopContent,
+      flow: flow, covered: desk.page != nil, layout: phoneLayout, safe: safe, home: phoneHomeContent, stop: phoneStopContent,
       others: phoneLayout.form == .phone ? [] : Array(homeStops.filter { platform($0) != flow.stop }.prefix(4)), badge: phoneBadge,
       expanded: $phoneExpanded, settled: { phoneHeight = $0 }, locate: { journey.location.request(center: false) },
       openStop: { openPhone($0, from: $1) }, openHomeRow: { openPhone($0, row: $1, from: PhoneOrigin.row($0, $1)) },
@@ -1094,7 +1113,11 @@ struct AllSFView: View {
 
   /// At a stop, those that have yet to reach it: the next of each row with the whole city in view.
   private func freeVehicles(_ shown: [CitySnapshot.Vehicle]) -> [CitySnapshot.Vehicle] {
-    if case .vehicle(_, let id) = free.page { return shown.filter { $0.key == id } }
+    if case .vehicle(_, let id) = free.page {
+      // With those before and behind it on its line, as on today's map.
+      let near = Set((lineDetails?.ids ?? []) + (lineDetails?.ahead ?? []))
+      return shown.filter { $0.key == id || near.contains($0.key) }
+    }
     guard free.stop != nil else { return shown }
     let ids = Set(freeShown.flatMap { freeComing[$0.key.way] ?? [] })
     return shown.filter { ids.contains($0.key) }
@@ -1184,7 +1207,7 @@ struct AllSFView: View {
       guard !freeFar else { return }
       freeHere = point
       freeHome()
-    case .offer: offer()
+    case .offer: desk.openOffer()
     case .notices: showNotices = true
     case .credits: credits()
     }

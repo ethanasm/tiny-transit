@@ -29,6 +29,8 @@ export interface TrackedTrip {
   badges: Badges;
   /** When the phone last sent it. */
   at: number;
+  /** When the phone first sent it, which the longest time counts from. */
+  since?: number;
   /** New each time that the phone sends it. */
   revision: string;
   expiresAt: number;
@@ -40,7 +42,8 @@ export interface TrackedTrip {
   giveUp?: number;
 }
 
-export type Tracked = "ok" | "too many" | "full";
+/** When it ends, or why it isn't followed. */
+export type Tracked = number | "too many" | "full";
 export interface TripData {
   trackTrip: (trip: TrackedTrip) => Promise<Tracked>;
   /** By the hash of its key. */
@@ -116,7 +119,7 @@ async function route(request: Request, env: BillingEnv, data: TripData, deps: Bi
   const expiresAt = Math.min(now + TRIP_SECONDS, who.until);
   const kept = await data.trackTrip({ ...asked, key, maker: await makerOf(accounts.secret, who.id), at: now, revision: crypto.randomUUID(), expiresAt, sent: 0 });
   if (kept === "too many") return json({ error: "too many trips" }, 429);
-  return kept === "full" ? json({ error: "trip updates unavailable" }, 503) : json({ expiresAt });
+  return kept === "full" ? json({ error: "trip updates unavailable" }, 503) : json({ expiresAt: kept });
 }
 
 const makerOf = (secret: string, id: string) => mac(secret, "trip updates", id);
@@ -223,8 +226,9 @@ export class TripPushes {
       return "full";
     }
     if (!before && all === MOST * WARN_AT) log(JSON.stringify({ event: "limit.warning", ...usage, threshold: WARN_AT * 100 }));
-    store.put({ ...trip, sent: before?.sent ?? 0 });
-    return "ok";
+    const since = before?.since ?? trip.at, expiresAt = Math.min(trip.expiresAt, since + TRIP_SECONDS);
+    store.put({ ...trip, since, expiresAt, sent: before?.sent ?? 0 });
+    return expiresAt;
   }
 
   drop(key: string): void {

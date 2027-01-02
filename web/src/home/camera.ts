@@ -4,7 +4,10 @@ import type { Pt } from "../map/view";
 
 /** The middle of the city in the art. */
 const MIDDLE: Pt = { x: 724, y: 540 };
-const CLOSEST = 5;
+/** As far in as today's map goes, in CSS px for each unit of the art. */
+const CLOSEST = 64;
+/** A trip is shown no closer than this many times the whole city. */
+const FRAMED = 5;
 
 export interface Spot { zoom: number; x: number; y: number }
 
@@ -28,8 +31,11 @@ export class HomeCamera {
   /** The middle of what the list leaves to the map, on the screen. */
   get middle(): Pt { return this.fit.middle; }
 
+  /** Zoomed in, things stay the size that the rider made them. */
   resize(width: number, height: number, beside: boolean) {
+    const { scale } = this, close = this.zoom > 1 && scale > 0;
     [this.width, this.height, this.beside] = [width, height, beside];
+    if (close && this.fit.least) this.zoom = clamp(scale / this.fit.least, 1, this.closest);
     this.bound();
   }
 
@@ -40,6 +46,7 @@ export class HomeCamera {
     const sky = Math.max(0, h - least * SF_ART.height);
     return { least, middle: { x: w / 2, y: (h + sky) / 2 } };
   }
+  private get closest() { return Math.max(1, CLOSEST / (this.fit.least || 1)); }
   get scale() { return this.fit.least * this.zoom; }
   get ox() { return this.fit.middle.x - this.x * this.scale; }
   get oy() { return this.fit.middle.y - this.y * this.scale; }
@@ -51,16 +58,21 @@ export class HomeCamera {
 
   get spot(): Spot { return { zoom: this.zoom, x: this.x, y: this.y }; }
   set spot({ zoom, x, y }: Spot) {
-    this.zoom = clamp(zoom, 1, CLOSEST);
+    this.zoom = clamp(zoom, 1, this.closest);
     [this.x, this.y] = [x, y];
     this.bound();
+  }
+  /** Back to a spot that was left at this scale, whatever size the map has now. */
+  put(spot: Spot, scale = 0) {
+    const { least } = this.fit;
+    this.spot = { ...spot, zoom: spot.zoom > 1 && scale && least ? scale / least : spot.zoom };
   }
   reset() { this.spot = { zoom: 1, ...MIDDLE }; }
 
   /** The same point of the art stays at `at`. */
   zoomBy(factor: number, at: Pt = this.fit.middle) {
     const point = this.world(at);
-    this.zoom = clamp(this.zoom * factor, 1, CLOSEST);
+    this.zoom = clamp(this.zoom * factor, 1, this.closest);
     const now = this.screen(point);
     this.pan(at.x - now.x, at.y - now.y);
   }
@@ -75,7 +87,7 @@ export class HomeCamera {
   frame(points: readonly Pt[], { top, right, bottom, left }: { top: number; right: number; bottom: number; left: number }) {
     const xs = points.map((p) => p.x), ys = points.map((p) => p.y), west = Math.min(...xs), east = Math.max(...xs), north = Math.min(...ys), south = Math.max(...ys);
     const room = { x: Math.max(40, this.width - left - right), y: Math.max(40, this.height - top - bottom) };
-    this.zoom = clamp(Math.min(room.x / Math.max(1, east - west), room.y / Math.max(1, south - north)) / this.fit.least, 1, CLOSEST);
+    this.zoom = clamp(Math.min(room.x / Math.max(1, east - west), room.y / Math.max(1, south - north)) / this.fit.least, 1, FRAMED);
     const { middle } = this.fit;
     this.spot = { zoom: this.zoom, x: (west + east) / 2 + (middle.x - left - room.x / 2) / this.scale, y: (north + south) / 2 + (middle.y - top - room.y / 2) / this.scale };
   }

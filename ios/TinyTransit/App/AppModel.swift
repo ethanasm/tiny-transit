@@ -169,7 +169,7 @@ final class AppModel {
   }
 
   private static func makeAccess() -> Access {
-    Access(api: AccountAPI(baseURL: AppConfig.baseURL), shop: AppConfig.samplePaywall != nil ? SampleShop() : RevenueCatShop())
+    Access(api: AccountAPI(baseURL: AppConfig.baseURL), shop: AppConfig.sampleShop ? SampleShop() : RevenueCatShop())
   }
 
   /// The new home is a free map for someone without a subscription, for as long as the server has one.
@@ -359,6 +359,11 @@ final class AppModel {
 
   func remember(_ used: [SearchPlace]) {
     recents = Recents.save(defaults, recents: recents, used: used)
+  }
+
+  func clearRecents() {
+    Recents.clear(defaults)
+    recents = []
   }
 
   /// Where someone has been, and is going, is not for whoever uses this iPhone next.

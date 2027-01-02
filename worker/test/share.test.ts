@@ -304,6 +304,19 @@ describe("deleting the account", () => {
     expect((await watch(other.link)).status).toBe(200);
   });
 
+  it("ends them, and those whose time is up, also once sharing is switched off", async () => {
+    await made();
+    const other = (await person("g2")).token;
+    expect((await create(N, other)).status).toBe(201);
+    env.RIDE_LINKS = undefined;
+    lines = [];
+    expect((await forget()).status).toBe(200);
+    expect(rows()).toBe(1);
+    await clearRides(env, { now: () => now + LINK_SECONDS, log: (l) => lines.push(l) });
+    expect(rows()).toBe(0);
+    expect(lines.join()).not.toContain("ride_links");
+  });
+
   it("works without the table, switched on or off", async () => {
     d1.sqlite.exec("DROP TABLE ride_links");
     expect((await forget()).status).toBe(200);

@@ -77,5 +77,11 @@ enum AppConfig {
   /// `account`, `paid` and `thanks` open what comes after it. `failed` and `failed-web` have a payment to fix.
   static var samplePaywall: String? { fixtureValue("paywall") }
 
+  /// `-shop sample` has plans to look at without the App Store, for pictures of the offer.
+  static var sampleShop: Bool { samplePaywall != nil || fixtureValue("shop") == "sample" }
+
+  /// `-desk offer` opens the new home with the offer over it, for pictures: nobody who has the map is offered it.
+  static var phoneOffer: Bool { fixtureValue("desk") == "offer" }
+
   static var fixtureStartAt: Double { fixtureValue("fixtureAt").flatMap(Double.init) ?? 0 }
 }
