@@ -3,6 +3,7 @@
 import type { Arrival, Place, Point } from "@tms/shared/city-planner";
 import { liveFetch, whenClosed } from "../data/access";
 import { type CityPlanner, cityPlanner } from "../data/city";
+import { tripSearch } from "../data/trip-search";
 import { clock, serverNow } from "../data/clock";
 import type { BusNetwork, BusRoute, Fix, Network } from "../map/sf";
 import { CityFleet, POLL_MS } from "../map/sf-fleet";
@@ -14,6 +15,7 @@ import type { Spot } from "./camera";
 import { Finder, type Stop, allStops } from "./finder";
 import { esc, icon, put } from "./html";
 import { HomeMap, NOTHING, badgeOf, titleOf } from "./map";
+import { type PlanView, isPlan, planning } from "./plan";
 import { busCalls, railHeading, routesFor } from "./routes";
 import { type Service, type Summary, countOf, summary, summaryText } from "./service";
 import { Fresh, PATIENCE, type ListedStop, type Row, type Way, clockAndHalf, heading, large, listStops, note, routeDirection, rowsFor, spoken, tone, wayFor } from "./times";
@@ -27,7 +29,7 @@ const MOVED = 1;
 
 type Named = Point & { name: string };
 type RowId = Pick<Row, "key" | "line" | "mode" | "sign" | "direction">;
-type View = { is: "home" } | { is: "both"; stop: Named } | { is: "detail"; stop: Named; row: RowId };
+type View = { is: "home" } | { is: "both"; stop: Named } | { is: "detail"; stop: Named; row: RowId } | PlanView;
 /** A view as it was left, and what was pressed there, which gets the focus back. */
 interface Step { view: View; spot: Spot; scroll: [number, number]; expanded: boolean; origin: string }
 /** What the browser's history has for each view. `forgotten` is when it was last cleared of a rider's places. */
@@ -66,7 +68,7 @@ const SHELL = `
     <canvas class="h-art" aria-hidden="true"></canvas><canvas class="h-net" aria-hidden="true"></canvas><canvas class="h-lines" aria-hidden="true"></canvas>
     <div class="h-marks"></div>
     <div class="h-controls">
-      <button type="button" id="h-layers" aria-label="Map layers">${icon("layers", 23)}</button>
+      <button type="button" id="h-layers" aria-label="Map menu and layers">${icon("layers", 23)}</button>
       <button type="button" id="h-locate" aria-label="Center on my location">${icon("locate", 23)}</button>
     </div>
     <div class="h-scale">
@@ -118,6 +120,10 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   let service: Service | undefined;
   let fresh = new Fresh([], serverNow());
   let buses: BusRoute[] = [];
+  /** The page's one search for trips, which loads when it is first needed. */
+  const search = tripSearch();
+  let hasBuses = () => {}, sent = false;
+  const busesIn = new Promise<void>((done) => { hasBuses = done; });
   let finder: Finder | undefined;
   let planner: CityPlanner | undefined;
   let waiting = true;
@@ -129,6 +135,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     ({ upcoming, stale } = feed);
     answered = serverNow();
     planner?.setCancelled(feed.cancelled ?? null);
+    search.setCancelled(feed.cancelled ?? null);
     cancelled = feed.cancelled;
   };
   let cancelled: Feed["cancelled"];
@@ -169,11 +176,14 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
 
   const map = new HomeMap(find(".h-map"), network, fleet, () => fixes, serverNow, () => {});
 
+  /** Every vehicle, with the trips that haven't begun. */
+  const feed = () => [...fixes, ...(upcoming ?? []).map((t) => ({ ...t, x: 0, y: 0, angle: 0 }))] as Parameters<CityPlanner["nearby"]>[1];
+
   /** Works out the departures again. They change with the time, the feed and the place. */
   function recalculate() {
     const now = serverNow();
     fresh = new Fresh(fixes, now, answered, stale);
-    const vehicles = [...fixes, ...(upcoming ?? []).map((t) => ({ ...t, x: 0, y: 0, angle: 0 }))] as Parameters<CityPlanner["nearby"]>[1];
+    const vehicles = feed();
     // Without recent reports there is no last live bus to go on from, so the timetable has them all.
     const muni = fresh.has("N") ? vehicles : [];
     const leaves = (stop: Named) => (a: Arrival) => !endsAt(a.destination.replace(/ via .*/i, ""), stop.name);
@@ -187,7 +197,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       );
       listedAt = me;
     }
-    if (view.is === "home") return void (rows = []);
+    if (view.is === "home" || isPlan(view)) return void (rows = []);
     const { stop } = view, { arrivals } = city.board({ name: stop.name, x: stop.x, y: stop.y }, vehicles, now);
     rows = rowsFor(arrivals.filter(leaves(stop)), city.timetabled([stop], muni, now)[0]!.filter(leaves(stop)), fresh, 4);
     ways = new Map((view.is === "detail" ? [view.row, ...rows] : rows).flatMap((r): [string, Way][] => {
@@ -200,6 +210,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   /** Takes the minutes off what is listed, until the feed answers. */
   function check() {
     checking = true;
+    plans.forget();
     answered = undefined;
     fresh = new Fresh(fixes, serverNow());
     const now = serverNow(), planned = (r: Row): Row => ({ ...r, times: r.times[0]?.scheduled ? r.times.filter((a) => a.at > now) : [] });
@@ -210,7 +221,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
 
   /** The open row, which stays open when nothing more is coming. */
   const openRow = (): Row | undefined => view.is === "detail" ? rows.find((r) => r.key === (view as { row: RowId }).row.key) ?? { ...view.row, times: [] } : undefined;
-  const shownRows = () => view.is === "home" ? stops.flatMap((s) => s.rows) : view.is === "both" ? rows : [openRow()!];
+  const shownRows = () => isPlan(view) ? plans.rows() : view.is === "home" ? stops.flatMap((s) => s.rows) : view.is === "both" ? rows : [openRow()!];
 
   function status(): string {
     const list = shownRows();
@@ -277,12 +288,30 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     return `<p class="h-empty">${fresh.status([]).is === "old" ? "Live departures are unavailable right now. Search for a stop to see its timetable." : "Nothing leaves near here right now."}</p>`;
   }
 
+  const plans = planning({
+    city, act, now: serverNow, go, back: () => back(), pop, update: () => update(), remember, notices: noticeButton, status,
+    async search() {
+      await busesIn;
+      if (!sent) search.setBuses(buses as Parameters<typeof search.setBuses>[0]);
+      sent = true;
+      return search;
+    },
+    vehicles: feed, stale: () => stale, me: () => me, view: () => view, before: () => steps.at(-1)?.view.is,
+    lost: () => whereabouts && whereabouts !== "finding" ? { ask: "Allow your location, or type where you are.", off: "Location is off. Type where you are.",
+      outside: "You’re outside San Francisco. Type a place in the city.", unknown: "Your location isn’t available. Type where you are." }[whereabouts] : undefined,
+    locate: () => watch(),
+    hooks: {},
+  });
+
   function render() {
     presses = new Map();
     sheet.dataset.view = view.is;
     sheet.toggleAttribute("data-expanded", view.is === "home" && expanded);
     if (view.is === "home") {
       put(panel, `<header class="h-head"><h1 tabindex="-1"><button class="h-narrow" ${act("h-size", resize)} aria-expanded="${expanded}">Nearby stops</button><span class="h-wide">Nearby stops</span></h1>${status()}</header>${stops.length ? `<div class="h-groups">${stops.map(homeRows).join("")}</div>` : nothing()}`);
+    } else if (isPlan(view)) {
+      put(panel, `<div class="h-plan">${plans.render()}</div>`);
+      plans.filled();
     } else {
       const { stop } = view, last = steps.at(-1)?.view.is, close = view.is === "both" && (last === "home" || !last);
       const leave = `<button class="h-round" ${act("h-back", back)} aria-label="${close ? "Close stop" : last === "both" ? "Back" : "Back to nearby stops"}">${icon(close ? "close" : "back")}</button>`;
@@ -298,6 +327,10 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     if (view.is === "home") {
       const [nearest] = stops;
       map.scene = { ...NOTHING, ...(me ? { me: { at: me, label: nearest ? `${nearest.name}, both directions` : "You are here" } } : {}) };
+      return;
+    }
+    if (isPlan(view)) {
+      map.scene = { ...NOTHING, ...(me ? { me: { at: me } } : {}), ...plans.picture() };
       return;
     }
     const { stop } = view, list = shownRows(), row = openRow();
@@ -323,12 +356,15 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     history.replaceState(saved(now), "");
     steps = [...steps, now];
     open(kept(next));
-    map.reveal();
+    if (map.scene.trip) map.frame();
+    else map.reveal();
     focusOn("");
     history.pushState(saved(stepNow("")), "");
   }
+  function remember() { history.replaceState(saved(stepNow("")), ""); }
   function open(next: View) {
     view = next;
+    plans.clear();
     panel.textContent = "";
     update(true);
     panel.scrollTop = sheet.scrollTop = 0;
@@ -369,6 +405,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     restore(state.home);
     startedOver();
     focusOn(state.home.now.origin);
+    void plans.refresh();
     // Going forward and back again finds it like this.
     history.replaceState(saved(stepNow(state.home.now.origin)), "");
   });
@@ -423,13 +460,17 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     dialog.append(...creditList(true));
   }
   function showLayers() {
-    pop("Map layers", `<label><input type="checkbox" id="h-rail" ${map.rail ? "checked" : ""}>Rail network</label><label><input type="checkbox" id="h-names" ${map.names ? "checked" : ""}>Place names</label>
+    pop("Map menu", `<button type="button" data-plan>${icon("route", 21)}Plan a trip</button><h3>Map layers</h3><label><input type="checkbox" id="h-rail" ${map.rail ? "checked" : ""}>Rail network</label><label><input type="checkbox" id="h-names" ${map.names ? "checked" : ""}>Place names</label>
       <button type="button" data-map="in">Zoom in</button><button type="button" data-map="out">Zoom out</button><button type="button" data-map="all">All San Francisco</button>`);
     dialog.onchange = ({ target }) => {
       const box = target as HTMLInputElement;
       if (box.id === "h-rail") map.rail = box.checked;
       if (box.id === "h-names") map.names = box.checked;
       map.queue();
+    };
+    dialog.querySelector<HTMLElement>("[data-plan]")!.onclick = () => {
+      dialog.close();
+      plans.plan("h-layers");
     };
     for (const b of dialog.querySelectorAll<HTMLElement>("[data-map]")) b.onclick = () => b.dataset.map === "all" ? whole() : zoom(b.dataset.map === "in" ? 1.5 : 1 / 1.5);
   }
@@ -472,6 +513,9 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       else showVehicle(vehicle);
     } else (presses.get(id) ?? fixed[id])?.();
   });
+  panel.addEventListener("input", (e) => plans.typing(e.target as HTMLInputElement));
+  panel.addEventListener("focusin", (e) => { if (e.target instanceof HTMLInputElement) plans.focused(e.target); });
+  panel.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && e.target instanceof HTMLInputElement) plans.enter(); });
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || document.querySelector("dialog[open]") || !steps.length) return;
     e.preventDefault();
@@ -505,10 +549,11 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     if (watching !== undefined) navigator.geolocation.clearWatch(watching);
     if (!me) found("finding");
     watching = navigator.geolocation.watchPosition(({ coords }) => {
-      const place = city.locate(coords.latitude, coords.longitude);
+      const place = city.locate(coords.latitude, coords.longitude), first = !me;
       me = place ?? undefined;
       if (!place) return found("outside");
       whereabouts = undefined;
+      if (first) void plans.refresh();
       // Every fix moves the dot. The list waits for a few steps.
       if (!listedAt || Math.hypot(place.x - listedAt.x, place.y - listedAt.y) > MOVED) return update();
       picture();
@@ -540,6 +585,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     if (own !== asks) return;
     checking = false;
     answer();
+    void plans.refresh();
     if (!document.hidden) polling = setTimeout(poll, POLL_MS);
   };
   const askService = async () => {
@@ -604,6 +650,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   finder = new Finder(allStops(network, buses), new Map(buses.map((b) => [b.line, b.name])));
   listFound();
   waiting = false;
+  hasBuses();
+  void plans.refresh();
   seen();
   const { default: timetable } = await again(() => import("@tms/shared/data/city-timetable.json"));
   city.setTimetable(timetable as unknown as Parameters<CityPlanner["setTimetable"]>[0]);
@@ -613,6 +661,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
 /** Only what says which stop or row it is, for the browser's history. */
 function kept(view: View): View {
   if (view.is === "home") return view;
+  if (isPlan(view)) return structuredClone(view);
   const { name, x, y } = view.stop, stop = { name, x, y };
   if (view.is === "both") return { is: "both", stop };
   const { key, line, mode, sign, direction } = view.row;

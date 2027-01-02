@@ -19,8 +19,10 @@ export interface Scene {
   oneWay: boolean;
   /** For each of the open stop's rows, the vehicles that its times are for, soonest first. One of each shows. */
   vehicles: { ids: string[]; label: string }[];
-  /** Where the rider is, and the stop that their dot opens. */
-  me?: { at: Point; label: string };
+  /** Where the rider is, and the stop that their dot opens, if it opens one. */
+  me?: { at: Point; label?: string };
+  /** A planned trip, whose rides are `routes`: the ways on foot, and where it starts, changes and ends. */
+  trip?: { walks: Path[]; ends: (Point & { name: string })[] };
 }
 export const NOTHING: Scene = { routes: [], oneWay: false, vehicles: [] };
 
@@ -69,7 +71,8 @@ export class HomeMap {
     this.camera.resize(clientWidth, clientHeight, this.beside);
     const dpr = Math.min(devicePixelRatio, 3);
     for (const c of this.canvases) [c.width, c.height] = [Math.round(clientWidth * dpr), Math.round(clientHeight * dpr)];
-    this.reveal();
+    if (this.scene.trip) this.frame();
+    else this.reveal();
     // A canvas is empty once its size is set, so not a frame later.
     this.draw();
   }
@@ -78,6 +81,15 @@ export class HomeMap {
   reveal() {
     const { pin } = this.scene;
     if (pin && this.camera.zoom > 1 && !this.inside(this.camera.screen(pin.at), 22)) this.camera.centre(pin.at);
+  }
+
+  /** Shows all of the planned trip, clear of the buttons over the map. */
+  frame() {
+    const { trip, routes } = this.scene;
+    if (!trip) return;
+    const points = [...trip.ends, ...[...trip.walks, ...routes.flatMap((r) => r.paths)].flat().map(([x, y]) => ({ x, y }))];
+    // The search is over the map, unless the list has a place of its own beside it.
+    this.camera.frame(points, this.beside ? { top: 70, right: 110, bottom: 70, left: 70 } : { top: this.wide ? 110 : 100, right: 76, bottom: 64, left: 44 });
   }
 
   /** What the list and the page's edges leave. */
@@ -96,7 +108,7 @@ export class HomeMap {
   }
 
   private draw() {
-    const { camera: cam, canvases: [artCanvas, net, lines] } = this, dpr = lines.width / (cam.width || 1);
+    const { camera: cam, canvases: [artCanvas, net, lines], wide } = this, dpr = lines.width / (cam.width || 1);
     if (!cam.width) return;
     const sky = Math.max(0, cam.oy);
     this.root.style.setProperty("--north", `${sky}px`);
@@ -117,9 +129,24 @@ export class HomeMap {
       return layer;
     }) as [CanvasRenderingContext2D, CanvasRenderingContext2D];
     // As one, so that lines on the same track are no stronger than one alone.
-    net.style.opacity = this.scene.pin ? "0.25" : "0.95";
+    const { trip } = this.scene;
+    net.style.opacity = this.scene.pin || trip ? "0.25" : "0.95";
     if (this.rail) this.drawNetwork(over);
+    if (trip) {
+      this.stroke(ctx, trip.walks, "#fff", wide ? 7 : 6);
+      this.stroke(ctx, trip.walks, "#193659", wide ? 3.6 : 3, [0.1, wide ? 7 : 6]);
+      ctx.setLineDash([]);
+    }
     for (const route of this.scene.routes) this.drawRoute(ctx, route);
+    for (const { x, y } of trip?.ends ?? []) {
+      ctx.beginPath();
+      ctx.arc(x, y, (wide ? 7.5 : 6.5) / cam.scale, 0, 7);
+      ctx.fillStyle = "#fff";
+      ctx.fill();
+      ctx.strokeStyle = "#101e30";
+      ctx.lineWidth = 2.5 / cam.scale;
+      ctx.stroke();
+    }
     this.place();
   }
 
@@ -204,9 +231,14 @@ export class HomeMap {
       return true;
     };
 
-    const { pin, me } = scene;
+    const { pin, me, trip } = scene;
     if (pin) button(cam.screen(pin.at), "pin", pin.label, `<i class="h-pin">${icon(pin.way, 22, 2.5)}</i>`, true);
-    else if (me) button(cam.screen(me.at), "pin", me.label, '<i class="h-me"></i>', true);
+    else if (me?.label) button(cam.screen(me.at), "pin", me.label, '<i class="h-me"></i>', true);
+    else if (me && this.inside(cam.screen(me.at), 0)) texts.push(`<span id="h-me" aria-hidden="true" ${at(cam.screen(me.at))}><i class="h-me"></i></span>`);
+    for (const end of trip?.ends ?? []) {
+      const p = cam.screen(end);
+      if (this.inside(p, 0)) taken.push([p.x - 9, p.y - 9, p.x + 9, p.y + 9]);
+    }
 
     const ms = performance.now(), now = this.now();
     const positions = this.fixes().flatMap((fix) => {
@@ -214,19 +246,21 @@ export class HomeMap {
       return p && mode && mode !== "cable" ? [{ id: fix.id, line: fix.line, mode, fix, at: cam.screen(p) }] : [];
     });
     const mark = (v: typeof positions[number], label: string, p = v.at) => button(p, `v-${v.id}`, label, marker(v.fix, v.mode));
-    if (pin) {
+    if (pin || trip) {
       // Over the line, whose stops stay in sight, or under it. The soonest may be too close to the stop's own marker.
       for (const { ids, label } of scene.vehicles) ids.some((id) => {
         const v = positions.find((q) => q.id === id);
         return v && [wide ? -19 : -16, 24].some((dy) => mark(v, label, { x: v.at.x, y: v.at.y + dy }));
       });
       const longest = (s: string) => s.length * (wide ? 4 : 3.6) + 10;
-      if (this.names) for (const end of scene.routes.flatMap((r) => r.ends)) {
+      if (this.names) names: for (const end of trip?.ends ?? scene.routes.flatMap((r) => r.ends)) {
         const { x, y } = cam.screen(end), rx = longest(end.name), west = end.x < SF_ART.width / 2;
         if (!this.inside({ x, y }, 0)) continue;
         const cx = clamp(x + (west ? 0 : wide ? 7 : -29), rx + 8, Math.max(rx + 8, cam.width - rx - 8));
-        const over = wide ? [-36, -64] : [-64, -53, -28], under = [wide ? 30 : 24];
-        for (const dy of west ? [...under, -28, ...over] : [...over, ...under]) if (text({ x: cx, y: y + dy }, end.name, "h-end", rx, 16)) break;
+        const over = trip ? [-27, -40] : wide ? [-36, -64] : [-64, -53, -28], under = [wide ? 30 : trip ? 27 : 24];
+        for (const dy of west ? [...under, -28, ...over] : [...over, ...under]) if (text({ x: cx, y: y + dy }, end.name, "h-end", rx, 16)) continue names;
+        // Beside it, where the buttons are in the way.
+        if (trip) for (const side of [-1, 1]) if (text({ x: x + side * (rx + 16), y }, end.name, "h-end", rx, 16)) break;
       }
     } else if (this.rail) {
       const trains = positions.filter((v) => v.mode !== "bus" && this.now() - v.fix.time < 600);
@@ -234,7 +268,7 @@ export class HomeMap {
       this.held = new Set(shown.map((v) => v.id));
       for (const v of cam.zoom < CLOSER ? shown : [...shown, ...trains.filter((t) => !this.held.has(t.id))]) mark(v, v.fix.destination ? `${titleOf(v.fix)} to ${shortSign(v.fix.destination)}` : titleOf(v.fix));
     }
-    if (this.names) for (const [x, y, name, kind] of wide ? pin ? WIDE_NAMES.map((n): Name => n[2] === "Sunset" ? [310, 699, n[2]] : n) : WIDE_NAMES : pin ? STOP_NAMES : HOME_NAMES) {
+    if (this.names) for (const [x, y, name, kind] of wide ? pin || trip ? WIDE_NAMES.map((n): Name => n[2] === "Sunset" ? [310, 699, n[2]] : n) : WIDE_NAMES : pin || trip ? STOP_NAMES : HOME_NAMES) {
       text(cam.screen({ x, y }), name, `h-name ${wide && kind || ""}`, name.length * (wide ? 3.96 : 3.1), 10);
     }
     put(this.marks, texts.join("") + buttons.join(""));
