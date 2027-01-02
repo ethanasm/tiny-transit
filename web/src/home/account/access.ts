@@ -48,8 +48,8 @@ const para = (text: string) => `<p>${esc(text)}</p>`;
 const breaks = (text: string) => esc(text).replace("/", "/<wbr>");
 const row = (act: Act, id: string, label: string, mark: Icon, press: () => void, sub = "") =>
   `<button class="a-row" ${act(id, press)}>${icon(mark, 21)}<span>${esc(label)}${sub && `<small>${esc(sub)}</small>`}</span>${icon("chevron", 16, 2.4)}</button>`;
-const away = (href: string, label: string, mark: Icon, sub = "") =>
-  `<a class="a-row" href="${esc(href)}" target="_blank" rel="noopener">${icon(mark, 21)}<span>${esc(label)}${sub && `<small>${esc(sub)}</small>`}</span>${icon("chevron", 16, 2.4)}</a>`;
+const away = (href: string, label: string, mark: Icon, sub = "", own = true) =>
+  `<a class="a-row" href="${esc(href)}"${own ? ' target="_blank" rel="noopener"' : ""}>${icon(mark, 21)}<span>${esc(label)}${sub && `<small>${esc(sub)}</small>`}</span>${icon("chevron", 16, 2.4)}</a>`;
 const saidBox = (said: Said | null) => said ? `<div class="a-said${said.error ? " wrong" : ""}" role="${said.error ? "alert" : "status"}">${icon(said.error ? "info" : "check", 20)}<p>${esc(said.text)}</p></div>` : "";
 
 export class Access {
@@ -423,6 +423,7 @@ export class Access {
         pro ? row(act, "h-a-manage", "Commuter Pro", member?.access ? "check" : "info", go("manage"), pro)
           : row(act, "h-a-offer", "Commuter Pro", "clock", () => this.openOffer(), "See plans or restore"),
       ].join("") : "")
+      + (member?.board ? away("/?board", "Metro Board", "phone", "", false) + away("/?board=pair", "Pair a display", "phone", "", false) : "")
       + row(act, "h-a-prefs", "Privacy & settings", "layers", go("prefs"))
       + row(act, "h-a-help", "Help & support", "info", go("help"))
       + row(act, "h-a-credits", "Credits", "info", () => this.host.credits())

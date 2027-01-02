@@ -33,6 +33,8 @@ export type Account = Offer & (
   | {
     signedIn: true; providers: Provider[]; identities: { provider: Provider; email: string | null }[];
     access: boolean; free: boolean; subscriptions: Subscription[]; trialUsed: boolean; canSubscribe: boolean;
+    /** Once Metro Board is switched on. */
+    board?: true;
   }
 );
 

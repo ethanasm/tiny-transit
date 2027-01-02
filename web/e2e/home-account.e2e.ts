@@ -287,6 +287,17 @@ test("the subscription can be managed, whoever sold it", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Cancel renewal" })).toHaveCount(0);
 });
 
+test("Metro Board's pages are in the account only once it is switched on", async ({ page }) => {
+  const state = await open(page, member);
+  await account(page);
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Board|display/ })).toHaveCount(0);
+  state.account = { ...member, board: true };
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Metro Board" })).toHaveAttribute("href", "/?board");
+  await expect(page.getByRole("link", { name: "Pair a display" })).toHaveAttribute("href", "/?board=pair");
+});
+
 test("a failed renewal is fixed and not bought again, and one that ended can be renewed", async ({ page }) => {
   const state = await open(page, { ...member, access: false, subscriptions: [{ ...yearly, paymentProblem: true, expiresAt: now - DAY }] });
   await account(page);
