@@ -25,7 +25,7 @@ import { Asking, Poll } from "./poll";
 import { rideScreen } from "./ride-screen";
 import { busCalls, railHeading, routesFor } from "./routes";
 import type { Named, Page, RowId, Screen, Screens, View } from "./screens";
-import { type Service, type Summary, changesAt, countOf, current, linesAt, summaryText } from "./service";
+import { type Service, type Summary, changesAt, countOf, current, linesAt, saidOf, summaryText } from "./service";
 import { summaryAt } from "./service-screen";
 import { Fresh, PATIENCE, type ListedStop, type Row, type Way, ago, bound, clockAndHalf, feedOf, heading, large, listStops, note, routeDirection, rowsFor, spoken, tone, wayFor } from "./times";
 import { TrainDetails } from "./trains";
@@ -266,7 +266,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   const ride = rideScreen({
     store, network, follow: city.follow, badge, ago,
     known: () => ({ vehicles: everything(), fixes, buses, checking, times: fresh, fresh: (line) => fresh.has(line), here: me, ready,
-      now: serverNow(), answers: answered !== undefined && serverNow() - answered < PATIENCE }),
+      said: (leg) => saidOf(service, leg, network, buses, serverNow()), now: serverNow(), answers: answered !== undefined && serverNow() - answered < PATIENCE }),
     act: (id, press) => act(id, press), go: (next, origin) => go(next, origin), back: () => back(), update: () => update(), leave: (next) => leave(next),
     reconnect: () => polls[0]!.start(),
     focus: (from, to) => { if (document.activeElement?.id === from) queueMicrotask(() => focusOn(to)); },
@@ -783,6 +783,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       if (!answer) return;
       service = answer;
       clock.sync(answer.generatedAt);
+      ride.heard();
       update();
     }),
   ];
