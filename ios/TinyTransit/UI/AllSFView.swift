@@ -1101,7 +1101,7 @@ struct AllSFView: View {
   private var pairDisplay: some View { NavigationStack { PairDisplayView(access: desk.access, closes: true) } }
 
   private var phoneAccount: some View {
-    PhoneAccount(desk: desk, layout: phoneLayout, safe: safe, clearRecents: clearRecents, menu: menu, notices: openNotices, credits: credits, pairing: $pairing, left: { onAccount = true })
+    PhoneAccount(desk: desk, layout: phoneLayout, safe: safe, clearRecents: clearRecents, menu: menu, notices: openNotices, credits: credits, sharing: { share.hasOpenLinks(at: store.serverNow) }, pairing: $pairing, left: { onAccount = true })
       // A stop or a vehicle that the rider pressed on the map, or found.
       .onChange(of: flow.screen) { _, _ in desk.close(forMap: true) }
       .onChange(of: flow.stop) { _, _ in desk.close(forMap: true) }

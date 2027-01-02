@@ -11,6 +11,7 @@ struct TripUpdatesTests {
     var drops: [String] = []
     var errors: [any Error] = []
     var waits = 0
+    var waited: () -> Void = {}
     var offline = false
     var now = 5_007.0
 
@@ -26,7 +27,7 @@ struct TripUpdatesTests {
           self.drops.append($0)
           if self.offline { throw URLError(.notConnectedToInternet) }
         },
-        wait: { await MainActor.run { self.waits += 1 } }, now: { self.now })
+        wait: { await MainActor.run { self.waits += 1; self.waited() } }, now: { self.now })
     }
 
     func settle() async { for _ in 0..<50 { await Task.yield() } }
@@ -140,6 +141,20 @@ struct TripUpdatesTests {
     again.follow(trip())
     await worker.settle()
     #expect(worker.puts.count == 3)
+  }
+
+  /// The Worker may have had it, so its three hours may have begun.
+  @Test(arguments: [(URLError.Code.networkConnectionLost, 1), (.notConnectedToInternet, 2)])
+  func countFromARequestWhoseAnswerWasLost(code: URLError.Code, sent: Int) async {
+    let worker = Worker(), defaults = defaults()
+    let updates = worker.updates(defaults)
+    worker.errors = [URLError(code)]
+    updates.track("a")
+    updates.received(Data([1]), for: "a")
+    worker.waited = { worker.now += 10_800 }
+    updates.follow(trip())
+    await worker.settle()
+    #expect(worker.puts.count == sent)
   }
 
   @Test func tryAgainWithoutASignalButNotAfterANo() async {

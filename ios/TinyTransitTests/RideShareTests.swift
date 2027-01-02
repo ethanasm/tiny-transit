@@ -195,6 +195,18 @@ struct RideShareTests {
     #expect(worker.ends.count == 2)
   }
 
+  @Test("knows of an open link, which the account's questions mention")
+  func openLinks() async {
+    let share = share()
+    #expect(!share.hasOpenLinks(at: Self.start))
+    await make(share)
+    #expect(share.hasOpenLinks(at: Self.start + 7199))
+    #expect(!share.hasOpenLinks(at: Self.start + 7200))
+    worker.offline = true
+    share.moved(to: nil)
+    #expect(!share.hasOpenLinks(at: Self.start))
+  }
+
   @Test("ends the links later when the rider signed out without a signal")
   func signOutOffline() async {
     let share = share()
