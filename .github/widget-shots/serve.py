@@ -44,7 +44,7 @@ class Handler(BaseHTTPRequestHandler):
         if path.endswith("/account") and mode != "locked": return self.reply(b'{"error":"not found"}', 404)
         if path.endswith("/snapshot"):
             if mode == "locked" or not self.paid(): return self.reply(b'{"error":"subscription"}', 402)
-            return self.reply(json.dumps(CORRIDOR).encode())
+            return self.reply(json.dumps(moved(CORRIDOR, int(time.time()) - int(CORRIDOR["generatedAt"]))).encode())
         if path.endswith("public/service"): return self.reply(json.dumps(SERVICE).encode())
         try:
             self.reply(urllib.request.urlopen(urllib.request.Request(BASE + path.lstrip("/"), headers={"User-Agent": "tiny-transit-ci"}), timeout=30).read())

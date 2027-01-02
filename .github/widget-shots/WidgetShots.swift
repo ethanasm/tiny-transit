@@ -64,7 +64,7 @@ final class Shots: XCTestCase {
 
   func testA1Setup() {
     start()
-    open(); shot("setup-empty"); audit("setup")
+    shot("home-first"); open(); shot("setup-empty"); audit("setup")
     let choices = app.descendants(matching: .any).matching(identifier: "widget-choice")
     say("near: " + choices.allElementsBoundByIndex.map(\.label).joined(separator: " | "))
     tap("widget-choice", "Ocean Beach"); sleep(8); shot("preview-bus")
@@ -127,7 +127,7 @@ final class Shots: XCTestCase {
   }
 
   func testA4Before() {
-    start([])
+    start(["-home", ""])
     tap("map-menu"); app.swipeUp(); sleep(1); shot("before-menu")
     say("row without the new home: \(one("map-menu-widget").exists)")
   }
