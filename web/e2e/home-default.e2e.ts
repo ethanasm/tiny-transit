@@ -24,6 +24,11 @@ test("someone who has just signed in gets it at once", async ({ page }) => {
 test("the demo and everyone who hasn't signed in get the older page", async ({ page }) => {
   await open(page, { url: "/", rows: false });
   await expect(page.locator(OLD)).toBeVisible();
+  // The account's own answer says so too.
+  await page.route("**/api/account", (r) => r.fulfill({ json: { signedIn: false } }));
+  await page.reload();
+  await expect(page.locator(OLD)).toBeVisible();
+  await expect(page.locator(NEW)).toHaveCount(0);
   await page.evaluate(signedIn);
   await page.goto("/?demo");
   await expect(page.locator(OLD)).toBeVisible();

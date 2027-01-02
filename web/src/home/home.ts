@@ -186,7 +186,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   /** What each thing on the page does, by its id. */
   let presses = new Map<string, () => void>();
 
-  const map = new HomeMap(find(".h-map"), network, fleet, () => fixes, serverNow, () => {}, pressVehicle);
+  const map = new HomeMap(find(".h-map"), network, fleet, () => fixes, serverNow, () => {}, { vehicle: pressVehicle, stop: pressStop });
 
   /** Every vehicle, with the trips that haven't begun. */
   const everything = () => [...fixes, ...(upcoming ?? []).map((t) => ({ ...t, x: 0, y: 0, angle: 0 }))] as Parameters<CityPlanner["nearby"]>[1];
@@ -656,6 +656,10 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   function pressVehicle(id: string) {
     if (!screen().pressVehicle?.(view, id, `h-v-${id}`)) showVehicle(id);
   }
+  function pressStop({ name, x, y }: Named) {
+    if (view.is === "both" && byName(view.stop) === byName({ name, x, y })) return;
+    go({ is: "both", stop: { name, x, y } }, "");
+  }
   function showVehicle(id: string) {
     const fix = fixes.find((f) => f.id === id);
     if (!fix) return;
@@ -839,6 +843,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   const data = await again(() => getJson<BusNetwork>("sf/bus.json"));
   buses = data.routes;
   fleet.addRoutes(data);
+  map.setBuses(data);
   city.setBuses(buses as Parameters<CityPlanner["setBuses"]>[0]);
   finder = new Finder(allStops(network, buses), new Map(buses.map((b) => [b.line, b.name])));
   listFound();

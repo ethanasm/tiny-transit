@@ -182,3 +182,52 @@ test("planning a trip, which gives the map another size, and going back keep the
   await expect(page.locator(".h-panel h1")).toContainText("Nearby stops");
   expect(await settled(page)).toBeCloseTo(close, 4);
 });
+
+/** Brings a point of the art to the middle of the map, at a scale. */
+async function bring(page: Page, { x, y }: { x: number; y: number }, scale: number) {
+  await expect.poll(() => page.locator(".h-map").evaluate(async (e, { x, y, scale }) => {
+    const { dataset: d, clientWidth: w, clientHeight: h } = e as HTMLElement, r = e.getBoundingClientRect(), now = Number(d.scale);
+    const at = { clientX: r.left + w / 2, clientY: r.top + h / 2, bubbles: true, cancelable: true };
+    const dx = Number(d.ox) + x * now - w / 2, dy = Number(d.oy) + y * now - h / 2, delta = Math.log(now / scale) / 0.006;
+    e.dispatchEvent(new WheelEvent("wheel", { ...at, deltaX: dx, deltaY: dy }));
+    for (let n = 0; n < 5; n++) e.dispatchEvent(new WheelEvent("wheel", { ...at, deltaY: Math.max(-50, Math.min(50, delta / 5)), ctrlKey: true }));
+    await new Promise((done) => setTimeout(done, 60));
+    return Math.hypot(dx, dy) < 3 && Math.abs(delta) < 1;
+  }, { x, y, scale }), { intervals: [0] }).toBe(true);
+}
+const names = async (page: Page) => (await page.locator(".h-stops").getAttribute("data-names") ?? "").split("|").filter(Boolean);
+const pressMiddle = async (page: Page) => {
+  const { x, y, width, height } = (await page.locator(".h-map").boundingBox())!;
+  await page.mouse.click(x + width / 2, y + height / 2);
+};
+const rail: { stops: { name: string; x: number; y: number }[] } = read("../public/sf/rail.json");
+const buses: { routes: { line: string; stops?: { name: string; x: number; y: number; variant?: unknown }[] }[] } = read("../public/sf/bus.json");
+
+for (const size of ["phone", "desktop"] as const) test(`stations have their names, and a press on one opens it (${size})`, async ({ page }) => {
+  await resize(page, size);
+  await open(page);
+  await expect.poll(async () => (await names(page)).length).toBeGreaterThan(2);
+  const station = rail.stops.find((s) => s.name === "Glen Park")!;
+  await bring(page, station, 3);
+  await expect.poll(() => names(page)).toContain("Glen Park");
+  await pressMiddle(page);
+  await expect(page.locator(".h-head h1")).toHaveText("Glen Park");
+  await page.goBack();
+  await expect(page.locator(".h-head h1")).toContainText("Nearby stops");
+  // Rail names go with the rail network.
+  await page.locator("#h-layers").click();
+  await page.locator("#h-rail").uncheck();
+  await expect.poll(() => names(page)).toEqual([]);
+});
+
+test("at street scale bus stops show, and a press on one opens it", async ({ page }) => {
+  await resize(page, "desktop");
+  await open(page);
+  // One with nothing else close by.
+  const stop = buses.routes.find((r) => r.line === "7")!.stops!.find((s) => s.name === "Haight St & Pierce St")!;
+  await bring(page, stop, 20);
+  await pressMiddle(page);
+  await expect(page.locator(".h-head h1")).toHaveText("Haight St & Pierce St");
+  // The map stays where it was, and the other stops stay in reach.
+  expect(await scale(page)).toBeGreaterThan(19);
+});
