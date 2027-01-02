@@ -17,7 +17,7 @@ const [getOn, getOff] = [[bus.from, bus.path[0], bus.startAt], [bus.to, bus.path
 async function open(page: Page, { trip = recorded as object | null, late = 0, view = "trip" }: { trip?: object | null; late?: number; view?: "trip" | "home" } = {}) {
   const feed = { up: true, late, canceled: false, told: true, skips: [] as unknown[] }, began = Date.now(), now = () => recording.recordedAt + 5 + Math.floor((Date.now() - began) / 1000);
   const since = () => now() - recording.recordedAt - 5;
-  await page.route("**/api/account", (r) => r.fulfill({ json: { signedIn: true, access: true, free: true, subscriptions: [] } }));
+  await page.route("**/api/account", (r) => r.fulfill({ json: { signedIn: true, access: true, free: true, identities: [], subscriptions: [] } }));
   await page.route("**/api/sf-vehicles?buses=1", (r) => feed.up ? r.fulfill({ headers: { date: new Date(now() * 1000).toUTCString() }, json: {
     vehicles: frame.changed.map((v: { id: string; time: number; due?: number[] }) => ({ ...v, time: v.time + since(), ...(v.id === bus.vehicleId && { due: v.due!.map((n, i) => i === 2 ? n + feed.late : n) }) })),
     upcoming: frame.upcoming.filter((v: { id: string }) => !feed.canceled || v.id !== train.vehicleId), stale: { muni: false, bart: false },
@@ -189,6 +189,74 @@ test("a rider on a bus that skips where they get off is told to ask the driver",
   feed.skips = [getOff];
   await page.reload();
   await expect(fact(page)).toContainText(/This bus skips 16th St & Mission St\s*Ask the driver for the closest stop/);
+});
+
+test("a shared skipped exit survives a second tab reloading before the bus routes arrive", async ({ page, context }) => {
+  const link = "a".repeat(22), key = "b".repeat(22), ended: string[] = [];
+  let made = 0;
+  await context.route("**/api/ride", (r) => {
+    const request = r.request();
+    if (request.method() === "POST") {
+      made++;
+      return r.fulfill({ status: 201, json: { link, key, expiresAt: recording.recordedAt + 7200 } });
+    }
+    if (request.method() === "DELETE") {
+      ended.push(request.headers()["ride-key"]!);
+      return r.fulfill({ json: { ended: true } });
+    }
+    // Sharing is enabled, but a delayed viewer update cannot confirm that the link ended.
+    return r.fulfill({ status: request.headers()["ride-token"] ? 503 : 400 });
+  });
+  const feed = await open(page, { trip: { ...recorded, step: 1, on: true } });
+  const other = await context.newPage();
+  const peer = await open(other, { trip: null });
+  await press(page, "Watch My Train");
+  await press(page, "Create ride link");
+  await expect(page.locator("#h-recipient")).toHaveAttribute("href", new RegExp("#" + link + "$"));
+  await press(page, "Close sharing");
+
+  feed.skips = peer.skips = [getOff];
+  const warning = "Ask the driver for the closest stop";
+  await page.reload();
+  await expect(fact(page)).toContainText(warning);
+  const saved = async () => JSON.parse((await kept(page))!).off;
+  const skip = expect.arrayContaining([expect.objectContaining({ riding: true, skips: bus.to })]);
+  await expect.poll(saved).toEqual(skip);
+
+  // The fresh service report names a stop by index. It cannot be resolved yet in this tab.
+  let release!: () => void;
+  const routes = new Promise<void>((resolve) => { release = resolve; });
+  await other.route(/\/sf\/bus\.json(?:\?.*)?$/, async (r) => {
+    await routes;
+    await r.continue();
+  });
+  let loaded: Promise<unknown>;
+  try {
+    await Promise.all([
+      other.waitForRequest(/\/sf\/bus\.json/),
+      other.waitForResponse("**/api/public/service"),
+      other.reload({ waitUntil: "domcontentloaded" }),
+    ]);
+    await expect(other.locator(".h-head .h-fresh")).toContainText("Live");
+    await expect(fact(other)).toContainText(warning);
+    await press(other, "Watch My Train");
+    await expect(other.locator("#h-recipient")).toHaveAttribute("href", new RegExp("#" + link + "$"));
+    await press(other, "Close sharing");
+    await expect(fact(other)).toContainText(warning);
+    await expect(fact(page)).toContainText(warning);
+    expect(await saved()).toEqual(skip);
+    loaded = other.waitForResponse(/\/sf\/bus\.json/).then(r => r.finished());
+  } finally {
+    release();
+  }
+  expect(await loaded).toBeNull();
+  for (const tab of [page, other]) await expect(fact(tab)).toContainText(warning);
+  expect([made, ended]).toEqual([1, []]);
+  await press(other, "Stop trip");
+  await other.getByRole("dialog").getByRole("button", { name: "Stop trip" }).click();
+  await expect.poll(() => ended).toContain(key);
+  await expect.poll(() => kept(page)).toBeNull();
+  for (const tab of [page, other]) await expect(tab.getByText(warning)).toHaveCount(0);
 });
 
 test("a trip started in another tab takes the question about the old one away", async ({ page, context }) => {
