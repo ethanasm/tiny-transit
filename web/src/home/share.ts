@@ -113,7 +113,7 @@ export class RideShare {
     update();
     const made = await shareRide(ride, store, now(), leg);
     if (typeof made !== "string" && !sharedRides(store, now()).some((s) => s.key === made.key)) {
-      this.loose.setItem(RIDES_KEY, JSON.stringify([...sharedRides(this.loose, now()), made]));
+      this.loose.setItem(RIDES_KEY, JSON.stringify([...JSON.parse(this.loose.getItem(RIDES_KEY) ?? "[]"), made]));
     }
     // The trip ended while the server was making it.
     if (round !== this.round) return this.endAll((r) => r.leg === leg && leg !== this.host.leg());

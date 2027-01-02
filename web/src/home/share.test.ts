@@ -121,10 +121,15 @@ describe("the sheet that shares a ride", () => {
     share.over("trip 1");
     expect(calls.at(-1)).toEqual(["DELETE", KEY]);
     await settled();
+    // One that is still to be ended stays when there is another.
+    await press("h-link");
+    answer = (method) => method === "POST" ? Response.json({ link: LINK, key: "c".repeat(22), expiresAt: now + 7200 }, { status: 201 }) : Promise.reject(new TypeError("offline"));
+    share.over("trip 1");
+    await settled();
     await press("h-link");
     calls = [];
     share.away();
-    expect(calls).toEqual([["DELETE", KEY]]);
+    expect(calls).toEqual([["DELETE", KEY], ["DELETE", "c".repeat(22)]]);
   });
 
   it("ends a link later when the server couldn't be told as the ride ended, and doesn't offer it", async () => {
