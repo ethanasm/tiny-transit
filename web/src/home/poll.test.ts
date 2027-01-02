@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { Poll } from "./poll";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Asking, Poll } from "./poll";
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -85,4 +85,35 @@ it("doesn't ask anew while it is still needed, and can wait before the first", a
   poll.keep(false);
   poll.keep(true);
   expect(asked).toHaveLength(2);
+});
+
+describe("what each view asks for itself", () => {
+  function views() {
+    const asked: { view: string; answer: (text: string) => void }[] = [], got: string[] = [];
+    const ask = { every: 1000, when: (view: string) => view !== "quiet", ask: (view: string) => new Promise<string>((done) => void asked.push({ view, answer: done })), answered: (text: string | undefined, view: string) => void got.push(`${view}: ${text}`) };
+    const asking = new Asking<string>();
+    return { asked, got, keep: (view: string, looked = true) => asking.keep(view, view, [ask], looked) };
+  }
+  it("asks at once for each, and keeps the last one's answer from the next", async () => {
+    const { asked, got, keep } = views();
+    keep("a");
+    keep("a");
+    keep("b");
+    expect(asked.map((a) => a.view)).toEqual(["a", "b"]);
+    asked[0]!.answer("old");
+    asked[1]!.answer("new");
+    await vi.advanceTimersByTimeAsync(999);
+    expect(got).toEqual(["b: new"]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(asked.map((a) => a.view)).toEqual(["a", "b", "b"]);
+  });
+  it("asks nothing for one that doesn't need it, or that nobody looks at", async () => {
+    const { asked, keep } = views();
+    keep("quiet");
+    keep("a", false);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(asked).toEqual([]);
+    keep("a");
+    expect(asked).toHaveLength(1);
+  });
 });
