@@ -271,6 +271,8 @@ struct AllSFView: View {
     if kind == .home { return listMap }
     return open(over: min(sheetHeight, screen.height * kind.middle))
   }
+  /// The same with the phone's sheet up, also while it is pulled down: what is put there stays in sight when it comes back.
+  private var tallMap: CGRect { onPhone ? phoneLayout.open(over: tallSheetHeight) : openMap }
   /// The map beside the list of departures. Its middle is the place that the list is about, at every height of the sheet.
   private var listMap: CGRect { open(over: screen.height * SheetKind.home.middle) }
   private var listMiddle: CGPoint {
@@ -429,7 +431,7 @@ struct AllSFView: View {
       if looking, !guest, kind == .home, phone ? phoneShown && flow.isHome && journey.look.isSettled(at: aimed) : state.camera != held || journey.look.isSettled(at: aimed) {
         AimMark().position(x: mapStart + listMiddle.x, y: listMiddle.y)
       }
-      if guest, free.page == .manual { AimMark().position(x: mapStart + openMap.midX, y: openMap.midY) }
+      if guest, free.page == .manual { AimMark().position(x: mapStart + tallMap.midX, y: tallMap.midY) }
       if book != nil { Theme.surface.frame(width: mapStart, height: screen.height) }
       overMap
       // Often enough for the age of a vehicle's last report.
@@ -915,7 +917,7 @@ struct AllSFView: View {
 
   private func frameSelection() {
     if let trip = tripShown ? journey.selected : plannedTrip {
-      state.camera.focus(trip.legs.flatMap(\.path), in: openMap, maxScale: 12)
+      state.camera.focus(trip.legs.flatMap(\.path), in: tallMap, maxScale: 12)
       framed = state.camera
     } else if let trip = journey.displayedTrip {
       let points = trip.legs.flatMap(\.path) + trip.approach + journey.visibleVehicles(vehicles).map { CityPlanner.Point(x: $0.x, y: $0.y) }
@@ -941,7 +943,7 @@ struct AllSFView: View {
   }
 
   private func zoom(_ factor: Double) {
-    if phone { return state.camera.zoom(factor, at: (guest ? free.isHome : phoneShown && flow.isHome) ? listMiddle : CGPoint(x: openMap.midX, y: openMap.midY)) }
+    if phone { return state.camera.zoom(factor, at: (guest ? free.isHome : phoneShown && flow.isHome) ? listMiddle : CGPoint(x: tallMap.midX, y: tallMap.midY)) }
     // The place that the list is about stays at the ring, and comes back there from a view of the whole city.
     if nearbyListed, let place = journey.look.settled, state.camera == held || journey.look.isSettled(at: aimed) {
       // For the rider's own list that is where they are, also after a nudge or a few steps.
@@ -1974,7 +1976,7 @@ struct AllSFView: View {
     case .retry: retries += 1
     case .locate: locateFree()
     case .usePoint:
-      let point = state.camera.world(CGPoint(x: openMap.midX, y: openMap.midY))
+      let point = state.camera.world(CGPoint(x: tallMap.midX, y: tallMap.midY))
       freeFar = finder.around(point).isEmpty
       guard !freeFar else { return }
       (freeHere, freeAsked) = (point, false)

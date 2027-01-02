@@ -125,7 +125,7 @@ struct FreeSheets: View {
 
   private var sheet: some View {
     PhoneSheet(form: form, onTop: over == nil && !covered, top: safe.top, height: pageHeight, range: flow.isHome ? layout.home...layout.tallest : nil, dragged: dragged,
-               lowers: flow.page != .search) {
+               lowers: flow.page != .search, pulls: flow.page != .search) {
       header
     } content: {
       page.id(flow.page.id).transition(reduceMotion ? .identity : .opacity)
