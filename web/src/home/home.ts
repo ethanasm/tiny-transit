@@ -337,6 +337,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     credits: () => showCredits(), layers: () => showLayers(), notices: () => showNotices(),
   });
   setAccess(access);
+  map.still = () => access.still;
   /** The whole city, and the nearest stop. */
   const wholeCity = {
     scene() {
