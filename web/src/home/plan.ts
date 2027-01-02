@@ -2,9 +2,11 @@
 import type { Leg, Place, Trip, Vehicle } from "@tms/shared/city-planner";
 import type { tripSearch } from "../data/trip-search";
 import type { CityPlanner } from "../data/city";
+import type { Network } from "../map/sf";
 import { esc, icon } from "./html";
 import { TRANSFER_ID, choice, itinerary, legDetails, ridesOf, signOf, transferDetails, transferOf } from "./itinerary";
 import { NOTHING, type Scene } from "./map";
+import { journeyOf } from "./routes";
 import { type Act, field, more, primary, segments } from "./pieces";
 import type { Screen, View } from "./screens";
 import { type Row, clockAndHalf } from "./times";
@@ -31,6 +33,7 @@ export interface Hooks {
 /** What the home does for this part of it. */
 export interface Host {
   city: CityPlanner;
+  network: Network;
   /** Once it has the bus lines. */
   search(): Promise<Pick<ReturnType<typeof tripSearch>, "ask">>;
   now(): number;
@@ -283,22 +286,12 @@ export function planning(page: Host) {
   const render = (v: PlanView) => `<div class="h-plan">${v.is === "plan" ? form() : v.is === "trips" ? choices(v.ask) : one(v)}</div>`;
   /** The open trip on the map. */
   function picture(v: PlanView): Scene {
-    const me = page.me(), plain = { ...NOTHING, ...(me && { me: { at: me } }) };
-    const trip = openTrip(v)?.trip;
+    const me = page.me(), plain = { ...NOTHING, ...(me && { me: { at: me, label: "You are here" } }) }, trip = openTrip(v)?.trip;
     if (!trip) return plain;
-    const rides = ridesOf(trip), change = transferOf(trip), pairs = (l: { path: { x: number; y: number }[] }) => l.path.map(({ x, y }): [number, number] => [x, y]);
-    const all = trip.legs.flatMap((l) => l.path), start = all[0], end = all.at(-1);
-    if (!start || !end) return plain;
-    const at = (name: string, { x, y }: { x: number; y: number }) => ({ name, x, y });
-    return {
-      ...plain,
-      routes: rides.map((l) => ({ line: l.line, mode: l.mode, paths: [pairs(l)], stops: [], ends: [] })),
-      vehicles: rides.filter((l) => l.vehicleId).map((l) => ({ ids: [l.vehicleId], label: `${l.line} to ${signOf(l)}` })),
-      trip: {
-        walks: trip.legs.filter((l) => l.kind === "walk").map(pairs),
-        ends: [at(nameOf(v.ask.from), start), ...(change?.to.path[0] ? [at(change.from.to, change.to.path[0])] : []), at(nameOf(v.ask.to), end)],
-      },
-    };
+    const journey = journeyOf(trip, ridesOf(trip)[0], page.network), start = trip.legs[0]!.path[0];
+    // The rider's own dot is there otherwise.
+    if (start && v.ask.from !== "here") journey.places.unshift({ name: nameOf(v.ask.from), x: start.x, y: start.y });
+    return { ...plain, journey };
   }
   const screen = <V extends PlanView>(): Screen<V> => ({ html: render, scene: picture, kept: (v) => structuredClone(v) });
 

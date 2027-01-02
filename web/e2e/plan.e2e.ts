@@ -41,8 +41,8 @@ for (const size of ["phone", "desktop"] as const) {
     await expect(page.locator(".h-change")).toContainText(stop);
     await expect(page.locator(".h-change")).toContainText(/to spare\s*Allow \d+ min to walk/);
     await expect(page.locator(".h-marks .h-end", { hasText: "Embarcadero" })).toBeVisible();
-    // No part of the page takes a trip on from here yet.
-    await expect(page.getByRole("button", { name: /Start trip|Save commute/ })).toHaveCount(0);
+    // Saving a commute is still to come.
+    await expect(page.getByRole("button", { name: "Save commute" })).toHaveCount(0);
     await page.locator(".h-change").click();
     await expect(page.getByRole("dialog")).toContainText(/gets in at .* leaves .*to spare.*Step-free access hasn’t been checked/s);
     await page.keyboard.press("Escape");
@@ -61,6 +61,22 @@ for (const size of ["phone", "desktop"] as const) {
     await expect(title(page)).toContainText("Nearby stops");
   });
 }
+
+test("starts the trip that is open, and Back returns to it", async ({ page }) => {
+  await open(page);
+  await plan(page);
+  await to(page, "embarcadero");
+  await find(page);
+  const way = ways(page).filter({ hasText: "1 transfer" }).first();
+  await way.click();
+  await page.getByRole("button", { name: "Start trip" }).click();
+  await expect(title(page)).toHaveText("Embarcadero");
+  await expect(page.locator(".h-identity")).toBeVisible();
+  await expect(page.locator(".h-sheet")).toHaveAttribute("data-view", "ride");
+  await page.goBack();
+  await expect(page.locator(".h-change")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start trip" })).toBeFocused();
+});
 
 test("leaves later, and the other way round", async ({ page }) => {
   await open(page);
