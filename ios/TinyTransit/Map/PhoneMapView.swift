@@ -105,7 +105,26 @@ import UIKit
   }
 }
 
-/// What lies on that ground under the vehicles: names, the open stop's pin with its route's ends, and the rider.
+/// The open stop's pin and the ends of its route, over the vehicles that pass them.
+final class PhonePinView: UIView {
+  fileprivate var paint: ((CGContext) -> Void)?
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    isOpaque = false
+    backgroundColor = .clear
+    isUserInteractionEnabled = false
+    contentMode = .redraw
+  }
+
+  required init?(coder: NSCoder) { nil }
+
+  override func draw(_ rect: CGRect) {
+    if let ctx = UIGraphicsGetCurrentContext() { paint?(ctx) }
+  }
+}
+
+/// What lies on that ground under the vehicles: names, the open stop's stops and arrows, and the rider.
 final class PhoneMarksView: UIView {
   private struct Hit {
     let tap: PhoneTap
@@ -123,6 +142,8 @@ final class PhoneMarksView: UIView {
   private var hits: [Hit] = []
   /// VoiceOver's way to a vehicle. Fingers go by where its marker is.
   private var spoken: [Hit] = []
+  let pinView = PhonePinView()
+  override var isHidden: Bool { didSet { pinView.isHidden = isHidden } }
   /// What the vehicles' markers keep clear of.
   private(set) var reserved: [CGRect] = []
   private var names: [Label] = []
@@ -155,6 +176,7 @@ final class PhoneMarksView: UIView {
     backgroundColor = .clear
     isUserInteractionEnabled = false
     contentMode = .redraw
+    pinView.paint = { [weak self] in self?.drawOver($0) }
   }
 
   required init?(coder: NSCoder) { nil }
@@ -176,8 +198,9 @@ final class PhoneMarksView: UIView {
       for (name, x, y) in names { layoutName(name, camera.screen(x, y), inside, taken) }
     }
     // On a trip its vehicle comes first. Kept clear of the line's badge it would be a dot as it passes.
-    reserved = map.trip == nil ? taken + names.map(\.box) : []
+    reserved = map.trip != nil ? [] : taken + (camera.overviewNames > 0.5 ? names.map(\.box) : [])
     setNeedsDisplay()
+    pinView.setNeedsDisplay()
   }
 
   private func box(_ p: CGPoint, _ side: Double) -> CGRect { CGRect(origin: p, size: .zero).insetBy(dx: -side / 2, dy: -side / 2) }
@@ -193,10 +216,12 @@ final class PhoneMarksView: UIView {
       }
     }
     guard camera.isOverview else { return }
-    // One of each line is enough to hear. The list has the rest.
+    // One of each line is enough to hear, wherever it is. The list has the rest.
+    let rail = vehicles.filter { !$0.isBus }
+    let order = PhoneMarks.order + Set(rail.map(\.line)).subtracting(PhoneMarks.order).sorted()
     let room = inside.insetBy(dx: 16, dy: 18)
-    let placed = vehicles.map { (id: $0.key, line: $0.line, at: camera.screen($0.x, $0.y)) }.filter { mark in !taken.contains { $0.contains(mark.at) } }
-    let picked = PhoneMarks.pick(placed, order: PhoneMarks.order, keeping: held, avoiding: points, in: room, apart: 38 * unit)
+    let placed = rail.map { (id: $0.key, line: $0.line, at: camera.screen($0.x, $0.y)) }.filter { mark in !taken.contains { $0.contains(mark.at) } }
+    let picked = PhoneMarks.pick(placed, order: order, keeping: held, avoiding: points, in: room, apart: 0)
     held = Set(picked)
     for id in picked { if let fix = vehicles.first(where: { $0.key == id }) { speak(fix) } }
   }
@@ -209,7 +234,8 @@ final class PhoneMarksView: UIView {
   private func layoutStop(_ pin: PhoneMap.Pin, _ vehicles: [CitySnapshot.Vehicle], _ inside: CGRect, _ taken: inout [CGRect]) {
     let p = camera.screen(pin.at.x, pin.at.y)
     if inside.contains(p) { hits.append(Hit(tap: .pin, centre: p, label: pin.label)) }
-    taken.append(box(p, 42 * unit))
+    // Small enough for a marker to find a place beside it.
+    taken.append(box(p, 32))
     for fix in vehicles where inside.contains(camera.screen(fix.x, fix.y)) { speak(fix) }
     // With several lines open their ends would cover the map.
     guard map.routes.count == 1, let route = map.routes.first else { return }
@@ -324,8 +350,16 @@ final class PhoneMarksView: UIView {
     guard let ctx = UIGraphicsGetCurrentContext() else { return }
     for route in map.routes { drawRoute(ctx, route) }
     if let trip = map.trip { drawTrip(ctx, trip) }
-    for name in names { drawName(name) }
+    if !names.isEmpty {
+      ctx.saveGState()
+      ctx.setAlpha(map.trip == nil ? camera.overviewNames : 1)
+      for name in names { drawName(name) }
+      ctx.restoreGState()
+    }
     drawHere(ctx)
+  }
+
+  private func drawOver(_ ctx: CGContext) {
     if let pin = map.pin { drawPin(ctx, pin) }
     for end in ends { drawEnd(ctx, end) }
   }

@@ -469,11 +469,13 @@ struct PhoneLayout: Equatable, Sendable {
       let height = form == .tall ? roof + 30 : screen.height, art = CityCamera.extent.height
       let scale = min(mapWidth / (form == .tall ? 1340 : 1308), max(mapWidth / 1448, height / art))
       let edge = max(0, height - art * scale)
-      return CityCover(area: CGRect(x: 0, y: edge, width: mapWidth, height: height - edge), span: mapWidth / scale, middle: 724)
+      return CityCover(area: CGRect(x: 0, y: edge, width: mapWidth, height: height - edge), span: mapWidth / scale, middle: 724,
+                       window: screen)
     }
     // The top edge of the city's art is the map's, under the search. San Francisco is a little left of its middle.
     let edge = min(top + 24, screen.height * 0.46 - 302)
-    return CityCover(area: CGRect(x: 0, y: edge, width: screen.width, height: max(1, screen.height - home - edge)), span: CityCamera.extent.width, middle: 750)
+    return CityCover(area: CGRect(x: 0, y: edge, width: screen.width, height: max(1, screen.height - home - edge)), span: CityCamera.extent.width, middle: 750,
+                     window: screen)
   }
   /// The sheet of a trip under way. It leaves the map the room that the design gives it.
   func trip(content: Double) -> Double {
@@ -488,7 +490,8 @@ struct PhoneLayout: Equatable, Sendable {
     // To under the sheet's corners.
     let open = max(1, screen.height - height + 30 - edge)
     let scale = max(screen.width / art.width, open / art.height)
-    return CityCover(area: CGRect(x: 0, y: edge, width: screen.width, height: open), span: screen.width / scale, middle: 750, slides: true)
+    return CityCover(area: CGRect(x: 0, y: edge, width: screen.width, height: open), span: screen.width / scale, middle: 750,
+                     window: screen, slides: true)
   }
   /// What a sheet of this height leaves to show a stop in, clear of the search.
   func open(over height: Double) -> CGRect {

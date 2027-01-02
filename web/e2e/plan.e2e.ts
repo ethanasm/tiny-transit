@@ -41,8 +41,7 @@ for (const size of ["phone", "desktop"] as const) {
     await expect(page.locator(".h-change")).toContainText(stop);
     await expect(page.locator(".h-change")).toContainText(/to spare\s*Allow \d+ min to walk/);
     await expect(page.locator(".h-marks .h-end", { hasText: "Embarcadero" })).toBeVisible();
-    // Saving a commute is still to come.
-    await expect(page.getByRole("button", { name: "Save commute" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Save commute" })).toBeVisible();
     await page.locator(".h-change").click();
     await expect(page.getByRole("dialog")).toContainText(/gets in at .* leaves .*to spare.*Step-free access hasn’t been checked/s);
     await page.keyboard.press("Escape");

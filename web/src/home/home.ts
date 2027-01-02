@@ -14,6 +14,7 @@ import { type Outcome, leaveWhenForgotten, openSession } from "../ui/session";
 import { type Word, card, rowFacts, whole as wholeFact, wordFor } from "./alerts";
 import { Access } from "./account/access";
 import type { Spot } from "./camera";
+import { Commutes } from "./commutes";
 import { Finder, type Stop, allStops } from "./finder";
 import { esc, icon, put } from "./html";
 import { HomeMap, NOTHING, badgeOf, titleOf } from "./map";
@@ -180,6 +181,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   let rows: Row[] = [];
   let ways = new Map<string, Way>();
   let me: Place | undefined, listedAt: Place | undefined;
+  /** The same place in the world. */
+  let spot: { lat: number; lon: number } | undefined;
   let whereabouts: "ask" | "finding" | "off" | "outside" | "unknown" | undefined = "finding";
   /** What each thing on the page does, by its id. */
   let presses = new Map<string, () => void>();
@@ -384,20 +387,39 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     get me() { return me; },
     get checking() { return checking; },
   };
+  /** The search with the bus lines in it, which starts its thread. */
+  async function searching() {
+    await busesIn;
+    if (!sent) search.setBuses(buses as Parameters<typeof search.setBuses>[0]);
+    sent = true;
+    return search;
+  }
   const plans = planning({
     city, network, act, now: serverNow, go, back, pop, update: () => update(), remember, notices: noticeButton, status,
-    async search() {
-      await busesIn;
-      if (!sent) search.setBuses(buses as Parameters<typeof search.setBuses>[0]);
-      sent = true;
-      return search;
-    },
+    search: searching,
     vehicles: everything, stale: () => stale, me: () => me, view: () => view, before: () => steps.at(-1)?.view.is,
     lost: () => whereabouts && whereabouts !== "finding" ? { ask: "Allow your location, or type where you are.", off: "Location is off. Type where you are.",
       outside: "You’re outside San Francisco. Type a place in the city.", unknown: "Your location isn’t available. Type where you are." }[whereabouts] : undefined,
     locate: () => watch(),
-    hooks: { start: ride.start },
+    hooks: { start: ride.start, save: (ask, trip, origin) => commutes.save(ask, trip, origin), saved: (origin) => commutes.all(origin) },
   });
+  const commutes = new Commutes({
+    city, search: searching, store, now: serverNow, act, locate: watch, retry: () => polls[0]!.start(), pop, render,
+    feed: () => ({ vehicles: everything(), ...(stale && { stale }), down: answered === undefined || serverNow() - answered >= PATIENCE }),
+    here: () => me && spot ? { place: me, spot } : whereabouts ?? "finding",
+    open: go, back, view: () => view, before: () => steps.at(-1)?.view.is, plan: (origin) => plans.plan(origin), use: (ask, origin, trip) => plans.use(ask, origin, trip),
+    start: ride.start,
+    leave() {
+      if (steps.at(-1)?.view.is === "commutes") return back();
+      open({ is: "commutes" });
+      focusOn("");
+      history.replaceState(saved(stepNow("")), "");
+    },
+  });
+  /** What is saved is planned with the buses, and only while it shows. */
+  function replan() {
+    if (view.is === "home" && !ride.active && !waiting && !checking && !document.hidden) void commutes.refresh();
+  }
   const trains = new TrainDetails(page, (row) => badgeOf(row.line, row.mode).bg);
   const access = new Access(app, page, {
     store, home, calm: () => calm.matches, update: () => { if (view.is === "account") render(); },
@@ -417,7 +439,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   };
   const screens: Screens = {
     home: {
-      html: () => `${ride.homeRow()}<header class="h-head"><h1 tabindex="-1"><button class="h-narrow" ${act("h-size", resize)} aria-expanded="${expanded}">Nearby stops</button><span class="h-wide">Nearby stops</span></h1>${status()}</header>${stops.length ? `<div class="h-groups">${stops.map(homeRows).join("")}</div>` : nothing()}`,
+      html: () => `${ride.homeRow() || commutes.home(checking || waiting)}<header class="h-head"><h1 tabindex="-1"><button class="h-narrow" ${act("h-size", resize)} aria-expanded="${expanded}">Nearby stops</button><span class="h-wide">Nearby stops</span></h1>${status()}</header>${stops.length ? `<div class="h-groups">${stops.map(homeRows).join("")}</div>` : nothing()}`,
       foot: noticeButton,
       ...wholeCity,
     },
@@ -447,7 +469,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       },
     },
     ...plans.screens,
-    ...moreScreens(page, ride),
+    ...moreScreens(page, ride, commutes),
   };
   const screen = () => screens[view.is] as Screen;
   /** Only what says which one it is, for the browser's history. */
@@ -504,6 +526,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     steps = [];
     framing = next.is === "ride";
     open(next);
+    replan();
     if (next.is === "home") whole();
     focusOn("");
     history.pushState(saved(stepNow("")), "");
@@ -518,6 +541,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     open(Object.hasOwn(screens, now.view.is) ? now.view : { is: "home" });
     map.reveal();
     [panel.scrollTop, sheet.scrollTop] = now.scroll;
+    replan();
   }
   /** The rider came back after a while with a stop open, so the home shows the whole city again. */
   let startOver = false;
@@ -614,7 +638,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     dialog.querySelector(":scope > div")!.append(...creditList(true));
   }
   function showLayers() {
-    pop("Map menu", `<button type="button" data-plan>${icon("route", 21)}Plan a trip</button><h3>Map layers</h3><label><input type="checkbox" id="h-rail" ${map.rail ? "checked" : ""}>Rail network</label><label><input type="checkbox" id="h-names" ${map.names ? "checked" : ""}>Place names</label>
+    pop("Map menu", `<button type="button" data-plan>${icon("route", 21)}Plan a trip</button><button type="button" data-commutes>${icon("save", 21)}Saved commutes</button><h3>Map layers</h3><label><input type="checkbox" id="h-rail" ${map.rail ? "checked" : ""}>Rail network</label><label><input type="checkbox" id="h-names" ${map.names ? "checked" : ""}>Place names</label>
       <button type="button" data-map="in">Zoom in</button><button type="button" data-map="out">Zoom out</button><button type="button" data-map="all">All San Francisco</button>`);
     dialog.onchange = ({ target }) => {
       const box = target as HTMLInputElement;
@@ -625,6 +649,10 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     dialog.querySelector<HTMLElement>("[data-plan]")!.onclick = () => {
       dialog.close();
       plans.plan("h-layers");
+    };
+    dialog.querySelector<HTMLElement>("[data-commutes]")!.onclick = () => {
+      dialog.close();
+      if (view.is !== "commutes") commutes.all("h-layers");
     };
     for (const b of dialog.querySelectorAll<HTMLElement>("[data-map]")) b.onclick = () => b.dataset.map === "all" ? whole() : zoom(b.dataset.map === "in" ? 1.5 : 1 / 1.5);
   }
@@ -660,9 +688,13 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       if (!screen().pressVehicle?.(view, vehicle, id)) showVehicle(vehicle);
     } else (presses.get(id) ?? fixed[id])?.();
   });
-  panel.addEventListener("input", (e) => plans.typing(e.target as HTMLInputElement));
+  panel.addEventListener("input", ({ target }) => view.is === "commute" ? commutes.typed(target as HTMLInputElement) : plans.typing(target as HTMLInputElement));
   panel.addEventListener("focusin", (e) => { if (e.target instanceof HTMLInputElement) plans.focused(e.target); });
-  panel.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && e.target instanceof HTMLInputElement) plans.enter(); });
+  panel.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.isComposing || !(e.target instanceof HTMLInputElement)) return;
+    if (isPlan(view)) plans.enter();
+    else if (view.is === "commute") commutes.keep();
+  });
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || document.querySelector("dialog[open]") || !steps.length) return;
     e.preventDefault();
@@ -699,23 +731,28 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     watching = navigator.geolocation.watchPosition(({ coords }) => {
       const place = city.locate(coords.latitude, coords.longitude), first = !me;
       me = place ?? undefined;
+      spot = place ? { lat: coords.latitude, lon: coords.longitude } : undefined;
       if (!place) return found("outside");
       whereabouts = undefined;
       if (first) plans.placed();
       // Every fix moves the dot. The list waits for a few steps.
-      if (!listedAt || Math.hypot(place.x - listedAt.x, place.y - listedAt.y) > MOVED) return update();
+      if (!listedAt || Math.hypot(place.x - listedAt.x, place.y - listedAt.y) > MOVED) {
+        update();
+        return replan();
+      }
       map.scene = screen().scene(view);
       map.queue();
     }, ({ code }) => {
       // A fix that is late says nothing about the last one.
       if (code !== 1 && me) return;
-      me = undefined;
+      me = spot = undefined;
       found(code === 1 ? "off" : "unknown");
     }, { enableHighAccuracy: true, timeout: 20_000, maximumAge: 30_000 });
   }
   function found(now: typeof whereabouts) {
     whereabouts = now;
     update();
+    replan();
     if (now !== "finding") plans.placed();
   }
 
@@ -739,6 +776,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
         followed();
         update();
       }
+      replan();
       void plans.refresh();
     }),
     new Poll(() => live<Service>("/api/public/service"), SERVICE_MS, (answer) => {
@@ -811,6 +849,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   waiting = false;
   hasBuses();
   void plans.refresh();
+  replan();
   seen();
   const { default: timetable } = await again(() => import("@tms/shared/data/city-timetable.json"));
   city.setTimetable(timetable as unknown as Parameters<CityPlanner["setTimetable"]>[0]);

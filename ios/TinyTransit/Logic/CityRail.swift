@@ -288,6 +288,8 @@ struct CityCover: Equatable, Sendable {
   let area: CGRect
   /// How much of the art's width the window shows, and what is in the middle of it.
   let span, middle: Double
+  /// The whole window, with the page beside the map.
+  let window: CGSize
   /// The art is taller than the area, which it only has to fill. It can go up until its bottom edge is at the area's.
   var slides = false
 }
@@ -315,7 +317,9 @@ struct CityCamera: Equatable {
   static let maximum = 64.0
   /// Match the web framing. Portrait opens on the north-south rail spine.
   private var openingScale: Double {
-    size.height > size.width ? size.height / Self.visible.height : min(size.width / 1440, size.height / 915)
+    // The same on every map in one window, so that vehicles come in at the same scale.
+    let size = cover?.window ?? size
+    return size.height > size.width ? size.height / Self.visible.height : min(size.width / 1440, size.height / 915)
   }
   /// Streetcars and cable cars come in one zoom step from the opening view, and never after buses.
   var showStreetRail: Bool { scale >= min(2.5, openingScale * 1.25) }
@@ -338,6 +342,9 @@ struct CityCamera: Equatable {
   }
   /// The whole city is in view, or nearly, where there is only room for a few names and vehicles.
   var isOverview: Bool { cover != nil && scale < least * 1.6 }
+  /// The city's names fade out before that ends, and the stations fade in after it.
+  var overviewNames: Double { max(0, min(1, (1.6 - scale / least) / 0.25)) }
+  var stationNames: Double { cover == nil ? 1 : max(0, min(1, (scale / least - 1.6) / 0.25)) }
 
   /// Show the whole city over the phone's list, or let the map go back to how the others work.
   mutating func cover(_ next: CityCover?) {

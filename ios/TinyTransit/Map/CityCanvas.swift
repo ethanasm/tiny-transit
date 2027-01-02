@@ -122,6 +122,8 @@ final class CityCanvas: UIView {
   private let phoneMarks = PhoneMarksView()
   /// The phone's map has names and marks of its own, not the stations, for the whole city and for an open stop or a trip.
   private var phoneMarked: Bool { phone != nil && !vehicleSelected && trip == nil && (camera.isOverview || phone?.pin != nil || phone?.trip != nil) }
+  /// A vehicle's card and a trip have their stops at every scale.
+  var stationOpacity: Double { phone == nil || vehicleSelected || trip != nil ? 1 : camera.stationNames }
   private let state: CityMapState
   private let rail: CityRail
   private let overview: UIImage?
@@ -231,6 +233,7 @@ final class CityCanvas: UIView {
     layer.addSublayer(fleet.pulses.layer)
     addSubview(phoneMarks)
     addSubview(fleet)
+    addSubview(phoneMarks.pinView)
     fleet.onSelectedMove = { [weak self] in self?.follow($0) }
     Task.detached(priority: .utility) { [weak self] in
       await self?.installClouds(Fog.cloud)
@@ -287,15 +290,20 @@ final class CityCanvas: UIView {
   @objc private func tap(_ g: UITapGestureRecognizer) {
     guard trip == nil else { return }
     let point = g.location(in: self)
-    if phoneMarked {
-      if let hit = phoneMarks.hit(at: point, within: 12) ?? fleet.hit(at: point).map({ PhoneTap.vehicle($0) }) ?? phoneMarks.hit(at: point) { state.phoneTap = hit }
-      return
+    let id = fleet.hit(at: point)
+    // A vehicle beside the rider's dot or the pin can be meant. With both ways open the pin has nothing to do.
+    if phone != nil, !vehicleSelected {
+      let near = phoneMarks.hit(at: point, within: 12).flatMap { $0 == .pin && phone?.oneWay != true ? nil : $0 }
+      if let hit = near ?? (id == nil ? phoneMarks.hit(at: point) : nil) {
+        state.phoneTap = hit
+        return
+      }
+      if phoneMarked {
+        if let id { state.phoneTap = .vehicle(id) }
+        return
+      }
     }
-    if phone != nil, !vehicleSelected, phoneMarks.hit(at: point) == .here {
-      state.phoneTap = .here
-      return
-    }
-    if let id = fleet.hit(at: point) {
+    if let id {
       // With a card open, another vehicle of its line is a step along it.
       let line = fleet.line(of: id)
       state.openCard(id, from: id == state.vehicleID ? state.board : nil,
@@ -447,16 +455,15 @@ final class CityCanvas: UIView {
     }
     selectLine(for: vehicle, details: vehicle == nil ? nil : followers)
     fleet.modeFilter = modeFilter
-    // An open stop's buses show at any scale.
+    // An open stop's buses and a trip's vehicles show at any scale.
     fleet.onlyRegionalBuses = onlyRegionalBuses || phone?.pin != nil || phone?.trip != nil
-    // The phone's map has every train at every scale.
-    fleet.alwaysStreetRail = alwaysStreetRail || phone != nil
+    fleet.alwaysStreetRail = alwaysStreetRail || phone?.trip != nil
     fleet.separateTracks = separateTracks
     fleet.update(camera: camera, selected: vehicle?.key, vehicles: vehicles, now: now, followers: Set((followers?.ids ?? []) + (followers?.ahead ?? [])))
     self.now = now
     phoneMarks.isHidden = phone == nil || vehicle != nil || trip != nil
     if let phone, !phoneMarks.isHidden {
-      phoneMarks.update(phone, camera: camera, night: night, vehicles: phoneMarked ? vehicles.filter { $0.opacity(at: now) == 1 } : [],
+      phoneMarks.update(phone, camera: camera, night: night, vehicles: phoneMarked ? vehicles.filter { $0.opacity(at: now) == 1 && fleet.shows($0) } : [],
                         area: uncovered ?? bounds, controls: controls)
     }
     updateStationButtons()
@@ -509,6 +516,7 @@ final class CityCanvas: UIView {
     fleet.frame = bounds
     fleet.pulses.layer.frame = bounds
     phoneMarks.frame = bounds
+    phoneMarks.pinView.frame = bounds
     updateStationButtons()
     loadTiles()
   }
@@ -597,6 +605,13 @@ final class CityCanvas: UIView {
     if phoneMarked {
       hitLabels.removeAll(keepingCapacity: true)
       fleet.reserved = phoneMarks.reserved
+    } else if stationOpacity < 1 {
+      ctx.saveGState()
+      ctx.setAlpha(stationOpacity)
+      ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+      drawStops(ctx)
+      ctx.endTransparencyLayer()
+      ctx.restoreGState()
     } else { drawStops(ctx) }
     drawPins(ctx)
   }
@@ -667,23 +682,22 @@ final class CityCanvas: UIView {
     if let phone {
       let quiet = phone.pin != nil || phone.trip != nil
       if !quiet { drawBusRoutes(ctx, scale: scale) }
-      let shown = routes.filter { route in
-        quiet || modeFilter == nil || route.mode == modeFilter
-      }
-      PhoneArt.network(ctx, shown.map { ($0.projected(camera), $0.mode) }, scale: scale, quiet: quiet, night: night)
+      PhoneArt.network(ctx, routes.filter { quiet && modeFilter != nil || shows($0) }.map { ($0.projected(camera), $0.mode) }, scale: scale, quiet: quiet, night: night)
       if let trip = phone.trip { PhoneArt.walks(ctx, trip.walks, scale: scale) }
       PhoneArt.picked(ctx, phone.routes, scale: scale)
       return
     }
     drawBusRoutes(ctx, scale: scale)
-    for route in routes {
-      // Streetcar and cable car tracks come and go with their vehicles.
-      guard modeFilter == nil ? !CityRail.isStreetRail(route.mode) || camera.showStreetRail || alwaysStreetRail
-                              : route.mode == modeFilter else { continue }
+    for route in routes where shows(route) {
       let path = separateTracks ? route.projected(camera) : route.path
       Self.drawRoute(ctx, path: path, mode: route.mode, scale: scale,
                      stroke: Self.ink(mode: route.mode, night: night), halo: Self.edge(night: night))
     }
+  }
+
+  /// Streetcar and cable car tracks come and go with their vehicles.
+  private func shows(_ route: Track) -> Bool {
+    modeFilter == nil ? !CityRail.isStreetRail(route.mode) || camera.showStreetRail || alwaysStreetRail : route.mode == modeFilter
   }
 
   private func drawBusRoutes(_ ctx: CGContext, scale: Double) {
@@ -806,9 +820,11 @@ final class CityCanvas: UIView {
       return false
     }
     hitLabels.removeAll(keepingCapacity: true)
-    let top = max(safe.top, 14)
+    // The new home's search lies over the map.
+    let top = max(safe.top, 14, phone == nil ? 0 : uncovered?.minY ?? 0)
     var occupied = [CGRect(x: 0, y: 0, width: bounds.width, height: top)]
     if let controls { occupied.append(controls.insetBy(dx: -6, dy: -4)) }
+    occupied += phone?.covered ?? []
     if let openMap = uncovered ?? openMap {
       occupied += [
         CGRect(x: 0, y: openMap.maxY, width: bounds.width, height: max(0, bounds.height - openMap.maxY)),

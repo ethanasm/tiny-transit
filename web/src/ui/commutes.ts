@@ -1,4 +1,4 @@
-// The rider's saved commutes in this browser. Nothing is sent to the server. No screen uses them yet.
+// The rider's saved commutes in this browser. Nothing is sent to the server. Only the unfinished home shows them.
 import { type Commute, putCommute, readCommutes, removeCommute, type Saved } from "../../../shared/src/commutes";
 import { COMMUTES_KEY, isAway } from "./account-key";
 import type { KeyValue } from "./places";
@@ -23,6 +23,16 @@ function keep(store: KeyValue | null, saved: Saved): Saved {
   }
 }
 
-// Both read the list again first, as another tab may have changed it.
-export const saveCommute = (store: KeyValue | null, commute: Commute): Saved => keep(store, putCommute(loadCommutes(store), commute));
-export const deleteCommute = (store: KeyValue | null, id: string): Saved => keep(store, { commutes: removeCommute(loadCommutes(store), id) });
+export const sameCommute = (a: Commute, b: Commute) => JSON.stringify(a) === JSON.stringify(b);
+/** `changed` is for one that another tab has edited or deleted since the rider opened it. */
+type Kept = Saved | { problem: "changed" };
+// Both read the list again first, as another tab may have changed it. `was` is the commute as the rider knew it.
+/** Adds a new one, or edits `was`. */
+export function saveCommute(store: KeyValue | null, commute: Commute, was?: Commute): Kept {
+  const list = loadCommutes(store);
+  return was && !list.some((c) => sameCommute(c, was)) ? { problem: "changed" } : keep(store, putCommute(list, commute));
+}
+export function deleteCommute(store: KeyValue | null, was: Commute): Kept {
+  const list = loadCommutes(store);
+  return list.some((c) => sameCommute(c, was)) ? keep(store, { commutes: removeCommute(list, was.id) }) : { problem: "changed" };
+}

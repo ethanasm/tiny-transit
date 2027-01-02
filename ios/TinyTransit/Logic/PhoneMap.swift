@@ -176,7 +176,7 @@ enum PhoneMarks {
     return out
   }
 
-  /// Lines in the order that they get a place.
+  /// The first lines to get a place. The others follow by name.
   static let order = ["N", "F", "Yellow", "Caltrain", "T", "L", "M", "J", "K"]
 
   /// Stops of a route far enough apart to tell them from each other.
