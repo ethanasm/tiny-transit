@@ -115,12 +115,14 @@ export class HomeMap {
       const { left, top } = root.getBoundingClientRect(), on = (e.target as Element).closest("button, .h-controls, .h-scale");
       const { fix, stop } = on ? {} as Target : this.target({ x: e.clientX - left, y: e.clientY - top });
       root.style.cursor = fix || stop ? "pointer" : "";
-      root.title = fix ? titleOf(fix) + (fix.destination ? ` to ${shortSign(fix.destination)}` : "") : stop ? `Show arrivals at ${stop.name}` : "";
+      root.title = fix ? titleOf(fix) + (fix.destination ? ` to ${shortSign(fix.destination)}` : "") : stop ? `Open ${stop.name}` : "";
     });
   }
 
   /** What is pressed there. The room around a vehicle's badge doesn't take a press from the stop beside it, as on today's map. */
   private target(p: Point): Target {
+    // A tap there is for the point that the rider is choosing.
+    if (this.scene.choosing) return {};
     const near = this.vehicles?.hit(this.camera, p), stop = this.showsStops ? this.lines.hit(this.camera, p, near ? 8 : undefined) : undefined;
     return { stop, fix: stop && near ? this.vehicles!.hit(this.camera, p, 0) : near };
   }

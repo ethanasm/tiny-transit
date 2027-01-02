@@ -120,3 +120,24 @@ test("a link to a trip opens it here for someone who has signed in, once", async
   await expect(title(page)).not.toContainText("Nearby stops");
   await expect(page).toHaveURL(/\/$/);
 });
+
+test("following a vehicle ends with an arrow key and with the location button", async ({ page }) => {
+  await resize(page, "desktop");
+  await open(page);
+  await expect.poll(() => scale(page)).toBeCloseTo(3, 1);
+  const home = await map(page);
+  await page.locator("#h-find").click();
+  await page.locator("#h-query").fill("N");
+  await page.locator("[data-found]").first().click();
+  for (const look of [() => page.keyboard.press("ArrowRight"), () => page.locator("#h-locate").click()]) {
+    await page.locator(".h-panel button", { hasText: "Follow vehicle" }).click();
+    await expect(page.locator(".h-panel")).toContainText("Stop following");
+    await page.waitForTimeout(300);
+    await look();
+    await expect(page.locator(".h-panel")).not.toContainText("Stop following");
+  }
+  // The map stays at the rider. Following would take it back to the vehicle at once.
+  await page.waitForTimeout(500);
+  const now = await map(page);
+  expect(Math.hypot(now.x - home.x, now.y - home.y)).toBeLessThan(1);
+});

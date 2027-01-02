@@ -867,6 +867,13 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     map.camera.zoomBy(by);
     map.queue();
   };
+  /** The rider looks somewhere else without dragging, which ends following a vehicle too. */
+  const lookTo = (move: () => void) => {
+    map.free();
+    move();
+    map.queue();
+    if (screen().dragged?.(view)) update(false);
+  };
   /** Near the rider, or as today's map opens. The free map, which is for looking around, opens on the whole city. */
   const opening = () => {
     if (me) map.camera.near(me);
@@ -877,15 +884,11 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   /** The rider's place is known for the first time. A map that they moved stays. */
   let cameNear = false;
   const comeNear = () => {
-    if (cameNear || !me || view.is !== "home" || map.touches) return;
+    if (cameNear || guest || !me || view.is !== "home" || map.touches) return;
     cameNear = true;
     opening();
   };
-  const whole = () => {
-    map.free();
-    map.camera.reset();
-    map.queue();
-  };
+  const whole = () => lookTo(() => map.camera.reset());
 
   const fixed: Record<string, () => void> = {
     "h-find": showSearch, "h-account": () => openAccount(), "h-layers": showLayers, "h-in": () => zoom(STEP), "h-out": () => zoom(1 / STEP), "h-pin": () => screen().pressPin?.(view),
@@ -899,9 +902,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       if (Object.hasOwn(TIMED, view.is) && (!me || byHand)) return watch();
       // From a place chosen by hand it leads to the real one.
       if (!me || byHand) return view.is === "permit" ? undefined : go({ is: "permit" }, "h-locate");
-      map.free();
-      map.camera.near(me);
-      map.queue();
+      const at = me;
+      lookTo(() => map.camera.near(at));
     },
   };
   app.addEventListener("click", (e) => {
@@ -933,11 +935,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     const scrolls = /^Arrow(Up|Down)$/.test(e.key) && panel.contains(document.activeElement) && [panel, sheet].some((p) => p.scrollHeight > p.clientHeight + 1 && getComputedStyle(p).overflowY !== "visible");
     if (keysBelongElsewhere(e) || scrolls) return;
     const by = ({ ArrowLeft: [80, 0], ArrowRight: [-80, 0], ArrowUp: [0, 80], ArrowDown: [0, -80] } as Record<string, [number, number]>)[e.key];
-    if (by) {
-      map.free();
-      map.camera.pan(...by);
-      map.queue();
-    }
+    if (by) lookTo(() => map.camera.pan(...by));
     else if (e.key === "+" || e.key === "=") zoom(STEP);
     else if (e.key === "-" || e.key === "_") zoom(1 / STEP);
     else return;
