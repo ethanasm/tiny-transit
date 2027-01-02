@@ -115,6 +115,7 @@ final class Shots: XCTestCase {
   /// Every step in and back out, at home and with a stop open, with the map pushed up before the last one.
   func testC1Zoom() {
     start(["-home", "phone", "-zoomButtons", "1"])
+    wide()
     let dot = place("phone-here")
     shot("step-0")
     for n in 1...6 where app.buttons["Zoom in"].exists { app.buttons["Zoom in"].tap(); shot("step-\(n)") }
@@ -127,6 +128,27 @@ final class Shots: XCTestCase {
     tap("phone-stop", "Haight St & Pierce St"); shot("stop-step-0")
     for n in 1...4 where app.buttons["Zoom in"].exists { app.buttons["Zoom in"].tap(); shot("stop-step-\(n)") }
     tap("phone-back"); say("stop back: dot \(place("phone-here"))")
+  }
+
+  /// All the way out, where the home opened before.
+  private func wide() {
+    for _ in 1...8 where app.buttons["Zoom out"].exists && app.buttons["Zoom out"].isEnabled { app.buttons["Zoom out"].tap() }
+    sleep(1)
+  }
+
+  /// It opens around the rider with the buses, and the location button goes back there.
+  func testD5Near() {
+    start(["-zoomButtons", "1"])
+    let dot = place("phone-here"); shot("near-open")
+    wide(); shot("near-wide"); say("wide dot \(place("phone-here"))")
+    tap("locate"); shot("near-locate"); say("near dot \(dot) after the button \(place("phone-here"))")
+    // A view of the rider's own stays through a turn.
+    app.buttons["Zoom out"].tap(); sleep(1); let own = place("phone-here")
+    XCUIDevice.shared.orientation = .landscapeLeft; sleep(4); XCUIDevice.shared.orientation = .portrait; sleep(4)
+    shot("near-turned"); say("own dot \(own) after a turn \(place("phone-here"))")
+    // With a stop open, and back.
+    tap("phone-stop", "Haight St & Pierce St"); tap("locate"); shot("near-stop-locate"); tap("phone-back")
+    say("after a stop \(place("phone-here"))")
   }
 
   func testA3Search() {
@@ -210,9 +232,12 @@ final class Shots: XCTestCase {
     }
   }
   func testA9Idle() { idle(["-home", "phone"]) }
+  /// The whole city, with every train in view.
+  func testA9IdleWide() { idle(["-home", "phone", "-zoomButtons", "1"], out: true) }
   func testB1IdleNow() { idle(["-home", "old"]) }
-  private func idle(_ args: [String]) {
+  private func idle(_ args: [String], out: Bool = false) {
     start(args, wait: 20)
+    if out { wide() }
     let options = XCTMeasureOptions()
     options.iterationCount = 3
     measure(metrics: [XCTCPUMetric(application: app), XCTMemoryMetric(application: app)], options: options) { sleep(10) }
