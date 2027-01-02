@@ -823,6 +823,7 @@ final class CityCanvas: UIView {
     let top = max(safe.top, 14, phone == nil ? 0 : uncovered?.minY ?? 0)
     var occupied = [CGRect(x: 0, y: 0, width: bounds.width, height: top)]
     if let controls { occupied.append(controls.insetBy(dx: -6, dy: -4)) }
+    occupied += phone?.covered ?? []
     if let openMap = uncovered ?? openMap {
       occupied += [
         CGRect(x: 0, y: openMap.maxY, width: bounds.width, height: max(0, bounds.height - openMap.maxY)),
