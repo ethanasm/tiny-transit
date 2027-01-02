@@ -39,7 +39,7 @@ It works on a big screen too:
 
 ### On your iPhone
 
-The new home screen, pictured here, reaches testers with the first TestFlight build after version 0.74, for iPhone and iPad. Its trips don't use buses yet. During one, the Lock Screen counts down to when you need to be at the station.
+The new home screen, pictured here, reaches testers with the first TestFlight build after version 0.74, for iPhone and iPad. **Plan a trip** there doesn't offer buses yet. During a trip, the Lock Screen counts down to when you need to be at the station.
 
 | See what's near you | Follow a train or bus | Count down on the Lock Screen |
 | --- | --- | --- |
