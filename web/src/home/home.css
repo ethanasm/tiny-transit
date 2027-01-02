@@ -204,7 +204,6 @@
 .h-empty button { display: block; margin-top: 12px; padding: 0 18px; border-radius: 24px; background: var(--ink); color: #fff; font-weight: 660; }
 
 /* ---------- the free map: pages of rows and one main action. ride.css has the rows and a line's badge. ---------- */
-#app[data-guest] .h-account { display: flex; }
 .h-page { padding-bottom: 12px; }
 .h-page .h-fresh { flex-wrap: wrap; font-size: 0.91rem; line-height: 1.27; }
 [data-view="explore"] .h-head { display: block; min-height: 0; padding: 5px 0 8px; }
@@ -258,7 +257,7 @@
   .h-marks button:hover .h-vehicle { box-shadow: 0 2px 8px #10203055, 0 0 0 4px #fff9; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  :is(.h-compare, .h-next) { animation: h-arrive 140ms ease-out; }
+  #app:not([data-still]) :is(.h-compare, .h-next) { animation: h-arrive 140ms ease-out; }
   @keyframes h-arrive { from { opacity: 0.45; transform: translateY(4px); } }
 }
 

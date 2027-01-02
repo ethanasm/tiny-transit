@@ -42,6 +42,7 @@ export function nearby(here: Place, vehicles: Vehicle[], now: number, excludedMo
     if (excludedModes.includes(run.mode)) continue;
     let nearest: { call: Call; metres: number; minutes: number } | undefined;
     for (const call of run.calls) {
+      if (call.rare) continue;
       const way = walk(call, false, doors(run, call));
       if (way && way.minutes <= NEARBY && way.metres < (nearest?.metres ?? Infinity)) nearest = { call, ...way };
     }

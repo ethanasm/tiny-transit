@@ -26,7 +26,7 @@ async function free(page: Page, { url = "/?home=new", pass = false, open = true,
     elevators: { time: now(), known: true, text: "", stations: [] }, trips: {},
   } }));
   await page.goto(url);
-  if (open) await expect(row(page, "Haight St & Pierce St")).toBeVisible();
+  if (open && !url.includes("signin")) await expect(row(page, "Haight St & Pierce St")).toBeVisible();
   return state;
 }
 const title = (page: Page) => page.locator(".h-panel h1");
@@ -125,7 +125,7 @@ test("a stop shows both ways and where its buses are, and keeps its place throug
 });
 
 /** As the server answers to someone who has signed in. */
-const signedIn = (page: Page, access: boolean) => page.route("**/api/account*", (r) => r.fulfill({ json: { signedIn: true, access, providers: ["google"], currency: "usd", email: "rider@example.com", name: "Rider", plan: null, trialUsed: false } }));
+const signedIn = (page: Page, access: boolean) => page.route("**/api/account*", (r) => r.fulfill({ json: { signedIn: true, access, providers: ["google"], currency: "usd", identities: [{ provider: "google", email: "rider@example.com" }], free: false, subscriptions: [], canSubscribe: true, trialUsed: false } }));
 const drag = async (page: Page) => {
   const box = (await page.locator(".h-map").boundingBox())!, [x, y] = [box.x + box.width / 2, box.y + 150];
   await page.mouse.move(x, y);
@@ -142,11 +142,14 @@ test("the stop and the map are as they were after the sign-in and the payment", 
   const before = await camera(page);
   await button(page, "See live departures").click();
   await expect(page.locator("dialog[open]")).toBeVisible();
+  await page.route("**/api/auth/google*", (r) => r.fulfill({ status: 302, headers: { location: "/?home=new&signin=ok" } }));
+  await page.route("**/api/billing/checkout", (r) => r.fulfill({ json: { url: "/?subscribe=cancelled" } }));
+  await page.locator("dialog[open]").getByRole("button", { name: "Sign in", exact: true }).click();
   await signedIn(page, false);
-  for (const back of ["signin=ok", "subscribe=cancelled"]) {
-    await page.goto(`/?home=new&${back}`);
+  for (const [leave, back] of [[".a-providers a", "Commuter Pro"], ["#a-buy", "Nothing was charged"]] as const) {
+    await page.locator(leave).click();
+    await expect(page.locator("dialog[open]")).toContainText(back);
     await expect(title(page)).toHaveText("Embarcadero");
-    await expect(page.locator("dialog[open]")).toBeVisible();
     expect(await camera(page)).toBe(before);
   }
   // Back is the page before, not the payment.
@@ -171,7 +174,112 @@ test("the stop and the map are as they were after the sign-in and the payment", 
 
 test("a sign-in that failed says so", async ({ page }) => {
   await free(page, { url: "/?home=new&signin=failed" });
-  await expect(page.locator("dialog[open]")).toContainText(/couldn’t sign you in/i);
+  await expect(title(page)).toHaveText("Sign in");
+  await expect(page.locator(".h-panel")).toContainText(/couldn’t sign you in/i);
+  await page.goBack();
+  await expect(title(page)).toContainText("Explore San Francisco");
+});
+
+test("the account opens from the free map, and leaves it as it was", async ({ page }) => {
+  await free(page);
+  await row(page, "Haight St & Pierce St").click();
+  const stop = await camera(page);
+  await button(page, "Account").click();
+  await expect(title(page)).toHaveText("Account & settings");
+  await expect(page.locator(".h-panel")).toContainText("Exploring without sign-in");
+  // The offer from there leads to the payment too, and what comes after it is the same page.
+  await page.getByRole("button", { name: /Commuter Pro/ }).click();
+  await page.route("**/api/auth/google*", (r) => r.fulfill({ status: 302, headers: { location: "/?home=new&signin=ok" } }));
+  await page.locator("dialog[open]").getByRole("button", { name: "Sign in", exact: true }).click();
+  await signedIn(page, false);
+  await page.getByRole("link", { name: "Continue with Google" }).click();
+  await expect(page.locator("dialog[open]")).toContainText("Commuter Pro");
+  await page.route("**/api/billing/checkout", (r) => r.fulfill({ json: { url: "/?subscribe=cancelled" } }));
+  await page.locator("#a-buy").click();
+  await expect(page.locator("dialog[open]")).toContainText("Nothing was charged");
+  await page.getByRole("button", { name: "Back to map" }).click();
+  await expect(title(page)).toHaveText("Haight St & Pierce St");
+  expect(await camera(page)).toBe(stop);
+});
+
+test("a sign-in from the account comes back to it, over the same stop", async ({ page }) => {
+  await free(page);
+  await row(page, "Haight St & Pierce St").click();
+  await drag(page);
+  const stop = await camera(page);
+  await button(page, "Account").click();
+  await page.getByRole("button", { name: /^Sign in/ }).click();
+  await page.route("**/api/auth/google*", (r) => r.fulfill({ status: 302, headers: { location: "/?home=new&signin=ok" } }));
+  await expect(title(page)).toHaveText("Sign in");
+  await signedIn(page, false);
+  await page.getByRole("link", { name: "Continue with Google" }).click();
+  await expect(title(page)).toHaveText("Account & settings");
+  await expect(page.locator(".h-panel")).toContainText("rider@example.com");
+  await page.goBack();
+  await expect(title(page)).toHaveText("Haight St & Pierce St");
+  expect(await camera(page)).toBe(stop);
+});
+
+test("live times open for someone whose payment came through just after the page opened", async ({ page }) => {
+  const state = await free(page);
+  await row(page, "Haight St & Pierce St").click();
+  await signedIn(page, true);
+  await page.route("**/api/account*", async (r) => {
+    // The map was turned away by then.
+    await expect.poll(() => state.asked.filter((p) => p === "/api/public/sf-vehicles").length).toBeGreaterThan(1);
+    state.pass = true;
+    await r.fallback();
+  });
+  await page.goto("/?home=new&signin=ok");
+  await expect(row(page, "Use my location")).toHaveCount(0);
+  await expect(page.locator(".h-panel")).toContainText("Nearby stops");
+});
+
+test("access without live times is explained, and not passed over", async ({ page }) => {
+  await free(page);
+  await signedIn(page, true);
+  await page.goto("/?home=new&signin=ok");
+  await expect(title(page)).toHaveText("Account & settings");
+  await expect(page.locator(".h-panel")).toContainText("You have access, but");
+});
+
+test("notices are free, without saying when a vehicle was due, and nothing that needs a pass is asked for", async ({ page }) => {
+  const state = await free(page), now = recording.recordedAt + 5;
+  await page.route("**/api/public/service", (r) => r.fulfill({ json: {
+    generatedAt: now, notices: { muni: { time: now, known: true, items: [{ id: "1", header: "7 Haight on detour", about: [{ line: "7" }] }] }, bart: { time: now, known: true, items: [] } },
+    elevators: { time: now, known: true, text: "", stations: [] },
+    trips: { time: now, known: true, cancelled: [{ tripId: "x", serviceDay: "20261231", line: "7", direction: 0, stops: { "Haight St & Pierce St": now + 600 } }], skipping: [] },
+  } }));
+  await page.reload();
+  await row(page, "Haight St & Pierce St").click();
+  await expect(page.locator(".h-panel")).toContainText("7 Haight on detour");
+  await expect(page.locator(".h-panel")).not.toContainText(/cancell?ed/i);
+  await noTimes(page);
+  await page.getByRole("button", { name: /Service & accessibility/ }).click();
+  await expect(page.locator(".h-panel")).toContainText("7 Haight on detour");
+  await expect(page.locator(".h-panel")).not.toContainText(/cancell?ed|\d:\d\d/i);
+  await page.goBack();
+  await page.goBack();
+  await row(page, "Embarcadero").click();
+  await row(page, "BART").click();
+  await page.locator(".h-compare").first().click();
+  await expect(page.locator(".h-next")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Service spacing|Next stop/ })).toHaveCount(0);
+  await noTimes(page);
+  expect(state.asked.filter((p) => /bart-trains|muni-spacing/.test(p))).toEqual([]);
+});
+
+test("planning and commutes lead to the offer", async ({ page }) => {
+  const state = await free(page);
+  for (const name of ["Plan a trip", "Saved commutes"]) {
+    await page.locator("#h-layers").click();
+    await page.getByRole("button", { name }).click();
+    await expect(page.locator("dialog[open]")).toContainText("Commuter Pro");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await expect(page.locator("#h-layers")).toBeFocused();
+  }
+  expect(state.asked.filter((p) => /bart-trains|muni-spacing|\/snapshot/.test(p))).toEqual([]);
 });
 
 test("the offer opens over the stop", async ({ page }) => {
@@ -283,12 +391,12 @@ for (const [name, width, height] of [["phone", 390, 844], ["narrow", 320, 690], 
     const check = async () => {
       expect(await page.evaluate(() => [document.documentElement, ...document.querySelectorAll(".h-sheet, .h-panel, .h-panel *, .h-foot *")]
         .filter((e) => e instanceof HTMLElement && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline").map((e) => `${e.className} ${e.scrollWidth}>${e.clientWidth}`))).toEqual([]);
-      const bad = await page.locator("#app button:visible").evaluateAll((all) => all.filter((b) => {
+      // A marker on the map can move between two looks.
+      await expect.poll(() => page.locator("#app button:visible").evaluateAll((all) => all.filter((b) => {
         b.scrollIntoView({ block: "center" });
         const r = b.getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
         return r.width < 43.9 || r.height < 43.9 || !top || !b.contains(top);
-      }).map((b) => b.id));
-      expect(bad).toEqual([]);
+      }).map((b) => b.id))).toEqual([]);
     };
     await check();
     await row(page, "Embarcadero").click();

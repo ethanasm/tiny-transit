@@ -1,17 +1,18 @@
-// Where the free map hands over to the offer and the account. A stand-in for the new screens: it opens today's.
-import { type Outcome, account } from "../ui/session";
+// What the map asks of the account: the offer over it, and the account's pages. Nothing else of theirs is the map's business.
+import type { Outcome } from "../ui/session";
+import type { Access } from "./account/access";
 
-export interface Offer {
-  /** The server has given this browser a pass. */
-  onPass: () => void;
-  /** Closed without one. */
-  onDismiss: () => void;
+export interface OfferAsk {
+  /** The server lets this browser in, without the page having been left. */
+  onPass?: () => void;
+  /** Closed without a subscription, also by the browser's Back, which has then opened the page before. */
+  onDismiss?: () => void;
 }
 
-const app = () => document.getElementById("app")!;
-// It opens the plans, or the sign-in for someone who has yet to do that.
-const plans = (outcome: Outcome = { signin: null, subscribe: "cancelled" }) => void account().then((a) => a.start(app(), outcome));
+let access: Access | undefined;
+export const setAccess = (to: Access) => void (access = to);
 
-export function openOffer(_offer: Offer): void { plans(); }
-/** `outcome` is what the address says on the way back from signing in or paying. */
-export function openAccount(outcome?: Outcome): void { plans(outcome); }
+/** Shows the plans over the map, which stays as it is. */
+export const openOffer = (ask: OfferAsk = {}): void => access?.openOffer(ask);
+/** The account, or what came of the sign-in or payment that someone has just come back from. */
+export const openAccount = (back: Partial<Outcome> = {}): void => void (back.signin || back.subscribe ? access?.start({ signin: null, subscribe: null, ...back }) : access?.openAccount());

@@ -1,0 +1,65 @@
+/* The account's pages in the sheet, and the offer over the map: "Release UX v1" in the design notes. */
+#app[data-home] { --link: #005b95; --well: #eef2f5; --danger: #992d32; }
+.a-page { padding-bottom: 16px; }
+.a-page .h-title .h-sub { margin-top: 5px; overflow-wrap: anywhere; }
+:is(.a-page, .a-dialog) p { margin: 0 0 12px; color: var(--sub); line-height: 1.38; }
+.a-row {
+  display: flex; align-items: center; gap: 13px; width: 100%; min-height: 64px; padding: 12px 1px;
+  border-bottom: 1px solid var(--rule); color: var(--ink); text-align: left; text-decoration: none;
+  font-size: 1.06rem; font-weight: 705; line-height: 1.2; letter-spacing: -0.019em;
+}
+.a-row > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.a-row small { display: block; margin-top: 4px; color: var(--sub); font-size: 0.875rem; font-weight: 530; line-height: 1.27; letter-spacing: -0.012em; }
+.a-row > svg:first-child { color: var(--link); }
+.a-row > i { flex: none; position: relative; width: 46px; height: 28px; border-radius: 18px; background: #708097; }
+.a-row > i::before { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; }
+.a-row[aria-checked="true"] > i { background: var(--live); }
+.a-row[aria-checked="true"] > i::before { left: 21px; }
+
+/* Specific enough for links and buttons to look the same. */
+#app[data-home] :is(.a-main, .a-soft) {
+  display: flex; align-items: center; justify-content: center; gap: 10px; box-sizing: border-box; width: 100%; min-height: 52px; margin: 12px 0; padding: 13px;
+  border: 0; border-radius: 15px; text-align: center; text-decoration: none; overflow-wrap: anywhere;
+  font-size: 1.04rem; font-weight: 675; line-height: 1.25; letter-spacing: -0.018em;
+}
+#app[data-home] .a-main { background: var(--link); color: #fff; }
+#app[data-home] .a-soft { background: var(--well); color: var(--link); }
+#app[data-home] .a-danger { background: var(--danger); }
+#app[data-home] .a-main:focus-visible { outline-color: #fff; box-shadow: 0 0 0 3px #0066cf; }
+#app[data-home] [aria-busy="true"] { opacity: 0.65; cursor: progress; }
+.a-providers svg { width: 20px; height: 20px; }
+/* Google's mark needs a light ground. */
+.a-providers [href*="/google"] svg { box-sizing: content-box; padding: 4px; border-radius: 50%; background: #fff; }
+
+.a-said { display: flex; gap: 10px; margin: 4px 0 12px; padding: 12px; border-radius: 12px; background: var(--well); }
+.a-said svg { margin-top: 1px; color: var(--live); }
+.a-said.wrong { background: #fbeceb; }
+.a-said.wrong svg { color: var(--danger); }
+#app[data-home] .a-said p { margin: 0; color: var(--ink); font-size: 0.97rem; }
+
+.a-dialog {
+  box-sizing: border-box; margin: auto; width: min(430px, calc(100vw - 40px)); max-height: 90dvh; padding: 18px 22px 24px; overflow: auto; overscroll-behavior: contain;
+  border: 1px solid var(--rule); border-radius: 26px; background: var(--paper); color: var(--ink);
+}
+.a-dialog::backdrop { background: #0d1f364d; }
+.a-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 12px; }
+.a-dialog h2 { display: flex; align-items: center; gap: 9px; min-width: 0; font-size: min(1.42rem, 8.5vw); font-weight: 770; letter-spacing: -0.035em; }
+#app[data-home] .a-dialog h2:focus { outline: none; }
+.a-dialog h2 img { width: 34px; height: 34px; box-sizing: border-box; padding: 6px; border-radius: 10px; background: #0d182d; }
+.a-dialog h3 { margin: 10px 0 8px; font-size: 1.58rem; font-weight: 700; line-height: 1.14; letter-spacing: -0.035em; overflow-wrap: anywhere; }
+.a-dialog p { font-size: 0.96rem; }
+#app[data-home] .a-plan {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; width: 100%; min-height: 50px; margin: 9px 0; padding: 13px;
+  border: 1px solid var(--rule); border-radius: 15px; background: var(--paper); color: var(--ink); font-size: 1.04rem; letter-spacing: -0.018em;
+}
+.a-plan b { font-weight: 740; }
+.a-plan span { font-weight: 640; }
+#app[data-home] .a-plan[aria-pressed="true"] { padding: 12px; border: 2px solid var(--ink); background: var(--well); }
+.a-terms p { margin-bottom: 6px; }
+.a-legal { display: flex; flex-wrap: wrap; gap: 5px; }
+.a-legal > * { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 46px; padding: 5px; color: var(--link); font-size: 1rem; font-weight: 675; text-decoration: none; }
+@media (hover: hover) {
+  .a-row:hover { background: var(--hover); }
+  :is(.a-main, .a-soft):hover { filter: brightness(0.96); }
+}
+@media (max-width: 355px) { .a-dialog h2 img { display: none; } }

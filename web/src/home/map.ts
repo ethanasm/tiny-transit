@@ -62,6 +62,9 @@ export class HomeMap {
   /** The whole trip shows, and goes on doing so as the page changes shape, until the rider moves the map. */
   private framed = false;
 
+  /** Nothing glides: the device asks for that, or the rider here. */
+  still = () => false;
+
   /** `fleet` says where vehicles are; `now` is the server's time. */
   constructor(private readonly root: HTMLElement, private readonly network: Network, private readonly fleet: CityFleet,
     private fixes: () => readonly Fix[], private now: () => number, private dragged: () => void) {
@@ -121,7 +124,7 @@ export class HomeMap {
   }
 
   /** Where a vehicle is drawn now, in the map's units. */
-  private where(id: string) { return this.fleet.at(id, this.now(), performance.now(), calm.matches); }
+  private where(id: string) { return this.fleet.at(id, this.now(), performance.now(), this.still()); }
   /** Once a second. Following moves the map, and otherwise only the markers move. */
   tick() {
     if (this.scene.only?.follow) this.queue();
@@ -245,7 +248,7 @@ export class HomeMap {
   /** Puts the markers and names where there is room for them, the most useful first. */
   place() {
     const { camera: cam, scene, wide } = this, { left, top } = this.root.getBoundingClientRect();
-    const taken: Box[] = [...document.querySelectorAll(".h-controls, .h-scale, .h-nav button")].map((n) => n.getBoundingClientRect())
+    const taken: Box[] = [...document.querySelectorAll(".h-controls, .h-scale, .h-nav button, [data-covers]")].map((n) => n.getBoundingClientRect())
       .filter((r) => r.width).map((r) => [r.left - left, r.top - top, r.right - left, r.bottom - top]);
     const buttons: string[] = [], texts: string[] = [];
     const room = (x: number, y: number, rx: number, ry: number) =>
@@ -270,14 +273,15 @@ export class HomeMap {
     if (journey) {
       const end = (p: Journey["places"][number], dys: number[]) => {
         const { x, y } = cam.screen(p), rx = p.name.length * 3.8 + 11, near = Math.min(Math.max(x, rx + 8), Math.max(rx + 8, cam.width - rx - 8));
-        dys.some((dy) => text({ x: near, y: y + dy }, p.name, "h-end", rx, 15));
+        // To one side where the middle has no room, as beside the buttons.
+        [near, x - rx + 12, x + rx - 12].some((at) => dys.some((dy) => text({ x: at, y: y + dy }, p.name, "h-end", rx, 15)));
       };
       for (const p of journey.places) if (!p.way) {
         const { x, y } = cam.screen(p);
         taken.push([x - 9, y - 9, x + 9, y + 9]);
       }
       // The trip's own vehicle, or else its line's badge.
-      const ms = performance.now(), seen = journey.vehicle && this.fixes().find((f) => f.id === journey.vehicle!.id), at = seen && this.fleet.at(seen.id, this.now(), ms, calm.matches);
+      const ms = performance.now(), seen = journey.vehicle && this.fixes().find((f) => f.id === journey.vehicle!.id), at = seen && this.fleet.at(seen.id, this.now(), ms, this.still());
       if (seen && at && this.now() - seen.time < 600) button(cam.screen(at), `v-${seen.id}`, journey.vehicle!.label, marker(seen, this.fleet.get(seen.id)?.mode ?? "bus"));
       for (const r of journey.rides) {
         if (seen && at && seen.line === r.line) continue;
@@ -300,7 +304,7 @@ export class HomeMap {
 
     const ms = performance.now(), now = this.now();
     const positions = this.fixes().flatMap((fix) => {
-      const p = this.fleet.at(fix.id, now, ms, calm.matches), mode = this.fleet.get(fix.id)?.mode;
+      const p = this.fleet.at(fix.id, now, ms, this.still()), mode = this.fleet.get(fix.id)?.mode;
       return p && mode && (mode !== "cable" || fix.id === scene.only?.id) ? [{ id: fix.id, line: fix.line, mode, fix, at: cam.screen(p) }] : [];
     });
     const mark = (v: typeof positions[number], label: string, p = v.at) => button(p, `v-${v.id}`, label, marker(v.fix, v.mode));
@@ -394,7 +398,6 @@ export class HomeMap {
   }
 }
 
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
 /** The approved colours. They are the agencies' own, a little darker or warmer where those are hard to read on the art. */
 export function badgeOf(line: string, mode: string) {
   const own = lineBadge(line, mode as Parameters<typeof lineBadge>[1], () => undefined);

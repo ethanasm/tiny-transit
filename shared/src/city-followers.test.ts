@@ -1,3 +1,4 @@
+import { type RailStop, serves } from "./rail-stops";
 import { describe, expect, it } from "vitest";
 import bus from "../../web/public/sf/bus.json";
 import { rail } from "../data/city-network.json";
@@ -82,7 +83,9 @@ describe("selected city vehicle", () => {
 
   it("uses the full L line including local stops and unique stations, even without a reliable direction", () => {
     const line = rail.routes.find(r => r.line === "L")!;
-    const names = new Set(rail.stops.filter(s => s.lines.includes("L")).map(s => s.name));
+    const all = new Set(rail.stops.filter(s => s.lines.includes("L")).map(s => s.name));
+    // Inbound alone once the direction is known.
+    const names = new Set((rail.stops as RailStop[]).filter(s => serves(s, "L", 1)).map(s => s.name));
     const fix = { ...lead, x: 779, y: 552, direction: 1 };
     const result = followers(line, rail.stops, [fix], lead.id, now);
     const ordered = result.stops.map(s => s.name);
@@ -93,7 +96,7 @@ describe("selected city vehicle", () => {
     const unknown = followers(line, rail.stops, [lead, fix], lead.id, now);
     expect(unknown.direction).toBe(-1);
     expect(unknown.ids).toEqual([]);
-    expect(unknown.stops).toHaveLength(names.size);
+    expect(unknown.stops).toHaveLength(all.size);
   });
 
   // The apps show "Stop list unavailable" for an empty list. Check the shipped

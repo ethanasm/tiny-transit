@@ -62,6 +62,7 @@ describe("vehicles", () => {
 
 describe("finding", () => {
   it("finds lines by name or number", () => {
+    expect([finder.lines("n judah"), finder.lines("Judah N"), finder.lines("f market"), finder.lines("f judah")]).toEqual([["N"], ["N"], ["F"], []]);
     expect([finder.lines("judah"), finder.lines("38r"), finder.lines("F"), finder.lines("zz")]).toEqual([["N"], ["38R"], ["F"], []]);
   });
   it("lists a station before the bus stops around it", () => {

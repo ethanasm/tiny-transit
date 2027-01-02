@@ -202,6 +202,18 @@ describe("notices", () => {
     expect(inForce(of({ header: { en: "x" } }), T)).toHaveLength(1);
   });
 
+  it("names bus stops as well as train stops", () => {
+    const codes = JSON.parse(readFileSync(new URL("../src/sf-bus-stops.json", import.meta.url), "utf8")) as Record<string, (string | null)[]>;
+    const bus = JSON.parse(readFileSync(new URL("../../web/public/sf/bus.json", import.meta.url), "utf8")) as { routes: { line: string; stops: { name: string; direction: number }[] }[] };
+    const { stops } = bus.routes.find((r) => r.line === "7")!;
+    const about = (i: number) => of({ header: { en: "Closed" }, informed: [{ routeId: "7", stopId: codes["7"]![i]! }] })[0]!.about;
+    for (const direction of [0, 1]) {
+      const i = stops.findIndex((s) => s.name === "Haight St & Pierce St" && s.direction === direction);
+      expect(about(i)).toEqual([{ line: "7", direction, stopId: codes["7"]![i], stop: "Haight St & Pierce St" }]);
+    }
+    // At the end of the line it calls both ways.
+    expect(about(0)[0]).not.toHaveProperty("direction");
+  });
   it("keeps the dates to come of a notice with many, and says what it shortened", () => {
     const nights = Array.from({ length: 60 }, (_, i) => ({ start: T - 100 + (i - 59) * 86_400, end: T + 100 + (i - 59) * 86_400 }));
     const got = of({ header: { en: "x" }, periods: nights });

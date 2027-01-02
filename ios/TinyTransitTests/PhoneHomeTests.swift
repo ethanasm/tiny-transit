@@ -73,14 +73,29 @@ struct PhoneHomeTests {
     #expect(recent.status(phoneRows([arrival("7", 7)], planned: [], fresh: recent)) == .live(age: 70))
   }
 
-  @Test func withoutReportsMunisStopsStayForTheTimetable() {
-    func stop(_ name: String, _ walk: Int, _ line: String) -> CityPlanner.NearbyStop {
-      .init(name: name, x: 0, y: 0, walk: walk, lines: [.init(leave: 0, times: [arrival(line, 3)])])
+  @Test func withoutReportsMunisLinesStayForTheTimetable() {
+    func stop(_ name: String, _ walk: Int, _ lines: String..., x: Double = 0) -> CityPlanner.NearbyStop {
+      .init(name: name, x: x, y: 0, walk: walk, lines: lines.map { .init(leave: 0, times: [arrival($0, 3, mode: $0 == "N" ? "metro" : "bus")]) })
     }
-    let a = stop("A", 1, "7"), b = stop("B", 5, "Yellow"), c = stop("C", 3, "22"), d = stop("D", 2, "Blue")
-    #expect(keeping([a, c, b], with: [d]).map(\.name) == ["A", "D", "C"])
-    #expect(keeping([a, c], with: [a]).map(\.name) == ["A", "C"])
-    #expect(keeping([], with: [d]).map(\.name) == ["D"])
+    func list(_ stops: [CityPlanner.NearbyStop]) -> [String] {
+      stops.map { $0.name + ": " + $0.lines.flatMap(\.times).map(\.line).joined(separator: " ") }
+    }
+    let haight = stop("Haight", 1, "7"), fillmore = stop("Fillmore", 3, "22")
+    #expect(list(keeping([haight, fillmore], with: [stop("Church", 2, "Blue")])) == ["Haight: 7", "Church: Blue", "Fillmore: 22"])
+    #expect(list(keeping([haight], with: [haight])) == ["Haight: 7"])
+    // A station that Muni shares with BART keeps its place in the list, and only Muni's old lines.
+    let before = stop("Powell", 4, "N", "Yellow", "Caltrain"), after = stop("Powell", 4, "Yellow", x: 3)
+    let kept = keeping([before], with: [after])
+    #expect(list(kept) == ["Powell: Yellow N"] && kept.first?.x == 3)
+    #expect(keeping(kept, with: [after]) == kept)
+    #expect(list(keeping([before], with: [])) == ["Powell: N"])
+    #expect(list(keeping([haight, before], with: [], hidden: .buses)) == ["Powell: N"])
+  }
+
+  @Test func aKeptListEndsWhereTheRiderLeavesIt() {
+    let made = CityPlanner.Place(name: "My location", detail: "", x: 0, y: 0)
+    let steps = stride(from: 2.0, through: 12, by: 2).map { CityPlanner.Place(name: "My location", detail: "", x: $0, y: 0) }
+    #expect(steps.map { stillNear(made, $0) } == [true, true, true, true, false, false])
   }
 
   @Test func aFreshFeedWithNothingComingWasChecked() throws {

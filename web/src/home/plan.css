@@ -1,0 +1,96 @@
+/* Planning a trip, the ways to go and one of them: "Release UX v1" in the design notes. */
+.h-by { margin-top: 6px; color: var(--sub); font-size: 0.93rem; font-weight: 540; line-height: 1.32; letter-spacing: -0.012em; }
+.h-by + .h-fresh { margin-top: 3px; }
+:is([data-view="plan"], [data-view="trips"], [data-view="trip"]) .h-head { align-items: flex-start; min-height: 0; padding: 16px 0 12px; }
+
+.h-dialog :is([data-plan], [data-commutes]) { gap: 12px; }
+.h-dialog :is([data-plan], [data-commutes]) svg { color: #005b95; }
+.h-dialog :is([data-plan], [data-commutes]) + h3 { margin-top: 12px; }
+
+.h-swap { display: flex; align-items: center; gap: 8px; margin: 2px 0 -12px auto; padding: 9px 13px; color: #005b95; font-weight: 675; letter-spacing: -0.018em; }
+.h-offers button { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 50px; padding: 6px 4px; border-bottom: 1px solid var(--rule); font-weight: 640; text-align: left; }
+.h-offers svg { color: #005b95; }
+.h-offers small { display: block; color: var(--sub); font-size: 0.875rem; font-weight: 530; }
+.h-hint:empty { display: none; }
+.h-hint { margin-top: 10px; padding: 12px; border-radius: 12px; background: #eef2f5; font-size: 0.97rem; font-weight: 600; }
+.h-offline { font-size: 1.22rem; font-weight: 740; letter-spacing: -0.03em; }
+
+/* The ways to go */
+.h-way-to {
+  position: relative; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 3px 11px; width: 100%; padding: 15px 30px 15px 0; text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.h-way-to + .h-way-to { border-top: 1px solid var(--rule); border-radius: 0; }
+.h-marked { grid-row: 1 / 4; display: flex; align-items: center; gap: 6px; }
+.h-marked > svg { color: var(--sub); }
+.h-plan :is(.h-way-to, .h-legs) .h-badge { min-width: 2.625rem; height: 2.375rem; border-radius: 11px; font-size: 1.3rem; }
+.h-plan :is(.h-way-to, .h-legs) .h-badge[data-shape="circle"] { width: 2.625rem; min-width: 2.625rem; height: 2.625rem; border-radius: 50%; }
+.h-badge.h-on-foot { background: #eef2f5; }
+.h-way-to b { font-size: 1.08rem; font-weight: 730; letter-spacing: -0.023em; }
+.h-plan :is(.h-way-to, .h-legs) small { display: block; color: #495d72; font-size: 0.91rem; font-weight: 550; line-height: 1.28; letter-spacing: -0.013em; }
+.h-way-to strong { font-size: 1rem; font-weight: 720; letter-spacing: -0.018em; }
+.h-way-to [data-is="safe"] { color: #006655; }
+.h-way-to [data-is="tight"] { color: #813c00; }
+.h-way-to [data-is="unconfirmed"] { color: #384e62; }
+.h-way-to > .h-i-chevron { position: absolute; right: 6px; top: calc(50% - 9px); }
+
+/* One trip */
+.h-plan .h-legs { position: relative; isolation: isolate; }
+.h-plan .h-legs[data-rides="1"]::before, .h-plan .h-legs[data-rides="2"]::before {
+  content: ""; position: absolute; z-index: -1; top: 25px; bottom: 23px; left: calc(1.3125rem - 2.5px); width: 5px;
+  background: linear-gradient(var(--first) 0 37%, #193659 37%);
+}
+.h-plan .h-legs[data-rides="1"]::before { background: var(--first); }
+.h-plan .h-leg, .h-arrive, p.h-on-foot { display: flex; align-items: center; gap: 11px; width: 100%; font-variant-numeric: tabular-nums; text-align: left; }
+.h-plan .h-leg { min-height: 67px; border-radius: 10px; }
+.h-plan .h-legs b { font-size: 1.13rem; font-weight: 730; line-height: 1.17; letter-spacing: -0.023em; }
+.h-plan .h-leg small { margin-top: 3px; }
+.h-plan .h-legs strong { font-size: 1.1rem; font-weight: 760; letter-spacing: -0.025em; }
+p.h-on-foot { min-height: 40px; color: #495d72; font-size: 0.97rem; font-weight: 600; letter-spacing: -0.015em; }
+p.h-on-foot > svg { box-sizing: content-box; padding: 4px calc(1.3125rem - 10px); background: var(--paper); }
+p.h-on-foot > span, .h-arrive > span { flex: 1; min-width: 0; }
+p.h-on-foot > strong { color: var(--ink); font-weight: 720; }
+.h-plan .h-change { position: relative; display: block; width: 100%; margin: 6px 0; padding: 12px 34px 12px 15px; border-radius: 17px; background: #e1f5ee; text-align: left; font-variant-numeric: tabular-nums; }
+.h-plan .h-change > span:first-child { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px; }
+.h-spare { display: flex; align-items: center; gap: 6px; margin-top: 5px; color: #006655; font-size: 1.04rem; font-weight: 770; letter-spacing: -0.015em; }
+.h-plan .h-change small { margin-top: 3px; }
+.h-plan .h-change > .h-i-chevron { position: absolute; right: 4px; top: calc(50% - 8px); }
+.h-plan .h-change[data-is="tight"] { background: #fff0d8; }
+.h-plan .h-change[data-is="tight"] .h-spare { color: #813c00; }
+.h-plan .h-change[data-is="unconfirmed"] { background: #eaf0f6; }
+.h-plan .h-change[data-is="unconfirmed"] .h-spare { color: #384e62; }
+.h-arrive { min-height: 46px; font-weight: 660; letter-spacing: -0.02em; }
+.h-arrive i { flex: none; width: 17px; height: 17px; margin: 0 calc(1.3125rem - 8.5px); border: 4px solid #193659; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px var(--paper); }
+.h-gone { margin: 0 0 12px; padding: 13px 14px; border-radius: 17px; background: #fff0d8; color: #733800; font-weight: 620; }
+/* "Start trip" stays in view while the trip scrolls. */
+[data-view="trip"] .h-do { position: sticky; bottom: 6px; box-shadow: 0 calc(6px + var(--safe)) 0 2px var(--paper); }
+.h-plan :is(.h-leg, .h-change) { scroll-margin-bottom: calc(3rem + 36px); }
+
+@media (hover: hover) {
+  #app[data-home] .h-plan :is(.h-leg, .h-way-to, .h-offers button):hover { background: var(--hover); box-shadow: 0 0 0 4px var(--hover); }
+  .h-plan .h-change:hover { filter: brightness(0.97); }
+}
+@media (max-width: 679px) {
+  #app[data-home]:has(:is([data-view="plan"], [data-view="trips"], [data-view="trip"])) { --roof: clamp(205px, min(40dvh, calc(100dvh - 518px)), 92vw); }
+  /* Room for "Start trip" as well. */
+  #app[data-home]:has([data-view="trip"]) { --roof: clamp(205px, min(40dvh, calc(100dvh - 556px)), 92vw); }
+}
+@media (min-width: 680px) and (orientation: portrait) {
+  #app[data-home]:has(:is([data-view="plan"], [data-view="trips"], [data-view="trip"])) { --roof: max(275px, min(54dvh, calc(100dvh - 550px))); }
+  #app[data-home]:has([data-view="trip"]) { --roof: max(275px, min(54dvh, calc(100dvh - 590px))); }
+  .h-plan { max-width: 620px; margin: 0 auto; }
+}
+@media (min-width: 680px) and (orientation: landscape) and (min-height: 700px) {
+  .h-plan .h-leg { min-height: 84px; }
+  .h-arrive { min-height: 60px; }
+  .h-plan .h-change { padding-top: 18px; padding-bottom: 18px; }
+}
+@container (max-width: 20.5rem) {
+  .h-way-to { display: flex; flex-direction: column; align-items: flex-start; }
+  .h-marked { flex-wrap: wrap; }
+  .h-plan .h-leg, .h-arrive, p.h-on-foot { flex-wrap: wrap; padding: 10px 0; }
+  p.h-on-foot > span, .h-arrive > span { flex: 1 1 60%; }
+  .h-plan .h-legs::before { display: none; }
+  .h-arrive i { display: none; }
+  .h-plan :is(.h-leg, p.h-on-foot, .h-arrive) > strong { flex-basis: 78%; }
+}

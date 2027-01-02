@@ -29,13 +29,13 @@ function browser(kept?: string) {
       for (const t of tabs) if (t !== tab) waiting.push(() => { for (const h of t.heard) h({ key: ACTIVE_TRIP_KEY }); });
     };
     const store = { getItem: (k: string) => values.get(k) ?? null, setItem: (k: string, v: string) => { values.set(k, v); tell(); }, removeItem: (k: string) => { if (values.delete(k)) tell(); } } as unknown as Storage;
-    const presses = new Map<string, () => void>(), asked: { title: string; then: () => void }[] = [], went: object[] = [], focused: string[] = [];
+    const presses = new Map<string, () => void>(), asked: { title: string; then: () => void; dropped: boolean }[] = [], went: object[] = [], focused: string[] = [];
     const known = { vehicles: feed, fixes: feed as unknown as Fix[], buses, now: T, here: undefined, checking: false, answers: true, ready: true, fresh: () => true,
       times: new Fresh(feed as unknown as Fix[], T, T), ...more };
     vi.stubGlobal("addEventListener", (_: string, hear: (e: object) => void) => tab.heard.push(hear));
     const ride = rideScreen({ store, network, follow, known: () => known, badge: (l) => l.line, ago: (s) => `${s}s ago`, update() {}, back() {}, reconnect() {},
       act: (id, press) => { presses.set(id, press); return `id="${id}"`; }, go: (view) => void went.push(view), leave: (view) => void went.push(view),
-      focus: (_, id) => void focused.push(id), confirm: (title, _b, _p, then) => void asked.push({ title, then }) });
+      focus: (_, id) => void focused.push(id), confirm: (title, _b, _p, then) => { const it = { title, then, dropped: false }; asked.push(it); return () => { it.dropped = true; }; } });
     const show = () => { presses.clear(); return ride.screens.ride.html({ is: "ride" }); };
     return { ride, store, known, asked, went, focused, show, press: (id: string) => presses.get(id)!() };
   };
@@ -69,6 +69,105 @@ describe("starting a trip", () => {
     tab.asked[0]!.then();
     expect(tab.ride.active!.id).not.toBe(recorded.id);
     expect(ended).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a question about a trip that another tab replaces", () => {
+  const { trip, ask } = recorded;
+  const other = JSON.stringify({ ...recorded, id: "other" });
+  const two = (title: string) => {
+    const b = browser(kept()), first = b.open(), second = b.open();
+    first.show();
+    if (title === "Stop tracking?") first.press("h-stop-trip");
+    else first.ride.start(trip, ask, "h-start");
+    expect(first.asked.map((a) => a.title)).toEqual([title]);
+    return { b, first, second };
+  };
+  for (const title of ["Stop tracking?", "Replace active trip?"]) {
+    it(`goes, and can't end the new one (${title})`, () => {
+      const { b, first, second } = two(title), legs = vi.fn();
+      second.store.setItem(ACTIVE_TRIP_KEY, other);
+      b.settle();
+      expect(first.asked[0]!.dropped).toBe(true);
+      first.ride.onLegEnd(legs);
+      first.asked[0]!.then();
+      expect(JSON.parse(b.values.get(ACTIVE_TRIP_KEY)!).id).toBe("other");
+      expect(first.ride.active!.id).toBe("other");
+      expect(legs).not.toHaveBeenCalled();
+    });
+    it(`can't end the new one before this tab has heard of it either (${title})`, () => {
+      const { b, first, second } = two(title);
+      second.store.setItem(ACTIVE_TRIP_KEY, other);
+      first.asked[0]!.then();
+      expect(JSON.parse(b.values.get(ACTIVE_TRIP_KEY)!).id).toBe("other");
+      expect(first.ride.active!.id).toBe("other");
+    });
+    it(`stays while the same trip goes on in the other tab (${title})`, () => {
+      const { b, first, second } = two(title);
+      second.show();
+      second.press("h-onward");
+      b.settle();
+      expect(first.asked[0]!.dropped).toBe(false);
+      first.asked[0]!.then();
+      expect(first.ride.active?.id).not.toBe(recorded.id);
+    });
+  }
+  it("is asked again about the new one, to a rider who still wants theirs", () => {
+    const { b, first, second } = two("Replace active trip?");
+    second.store.setItem(ACTIVE_TRIP_KEY, other);
+    first.asked[0]!.then();
+    expect(first.asked).toHaveLength(2);
+    first.asked[1]!.then();
+    expect(JSON.parse(b.values.get(ACTIVE_TRIP_KEY)!).id).toBe(first.ride.active!.id);
+    expect(["other", recorded.id]).not.toContain(first.ride.active!.id);
+  });
+  it("leaves a trip alone that started elsewhere as this page was still on the old one", () => {
+    const b = browser(kept()), first = b.open(), second = b.open();
+    first.show();
+    second.store.setItem(ACTIVE_TRIP_KEY, other);
+    first.press("h-onward");
+    expect(JSON.parse(b.values.get(ACTIVE_TRIP_KEY)!).id).toBe("other");
+    expect(first.ride.active!.step).toBe(recorded.step);
+  });
+  for (const title of ["Stop tracking?", "Replace active trip?"]) {
+    it(`can't end it from a trip that the browser didn't keep either (${title})`, () => {
+      const b = browser(), first = b.open(), second = b.open(), { setItem } = first.store;
+      first.store.setItem = () => { throw new Error("full"); };
+      first.ride.start(trip, ask, "h-start");
+      first.store.setItem = setItem;
+      first.show();
+      if (title === "Stop tracking?") first.press("h-stop-trip");
+      else first.ride.start(trip, ask, "h-start");
+      second.store.setItem(ACTIVE_TRIP_KEY, other);
+      first.asked[0]!.then();
+      expect(first.ride.active!.id).toBe("other");
+      expect(JSON.parse(b.values.get(ACTIVE_TRIP_KEY)!).id).toBe("other");
+    });
+  }
+  it("isn't moved to the old one's next departure", () => {
+    const b = browser(kept({ step: 1, on: true })), first = b.open({ vehicles: late(480) }), second = b.open();
+    first.ride.follow();
+    b.settle();
+    expect(first.ride.screens.change.html({ is: "change", of: "connection", next: true })).toContain("h-use");
+    second.store.setItem(ACTIVE_TRIP_KEY, other);
+    first.press("h-use");
+    expect(first.ride.active!.id).toBe("other");
+    expect(b.values.get(ACTIVE_TRIP_KEY)).toBe(other);
+  });
+  it("asks here about one that started elsewhere just now", () => {
+    const b = browser(), first = b.open(), second = b.open();
+    second.store.setItem(ACTIVE_TRIP_KEY, other);
+    first.ride.start(trip, ask, "h-start");
+    expect(first.asked.map((a) => a.title)).toEqual(["Replace active trip?"]);
+  });
+  it("still stops a trip that the browser can't keep", () => {
+    const b = browser(), tab = b.open();
+    tab.store.setItem = () => { throw new Error("full"); };
+    tab.ride.start(trip, ask, "h-start");
+    tab.show();
+    tab.press("h-stop-trip");
+    tab.asked[0]!.then();
+    expect(tab.ride.active).toBeUndefined();
   });
 });
 
@@ -165,6 +264,18 @@ describe("without reports, a change that was on offer", () => {
     tab.press("h-onward");
     expect(row(tab.show())).not.toContain("h-own");
   });
+  it("goes once the other one has left as well", () => {
+    const tab = browser(kept({ step: 1, on: true })).open({ vehicles: late(480) });
+    tab.ride.follow();
+    tab.known.fresh = () => false;
+    tab.ride.follow();
+    tab.show();
+    const other = /New arrival/.test(tab.show()) && tab.ride.screens.change.html({ is: "change", of: "connection", next: true });
+    expect(other).toContain("h-use");
+    tab.known.now = T + 7200;
+    expect(row(tab.show())).toEqual([]);
+    expect(tab.ride.screens.change.html({ is: "change", of: "connection", next: true })).not.toContain("h-use");
+  });
   it("goes once it is taken", () => {
     const tab = browser(kept({ step: 1, on: true })).open({ vehicles: late(480) });
     tab.ride.follow();
@@ -250,4 +361,71 @@ it("says how asking for live times again went, and asks once at a time", () => {
   tab.ride.follow();
   expect(tab.focused).toEqual(["h-onward"]);
   expect(tab.show()).not.toContain("h-reconnect");
+});
+
+describe("a ride that an agency has called off", () => {
+  const train = recorded.trip.legs[3]!, other = (id: string) => (leg: { vehicleId: string }) => leg.vehicleId === id ? "off" as const : "runs" as const;
+  const gone = { vehicles: feed.filter((v) => v.id !== train.vehicleId), said: other(train.vehicleId) };
+  const change = (tab: ReturnType<ReturnType<typeof browser>["open"]>, of: "own" | "connection", next = false) => tab.ride.screens.change.html({ is: "change", of, next });
+  it("warns of the connection, promises no arrival and asks before it changes", () => {
+    const b = browser(kept({ step: 1, on: true })), tab = b.open(gone);
+    tab.ride.follow();
+    const html = tab.show();
+    expect(html).toMatch(/h-fact warn.*Get off at 16th St &amp; Mission St.*Connecting 8:52 AM train canceled.*Arrival depends on your connection/s);
+    expect(html).not.toContain("Arrive about");
+    expect(html).toMatch(/Check my connection<small>Next train · \d+:\d\d AM/);
+    expect(tab.ride.homeRow()).toContain("8:52 AM train canceled");
+    expect(change(tab, "connection")).toMatch(/8:52 AM train canceled.*This train won’t run\..*Canceled · 16th Street \/ Mission.*See next train/s);
+    expect(change(tab, "connection", true)).toMatch(/Your trip changes only if you use this one\..*Use the \d+:\d\d AM train/s);
+    expect(tab.ride.active!.trip.legs[3]!.vehicleId).toBe(train.vehicleId);
+    tab.press("h-use");
+    expect(tab.ride.active!.trip.legs[3]!.vehicleId).not.toBe(train.vehicleId);
+    expect(tab.show()).toMatch(/h-fact good.*Arrive about/s);
+  });
+  it("says which stop a live bus skips, and asks the rider who is on it to speak to the driver", () => {
+    const bus = recorded.trip.legs[1]!, skips = (stop: string) => (leg: { vehicleId: string }) => leg.vehicleId === bus.vehicleId ? { skips: [stop] } : "runs" as const;
+    const tab = browser(kept({ step: 1 })).open({ said: skips(bus.from) });
+    tab.ride.follow();
+    expect(tab.show()).toMatch(/h-fact warn.*AM bus skips Fillmore St &amp; Haight St.*Take another bus/s);
+    expect(change(tab, "own")).toMatch(/AM bus skips.*This bus won’t stop at Fillmore St &amp; Haight St\..*Skips Fillmore/s);
+    const on = browser(kept({ step: 1, on: true })).open({ said: skips(bus.from) });
+    on.ride.follow();
+    expect(on.show()).toContain("h-fact good");
+    on.known.said = skips(bus.to);
+    on.ride.heard();
+    expect(on.show()).toMatch(/h-fact warn.*This bus skips 16th St &amp; Mission St.*Ask the driver for the closest stop/s);
+    expect(on.ride.homeRow()).toContain("This bus skips 16th St &amp; Mission St");
+  });
+  it("hears of it between two reports, without answering the rider's Reconnect", () => {
+    const tab = browser(kept({ step: 1, on: true })).open();
+    tab.ride.follow();
+    expect(tab.show()).toContain("h-fact good");
+    tab.known.said = other(train.vehicleId);
+    tab.ride.heard();
+    expect(tab.show()).toContain("train canceled");
+    tab.known.fresh = () => false;
+    tab.ride.follow();
+    tab.show();
+    tab.press("h-reconnect");
+    tab.ride.heard();
+    expect(tab.show()).toContain("Reconnecting…");
+  });
+  it("still says so without reports, after a reload, and when nothing else is in sight", () => {
+    const b = browser(kept({ step: 1, on: true })), first = b.open(gone);
+    first.ride.follow();
+    const tab = b.open({ vehicles: [], fresh: () => false });
+    tab.ride.follow();
+    expect(tab.show()).toMatch(/Using saved times.*Connecting 8:52 AM train canceled/s);
+    expect(change(tab, "connection")).toContain("No later train is in sight yet.");
+    expect(change(tab, "connection", true)).not.toContain("h-use");
+  });
+  it("has the rider who waits for it take another", () => {
+    const tab = browser(kept({ step: 3 })).open({ ...gone, vehicles: gone.vehicles.map((v) => ({ ...v, time: train.startAt! - 60 })), now: train.startAt! - 60 });
+    tab.ride.shareWith({ isOn: () => true, open() {} });
+    tab.ride.follow();
+    const html = tab.show();
+    expect(html).toMatch(/h-fact warn.*8:52 AM train canceled.*Arrival depends on another train.*Take another train/s);
+    expect(html).not.toMatch(/Board at about|Watch My Train|Missed the/);
+    expect(change(tab, "own")).toContain("This train won’t run.");
+  });
 });

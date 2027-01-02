@@ -13,7 +13,7 @@ const SECRET = "s".repeat(32);
 const T = 1_800_000_000;
 const CITY: CityFeed = { vehicles: [], upcoming: [], stale: { muni: false, bart: false } };
 
-let now: number, lines: string[], env: ServeEnv, d1: ReturnType<typeof testD1>, feeds: unknown[], down: boolean;
+let now: number, lines: string[], env: ServeEnv, d1: ReturnType<typeof testD1>, feeds: unknown[], down: boolean, dry: boolean;
 let rider: string, riderId: string;
 /** Runs while the agencies are being asked. */
 let meanwhile: () => Promise<unknown>;
@@ -30,7 +30,7 @@ beforeEach(async () => {
   now = T;
   lines = [];
   feeds = [];
-  down = false;
+  down = dry = false;
   meanwhile = async () => {};
   d1 = testD1();
   env = { BILLING_MODE: "test", TEST_PEOPLE: "*", METRO_BOARD: "on", ACCOUNTS: d1.db, ACCOUNTS_SECRET: SECRET, ASSETS: { fetch: async () => new Response("page") } };
@@ -47,6 +47,10 @@ const send = (method: string, path: string, headers: Record<string, string> = {}
       await meanwhile();
       if (down) throw new Error("feeds are down");
       return CITY;
+    },
+    cityContext: async () => {
+      if (dry) throw new Error("no forecast");
+      return { generatedAt: now, source: "National Weather Service", neighborhoods: [] };
     },
     snapshot: () => Promise.reject(new Error()), health: () => Promise.reject(new Error()), ride: () => Promise.reject(new Error()),
   }, (line) => lines.push(line), () => {});
@@ -328,6 +332,24 @@ describe("a screen's session", () => {
     // And the other way around.
     expect((await read(rider)).status).toBe(401);
     expect((await send("GET", "", app())).status).toBe(400);
+  });
+
+  it("gets the forecast when it asks, and the map without it when that fails", async () => {
+    const { token } = await paired();
+    expect(await (await read(token)).json()).not.toHaveProperty("weather");
+    const ask = async () => await (await send("GET", "?weather=1", { "board-token": token })).json();
+    expect(await ask()).toMatchObject({ city: CITY, weather: { source: "National Weather Service" } });
+    dry = true;
+    const answer = await ask();
+    expect(answer).toMatchObject({ city: CITY });
+    expect(answer).not.toHaveProperty("weather");
+  });
+
+  it("is offered in the account only while it is on", async () => {
+    const account = async () => (await serve(new Request(`${ORIGIN}/api/account`, { headers: app() }), env, {} as Parameters<typeof serve>[2], () => {}, () => {})).json();
+    expect(await account()).toMatchObject({ signedIn: true, board: true });
+    env.METRO_BOARD = undefined;
+    expect(await account()).not.toHaveProperty("board");
   });
 
   it("ends when the subscriber removes it, and only for them", async () => {

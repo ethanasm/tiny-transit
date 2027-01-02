@@ -78,7 +78,7 @@ export class Finder {
       const own = [fold(line), ...fold(name).split(" ")];
       if (own[0] === words.join("")) return [{ line, rank: 0 }];
       // Night buses, and buses in place of trains, share the trains' names.
-      return !/(OWL|BUS)$/.test(line) && words.every((w) => own.some((o) => w.length > 2 && o.startsWith(w))) ? [{ line, rank: 1 }] : [];
+      return !/(OWL|BUS)$/.test(line) && words.every((w) => w === own[0] || own.some((o) => w.length > 2 && o.startsWith(w))) ? [{ line, rank: 1 }] : [];
     }).sort((a, b) => a.rank - b.rank).slice(0, limit).map((l) => l.line);
   }
 
