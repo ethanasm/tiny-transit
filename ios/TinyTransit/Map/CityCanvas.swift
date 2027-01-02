@@ -455,14 +455,13 @@ final class CityCanvas: UIView {
     fleet.modeFilter = modeFilter
     // An open stop's buses show at any scale.
     fleet.onlyRegionalBuses = onlyRegionalBuses || phone?.pin != nil
-    // The phone's map has every train at every scale.
-    fleet.alwaysStreetRail = alwaysStreetRail || phone != nil
+    fleet.alwaysStreetRail = alwaysStreetRail
     fleet.separateTracks = separateTracks
     fleet.update(camera: camera, selected: vehicle?.key, vehicles: vehicles, now: now, followers: Set((followers?.ids ?? []) + (followers?.ahead ?? [])))
     self.now = now
     phoneMarks.isHidden = phone == nil || vehicle != nil || trip != nil
     if let phone, !phoneMarks.isHidden {
-      phoneMarks.update(phone, camera: camera, night: night, vehicles: phoneMarked ? vehicles.filter { $0.opacity(at: now) == 1 } : [],
+      phoneMarks.update(phone, camera: camera, night: night, vehicles: phoneMarked ? vehicles.filter { $0.opacity(at: now) == 1 && fleet.shows($0) } : [],
                         area: uncovered ?? bounds, controls: controls)
     }
     updateStationButtons()
@@ -681,22 +680,21 @@ final class CityCanvas: UIView {
     if let phone {
       let quiet = phone.pin != nil
       if !quiet { drawBusRoutes(ctx, scale: scale) }
-      let shown = routes.filter { route in
-        quiet || modeFilter == nil || route.mode == modeFilter
-      }
-      PhoneArt.network(ctx, shown.map { ($0.projected(camera), $0.mode) }, scale: scale, quiet: quiet, night: night)
+      PhoneArt.network(ctx, routes.filter { quiet && modeFilter != nil || shows($0) }.map { ($0.projected(camera), $0.mode) }, scale: scale, quiet: quiet, night: night)
       PhoneArt.picked(ctx, phone.routes, scale: scale)
       return
     }
     drawBusRoutes(ctx, scale: scale)
-    for route in routes {
-      // Streetcar and cable car tracks come and go with their vehicles.
-      guard modeFilter == nil ? !CityRail.isStreetRail(route.mode) || camera.showStreetRail || alwaysStreetRail
-                              : route.mode == modeFilter else { continue }
+    for route in routes where shows(route) {
       let path = separateTracks ? route.projected(camera) : route.path
       Self.drawRoute(ctx, path: path, mode: route.mode, scale: scale,
                      stroke: Self.ink(mode: route.mode, night: night), halo: Self.edge(night: night))
     }
+  }
+
+  /// Streetcar and cable car tracks come and go with their vehicles.
+  private func shows(_ route: Track) -> Bool {
+    modeFilter == nil ? !CityRail.isStreetRail(route.mode) || camera.showStreetRail || alwaysStreetRail : route.mode == modeFilter
   }
 
   private func drawBusRoutes(_ ctx: CGContext, scale: Double) {

@@ -110,14 +110,20 @@ final class CityVehicles: UIView {
     }
   }
 
+  /// Whether this kind of vehicle shows at the map's scale, when none is selected. Every map goes by this.
+  func shows(_ fix: Vehicle) -> Bool {
+    let mode = mode(fix)
+    guard modeFilter == nil || modeFilter == mode, !fix.isBus || camera.showBuses || onlyRegionalBuses else { return false }
+    return modeFilter != nil || !CityRail.isStreetRail(mode) || camera.showStreetRail || alwaysStreetRail
+  }
+
   private func layout(_ motion: CityMotion, at clock: Double) -> Layout? {
     let fix = motion.fix
-    let mode = fix.isBus ? "bus" : modes[fix.line] ?? "metro"
+    let mode = mode(fix)
     if let selected {
       guard selected == fix.key || (followers.contains(fix.key) && fix.opacity(at: time + clock) == 1) else { return nil }
     } else {
-      guard modeFilter == nil || modeFilter == mode, !fix.isBus || camera.showBuses || onlyRegionalBuses else { return nil }
-      guard modeFilter != nil || !CityRail.isStreetRail(mode) || camera.showStreetRail || alwaysStreetRail else { return nil }
+      guard shows(fix) else { return nil }
     }
     let opacity = fix.opacity(at: time + clock)
     guard opacity > 0, let head = motion.pose(at: clock) else { return nil }
