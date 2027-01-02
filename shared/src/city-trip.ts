@@ -243,7 +243,7 @@ function onRun(leg: Pick<Leg, "line" | "from" | "to">): Segment | undefined {
  */
 const onFoot = (legs: Leg[], i: number) => {
   const { metres, minutes, platform } = legs[i]!;
-  return (platform ?? 0) * 60 + ((platform || legs.some(l => l.mode === "bus")) && legs.slice(0, i).some(l => l.kind === "ride")
+  return (platform ?? 0) * 60 + ((platform !== undefined || legs.some(l => l.mode === "bus")) && legs.slice(0, i).some(l => l.kind === "ride")
     ? Math.round(metres / PACE * 60) : minutes * 60);
 };
 
@@ -383,11 +383,11 @@ export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehi
       const off = i === step ? legs.slice(0, i).filter(l => l.kind === "ride").at(-1) : undefined;
       const outside = !!off && !!here && metres([here, off.path.at(-1)!]) > PLATFORM;
       if (left) {
-        legs[i] = { ...leg, ...(outside && leg.platform && { platform: undefined }), minutes: left.minutes, metres: left.metres, path: left.path };
+        legs[i] = { ...leg, ...(outside && leg.platform && { platform: 0 }), minutes: left.minutes, metres: left.metres, path: left.path };
         if (walking) legs[i] = { ...legs[i]!, endAt: Math.round(now) + onFoot(legs, i) };
       }
       // Off a train, the way up to the street comes first, if the walk doesn't count it. Out there already, it is behind the rider.
-      const up = buses && off && !outside && !leg.platform ? stairs(off, "end") : 0;
+      const up = buses && off && !outside && leg.platform === undefined ? stairs(off, "end") : 0;
       // On a trip with a bus, the times of a later walk are from before this report.
       clock = walking && (!buses || i === step) ? Math.max(clock, legs[i]!.endAt! + up) : clock + onFoot(legs, i) + up;
       continue;

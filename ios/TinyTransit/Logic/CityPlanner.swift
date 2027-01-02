@@ -119,10 +119,15 @@ actor CityPlanner {
 
   private func packed(_ due: [Double?]) -> [Any] { due.map { $0.map { $0 as Any } ?? NSNull() } }
 
-  /// The routes go over once, because they are too big to send with every question.
-  func setBuses(_ bus: CityBus) throws {
+  /// The routes go over once, because they are too big to send with every question. With `drawn` a trip by bus has the
+  /// streets that it goes along.
+  func setBuses(_ bus: CityBus, drawn: Bool = false) throws {
     let routes = bus.routes.map { route -> [String: Any] in
       var object: [String: Any] = ["line": route.line]
+      if drawn {
+        object["paths"] = route.paths
+        object["directions"] = route.directions
+      }
       object["pace"] = route.pace
       object["stops"] = stops(route)
       return object
@@ -136,7 +141,13 @@ actor CityPlanner {
     let _: Int = try call("setTimetable", [parsed(text)])
   }
 
-  /// The buses that `timetabled` leaves out from now on.
+  /// What the trains run by, for `timedJourneys`.
+  func setRailTimetable() throws {
+    let text = try String(contentsOf: BundleData.url("Data/rail-timetable.json"), encoding: .utf8)
+    let _: Int = try call("setRailTimetable", [parsed(text)])
+  }
+
+  /// The buses that `timetabled` and the trip searches leave out from now on.
   func setCancelled(_ buses: CitySnapshot.Cancelled?) throws {
     let object: Any = try buses.map { try JSONSerialization.jsonObject(with: JSONEncoder().encode($0)) } ?? NSNull()
     try run("setCancelled", [object])
@@ -386,5 +397,26 @@ actor CityPlanner {
     var options: [String: Any] = ["known": working(vehicles, now: now, stale: stale), "down": down, "buses": true]
     if let before { options["before"] = try object(before) }
     return try call("commuteNow", [object(commute), here.map { $0.object as Any } ?? NSNull(), reports(vehicles, includeBuses: true), now, options])
+  }
+
+  /// Trips by bus and train that leave now. See `journeys` in shared/src/city-journeys.ts.
+  func journeys(from: Place, to: Place, vehicles: [CitySnapshot.Vehicle], now: Double, kind: TripKind = .all, hidden: HiddenAgencies = [],
+                stale: Snapshot.Stale? = nil, keeping kept: Trip? = nil) throws -> [Trip] {
+    let keep: Any = try kept.map { try JSONSerialization.jsonObject(with: JSONEncoder().encode($0)) } ?? NSNull()
+    return try call("journeys", [from.object, to.object, reports(vehicles, includeBuses: true), now, hidden.hiddenModes, working(vehicles, now: now, stale: stale),
+                                 keep, now, kind.rawValue])
+  }
+
+  struct Timed: Decodable, Sendable, Equatable {
+    let trips: [Trip]
+    /// The agencies near either end that have no timetable for then.
+    let missing: [String]
+  }
+
+  /// Trips that keep to a time that the rider chose. See `timed` in shared/src/city-timed.ts.
+  func timedJourneys(from: Place, to: Place, time: TripTime, vehicles: [CitySnapshot.Vehicle], now: Double, kind: TripKind = .all, hidden: HiddenAgencies = [],
+                     stale: Snapshot.Stale? = nil, off: [CalledOff] = []) throws -> Timed {
+    try call("timedJourneys", [from.object, to.object, ["mode": time.mode.rawValue, "at": time.at], reports(vehicles, includeBuses: true), now, kind.rawValue,
+                               hidden.hiddenModes, working(vehicles, now: now, stale: stale), off.map(\.object)])
   }
 }

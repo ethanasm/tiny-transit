@@ -62,7 +62,7 @@ extension CityPlanner {
     /// first walk starts when the rider has to leave, or now if that has passed.
     var startAt: Double? = nil
     var endAt: Double? = nil
-    /// Minutes from the street to the platform.
+    /// Minutes from the street to the platform. On a timed trip's last walk, those up to the street, which its times count.
     var platform: Int? = nil
     /// Both times come from the agency's predictions.
     var predicted: Bool? = nil
@@ -74,6 +74,14 @@ extension CityPlanner {
     var train: Sighting? = nil
     /// Its times are the timetable's, as no vehicle has been seen for it yet.
     var scheduled: Bool? = nil
+    /// After a change: the seconds left once the rider is at the stop.
+    var margin: Double? = nil
+    /// When the one that it takes the place of was to leave, which can't be made or isn't coming.
+    var missed: Double? = nil
+    /// The rider's own bus no longer stops at `to`. This is its last stop before there.
+    var short: String? = nil
+    /// Where its train was last seen, it can't be boarded before this.
+    var boardBy: Double? = nil
 
     var walking: Bool { kind == "walk" }
     /// Its times are the agency's own predictions. BART's are worked out from its schedule and train
@@ -115,9 +123,14 @@ extension CityPlanner {
     /// When this part is over: a ride whose train runs late is not, even past its time.
     var over: Double? { endAt.map { max($0, calls?.last?.passed ?? $0) } }
 
+    /// Seconds that this walk takes. A timed trip's last one has them exactly, with the way up to the street.
+    var onFoot: Double {
+      guard platform != nil, let from = startAt, let to = endAt else { return Double(minutes * 60) }
+      return to - from
+    }
     /// Seconds of this walk still to go. It runs on the clock from when it began.
     func left(_ now: Double) -> Double {
-      guard let from = startAt, let to = endAt, from <= now else { return Double(minutes * 60) }
+      guard let from = startAt, let to = endAt, from <= now else { return onFoot }
       return max(0, to - now)
     }
 
@@ -137,7 +150,8 @@ extension CityPlanner {
       var leg = self
       leg.vehicleId = ""
       (leg.startAt, leg.endAt, leg.calls, leg.later, leg.predicted) = (nil, nil, nil, nil, nil)
-      (leg.train, leg.scheduled) = (nil, nil)
+      leg.train = nil
+      (leg.scheduled, leg.margin, leg.missed, leg.boardBy) = (nil, nil, nil, nil)
       return leg
     }
 
@@ -158,9 +172,10 @@ extension CityPlanner {
       leg.metres = next.metres ?? metres
       leg.predicted = next.predicted ?? predicted
       leg.vehicleId = next.vehicleId
-      // The planner leaves out which are from the timetable: the buses without a vehicle.
-      leg.scheduled = next.scheduled ?? (next.vehicleId.isEmpty && mode == "bus" ? true : nil)
+      // The planner leaves out which are from the timetable: those without a vehicle.
+      leg.scheduled = next.scheduled ?? (next.vehicleId.isEmpty ? true : nil)
       leg.train = next.train
+      (leg.margin, leg.missed, leg.boardBy) = (nil, nil, nil)
       leg.startAt = next.startAt
       leg.endAt = next.endAt
       leg.later = Array(coming.dropFirst(i + 1))
@@ -345,8 +360,9 @@ struct TripProgress: Equatable {
       next()
       // A walk starts now, whenever the train was due.
       if trip.legs[step].walking {
+        let onFoot = trip.legs[step].onFoot
         trip.legs[step].startAt = now
-        trip.legs[step].endAt = now + Double(trip.legs[step].minutes * 60)
+        trip.legs[step].endAt = now + onFoot
       }
     }
     held = nil

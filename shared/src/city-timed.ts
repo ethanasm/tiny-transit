@@ -74,26 +74,39 @@ function trains(vehicles: Vehicle[], live: Sailing[], now: number, from: number,
 /** Seconds between two times of one trip that are both from a timetable, and that a live one can be off its own. */
 const SAME_TRIP = 90, LATE = 1200;
 /** What is left of them without what is called off. Those that skip a stop are marked there. */
-const without = (all: Sailing[], off: readonly CalledOff[], skipped: WeakMap<Sailing, Set<number>>) => !off.length ? all : all.filter(sailing => {
-  const { line, run, rail, scheduled, vehicleId, stops, at, board } = sailing;
+const without = (all: Sailing[], off: readonly CalledOff[], skipped: WeakMap<Sailing, Set<number>>) => {
+  const gone = new Set<Sailing>();
   for (const one of off) {
-    if (one.line !== line || (one.direction !== null && one.direction !== (run ?? rail)!.direction) || (!scheduled && one.vehicle !== vehicleId)) continue;
-    const gone = at.flatMap((due, i) => one.calls.some(c => c.name === stops[i]!.place.name && Math.abs(c.at - due) <= (scheduled ? SAME_TRIP : LATE)) ? [i] : []);
-    if (one.whole) {
-      // Another train can be this close to it at one stop, and the other way's trains call at the same names. Only its own is at all of them.
-      const shared = new Set(one.calls.flatMap(c => stops.some(s => s.place.name === c.name) ? [c.name] : []));
-      if (gone.length > (one.direction === null ? 1 : 0) && new Set(gone.map(i => stops[i]!.place.name)).size === shared.size) return false;
-      continue;
+    const own = new Set(one.calls.map(c => c.name));
+    // A short trip runs beside the whole one. The cancelled one is the one whose stops are most like its own.
+    let like: Sailing[] = [], least = Infinity;
+    for (const sailing of all) {
+      const { line, run, rail, scheduled, vehicleId, stops, at, board } = sailing;
+      if (one.line !== line || (one.direction !== null && one.direction !== (run ?? rail)!.direction) || (!scheduled && one.vehicle !== vehicleId)) continue;
+      const near = at.flatMap((due, i) => one.calls.some(c => c.name === stops[i]!.place.name && Math.abs(c.at - due) <= (scheduled ? SAME_TRIP : LATE)) ? [i] : []);
+      if (one.whole) {
+        // Another train can be this close to it at one stop, and the other way's trains call at the same names. Only its own is at all of them.
+        const names = new Set(stops.map(s => s.place.name)), shared = [...own].filter(name => names.has(name)).length;
+        if (near.length <= (one.direction === null ? 1 : 0) || new Set(near.map(i => stops[i]!.place.name)).size !== shared) continue;
+        // One stop says nothing of the rest.
+        const unlike = own.size > 1 ? own.size + names.size - 2 * shared : 0;
+        if (unlike > least) continue;
+        if (unlike < least) like = [];
+        least = unlike;
+        like.push(sailing);
+        continue;
+      }
+      const here = skipped.get(sailing) ?? new Set();
+      for (const i of near) {
+        here.add(i);
+        board[i] = false;
+      }
+      if (here.size) skipped.set(sailing, here);
     }
-    const here = skipped.get(sailing) ?? new Set();
-    for (const i of gone) {
-      here.add(i);
-      board[i] = false;
-    }
-    if (here.size) skipped.set(sailing, here);
+    for (const sailing of like) gone.add(sailing);
   }
-  return true;
-});
+  return gone.size ? all.filter(s => !gone.has(s)) : all;
+};
 
 /** A train's times that are only worked out from where it is say nothing sure. */
 const sureOf = ({ rail, scheduled, predicted }: Sailing, i: number) => !rail || scheduled || predicted[i]!;

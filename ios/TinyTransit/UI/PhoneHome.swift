@@ -484,6 +484,8 @@ struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
   let range: ClosedRange<Double>?
   /// Up or down, far enough to mean it.
   let dragged: (Bool) -> Void
+  /// What is in it. Something else starts at its top.
+  var scrolled: PhonePlanning.Page? = nil
   @ViewBuilder let header: () -> Header
   @ViewBuilder let content: () -> Content
   @ViewBuilder let footer: () -> Footer
@@ -523,6 +525,7 @@ struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, edge)
       }
+      .id(scrolled)
       .scrollIndicators(.hidden)
       .scrollBounceBehavior(.basedOnSize)
       if pinned { Pinned(onTop: onTop, content: footer).padding(.horizontal, edge) }

@@ -45,10 +45,11 @@ struct SearchView: View {
       end = model.dest.map { SearchPlace($0) }
       street = [origin, model.dest].contains { $0.map { !$0.station } ?? false }
     } else {
-      start = (journey.shownPair?.from ?? journey.location.place).map { SearchPlace($0) }
-      end = (journey.shownPair?.to).map { SearchPlace($0) } ?? journey.wanted
+      let planned = journey.planning.choosing ? journey.planning.ask : nil
+      start = (planned.map(\.from) ?? journey.shownPair?.from ?? journey.location.place).map { SearchPlace($0) }
+      end = (planned.map(\.to) ?? journey.shownPair?.to).map { SearchPlace($0) } ?? (planned == nil ? journey.wanted : nil)
     }
-    let waits = !onMarket && start == nil && journey.location.message == nil
+    let waits = !onMarket && start == nil && journey.location.place == nil && journey.location.message == nil
     _onMarket = State(initialValue: onMarket)
     _from = State(initialValue: start)
     _to = State(initialValue: end)

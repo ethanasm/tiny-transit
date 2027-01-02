@@ -108,6 +108,7 @@ struct ContentView: View {
       journey.wanted = nil
       journey.picker = nil
       journey.plan(nil)
+      journey.planning.close()
       journey.forgetNearby()
       journey.commutes.clear()
     }
@@ -123,6 +124,7 @@ struct ContentView: View {
 
   private func searchClosed() {
     journey.wanted = nil
+    journey.planning.choosing = false
     if !allSF { journey.location.setActive(false) }
   }
 
@@ -134,6 +136,8 @@ struct ContentView: View {
   }
 
   private func planCity(_ pair: CityJourney.Pair) {
+    // The phone's planning has the search only for its ends.
+    if allSF, journey.planning.choosing { return journey.planning.set(from: pair.from, to: pair.to) }
     city.clearSelection()
     city.modeFilter = nil
     journey.ask(pair)

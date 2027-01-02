@@ -67,7 +67,7 @@ export type Leg = {
   boardBy?: number;
   /**
    * Minutes from the street to the platform, on the first ride after a walk. On the last walk of a timed trip, those
-   * from the platform up to the street: its times count them, and its `minutes` are only the walk.
+   * from the platform up to the street: its times count them, and its `minutes` are only the walk. None, off the street, still marks that its times are exact.
    */
   platform?: number;
   /** Both times of a ride come from the agency's predictions. */

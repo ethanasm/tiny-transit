@@ -479,9 +479,9 @@ export function assemble(parts: (Leg | Ride)[], all: Sailing[], now: number, set
       // On the corner already.
       if (part.metres < 12) continue;
       // To the second after a ride, as its margin is.
-      const from = exits && part === parts.at(-1) ? before?.sailing.stops[before.end] : undefined, platform = from ? stairs(from) / 60 : 0;
+      const from = exits && part === parts.at(-1) ? before?.sailing.stops[before.end] : undefined;
       const seconds = from ? walkedOut(from, part) : before ? part.metres / PACE * 60 : part.minutes * 60;
-      legs.push({ ...part, ...(platform && { platform }), startAt: Math.round(clock), endAt: Math.round(clock + seconds) });
+      legs.push({ ...part, ...(from && { platform: stairs(from) / 60 }), startAt: Math.round(clock), endAt: Math.round(clock + seconds) });
       clock += seconds;
       continue;
     }

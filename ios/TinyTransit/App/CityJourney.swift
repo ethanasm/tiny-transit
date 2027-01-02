@@ -66,9 +66,11 @@ final class CityJourney {
   private(set) var restoredAt: Double?
   private var wasLost = false
   /// What the rider asked for with this trip still under way.
-  var replacing: (pair: Pair, riding: String?, commute: Commute?)?
+  var replacing: (pair: Pair, riding: String?, commute: Commute?, trip: Trip?)?
   /// Counts those, as the next one can come before the map has shown the question.
   private(set) var replacements = 0
+  /// The trip that the rider is planning, beside one that is under way.
+  let planning = PhonePlanning()
   private let defaults: UserDefaults
 
   init(defaults: UserDefaults = .standard) { self.defaults = defaults }
@@ -109,13 +111,26 @@ final class CityJourney {
   /// Another trip takes the place of the one under way only once the rider has said so.
   func ask(_ pair: Pair, riding: String? = nil, commute: Commute? = nil) {
     guard asks, phase == .active else { return plan(pair, riding: riding, commute: commute) }
-    replacing = (pair, riding, commute ?? (wanted?.city == pair.to ? wantedBy : nil))
+    replacing = (pair, riding, commute ?? (wanted?.city == pair.to ? wantedBy : nil), nil)
     replacements += 1
   }
 
   /// Gives up the trips on screen. One that goes on behind the map is still the rider's.
   func close() {
     if !aside { plan(nil) }
+  }
+
+  /// A planned trip takes its place the same way.
+  func replace(by trip: Trip, _ pair: Pair) {
+    replacing = (pair, nil, nil, trip)
+    replacements += 1
+  }
+
+  /// A planned trip begins, in place of the one in hand.
+  func begin(_ trip: Trip, _ pair: Pair, now: Double) {
+    take(trip, on: pair)
+    estimatedAt = now
+    phase = .active
   }
 
   private func keep() {
@@ -197,6 +212,7 @@ final class CityJourney {
 
   func useTimetable() async {
     try? await planner.setTimetable()
+    try? await planner.setRailTimetable()
     timetable = true
   }
 
@@ -493,6 +509,8 @@ final class CityJourney {
     progress = TripProgress()
     (off, aside, changes, restoredAt, wasLost) = (false, false, [:], nil, false)
     KeptTrip.forget(defaults)
+    // A commute, or a trip from elsewhere, takes the place of the one being planned.
+    if next != nil { planning.close() }
     pair = next
     phase = next == nil ? .browse : .choices
     loading = next != nil

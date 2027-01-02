@@ -231,7 +231,7 @@ private struct PhoneCommuteForm: View {
 
 // MARK: - Parts
 
-private struct PhoneMoreRow: View {
+struct PhoneMoreRow: View {
   let symbol, title: String
   var under: String?
   var spoken: String?
