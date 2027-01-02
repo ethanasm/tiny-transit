@@ -28,7 +28,7 @@ for (const size of ["phone", "desktop"] as const) {
     await open(page);
     const stop = page.locator(".h-stop").first();
     await expect(stop).toHaveAccessibleName("Haight St & Pierce St, 1 minute walk");
-    await expect(page.locator(".h-row").first()).toHaveAccessibleName(/^7 to Ocean Beach: 3 minutes, then \d+ minutes, leave in [12] minutes?$/);
+    await expect(page.locator(".h-row").first()).toHaveAccessibleName(/^7 to Ocean Beach: 3 minutes, then \d+ minutes, leave in [12] minutes? for the first$/);
     await expect(page.locator(".h-head .h-fresh")).toContainText(/Live · \d+(s| min) ago/);
 
     await stop.click();
@@ -446,7 +446,9 @@ test("without live times it says so, and a stop has its timetable", async ({ pag
   await page.locator("[data-found]").first().click();
   await expect(page.locator(".h-head .h-fresh")).toContainText("Live times unavailable");
   await expect(ocean(page)).toContainText(/\d+:\d\d AM\s*Westbound · Scheduled/);
-  await expect(page.locator(".h-compare", { hasText: "min" })).toHaveCount(0);
+  // No countdown to a train that nobody is tracking: only when to set off for its timetable.
+  await expect(page.locator(".h-compare .h-when").first()).toBeVisible();
+  await expect(page.locator(".h-compare .h-when", { hasText: "min" })).toHaveCount(0);
 });
 
 test("asks for the rider's place only when they say so", async ({ page }) => {

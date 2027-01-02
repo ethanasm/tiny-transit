@@ -92,40 +92,50 @@ export interface Row {
 }
 
 /**
- * When to set off for the first of the two listed that the rider can still walk to. Further off than an hour, it says
+ * When to set off for the first of those listed that the rider can still walk to. Further off than an hour, it says
  * nothing. It counts in the whole minutes that the page shows, so that a 5 minute walk never catches what is 4 minutes off.
  */
-function setOff({ times, ready }: Row, now: number): { for: Arrival; minutes: number } | undefined {
-  if (!ready) return;
-  const walk = Math.max(1, Math.round(ready));
-  for (const a of times.slice(0, 2)) {
-    const minutes = (a.scheduled ? Math.floor((a.at - now) / 60) : a.minutes) - walk;
-    if (minutes >= 0) return minutes <= 60 ? { for: a, minutes } : undefined;
+function setOff({ times, ready }: Row, now: number): { index: number; minutes: number } | undefined {
+  if (ready === undefined) return;
+  for (const [index, a] of times.entries()) {
+    const left = Math.floor((a.at - now) / 60);
+    // An estimate is shown rounded up, and nobody is told to come late.
+    const minutes = (a.scheduled ? left : Math.min(a.minutes, left)) - ready;
+    if (minutes >= 0) return minutes <= 60 ? { index, minutes } : undefined;
   }
 }
 const about = (a: Arrival) => tone(a) === "estimated";
+const inWords = (a: Arrival) => {
+  const { number, unit } = large(a);
+  return `${number} ${unit}`.trim().toLowerCase();
+};
 
 /**
  * Under the destination: what kind of time the first is, the one after, and with `now` when to set off. That stands
- * beside the one that it is for, as the first can be too soon to walk to.
+ * after the one that it is for, as the first ones can be too soon to walk to.
  */
 export function note(row: Row, now?: number): string {
   const [first, next] = row.times, leave = now === undefined ? undefined : setOff(row, now);
   if (!first) return "No prediction";
-  const going = (a: Arrival | undefined) => !leave || leave.for !== a ? [] : [leave.minutes ? `leave in ${about(a) ? "~" : ""}${leave.minutes} min` : "leave now"];
-  const { number, unit } = next ? large(next) : { number: "", unit: "" };
-  const later = !next || first.scheduled ? [] : [next.scheduled ? `${clockTime(next.at)} scheduled` : `then ${`${number} ${unit}`.trim().toLowerCase()}`, ...going(next)];
+  const target = leave && row.times[leave.index]!;
+  const going = leave ? [leave.minutes ? `leave in ${about(target!) ? "~" : ""}${leave.minutes} min` : "leave now"] : [];
   // Where there is a time to leave, its "~" says that it is an estimate, as the large one's does.
-  const kind = first.scheduled ? ["scheduled"] : about(first) && !(leave?.for === first && leave.minutes) ? ["estimated"] : [];
-  const text = [...kind, ...going(first), ...later].join(" · ");
+  const kind = first.scheduled ? ["scheduled"] : about(first) && !(leave?.index === 0 && leave.minutes) ? ["estimated"] : [];
+  const then = !next ? "" : next.scheduled ? `${clockTime(next.at)} scheduled` : `then ${inWords(next)}`;
+  const parts = leave?.index === 0 ? [...kind, ...going, first.scheduled ? "" : then]
+    : !leave ? [...kind, first.scheduled ? "" : then]
+    : first.scheduled ? [...kind, `${clockTime(target!.at)}`, ...going]
+    : [...kind, then + (leave.index > 1 ? `, ${target!.scheduled ? `${clockTime(target!.at)} scheduled` : inWords(target!)}` : ""), ...going];
+  const text = parts.filter(Boolean).join(" · ");
   return text && text[0]!.toUpperCase() + text.slice(1);
 }
-/** The same for a screen reader: ", leave in about 2 minutes", and which one for, if not the first. */
+/** The same for a screen reader, which hears of two departures before it: ", leave in about 2 minutes for the first". */
 export function spokenLeave(row: Row, now: number): string {
   const leave = setOff(row, now);
-  if (!leave || (leave.for !== row.times[0] && row.times[0]!.scheduled)) return "";
-  const { minutes } = leave, later = leave.for === row.times[0] ? "" : " for the second";
-  return (minutes ? `, leave in ${about(leave.for) ? "about " : ""}${minutes} ${minutes === 1 ? "minute" : "minutes"}` : ", leave now") + later;
+  if (!leave) return "";
+  const { index, minutes } = leave, target = row.times[index]!;
+  const which = row.times.length < 2 ? "" : index < 2 ? ` for the ${["first", "second"][index]}` : ` for the one ${target.scheduled ? "" : "in "}${spoken(target)}`;
+  return (minutes ? `, leave in ${about(target) ? "about " : ""}${minutes} ${minutes === 1 ? "minute" : "minutes"}` : ", leave now") + which;
 }
 
 /** The timetable writes "Fisherman`s Wharf". */
@@ -156,12 +166,6 @@ export function rowsFor(arrivals: readonly Arrival[], planned: readonly Arrival[
   return [...rows.values()].sort((a, b) => inOrder.compare(a.line, b.line) || b.direction - a.direction || inOrder.compare(a.sign, b.sign));
 }
 
-const UNDERGROUND = new Set(["Embarcadero", "Montgomery", "Powell", "Civic Center", "Van Ness", "Church", "Castro", "Forest Hill",
-  "Chinatown – Rose Pak", "Union Square/Market", "Yerba Buena/Moscone"]);
-/** Minutes from the street down to the platform, as the planner counts them: `atStop`, which a test holds this to. The J stops on the street at Church. */
-export const toPlatform = ({ line, mode }: Pick<Row, "line" | "mode">, stop: string) =>
-  mode === "bart" || (mode === "metro" && UNDERGROUND.has(stop) && !(line === "J" && stop === "Church")) ? 1 : 0;
-
 /** A stop in the home's list. */
 export interface ListedStop extends Point {
   name: string;
@@ -179,8 +183,7 @@ export function listStops(stops: readonly NearbyStop[], planned: readonly Arriva
     const here = planned[i] ?? [];
     const missing = new Set(here.map(wayOf).filter((w) => !shown.has(w)));
     const live = missing.size ? board(i).filter((a) => missing.has(wayOf(a))) : [];
-    const rows = rowsFor([...lines.flatMap((l) => l.times), ...live], here, fresh, 2, shown)
-      .map((r) => ({ ...r, ready: walk + toPlatform(r, name) }));
+    const rows = rowsFor([...lines.flatMap((l) => l.times), ...live], here, fresh, 3, shown);
     for (const a of here) shown.add(wayOf(a));
     return { name, x, y, walk, rows };
   }).filter((s) => s.rows.length);

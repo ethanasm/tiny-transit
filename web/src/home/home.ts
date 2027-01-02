@@ -205,20 +205,24 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
         near.map((s) => ({ ...s, lines: s.lines.map((l) => ({ ...l, times: l.times.filter(leavesFrom(s)) })) })),
         city.timetabled(near, muni, now).map((list, i) => list.filter(leavesFrom(near[i]!))), fresh,
         (i) => city.board(near[i]!, vehicles, now).arrivals.filter(leavesFrom(near[i]!)),
-      );
+      ).map((s) => ({ ...s, rows: s.rows.map((r) => walked(s, r)) }));
       listedAt = me;
     }
     rows = [];
     screen().refresh?.(view);
   }
-  /** Minutes on foot to one of the stops listed near the rider, for a line that goes from it. */
-  const walkTo = (stop: Named, { line, direction }: Row) =>
-    stops.find((s) => byName(s) === byName(stop))?.rows.find((r) => r.line === line && r.direction === direction)?.ready;
+  /** The walk to each line is the same for as long as the rider stays where they are. */
+  let walks: { from: Place; to: ReturnType<CityPlanner["readyFrom"]> } | undefined;
+  function walked(stop: Named, row: Row): Row {
+    if (!me) return row;
+    if (walks?.from !== me) walks = { from: me, to: city.readyFrom(me) };
+    return { ...row, ready: walks.to(stop, row) };
+  }
   /** An open stop's rows, and which way each goes. `open` is the one that is open alone. */
   function listRows(stop: Named, open: RowId[] = []) {
     const now = serverNow(), vehicles = everything(), muni = fresh.has("N") ? vehicles : [], leaves = leavesFrom(stop);
     const { arrivals } = city.board({ name: stop.name, x: stop.x, y: stop.y }, vehicles, now);
-    rows = rowsFor(arrivals.filter(leaves), city.timetabled([stop], muni, now)[0]!.filter(leaves), fresh, 4).map((r) => ({ ...r, ready: walkTo(stop, r) }));
+    rows = rowsFor(arrivals.filter(leaves), city.timetabled([stop], muni, now)[0]!.filter(leaves), fresh, 4).map((r) => walked(stop, r));
     ways = new Map([...open, ...rows].flatMap((r): [string, Way][] => {
       const way = routeDirection(r.line, r.mode, r.direction);
       const angle = r.mode === "bus" ? heading(busCalls(buses.find((b) => b.line === r.line), way), stop) : railHeading(network, r.line, way, stop);
