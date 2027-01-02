@@ -1,17 +1,22 @@
 // Metro Board on the screen itself: gets a code, waits until a subscriber confirms it, then reads the map's
 // data at the pace the server sets, for as long as it is left on. It draws nothing: a page shows the state
-// it is given and passes on a touch. No page uses it yet. The server's side is worker/src/board.ts.
+// it is given and passes on a touch (web/src/board/). The server's side is worker/src/board.ts.
 import { type ServerClock, clock as defaultClock } from "./clock";
 import type { Visibility } from "./client";
+import type { CityContext } from "../../../shared/src/city-weather";
 
 export type BoardState<City> =
   | { is: "starting" }
   /** To be typed in by the subscriber. A new one follows when it runs out. */
-  | { is: "code"; code: string }
-  /** Nobody used the codes, or the screen was unpaired here. `touch` asks for a new one. */
+  | { is: "code"; code: string;
+    /** Seconds that it can still be typed in. */
+    left: () => number }
+  /** Nobody used the codes. `touch` asks for a new one. */
   | { is: "resting" }
+  /** It was unpaired here, or removed in the account. `touch` asks for a code. */
+  | { is: "disconnected" }
   /** `stale`: too long since the last good read for its times to be counted down. */
-  | { is: "live"; city: City; stale: boolean }
+  | { is: "live"; city: City; stale: boolean; weather?: CityContext }
   /** The subscription has ended. It carries on by itself once there is one again. */
   | { is: "ended" }
   /** Nothing to show, and it keeps trying. */
@@ -33,11 +38,19 @@ export interface BoardOptions<City> {
   visibility?: Visibility;
   /** The window, which says when the connection is back. */
   connection?: Pick<EventTarget, "addEventListener" | "removeEventListener">;
+  /** Whether the screen shows the forecast, which comes with a read now and then. */
+  weather?: () => boolean;
 }
 
 export interface Board {
   /** Someone touched the screen or pressed a key. */
   touch(): void;
+  /** Another code in place of the one on the screen. */
+  renew(): void;
+  /** Asks again at once. */
+  retry(): void;
+  /** Whether it has a session, also one that can't be used right now. */
+  paired(): boolean;
   unpair(): void;
   stop(): void;
 }
@@ -54,6 +67,8 @@ const ERROR = 30;
 const MOST_WAIT = 300;
 const ENDED = 600;
 const TIMEOUT = 20;
+/** Seconds between two asks for the forecast, which the server itself looks up every 15 minutes. */
+export const WEATHER = 900;
 
 /** A screen that was off or behind another window for this long reads again at once. */
 const AWAY = 30;
@@ -88,6 +103,7 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
   let asked = mark();
   let looked = mark();
   let good = { from: mark(), seconds: 0 };
+  let weather: { context: CityContext; asked: ReturnType<typeof mark> } | undefined;
   let request: AbortController | null = null;
   let stopped = false;
 
@@ -119,6 +135,7 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
     state = next;
     onState(next);
   }
+  const showCode = () => show({ is: "code", code, left: () => Math.max(0, good.seconds - since(good.from)) });
   async function call(method: string, path: string, signal: AbortSignal | null, headers: Record<string, string>, body?: string): Promise<Response> {
     const r = await ask(PATH + path, { method, headers, signal, cache: "no-store", credentials: "omit", ...(body === undefined ? {} : { body }) });
     signal?.throwIfAborted();
@@ -144,7 +161,7 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
     key = made.key;
     code = made.code;
     good = { from: asked, seconds: made.lasts ?? 600 };
-    show({ is: "code", code: made.code });
+    showCode();
     return within(made.ask, 5, 5);
   }
 
@@ -162,7 +179,7 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
     if (r.status === 202) {
       if (answer.lasts !== undefined) good = { from: asked, seconds: answer.lasts };
       // It was taken down too early, as when the device's clock was set forward.
-      if (state.is !== "code") show({ is: "code", code });
+      if (state.is !== "code") showCode();
       return within(answer.ask, 5, 15);
     }
     if (typeof answer.token !== "string") return failed();
@@ -173,16 +190,20 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
   }
 
   async function read(own: string, signal: AbortSignal): Promise<number | null> {
-    const r = await call("GET", "", signal, { "board-token": own });
+    const forecast = !!opts.weather?.() && (!weather || since(weather.asked) >= WEATHER);
+    const r = await call("GET", forecast ? "?weather=1" : "", signal, { "board-token": own });
     // Removed in the account, or not on for 30 days.
     if (r.status === 401) {
       forget();
       // Not the same one again, where the browser wouldn't remove it.
       const other = load();
-      if (other !== own) token = other;
-      codes = 0;
-      show({ is: "starting" });
-      return 0;
+      if (other !== own && other) {
+        token = other;
+        return 0;
+      }
+      due = null;
+      show({ is: "disconnected" });
+      return null;
     }
     if (r.status === 402) {
       errors = 0;
@@ -190,14 +211,15 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
       return ENDED;
     }
     if (!r.ok) return failed();
-    const answer = (await r.json()) as { generatedAt: number; refresh?: number; city?: City };
+    const answer = (await r.json()) as { generatedAt: number; refresh?: number; city?: City; weather?: CityContext };
     signal.throwIfAborted();
     if (typeof answer.generatedAt !== "number" || !Array.isArray(answer.city?.vehicles)) return failed();
     errors = 0;
     clock.sync(answer.generatedAt);
     const wait = within(answer.refresh, 30, 90);
     good = { from: asked, seconds: MISSES * wait + TIMEOUT };
-    show({ is: "live", city: answer.city, stale: since(good.from) >= good.seconds });
+    if (Array.isArray(answer.weather?.neighborhoods)) weather = { context: answer.weather, asked };
+    show({ is: "live", city: answer.city, stale: since(good.from) >= good.seconds, ...(weather && { weather: weather.context }) });
     return wait;
   }
 
@@ -263,18 +285,28 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
     request = null;
     old?.abort();
   }
+  function anew(): void {
+    codes = 0;
+    due = performance.now();
+    show({ is: "starting" });
+    void run();
+  }
   vis.addEventListener("visibilitychange", onVisible);
   connection.addEventListener("online", now);
   void run();
 
   return {
     touch() {
-      if (state.is !== "resting" || stopped) return;
-      codes = 0;
-      due = performance.now();
-      show({ is: "starting" });
-      void run();
+      if ((state.is === "resting" || state.is === "disconnected") && !stopped) anew();
     },
+    renew() {
+      if (token || stopped) return;
+      drop();
+      key = null;
+      anew();
+    },
+    retry: now,
+    paired: () => token !== null,
     unpair() {
       if (stopped) return;
       drop();
@@ -283,7 +315,7 @@ export function startBoard<City extends { vehicles: unknown[] }>(opts: BoardOpti
       if (token) call("DELETE", "", null, { "board-token": token }).catch(() => {});
       forget();
       due = null;
-      show({ is: "resting" });
+      show({ is: "disconnected" });
     },
     stop() {
       stopped = true;

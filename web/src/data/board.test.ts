@@ -36,10 +36,11 @@ class Server {
         if (!this.confirmed) return Response.json({ state: "waiting", lasts: (this.codeUntil - Date.now()) / 1000, ask: 15 }, { status: 202 });
         [this.paired, this.confirmed, this.codeUntil] = [true, false, 0];
         return Response.json({ token: TOKEN }, { status: 201 });
+      case "GET /api/board?weather=1":
       case "GET /api/board":
         if (!this.paired || this.headers["board-token"] !== TOKEN) return Response.json({}, { status: 401 });
         if (!this.subscribed) return Response.json({}, { status: 402 });
-        return Response.json({ generatedAt: Math.floor(Date.now() / 1000), refresh: 90, city: { vehicles: [this.count("GET")] } });
+        return Response.json({ generatedAt: Math.floor(Date.now() / 1000), refresh: 90, city: { vehicles: [this.count("GET")] }, ...(url.includes("weather") && { weather: { neighborhoods: [] } }) });
       default:
         this.paired = false;
         return Response.json({ paired: false });
@@ -91,7 +92,7 @@ describe("Metro Board on the screen", () => {
     const store = memory();
     open(store);
     await pass(0);
-    expect(now()).toEqual({ is: "code", code: "000001" });
+    expect(now()).toMatchObject({ is: "code", code: "000001" });
     await pass(20_000);
     expect(now().is).toBe("code");
     server.confirmed = true;
@@ -111,14 +112,14 @@ describe("Metro Board on the screen", () => {
   it("shows a new code when one runs out, and rests after a few until someone touches it", async () => {
     open(null);
     await pass(600_000 + 15_000);
-    expect(now()).toEqual({ is: "code", code: "000002" });
+    expect(now()).toMatchObject({ is: "code", code: "000002" });
     await pass(12 * HOUR);
     expect(server.count("/pair")).toBe(CODES);
     expect(now()).toEqual({ is: "resting" });
     expect(server.asked.length).toBeLessThan(200);
     board.touch();
     await pass(0);
-    expect(now()).toEqual({ is: "code", code: "000004" });
+    expect(now()).toMatchObject({ is: "code", code: "000004" });
     // A touch at any other time changes nothing.
     board.touch();
     await pass(0);
@@ -207,15 +208,52 @@ describe("Metro Board on the screen", () => {
     expect(now().is).toBe("live");
   });
 
-  it("goes back to a code when it was removed in the account", async () => {
+  it("says so when it was removed in the account, and waits for a touch", async () => {
     const store = memory({ [BOARD_KEY]: TOKEN });
     server.paired = true;
     open(store);
     await pass(0);
     server.paired = false;
     await pass(90_000);
-    expect(now().is).toBe("code");
+    expect(now()).toEqual({ is: "disconnected" });
     expect(store.data.size).toBe(0);
+    await pass(HOUR);
+    expect(server.count("/pair")).toBe(0);
+    board.touch();
+    await pass(0);
+    expect(now().is).toBe("code");
+  });
+
+  it("counts a code down, and swaps it for another when asked", async () => {
+    open(null);
+    await pass(60_000);
+    const first = now();
+    expect(first.is === "code" && Math.round(first.left())).toBe(540);
+    board.renew();
+    expect(now().is).toBe("starting");
+    await pass(0);
+    const second = now();
+    expect(second).toMatchObject({ is: "code", code: "000002" });
+    expect(second.is === "code" && Math.round(second.left())).toBe(600);
+    server.confirmed = true;
+    await pass(5_000);
+    expect(now().is).toBe("live");
+    // A screen that is paired has no code to swap.
+    board.renew();
+    expect(now().is).toBe("live");
+  });
+
+  it("asks for the forecast every 15 minutes, only while it shows", async () => {
+    let shown = false;
+    server.paired = true;
+    board = startBoard<City>({ kind: "tv", store: memory({ [BOARD_KEY]: TOKEN }), fetch: server.fetch, onState: (s) => states.push(s), visibility: page, connection, clock, weather: () => shown });
+    await pass(HOUR);
+    expect(server.count("weather")).toBe(0);
+    expect(now()).not.toHaveProperty("weather");
+    shown = true;
+    await pass(HOUR);
+    expect(server.count("weather")).toBe(4);
+    expect(now()).toMatchObject({ weather: { neighborhoods: [] } });
   });
 
   it("asks nothing while hidden, and reads at once when it is back after a while", async () => {
@@ -302,7 +340,7 @@ describe("Metro Board on the screen", () => {
     vi.setSystemTime(Date.now() + ahead);
     server.codeUntil += ahead;
     await pass(20_000);
-    expect(now()).toEqual({ is: "code", code: "000001" });
+    expect(now()).toMatchObject({ is: "code", code: "000001" });
     await pass(60_000);
     expect(server.count("/pair")).toBe(1);
   });
@@ -310,8 +348,8 @@ describe("Metro Board on the screen", () => {
   it("doesn't ask without end where a session can't be removed", async () => {
     open({ ...memory({ [BOARD_KEY]: TOKEN }), removeItem: () => { throw new Error("SecurityError"); } });
     await pass(1_000);
-    expect(now().is).toBe("code");
-    expect(server.asked).toHaveLength(2);
+    expect(now().is).toBe("disconnected");
+    expect(server.asked).toHaveLength(1);
   });
 
   it("hears a touch in the moment it starts to rest", async () => {
@@ -334,7 +372,7 @@ describe("Metro Board on the screen", () => {
     server.down = null;
     board.unpair();
     await pass(HOUR);
-    expect(now()).toEqual({ is: "resting" });
+    expect(now()).toEqual({ is: "disconnected" });
     expect(server.paired).toBe(false);
     expect(server.asked).toHaveLength(3);
     expect(store.data.size).toBe(0);

@@ -1,0 +1,153 @@
+/* Metro Board, its settings and its pairing pages: "Release UX v1" in the design notes. The sheet and the map are the
+   home's (home/home.css). */
+#app[data-board] { --bay: #0d182d; --act: #005b95; --roof: 34dvh; }
+#app[data-board] [hidden] { display: none; }
+
+/* ---------- the settings, and confirming a screen ---------- */
+.b-sheet .h-head { min-height: 0; padding: 16px 0 12px; touch-action: auto; }
+.b-line {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 8px 2px; text-align: left;
+  border-top: 1px solid var(--rule);
+}
+.b-line > svg:first-child { color: #456075; }
+.b-line .h-sub { margin-top: 3px; }
+label.b-line { cursor: pointer; }
+.b-line input {
+  appearance: none; flex: none; width: 52px; height: 32px; margin: 0; border-radius: 16px; cursor: pointer;
+  background: radial-gradient(circle at 16px, #fff 12px, #0000 12.5px) #76869a;
+}
+.b-line input:checked { background: radial-gradient(circle at 36px, #fff 12px, #0000 12.5px) var(--live); }
+#app[data-board] .b-button {
+  display: block; width: 100%; min-height: 52px; margin: 12px 0; padding: 12px 18px; border-radius: 16px;
+  background: var(--act); color: #fff; font-size: 1.02rem; font-weight: 680; text-align: center;
+}
+#app[data-board] .b-button.soft { background: #e8eef1; color: var(--ink); }
+#app[data-board] .b-button.danger { flex: none; width: auto; min-height: 44px; margin: 0; padding: 8px 14px; background: #fbe9e7; color: #a3201a; font-size: 0.94rem; }
+#app[data-board] .b-button[aria-busy] { opacity: 0.6; }
+.b-note { min-height: 1.4em; margin: 8px 0; color: #006351; font-weight: 620; }
+.b-note[data-failed] { color: #a3201a; }
+.b-copy { margin: 4px 0 8px; line-height: 1.45; }
+#app[data-board] .b-sub { margin: 22px 0 8px; font-size: 1.1rem; font-weight: 720; }
+.b-form label { display: block; margin: 8px 0 6px; font-weight: 660; }
+.b-sheet input:is([type="search"], #b-typed) {
+  box-sizing: border-box; width: 100%; min-height: 52px; padding: 10px 14px; border: 1px solid #77879a; border-radius: 14px;
+  background: #fff; color: inherit; font: inherit; font-weight: 640;
+}
+#app[data-board] #b-typed { font-size: 1.6rem; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; }
+#app[data-board] #b-typed[aria-invalid] { border-color: #a3201a; }
+.b-list { padding-top: 10px; }
+
+/* ---------- the whole screen ---------- */
+#app[data-board="display"] .h-map { left: 0; height: 100%; }
+#app[data-board="display"] .b-scale { display: none; }
+.b-face {
+  position: absolute; inset: 0; z-index: 8; overflow: auto; color: #fffefa; background: var(--bay);
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+#app[data-board] .b-face :focus-visible { outline-color: #8fd0ff; outline-offset: 2px; }
+.b-lockup { display: inline-flex; align-items: center; gap: 11px; font-size: 1.33rem; font-weight: 775; letter-spacing: -0.044em; }
+.b-lockup img { box-sizing: border-box; width: 40px; height: 40px; padding: 6px; border: 1px solid #fff2; border-radius: 12px; background: var(--bay); }
+
+/* The code, and what stands there when a display ends */
+.b-face:not([data-is="board"]) { display: grid; padding: 24px; }
+.b-page { width: min(100%, 430px); min-width: 0; margin: auto; }
+#app[data-board] .b-page h1 { margin: 16px 0; font-size: 1.95rem; line-height: 1.05; }
+.b-page p { margin: 0 0 14px; color: #d2dfec; line-height: 1.45; }
+.b-page .b-strong { color: #fffefa; font-weight: 660; }
+.b-digits { display: block; margin: 20px 0; font-size: clamp(2.5rem, 10vw, 4.2rem); font-weight: 760; letter-spacing: 0.045em; text-align: center; }
+#app[data-board] .b-page .b-button.soft { background: #253853; color: #fff; }
+#app[data-board] .b-page .b-button.link { width: auto; background: none; color: #c0eaff; text-align: left; }
+
+/* The departures */
+.b-face[data-is="board"] {
+  box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 3vw; padding: 5vw;
+  background: linear-gradient(90deg, #09193170, transparent 70%);
+}
+.b-clock {
+  align-self: flex-start; min-width: 0; padding: 12px 18px; border-radius: 20px; background: #0d182de8;
+  font-size: clamp(3rem, 7vw, 7rem); font-weight: 675; line-height: 1; letter-spacing: -0.065em;
+}
+.b-clock small { display: block; margin-top: 12px; font-size: clamp(1rem, 1.6vw, 1.85rem); line-height: 1.5; letter-spacing: -0.02em; }
+.b-board {
+  box-sizing: border-box; width: min(54vw, 940px); min-width: 0; margin: 44px 0 62px; padding: clamp(20px, 2.7vw, 50px);
+  border: 1px solid #fff3; border-radius: clamp(22px, 2vw, 36px); background: var(--bay); box-shadow: 0 12px 38px #00132750;
+}
+#app[data-board] .b-board h1 { margin: 0 0 6px; font-size: clamp(1.5rem, 3.45vw, 4.1rem); line-height: 1.05; }
+.b-board p { margin: 0 0 18px; color: #d2dfec; font-size: clamp(0.93rem, 1.3vw, 1.65rem); line-height: 1.4; }
+.b-board ul { margin: 0; padding: 0; list-style: none; }
+.b-board li {
+  display: grid; grid-template-columns: 2.1em minmax(0, 1fr) auto; align-items: center; gap: 0.5em; padding: 0.75em 0;
+  border-top: 1px solid #354358; font-size: clamp(1.15rem, 2vw, 2.7rem); letter-spacing: -0.025em;
+}
+.b-board li b { font-weight: 700; line-height: 1.15; }
+.b-board .h-badge { justify-self: start; min-width: 1.63em; height: 1.63em; padding: 0 0.2em; border-radius: 0.3em; font-size: 0.87em; }
+.b-board .h-badge[data-shape="circle"] { width: 1.63em; min-width: 0; height: 1.63em; padding: 0; border-radius: 50%; }
+.b-board .h-badge[data-shape="diamond"] { width: 1.25em; min-width: 0; height: 1.25em; margin-left: 0.19em; padding: 0; transform: rotate(45deg); }
+.b-board .h-badge i { font-style: normal; }
+.b-board .h-badge[data-shape="diamond"] i { transform: rotate(-45deg); }
+/* Two columns that stand where they are, however long a time is. */
+.b-times { display: grid; grid-template-columns: minmax(1.9em, auto) 2.3em; align-items: baseline; gap: 0.5em; text-align: right; }
+.b-times strong { font-size: 1.35em; font-weight: 780; }
+.b-times small { color: #bdcddd; font-size: 1em; font-weight: 600; }
+.b-times .clock { font-size: 0.9em; }
+.b-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.b-board .b-wake { margin: 14px 0 0; }
+.b-face footer { position: absolute; right: 5vw; bottom: 22px; left: 5vw; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.b-face footer .b-lockup { padding: 12px 18px; border-radius: 20px; background: #0d182de8; }
+.b-credit { padding: 6px 10px; border-radius: 8px; background: var(--bay); font-size: 0.9rem; }
+.b-credit a { display: inline-block; padding: 4px 0; color: inherit; text-decoration: none; }
+.b-controls { position: absolute; top: 14px; right: 32px; z-index: 2; display: flex; flex-wrap: wrap; justify-content: end; gap: 6px; max-width: 98%; opacity: 0; pointer-events: none; }
+#app[data-board] .b-controls .b-button {
+  width: auto; min-height: 46px; margin: 0; padding: 10px 16px; border: 1px solid #ffffff40; border-radius: 30px;
+  background: var(--bay); font-size: 1rem; font-weight: 700; box-shadow: 0 2px 8px #13283b44;
+}
+.b-face[data-awake] .b-controls, .b-controls:has(:focus-visible) { opacity: 1; pointer-events: auto; }
+.b-face[data-is="board"]:not([data-awake]) { cursor: none; }
+/* As dark as a brightness of 0.76. */
+.b-dim { position: fixed; inset: 0; z-index: 3; background: #000; opacity: 0.24; pointer-events: none; }
+
+@media (max-width: 860px) and (min-height: 480px), (orientation: portrait) {
+  .b-face[data-is="board"] { display: block; padding: 5vw; }
+  .b-clock { width: fit-content; max-width: 100%; box-sizing: border-box; font-size: clamp(3rem, 11vw, 6.3rem); }
+  .b-board { width: 100%; margin: clamp(40px, 12vh, 220px) auto 24px; }
+  #app[data-board] .b-board h1 { font-size: clamp(1.5rem, 5vw, 3rem); }
+  .b-board li { font-size: clamp(1rem, 3.8vw, 2.25rem); }
+  .b-face footer { position: static; flex-wrap: wrap; }
+  .b-controls { position: static; justify-content: start; margin: 12px 0; }
+  #app[data-board] .b-controls .b-button { padding: 8px 13px; font-size: max(14px, 0.84rem); }
+}
+@media (max-height: 730px) {
+  .b-board { margin: 45px auto 20px; }
+  .b-board li { padding: 0.5em 0; }
+}
+/* A short, wide screen: the footer goes below the panel instead of over it. */
+@media (min-width: 861px) and (max-height: 620px) and (orientation: landscape), (max-height: 479px) and (orientation: landscape) {
+  .b-face[data-is="board"] { flex-wrap: wrap; align-content: flex-start; }
+  .b-face footer { position: static; flex-basis: 100%; }
+}
+/* Large text on a small screen: a row goes onto two lines. */
+.b-board, .b-page, .b-sheet .h-panel { container-type: inline-size; }
+@container (max-width: 16rem) {
+  .b-board li { grid-template-columns: auto minmax(0, 1fr); }
+  .b-times { grid-column: 1 / -1; justify-content: end; }
+  .b-digits { font-size: 1.65rem; letter-spacing: 0; }
+  div.b-line { flex-wrap: wrap; }
+}
+@media (min-width: 680px) and (orientation: landscape) {
+  .b-sheet { position: absolute; inset: 0 auto 0 0; width: var(--rail); height: auto; border-radius: 0; box-shadow: 2px 0 18px #14263c23; }
+}
+@media (hover: hover) {
+  #app[data-board] button.b-line:hover { background: var(--hover); box-shadow: 0 0 0 5px var(--hover); }
+  #app[data-board] .b-button:hover { filter: brightness(1.08); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* A slow move keeps the letters from burning in. */
+  .b-board, .b-clock { animation: b-drift 900s alternate infinite linear; }
+  @keyframes b-drift { to { transform: translate(6px, -6px); } }
+  #app[data-board="display"] .h-marks > button { transition: transform 1s linear; }
+  .b-controls { transition: opacity 160ms ease-out; }
+}
+@media (forced-colors: active) {
+  .b-board, .b-clock, .b-button { border: 1px solid CanvasText; }
+  .b-line input { appearance: auto; }
+}

@@ -34,6 +34,8 @@ export type Account = Offer & (
   | {
     signedIn: true; providers: Provider[]; identities: { provider: Provider; email: string | null }[];
     access: boolean; free: boolean; subscriptions: Subscription[]; trialUsed: boolean; canSubscribe: boolean;
+    /** Once Metro Board is switched on. */
+    board?: true;
   }
 );
 
@@ -490,7 +492,9 @@ class AccountDialog {
     const paid = el("div", "acct-paid");
     if (account.free) paid.append(el("p", "", "This account is free. You don’t need a subscription."));
     for (const s of account.subscriptions) paid.append(s.paymentProblem ? problem(subscriptionText(s)) : el("p", "", subscriptionText(s)), this.manage(s, account));
-    this.show("Your account", paid, this.signedInAs(account), this.legal());
+    const board = account.board ? el("div", "acct-paid") : null;
+    board?.append(link("Metro Board", "/?board", "acct-second"), link("Pair a display", "/?board=pair", "acct-second"));
+    this.show("Your account", paid, board, this.signedInAs(account), this.legal());
   }
 
   private signedInAs(account: Member): HTMLElement {
@@ -611,6 +615,12 @@ async function reopen(): ReturnType<typeof wouldOpen> {
   const open = await wouldOpen();
   if (open === "yes") location.reload();
   return open;
+}
+
+/** For a page with its own button to sign in. */
+export function openAccount(app: HTMLElement): void {
+  page ??= app;
+  void ready().open();
 }
 
 /** Beside the search on both maps. */
