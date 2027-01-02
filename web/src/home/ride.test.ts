@@ -69,6 +69,9 @@ describe("where the rider is along a trip", () => {
     const off = advance(at(1, true), "exit", T + 600) as Active;
     expect(off).toMatchObject({ step: 2, on: false });
     expect(off.trip.legs[2]).toMatchObject({ startAt: T + 600, endAt: T + 600 + over.minutes * 60 });
+    // With the way up to the street, where the trip counts one.
+    const trip = { ...recorded.trip, legs: recorded.trip.legs.map((l, i) => i === 2 ? { ...l, platform: 1, startAt: T + 500, endAt: T + 788 } : l) };
+    expect((advance({ ...at(1, true), trip }, "exit", T + 600) as Active).trip.legs[2]).toMatchObject({ startAt: T + 600, endAt: T + 888 });
   });
   it("is one walk when there is no ride", () => {
     const foot: Active = { ...at(0), trip: { ...recorded.trip, legs: [{ ...walk, to: "Balboa Park" }] } };

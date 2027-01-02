@@ -70,6 +70,18 @@ export function getsNewHome(params: URLSearchParams): boolean {
   }
 }
 
+const TIMES_KEY = "tt-times";
+/** Leave by, Arrive at and the choice of routes wait for the release checks of the trip planner. /?times=1 shows them in this tab, and /?times=0 puts them away. */
+export function picksTimes(): boolean {
+  try {
+    const asked = new URLSearchParams(location.search).get("times");
+    if (asked !== null) sessionStorage.setItem(TIMES_KEY, asked);
+    return sessionStorage.getItem(TIMES_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 /** Its script loads only for someone who has signed in here before, or is turned away. */
 export const account = () => import("./account");
 

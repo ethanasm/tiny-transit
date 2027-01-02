@@ -452,6 +452,19 @@ test("a subscription that ends leaves the free map at the same stop", async ({ p
   await noTimes(page);
 });
 
+test("a subscription that ends over the trip time leaves the free map's first page", async ({ page }) => {
+  const state = await free(page, { url: "/?home=new&times=1", pass: true, open: false });
+  await page.getByRole("button", { name: "Search stops or lines" }).click();
+  await page.locator("#h-trip-plan").click();
+  await page.locator("#h-p-when").click();
+  await expect(title(page)).toHaveText("Trip time");
+  await page.unroute("**/api/public/sf-vehicles?buses=1");
+  await page.route("**/api/public/sf-vehicles?buses=1", (r) => r.fulfill({ json: { vehicles } }));
+  state.pass = false;
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(title(page)).toContainText("Explore San Francisco");
+});
+
 test("a subscriber can look at the free map", async ({ page }) => {
   await free(page, { url: "/?home=free", pass: true });
   await expect(title(page)).toContainText("Explore San Francisco");

@@ -65,7 +65,10 @@ export type Leg = {
   scheduled?: true;
   /** Where its train was last seen, a ride can't board before this. Only while waiting for it, and only when later than `startAt`. */
   boardBy?: number;
-  /** Minutes from the street to the platform, on the first ride after a walk. */
+  /**
+   * Minutes from the street to the platform, on the first ride after a walk. On the last walk of a timed trip, those
+   * from the platform up to the street: its times count them, and its `minutes` are only the walk. None, off the street, still marks that its times are exact.
+   */
   platform?: number;
   /** Both times of a ride come from the agency's predictions. */
   predicted?: boolean;
@@ -102,8 +105,9 @@ export type Trip = { legs: Leg[]; minutes: number; walking: number; live: boolea
 
 export { type BusRoute, setBuses } from "./city-bus";
 export type { CancelledBuses } from "./city-bus-times";
-export { setCancelled, type Timetable, setTimetable } from "./city-timetable";
+export { type Agency, type RailTimetable, setCancelled, setRailTimetable, type Timetable, setTimetable } from "./city-timetable";
 export { journeys, prepare } from "./city-journeys";
+export { type Kind, type CalledOff, timed as timedJourneys, type Timed, type When } from "./city-timed";
 export { timetabled } from "./stop-timetable";
 export { calling, type Calling } from "./stop-lines";
 export { locate, placeAt, search } from "./city-places";
@@ -127,7 +131,7 @@ const transfers = new Map<Call, Map<Call, Leg | null>>();
 
 // Share the walking graph across trips. Only look up transfers between
 // platforms within a few blocks. Don't route across a barrier by air.
-function transfer(from: Call, to: Call) {
+export function transfer(from: Call, to: Call) {
   let walks = transfers.get(from);
   if (!walks) {
     // One search of the streets has the way to all of them.

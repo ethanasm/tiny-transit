@@ -9,6 +9,7 @@ import type { Finder, Stop } from "./finder";
 import type { PageId } from "./account/access";
 import type { Scene } from "./map";
 import type { Ask as TripAsk, Route } from "./plan";
+import type { Choice } from "./when";
 import type { RideViews } from "./ride-screen";
 import type { ShareViews } from "./share";
 import type { Service } from "./service";
@@ -38,9 +39,10 @@ export interface Views extends RideViews, ShareViews {
   plan: { ask: Partial<TripAsk> };
   /** The ways to go. */
   trips: { ask: TripAsk };
-  /** One of them, by its rides. */
-  /** With `on` it is the ride on that vehicle and no other. */
-  trip: { ask: TripAsk; rides: Route; on?: string };
+  /** One of them, by its rides. At a time that the rider chose, also by when it starts, in Unix seconds. With `on` it is the ride on that vehicle and no other. */
+  trip: { ask: TripAsk; rides: Route; starts?: number; on?: string };
+  /** The time that a trip is for, until it is applied to the view before. */
+  when: { choice: Choice };
   /** The saved commutes. */
   commutes: object;
   /** Saving one, or changing the one with this id. */

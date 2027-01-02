@@ -14,7 +14,7 @@ import { isAway } from "../ui/account-key";
 import { endsAt } from "../ui/city-board";
 import { keysBelongElsewhere } from "../ui/keys";
 import { creditList, CORNER_CREDIT, CORNER_OSM } from "../ui/credits";
-import { HANDED_OVER, type Outcome, leaveWhenForgotten, openSession } from "../ui/session";
+import { HANDED_OVER, type Outcome, leaveWhenForgotten, openSession, picksTimes } from "../ui/session";
 import { type Word, card, rowFacts, whole as wholeFact, wordFor } from "./alerts";
 import { Access } from "./account/access";
 import type { Spot } from "./camera";
@@ -26,7 +26,7 @@ import { STEP } from "./gestures";
 import { esc, icon, put } from "./html";
 import { HomeMap, NOTHING, type Scene, badge, badgeOf, titleOf } from "./map";
 import { moreScreens } from "./more";
-import { isPlan, planning } from "./plan";
+import { type PlanView, isPlan, planning, untimed } from "./plan";
 import { openAccount, openOffer, setAccess } from "./offer";
 import { type Whereabouts, placeScreens } from "./place";
 import { Asking, Poll } from "./poll";
@@ -36,9 +36,9 @@ import { busCalls, railHeading, routesFor } from "./routes";
 import type { Named, Page, RowId, Screen, Screens, View } from "./screens";
 import { Light, Services, keyRow, settings, wire } from "./settings";
 import type { ShareViews } from "./share";
-import { type Service, type Summary, busDue, changesAt, countOf, current, linesAt, saidOf, summaryText, withoutTimes } from "./service";
+import { type Service, type Summary, busDue, calledOff, changesAt, countOf, current, linesAt, saidOf, summaryText, withoutTimes } from "./service";
 import { summaryAt } from "./service-screen";
-import { Fresh, PATIENCE, type ListedStop, type Row, type Way, ago, bound, byName, clockAndHalf, feedOf, heading, keptStop, large, listStops, note, routeDirection, rowsFor, spoken, spokenLeave, tone, wayFor } from "./times";
+import { Fresh, PATIENCE, type ListedStop, type Row, type Way, ago, bound, byName, clockAndHalf, feedOf, heading, keptStop, large, listStops, note, ridersClock, routeDirection, rowsFor, spoken, spokenLeave, tone, wayFor } from "./times";
 import { TrainDetails } from "./trains";
 import "./home.css";
 import "./alerts.css";
@@ -50,7 +50,7 @@ const GATHER_MS = 2500;
 /** What the free map had open when the rider went to sign in or pay, which may come back as a new page. */
 const LEFT_KEY = "tt-home-left";
 /** The views that go by live times, which the free map has none of. */
-const TIMED: Record<keyof RideViews | keyof ShareViews | "spacing" | "plan" | "trips" | "trip" | "commutes" | "commute", true> = { spacing: true, plan: true, trips: true, trip: true, commutes: true, commute: true, ride: true, change: true, finished: true, share: true };
+const TIMED: Record<keyof RideViews | keyof ShareViews | PlanView["is"] | "spacing" | "commutes" | "commute", true> = { spacing: true, plan: true, trips: true, when: true, trip: true, commutes: true, commute: true, ride: true, change: true, finished: true, share: true };
 /** Map units that the rider moves before the list is worked out again. */
 const MOVED = 1;
 /** As on the older home: how long the map rests before the list is about its middle, and how near the rider that still is. */
@@ -670,14 +670,17 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
     return search;
   }
   const answers = () => answered !== undefined && serverNow() - answered < PATIENCE;
+  const picking = picksTimes();
+  ridersClock(picking);
   const plans = planning({
     chosen: (places) => keepRecent(store, places),
     city, network, act, now: serverNow, go, back, pop, update: () => update(), remember, notices: noticeButton, status,
     search: searching,
-    vehicles: everything, stale: () => stale, answers, me: () => me, view: () => view, before: () => steps.at(-1)?.view.is,
+    vehicles: everything, stale: () => stale, off: () => calledOff(service, network, serverNow()), answers, me: () => me, view: () => view, before: () => steps.at(-1)?.view.is,
     lost: () => whereabouts && whereabouts !== "finding" ? { ask: "Allow your location, or type where you are.", off: "Location is off. Type where you are.",
       outside: "You’re outside San Francisco. Type a place in the city.", unknown: "Your location isn’t available. Type where you are." }[whereabouts] : undefined,
     locate: () => watch(),
+    timed: picking,
     hooks: { start: ride.start, save: (ask, trip, origin) => commutes.save(ask, trip, origin), saved: (origin) => commutes.all(origin) },
   });
   const commutes = new Commutes({
@@ -836,10 +839,15 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
     if (dialog.open) dialog.close();
     access.dismiss();
     ({ expanded } = now);
+    // What was kept can be from before the choice of a time was put away.
+    if (!picking) {
+      now = { ...now, view: untimed(now.view) };
+      before = before.filter((s) => s.view.is !== "when").map((s) => ({ ...s, view: untimed(s.view) }));
+    }
     steps = before;
     // Another version of the page may have left a view that this one doesn't have.
     // A trip under way goes by live times, so the free map has none.
-    const gone = !Object.hasOwn(screens, now.view.is) || (guest && Object.hasOwn(TIMED, now.view.is)), last: View = gone ? { is: "home" } : now.view;
+    const gone = !Object.hasOwn(screens, now.view.is) || (!picking && now.view.is === "when") || (guest && Object.hasOwn(TIMED, now.view.is)), last: View = gone ? { is: "home" } : now.view;
     if (gone) steps = [];
     // A station lists lines without times, which is only for the free map.
     open(last.is === "station" && !guest ? { is: "both", stop: last.stop } : last);
@@ -898,6 +906,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
     if (state?.forgotten !== forgotten || !state.home) return;
     restore(state.home);
     focusOn(state.home.now.origin);
+    plans.returned();
     void plans.refresh();
     // Going forward and back again finds it like this.
     history.replaceState(saved(stepNow(state.home.now.origin)), "");

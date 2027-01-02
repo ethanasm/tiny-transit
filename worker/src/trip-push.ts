@@ -176,9 +176,11 @@ function readLeg(leg: unknown): Leg | null {
   if ((startAt !== undefined && !isTime(startAt)) || (endAt !== undefined && !isTime(endAt))) return null;
   const times = { ...(startAt !== undefined && { startAt }), ...(endAt !== undefined && { endAt }) };
   const bare = { from: "", to: "", path: [], minutes, metres, line: "", mode: "", destination: "", stops: 0, wait: 0, vehicleId: "", ...times };
-  if (kind === "walk") return { ...bare, kind };
+  if (platform !== undefined && !isCount(platform, 60)) return null;
+  const access = platform !== undefined && { platform };
+  if (kind === "walk") return { ...bare, kind, ...access };
   if (kind !== "ride" || !isText(from) || !isText(to) || !isText(line) || !isText(mode) || !MODES.has(mode) || !isText(destination) || !isText(vehicleId)) return null;
-  if (!isCount(stops, 100) || !isCount(wait, 600) || (platform !== undefined && !isCount(platform, 60))) return null;
+  if (!isCount(stops, 100) || !isCount(wait, 600)) return null;
   const list: NonNullable<Leg["calls"]> = [];
   if (calls !== undefined) {
     if (!Array.isArray(calls) || calls.length > 100) return null;
@@ -187,7 +189,7 @@ function readLeg(leg: unknown): Leg | null {
       list.push({ name: c.name, at: c.at, ...(c.by !== undefined && { by: c.by }) });
     }
   }
-  return { ...bare, kind, from, to, line, mode, destination, vehicleId, stops, wait, predicted: predicted === true, ...(platform !== undefined && { platform }), ...(list.length && { calls: list }) };
+  return { ...bare, kind, from, to, line, mode, destination, vehicleId, stops, wait, predicted: predicted === true, ...access, ...(list.length && { calls: list }) };
 }
 
 /** Where the trips are kept: a table in the TransitHub. */
