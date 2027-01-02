@@ -219,6 +219,14 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   let stops: ListedStop[] = [];
   /** Those near the rider, also while the list is about another place. */
   let mine: ListedStop[] = [];
+  /** Those are from before the last change, as the list is about another place. */
+  let lagging = false;
+  /** The rider's own stops as they are now. */
+  function own() {
+    if (lagging) mine = me ? leavingFrom(me, true) : [];
+    lagging = false;
+    return mine;
+  }
   /** The open stop's. */
   let rows: Row[] = [];
   let ways = new Map<string, Way>();
@@ -288,8 +296,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       const at = looking ?? me;
       stops = at ? leavingFrom(at, !looking) : [];
       if (!looking) mine = stops;
-      // Search goes by the rider's own stops, which a page opened on another place doesn't have yet.
-      else if (me && !mine.length) mine = leavingFrom(me, true);
+      lagging = !!looking;
       listedAt = me;
     }
     rows = [];
@@ -615,7 +622,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     },
     get guest() { return guest; },
     get finder() { return finder; },
-    get near() { return guest ? near : mine.map((s) => ({ ...s, lines: [...new Set(s.rows.map((r) => r.line))] })); },
+    get near() { return guest ? near : own().map((s) => ({ ...s, lines: [...new Set(s.rows.map((r) => r.line))] })); },
     get middle() { return map.camera.spot; },
     linesAt: linesHere,
     withoutHidden,

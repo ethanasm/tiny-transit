@@ -299,29 +299,41 @@ test("zooming in before the rider is found leaves the list theirs", async ({ pag
   await page.addInitScript(() => {
     const own = navigator.geolocation.watchPosition.bind(navigator.geolocation);
     navigator.geolocation.watchPosition = (ok, no, how) => {
-      setTimeout(() => own(ok, no, how), 1500);
+      setTimeout(() => own(ok, no, how), 4000);
       return 1;
     };
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await open(page);
+  await open(page, { rows: false });
   await page.locator("#h-in").click();
+  await expect(page.locator(".h-row")).toHaveCount(0);
   await expect(page.locator(".h-row").first()).toBeVisible();
   await page.waitForTimeout(600);
   await expect(title(page)).toContainText("Nearby stops");
 });
 
-test("search offers the rider's own stops after a reload on another place", async ({ page }) => {
+test("search offers the rider's own stops while the map is elsewhere", async ({ page }) => {
   await open(page);
   await away(page);
   await page.locator(".h-stop").first().click();
   await page.goBack();
   await expect(title(page)).toContainText(/Near [A-Z0-9]/);
+  await page.route("**/sf/bus.json*", async (route) => {
+    await new Promise((done) => setTimeout(done, 3000));
+    await route.continue();
+  });
   await page.reload();
-  await expect(title(page)).toContainText(/Near [A-Z0-9]/, { timeout: 8000 });
-  await expect(page.locator(".h-row").first()).toBeVisible();
   await page.locator("#h-find").click();
-  await expect(page.locator(".h-panel")).toContainText("Haight St & Pierce St");
+  const panel = page.locator(".h-panel");
+  await expect(panel).toContainText("Near you", { timeout: 10_000 });
+  await expect(panel).toContainText("Haight St & Pierce St");
+  // And without those of a service that was switched off meanwhile.
+  await page.goBack();
+  await page.locator("#h-layers").click();
+  await page.getByRole("switch", { name: "Muni buses" }).uncheck();
+  await page.keyboard.press("Escape");
+  await page.locator("#h-find").click();
+  await expect(panel).not.toContainText("Haight St & Pierce St");
 });
 
 test("back from a departure's vehicle the home is the rider's again", async ({ page }) => {
