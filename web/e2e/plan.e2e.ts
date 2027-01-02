@@ -1,7 +1,9 @@
 // Planning a trip on the new home: where to, the ways to go and one of them, on the recorded morning at Haight & Pierce.
 import { type Page, expect, test } from "@playwright/test";
-import { SIZES, fits, open, recording, resize } from "./home-page";
+import { SIZES, type Setup, fits, open as home, recording, resize } from "./home-page";
 
+/** With the time to leave by or to be there by, which is off for now. */
+const open = (page: Page, setup: Setup = {}) => home(page, { url: "/?home=new&times=1", ...setup });
 const title = (page: Page) => page.locator(".h-panel h1");
 const ways = (page: Page) => page.locator(".h-way-to");
 async function plan(page: Page) {
@@ -89,6 +91,24 @@ test("starts the trip that is open, and Back returns to it", async ({ page }) =>
   await page.goBack();
   await expect(page.locator(".h-change")).toBeVisible();
   await expect(page.getByRole("button", { name: "Start trip" })).toBeFocused();
+});
+
+test("without the switch for it, offers now and the next half hour", async ({ page }) => {
+  await home(page);
+  await plan(page);
+  await expect(page.locator("#h-p-when, #h-p-kind")).toHaveCount(0);
+  await to(page, "embarcadero");
+  await page.getByRole("button", { name: "9:00 AM" }).click();
+  await expect(page.locator(".h-by")).toHaveText("Leave after 9:00 AM");
+  await find(page);
+  await expect(page.locator(".h-by")).toContainText("After 9:00 AM");
+  await expect(ways(page).first()).toBeVisible();
+  await expect(page.locator("#h-p-when, #h-p-kind")).toHaveCount(0);
+  for (const text of await ways(page).locator("b").allInnerTexts()) expect(minutes(text.replace("~", ""))).toBeGreaterThanOrEqual(9 * 60);
+  await page.getByRole("button", { name: "Reverse trip" }).click();
+  await expect(title(page)).toHaveText("My location");
+  await expect(page.locator(".h-by")).toHaveText("After 9:00 AM · From Embarcadero");
+  await expect(ways(page).first()).toBeVisible();
 });
 
 /** Opens the editor, and sets a time on the day after the recording. */

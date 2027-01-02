@@ -1,6 +1,6 @@
 import type { Arrival, NearbyStop } from "@tms/shared/city-planner";
 import { describe, expect, it } from "vitest";
-import { Fresh, type Row, clockAndHalf, heading, large, listStops, note, routeDirection, rowsFor, tone, wayFor } from "./times";
+import { Fresh, type Row, clockAndHalf, heading, large, listStops, note, routeDirection, rowsFor, spokenLeave, tone, wayFor } from "./times";
 
 // 9:41 AM on a Friday in San Francisco.
 const NOW = Date.UTC(2027, 0, 8, 17, 41) / 1000;
@@ -27,6 +27,31 @@ describe("what a time says", () => {
     expect(note(row(planned(34), planned(43)))).toBe("Scheduled");
     expect(note(row(at(7)))).toBe("");
     expect(note(row())).toBe("No prediction");
+  });
+  it("says when to leave, after the one that it is for", () => {
+    const seen = (ready: number | undefined, ...times: Arrival[]) => {
+      const r = { ...row(...times), ready };
+      return [note(r, NOW), spokenLeave(r, NOW)];
+    };
+    const guess = (minutes: number, seconds = minutes * 60) => at(minutes, { predicted: false, at: NOW + seconds });
+    expect(seen(5, at(7), at(34))).toEqual(["Leave in 2 min · then 34 min", ", leave in 2 minutes for the first"]);
+    expect(seen(5, at(7))).toEqual(["Leave in 2 min", ", leave in 2 minutes"]);
+    expect(seen(5, at(3), at(34))).toEqual(["Then 34 min · leave in 29 min", ", leave in 29 minutes for the second"]);
+    expect(seen(5, at(3), at(4), at(13))).toEqual(["Then 4 min, 13 min · leave in 8 min", ", leave in 8 minutes for the one in 13 minutes"]);
+    expect(seen(5, at(3), at(4), planned(34))).toEqual(["Then 4 min, 10:15 scheduled · leave in 29 min", ", leave in 29 minutes for the one scheduled at 10:15 AM"]);
+    expect(seen(5, at(5), at(34))).toEqual(["Leave now · then 34 min", ", leave now for the first"]);
+    expect(seen(0, at(3))).toEqual(["Leave in 3 min", ", leave in 3 minutes"]);
+    expect(seen(5, guess(6), at(9))).toEqual(["Leave in ~1 min · then 9 min", ", leave in about 1 minute for the first"]);
+    expect(seen(6, guess(6))).toEqual(["Estimated · leave now", ", leave now"]);
+    // Shown as 5, and 4 and a half minutes away.
+    expect(seen(5, guess(5, 270), at(9))).toEqual(["Estimated · then 9 min · leave in 4 min", ", leave in 4 minutes for the second"]);
+    expect(seen(5, planned(34), planned(43))).toEqual(["Scheduled · leave in 29 min", ", leave in 29 minutes for the first"]);
+    expect(seen(5, planned(2), planned(34))).toEqual(["Scheduled · 10:15 · leave in 29 min", ", leave in 29 minutes for the second"]);
+    expect(seen(5, planned(2), guess(20))).toEqual(["Scheduled · then ~20 min · leave in ~15 min", ", leave in about 15 minutes for the second"]);
+    // None that the rider can walk to, one that is hours away, and no walk known.
+    expect(seen(5, at(2), at(4))).toEqual(["Then 4 min", ""]);
+    expect(seen(5, planned(90))).toEqual(["Scheduled", ""]);
+    expect(seen(undefined, at(7), at(9))).toEqual(["Then 9 min", ""]);
   });
 });
 

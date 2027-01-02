@@ -41,7 +41,7 @@ const button = (page: Page, name: string) => page.getByRole("button", { name, ex
 const shown = (page: Page) => page.locator(".h-live").evaluate((e) => Number((e as HTMLElement).dataset.vehicles ?? 0));
 /** Nothing in the list says when anything comes. */
 const noTimes = async (page: Page) => expect(await page.locator(".h-sheet").innerText()).not.toMatch(/\d\s*min\b(?! ago)|\d:\d\d|[Ss]cheduled|No prediction/);
-const camera = (page: Page) => page.locator(".h-marks .h-name").first().evaluate((e) => (e as HTMLElement).style.transform);
+const camera = (page: Page) => page.locator(".h-map").evaluate((e) => { const { scale, ox, oy } = (e as HTMLElement).dataset; return [scale, ox, oy].join(); });
 
 test("opens on the city without asking who or where anyone is", async ({ page }) => {
   await page.addInitScript(() => { navigator.geolocation.watchPosition = () => { throw new Error("asked"); }; });
@@ -453,7 +453,7 @@ test("a subscription that ends leaves the free map at the same stop", async ({ p
 });
 
 test("a subscription that ends over the trip time leaves the free map's first page", async ({ page }) => {
-  const state = await free(page, { pass: true, open: false });
+  const state = await free(page, { url: "/?home=new&times=1", pass: true, open: false });
   await page.getByRole("button", { name: "Search stops or lines" }).click();
   await page.locator("#h-trip-plan").click();
   await page.locator("#h-p-when").click();
