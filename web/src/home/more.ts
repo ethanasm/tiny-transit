@@ -8,4 +8,4 @@ import { spacingScreen } from "./spacing";
 
 /** `ride` is the trip under way, which goes on while its screens are closed. */
 export const moreScreens = (page: Page, ride: RideScreen, commutes: Commutes) =>
-  ({ service: serviceScreen(page), spacing: spacingScreen(page), ...ride.screens, ...commutes.screens, share: shareScreen(page, ride) }) satisfies Omit<Screens, "home" | "both" | "detail" | "plan" | "trips" | "trip" | "account">;
+  ({ service: serviceScreen(page), spacing: spacingScreen(page), ...ride.screens, ...commutes.screens, share: shareScreen(page, ride) }) satisfies Omit<Screens, "home" | "both" | "detail" | "plan" | "trips" | "when" | "trip" | "account">;

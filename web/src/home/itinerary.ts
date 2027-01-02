@@ -2,10 +2,10 @@
 // state of its own, so that a trip that has begun can show the same.
 import type { Leg, Trip } from "@tms/shared/city-planner";
 import { shortSign } from "../ui/departures";
-import { badgeShape, clockTime, isLive } from "../ui/format";
+import { badgeShape, isLive } from "../ui/format";
 import { esc, icon } from "./html";
 import { badgeOf } from "./map";
-import { clockAndHalf, half } from "./times";
+import { clockAndHalf, clockTime, half } from "./times";
 
 /** Less than this to spare at a change is tight, in seconds. */
 const TIGHT = 120;
@@ -28,7 +28,7 @@ const start = (words: string) => words[0]!.toUpperCase() + words.slice(1);
 const agency = ({ mode }: Leg) => mode === "bart" ? "BART" : mode === "train" ? "Caltrain" : "Muni";
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 /** "9:45 – 10:17 AM", with both halves only where they differ. */
-const span = (a: number, b: number) => `${half(a) === half(b) ? clockTime(a) : clockAndHalf(a)} – ${clockAndHalf(b)}`;
+export const span = (a: number, b: number) => `${half(a) === half(b) ? clockTime(a) : clockAndHalf(a)} – ${clockAndHalf(b)}`;
 
 /** Where the rider changes, and whether there is time. Times are in Unix seconds, and lengths in seconds. */
 export interface Transfer {
@@ -78,9 +78,9 @@ export function badge({ line, mode }: Pick<Leg, "line" | "mode">): string {
 }
 
 /** Minutes on foot, all told. */
-const walking = (trip: Trip) => trip.legs.filter((l) => l.kind === "walk").reduce((sum, l) => sum + l.minutes, 0);
-const sets = (trip: Trip) => trip.legs[0]!.startAt!;
-const ends = (trip: Trip) => trip.legs.at(-1)!.endAt!;
+export const walking = (trip: Trip) => trip.legs.filter((l) => l.kind === "walk").reduce((sum, l) => sum + l.minutes, 0);
+export const sets = (trip: Trip) => trip.legs[0]!.startAt!;
+export const ends = (trip: Trip) => trip.legs.at(-1)!.endAt!;
 
 /** One way to go, among others: the inside of a button. */
 export function choice(trip: Trip): string {

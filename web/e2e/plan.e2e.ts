@@ -30,7 +30,7 @@ for (const size of ["phone", "desktop"] as const) {
     await find(page);
     await expect(title(page)).toHaveText("Embarcadero");
     await expect(title(page)).toBeFocused();
-    await expect(page.locator(".h-by")).toHaveText("Leave now · From your location");
+    await expect(page.locator(".h-by")).toHaveText("From your location");
     await expect(ways(page).first()).toContainText(/\d+:\d\d – \d+:\d\d AM/);
 
     const way = ways(page).filter({ hasText: "1 transfer" }).first(), stop = (await way.locator("small").innerText()).replace("1 transfer · ", "");
@@ -91,20 +91,168 @@ test("starts the trip that is open, and Back returns to it", async ({ page }) =>
   await expect(page.getByRole("button", { name: "Start trip" })).toBeFocused();
 });
 
-test("leaves later, and the other way round", async ({ page }) => {
+/** Opens the editor, and sets a time on the day after the recording. */
+async function set(page: Page, mode: string, hour: string, minute: string, half: string) {
+  await page.getByRole("button", { name: /^Trip time/ }).click();
+  await expect(title(page)).toHaveText("Trip time");
+  await page.getByRole("button", { name: mode, exact: true }).click();
+  if (await page.locator(".h-day span").innerText() === "Today") await page.getByRole("button", { name: "Next day" }).click();
+  await expect(page.locator(".h-day span")).toHaveText("Tomorrow");
+  for (const [name, value] of [["Hour", hour], ["Minute", minute], ["AM or PM", half]] as const) await page.getByLabel(name, { exact: true }).selectOption({ label: value });
+}
+const apply = (page: Page) => page.getByRole("button", { name: "Apply" }).click();
+
+test("leaves by a time and gets there by another, edited from the trips and the other way round", async ({ page }) => {
   await open(page);
   await plan(page);
   await to(page, "embarcadero");
-  await page.getByRole("button", { name: "9:00 AM" }).click();
-  await expect(page.locator(".h-by")).toHaveText("Leave after 9:00 AM");
-  await find(page);
-  await expect(page.locator(".h-by")).toContainText("After 9:00 AM");
+  await set(page, "Leave by", "8", "17", "AM");
+  await apply(page);
+  // With both ends there, the trips come at once.
+  await expect(title(page)).toHaveText("Embarcadero");
+  await expect(page.getByRole("button", { name: "Trip time, Leave by 8:17 AM, Tomorrow, San Francisco time" })).toBeVisible();
+  const starts = async () => (await ways(page).locator("b").allInnerTexts()).map(minutes), ends = async () => (await ways(page).locator("b").allInnerTexts()).map((t) => minutes(t.split("– ")[1]!));
+  await expect(ways(page).first()).toContainText(/Leave (on time|\d+ min earlier)/);
+  const first = await starts();
+  for (const t of first) expect(t).toBeLessThanOrEqual(8 * 60 + 17);
+  await set(page, "Leave by", "8", "23", "AM");
+  await apply(page);
+  await expect(page.getByRole("button", { name: /^Trip time, Leave by 8:23 AM/ })).toBeFocused();
   await expect(ways(page).first()).toBeVisible();
-  for (const text of await ways(page).locator("b").allInnerTexts()) expect(minutes(text.replace("~", ""))).toBeGreaterThanOrEqual(9 * 60);
+  expect(Math.max(...await starts())).toBeGreaterThan(Math.max(...first));
+
+  await set(page, "Arrive at", "5", "43", "PM");
+  await apply(page);
+  await expect(ways(page).first()).toContainText(/Arrive (on time|\d+ min early)/);
+  for (const t of await ends()) expect(t).toBeLessThanOrEqual(5 * 60 + 43);
+  await page.getByRole("combobox", { name: "Routes" }).selectOption("Direct only");
+  await expect(ways(page).filter({ hasText: "1 transfer" })).toHaveCount(0);
+  await expect(ways(page).first()).toBeVisible();
   await page.getByRole("button", { name: "Reverse trip" }).click();
   await expect(title(page)).toHaveText("My location");
-  await expect(page.locator(".h-by")).toHaveText("After 9:00 AM · From Embarcadero");
+  await expect(page.locator(".h-by")).toHaveText("From Embarcadero");
+  await expect(page.getByRole("button", { name: /^Trip time, Arrive at 5:43 PM/ })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Routes" })).toHaveValue("direct");
   await expect(ways(page).first()).toBeVisible();
+});
+
+test("a trip for tomorrow has its steps, survives a reload and can't be started", async ({ page }) => {
+  await open(page);
+  await plan(page);
+  await to(page, "embarcadero");
+  await set(page, "Arrive at", "5", "43", "PM");
+  await apply(page);
+  const way = ways(page).filter({ hasText: "1 transfer" }).first(), when = await way.locator("b").innerText();
+  await way.click();
+  await expect(title(page)).toHaveText("Trip details");
+  await expect(page.locator(".h-by")).toHaveText("Scheduled · Arrive at 5:43 PM · Tomorrow");
+  await expect(page.locator(".h-steps li")).toHaveCount(6);
+  await page.reload();
+  expect(minutes(await page.locator(".h-steps strong").first().innerText())).toBe(minutes(when));
+  await expect(page.getByRole("button", { name: "Start trip" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Check before starting" }).click();
+  await expect(page.getByRole("dialog")).toContainText(/Leave tomorrow at .*Tracking hasn’t started/s);
+  await page.getByRole("button", { name: "Find trips leaving now" }).click();
+  await expect(page.getByRole("button", { name: "Trip time, Leave now" })).toBeVisible();
+  await expect(ways(page).first()).toBeVisible();
+  await page.goBack();
+  await expect(title(page)).toHaveText("Trip details");
+  await page.goBack();
+  await expect(page.getByRole("button", { name: /^Trip time, Arrive at 5:43 PM/ })).toBeVisible();
+  await expect(way).toContainText(when);
+});
+
+test("names an elevator that is out at a station on the trip, and Back returns to it", async ({ page }) => {
+  await open(page, { service: { elevators: { time: recording.recordedAt, known: true, text: "There is 1 elevator out of service at this time: GLEN: Street", stations: ["GLEN"] } } });
+  await plan(page);
+  await to(page, "glen park");
+  await find(page);
+  await ways(page).first().click();
+  const trip = await page.locator(".h-legs").innerText();
+  await page.locator(".h-notice").click();
+  await expect(page.locator(".h-card", { hasText: "Elevator out of service" })).toContainText("Glen Park");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.locator(".h-legs")).toContainText(trip.split("\n")[0]!);
+  await expect(page.locator(".h-notice")).toBeFocused();
+});
+
+test("keeps what was typed while the time is set", async ({ page }) => {
+  await open(page);
+  await plan(page);
+  const field = page.getByLabel("To", { exact: true });
+  await field.fill("qqqq");
+  await set(page, "Leave by", "8", "17", "AM");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(field).toHaveValue("qqqq");
+  await field.fill("embarcadero");
+  await set(page, "Leave by", "8", "17", "AM");
+  await apply(page);
+  await expect(title(page)).toHaveText("Embarcadero");
+  await expect(ways(page).first()).toBeVisible();
+});
+
+test("a year with a digit too many can be put right, also after a reload", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await open(page);
+  await plan(page);
+  await set(page, "Leave by", "8", "17", "AM");
+  await page.getByLabel("Travel date").evaluate((e: HTMLInputElement) => {
+    e.value = "20275-01-13";
+    e.dispatchEvent(new Event("input", { bubbles: true }));
+    e.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  for (let i = 0; i < 2; i++) {
+    await expect(page.locator(".h-day span")).toHaveText("Choose a date");
+    await expect(page.getByRole("button", { name: "Apply" })).toBeDisabled();
+    await page.reload();
+  }
+  await page.getByRole("button", { name: "Next day" }).click();
+  await expect(page.locator(".h-day span")).toHaveText("Tomorrow");
+  await expect(page.getByRole("button", { name: "Apply" })).toBeEnabled();
+  expect(errors).toEqual([]);
+});
+
+test("a time that is cancelled changes nothing, and one that has passed can't be applied", async ({ page }) => {
+  await open(page);
+  await plan(page);
+  await to(page, "embarcadero");
+  await set(page, "Leave by", "8", "17", "AM");
+  await page.getByRole("button", { name: "Previous day" }).click();
+  await expect(page.getByRole("alert")).toHaveText("That time has passed. Choose a later one.");
+  await expect(page.getByRole("button", { name: "Apply" })).toBeDisabled();
+  await page.getByLabel("Travel date").fill("2027-03-14");
+  await page.getByLabel("Hour").selectOption("2");
+  await expect(page.getByRole("alert")).toContainText("The clocks skip this time");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(title(page)).toHaveText("Plan a trip");
+  await expect(page.getByRole("button", { name: "Trip time, Leave now" })).toBeFocused();
+  // Far from any timetable, it says what is missing.
+  await page.getByRole("button", { name: /^Trip time/ }).click();
+  await page.getByRole("button", { name: "Arrive at" }).click();
+  await page.getByLabel("Travel date").fill("2030-06-05");
+  await apply(page);
+  await expect(page.locator(".h-told")).toContainText("Timetable unavailable");
+  await expect(page.getByRole("button", { name: "Change time" })).toBeVisible();
+});
+
+test.describe("elsewhere, on a clock with 24 hours", () => {
+  test.use({ locale: "de-DE", timezoneId: "Asia/Tokyo" });
+  test("the time is San Francisco's, without AM or PM", async ({ page }) => {
+    await open(page);
+    await plan(page);
+    await to(page, "embarcadero");
+    await page.getByRole("button", { name: /^Trip time/ }).click();
+    await page.getByRole("button", { name: "Arrive at" }).click();
+    await expect(page.locator(".h-day span")).toHaveText("Today");
+    await expect(page.getByLabel("AM or PM")).toHaveCount(0);
+    await page.getByRole("button", { name: "Next day" }).click();
+    await page.getByLabel("Hour").selectOption("17");
+    await page.getByLabel("Minute").selectOption("43");
+    await apply(page);
+    await expect(page.getByRole("button", { name: "Trip time, Arrive at 17:43, Tomorrow, San Francisco time" })).toBeVisible();
+    await expect(ways(page).first()).toContainText(/17:\d\d – 17:\d\d/);
+  });
 });
 
 test("says what is missing, without a search", async ({ page }) => {
@@ -147,7 +295,7 @@ test("without live times, trips are the timetable's and their changes unconfirme
   await plan(page);
   await to(page, "geneva & mission");
   await find(page);
-  await expect(page.locator(".h-head .h-fresh")).toContainText("Live times unavailable");
+  await expect(page.locator(".h-meta .h-fresh")).toContainText("Live times unavailable");
   await expect(ways(page).first()).toBeVisible();
   await expect(ways(page).filter({ hasText: /\d min to spare|under 1 min/ })).toHaveCount(0);
   await ways(page).filter({ hasText: "1 transfer" }).first().click();
@@ -210,6 +358,15 @@ for (const size of Object.keys(SIZES) as (keyof typeof SIZES)[]) for (const text
     await fits(page);
     await ways(page).filter({ hasText: "1 transfer" }).first().click();
     await expect(page.locator(".h-change")).toBeVisible();
+    await fits(page);
+    await page.goBack();
+    await set(page, "Arrive at", "5", "43", "PM");
+    await fits(page);
+    await apply(page);
+    await expect(ways(page).first()).toContainText("Arrive");
+    await fits(page);
+    await ways(page).filter({ hasText: "1 transfer" }).first().click();
+    await expect(page.locator(".h-steps")).toBeVisible();
     await fits(page);
   });
 }

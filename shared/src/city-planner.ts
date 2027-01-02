@@ -102,8 +102,9 @@ export type Trip = { legs: Leg[]; minutes: number; walking: number; live: boolea
 
 export { type BusRoute, setBuses } from "./city-bus";
 export type { CancelledBuses } from "./city-bus-times";
-export { setCancelled, type Timetable, setTimetable } from "./city-timetable";
+export { type Agency, type RailTimetable, setCancelled, setRailTimetable, type Timetable, setTimetable } from "./city-timetable";
 export { journeys, prepare } from "./city-journeys";
+export { type Kind, type CalledOff, timed as timedJourneys, type Timed, type When } from "./city-timed";
 export { timetabled } from "./stop-timetable";
 export { locate, placeAt, search } from "./city-places";
 export { board } from "./city-lines";
@@ -126,7 +127,7 @@ const transfers = new Map<Call, Map<Call, Leg | null>>();
 
 // Share the walking graph across trips. Only look up transfers between
 // platforms within a few blocks. Don't route across a barrier by air.
-function transfer(from: Call, to: Call) {
+export function transfer(from: Call, to: Call) {
   let walks = transfers.get(from);
   if (!walks) {
     // One search of the streets has the way to all of them.

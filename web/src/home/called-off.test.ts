@@ -5,7 +5,7 @@ import { packTimes, stopsKey, unpackTimes } from "@tms/shared/city-bus-times";
 import type { Network } from "../map/sf";
 import { type Active, type Known, aboard, accept, advance, heardOnly, keepUp, offAt, readActive, skipsExit } from "./ride";
 import { wayBetween } from "./routes";
-import { type Said, type Service, busDue, changesAt, saidOf } from "./service";
+import { type Said, type Service, busDue, calledOff, changesAt, saidOf } from "./service";
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const recording = read("../../public/demo/sf.json"), buses = read("../../public/sf/bus.json").routes, network: Network = read("../../public/sf/rail.json");
@@ -286,5 +286,22 @@ describe("the ride that the rider waits for, called off", () => {
     const { changes } = heardOnly({ ...first.active, step: 3, on: false }, k, first.changes);
     expect(changes.connection).toBeUndefined();
     expect(changes.own).toMatchObject({ step: 3, why: "off", trip: first.changes.connection!.trip });
+  });
+});
+
+describe("what the trip search leaves out", () => {
+  const run = { tripId: "1", serviceDay: "20270105", direction: 1 };
+  const trips = { time: T, known: true, cancelled: [{ ...run, line: "N", stops: { Powell: T + 300, Embarcadero: T + 500 } }, { ...run, line: "22" }],
+    skipping: [{ ...run, line: "7", vehicle: "8801", stops: [{ stop: "Haight St & Fillmore St", index: 4, at: T + 60 }, { stop: "Somewhere" }] }] };
+  it("is every train and stop that is called off with its time", () => {
+    expect(calledOff(service([gone()], { trips }), network, T)).toEqual([
+      { line: "N", direction: 1, whole: true, calls: [{ name: "Powell", at: T + 300 }, { name: "Embarcadero", at: T + 500 }] },
+      { line: "7", direction: 1, whole: false, vehicle: "8801", calls: [{ name: "Haight St & Fillmore St", at: T + 60 }] },
+      { line: "Green", direction: 1, whole: true, calls: [{ name: train.from, at: train.startAt! }] },
+    ]);
+  });
+  it("is nothing once the lists are old, or without one", () => {
+    expect(calledOff(service([gone()], { trips }), network, T + 601)).toEqual([]);
+    expect(calledOff(undefined, network, T)).toEqual([]);
   });
 });

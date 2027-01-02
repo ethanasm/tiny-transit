@@ -1,0 +1,175 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import bus from "../../web/public/sf/bus.json";
+import demo from "../../web/public/demo/sf.json";
+import busTimes from "../data/city-timetable.json";
+import railTimes from "../data/rail-timetable.json";
+import { type BusRoute, journeys, locate, type CalledOff, type Place, type RailTimetable, search, setBuses, setCancelled, setRailTimetable, setTimetable, type Timetable, timedJourneys, type Trip, type Vehicle, type When } from "./city-planner";
+import { runs } from "./city-lines";
+import { PACE } from "./city-walk";
+
+const buses = busTimes as unknown as Timetable, trains = railTimes as unknown as RailTimetable;
+const at = (name: string): Place => search(name)[0]!;
+const home = at("Fillmore St & Haight St"), work = at("Embarcadero");
+/** A weekday that every timetable has, far enough ahead that nothing is live. */
+const first = Math.max(buses.days[0]![0], ...Object.values(trains).map(t => t.days[0]![0]));
+const day = buses.days.map(([base]) => base).find(base => base > first && new Date((base + 43200) * 1000).getUTCDay() === 3)!;
+const time = (h: number, m = 0) => day + h * 3600 + m * 60, now = day - 86400;
+const starts = (t: Trip) => t.legs[0]!.startAt!, ends = (t: Trip) => t.legs.at(-1)!.endAt!;
+const rides = (t: Trip) => t.legs.filter(l => l.kind === "ride"), lines = (t: Trip) => rides(t).map(r => r.line).join("/");
+const find = (mode: When["mode"], at: number, kind?: "all" | "direct" | "mixed", from = home, to = work) => timedJourneys(from, to, { mode, at }, [], now, kind);
+
+beforeAll(() => {
+  setBuses(bus.routes as BusRoute[]);
+  setTimetable(buses);
+  expect(setRailTimetable(trains)).toBeGreaterThan(40);
+});
+afterAll(() => {
+  setBuses([]);
+  setTimetable(null);
+  setRailTimetable(null);
+  setCancelled(null);
+});
+
+describe("a trip to leave by a time, or to be there by one", () => {
+  it("keeps to it from door to door, by the timetable alone", () => {
+    for (const mode of ["leave", "arrive"] as const) {
+      const { trips, missing } = find(mode, time(17, 43));
+      expect(missing).toEqual([]);
+      expect(trips.length).toBeGreaterThan(3);
+      for (const t of trips) {
+        expect(mode === "leave" ? starts(t) : ends(t)).toBeLessThanOrEqual(time(17, 43));
+        expect(t.live).toBe(false);
+        for (const r of rides(t)) expect(r).toMatchObject({ scheduled: true, vehicleId: "", predicted: false });
+        for (let i = 1; i < t.legs.length; i++) expect(t.legs[i]!.startAt!).toBeGreaterThanOrEqual(t.legs[i - 1]!.endAt! - 1);
+      }
+    }
+  });
+  it("allows the second itself, and not one less", () => {
+    for (const mode of ["leave", "arrive"] as const) {
+      const edge = mode === "leave" ? starts : ends, has = (at: number, t: Trip) => find(mode, at).trips.some(o => lines(o) === lines(t) && starts(o) === starts(t));
+      for (const wanted of [1, 2]) {
+        const trip = find(mode, time(8, 30)).trips.find(t => rides(t).length === wanted)!, exact = edge(trip);
+        expect(find(mode, exact).trips.every(t => edge(t) <= exact)).toBe(true);
+        expect(has(exact, trip), `${mode}, ${wanted} rides`).toBe(true);
+        expect(has(exact - 1, trip), `${mode}, ${wanted} rides`).toBe(false);
+      }
+    }
+  });
+  it("counts the walk to the first stop, and from the last one", () => {
+    const [trip] = find("arrive", time(17, 43), "direct").trips, [walk] = trip!.legs, ride = rides(trip!)[0]!, last = trip!.legs.at(-1)!;
+    expect(ride.startAt! - starts(trip!)).toBe((walk!.minutes + (ride.platform ?? 0)) * 60);
+    if (last.kind === "walk") expect(ends(trip!) - ride.endAt!).toBe(Math.round(last.metres / PACE * 60));
+  });
+  it("gets there by leaving the latest first, with an earlier one among the rest", () => {
+    const { trips } = find("arrive", time(17, 43));
+    expect(starts(trips[0]!)).toBe(Math.max(...trips.map(starts)));
+    expect(Math.min(...trips.map(ends))).toBeLessThanOrEqual(ends(trips[0]!) - 300);
+    const leave = find("leave", time(8, 17)).trips;
+    expect(starts(leave[0]!)).toBeGreaterThan(time(8, 5));
+    expect(Math.min(...leave.map(starts))).toBeLessThanOrEqual(starts(leave[0]!) - 300);
+  });
+  it("leaves room for each change", () => {
+    const changing = find("arrive", time(17, 43)).trips.filter(t => rides(t).length === 2);
+    expect(changing.length).toBeGreaterThan(0);
+    for (const t of changing) expect(rides(t)[1]!.margin).toBeGreaterThanOrEqual(0);
+  });
+  it("finds only those without a change, or only those by bus and by rail", () => {
+    for (const t of find("leave", time(8, 17), "direct").trips) expect(rides(t).length).toBeLessThan(2);
+    const mixed = find("leave", time(8, 17), "mixed").trips;
+    expect(mixed.length).toBeGreaterThan(0);
+    for (const t of mixed) expect(rides(t).map(r => r.mode === "bus").sort()).toEqual([false, true]);
+  });
+  it("runs past midnight on the service of the day before", () => {
+    const { trips } = find("leave", time(24, 20), "all", at("Ocean Beach"), at("Glen Park"));
+    expect(trips.some(t => starts(t) < time(24) && ends(t) > time(24))).toBe(true);
+  });
+  it("has nothing for a time that has passed or that no timetable has, and says which", () => {
+    expect(timedJourneys(home, work, { mode: "leave", at: now - 1 }, [], now)).toEqual({ trips: [], missing: [] });
+    const { trips, missing } = find("arrive", day + 3 * 366 * 86400);
+    expect(trips.filter(t => rides(t).length)).toEqual([]);
+    expect([...missing].sort()).toEqual(["bart", "bus", "muni"]);
+    setRailTimetable({ ...trains, bart: { ...trains.bart, days: [] } });
+    const without = find("leave", time(8, 17));
+    expect(without.missing).toEqual(["bart"]);
+    expect(without.trips.length).toBeGreaterThan(3);
+    setRailTimetable(trains);
+  });
+  it("leaves out a bus that Muni has cancelled", () => {
+    const trip = find("leave", time(8, 17), "direct").trips.find(t => rides(t)[0]?.mode === "bus")!, { line, startAt } = rides(trip)[0]!;
+    // Muni's list holds for a few minutes, and the trip is later than that.
+    const then = time(6, 40), same = () => timedJourneys(home, work, { mode: "leave", at: time(8, 17) }, [], then, "direct").trips.some(t => rides(t)[0]?.line === line && rides(t)[0]!.startAt === startAt);
+    expect(same()).toBe(true);
+    const gone: { line: string; direction: number; start: number; end: number }[] = [];
+    // Each trip of the line that could be that one.
+    for (let start = startAt! - 7200; start <= startAt!; start += 10) for (const direction of [0, 1]) for (let end = startAt!; end < startAt! + 7200; end += 10) gone.push({ line, direction, start, end });
+    setCancelled({ expires: then + 300, trips: gone } as never);
+    expect(same()).toBe(false);
+    setCancelled({ expires: then - 1, trips: gone } as never);
+    expect(same()).toBe(true);
+    setCancelled(null);
+  });
+});
+
+describe("what an agency has called off", () => {
+  const then = time(7, 40), at = time(8, 30);
+  const search = (off: CalledOff[] = []) => timedJourneys(home, work, { mode: "leave", at }, [], then, "direct", [], undefined, off).trips;
+  let line: string, from: string, to: string, startAt: number, all: CalledOff["calls"];
+  const has = (trips: Trip[]) => trips.some(t => rides(t)[0]?.line === line && rides(t)[0]!.startAt === startAt);
+  beforeAll(() => {
+    const ride = rides(search().find(t => rides(t)[0]?.mode === "metro")!)[0]!;
+    ({ line, from, to } = ride);
+    startAt = ride.startAt!;
+    all = [{ name: from, at: startAt }, ...ride.calls!];
+  });
+  it("isn't offered: a train that won't run", () => {
+    expect(has(search())).toBe(true);
+    expect(has(search([{ line, direction: null, whole: true, calls: all }]))).toBe(false);
+    // One of its times says too little without the way that it goes.
+    expect(has(search([{ line, direction: null, whole: true, calls: all.slice(0, 1) }]))).toBe(true);
+    // Nor does being close to another at some of them.
+    expect(has(search([{ line, direction: null, whole: true, calls: all.map((c, i) => i < 2 ? c : { ...c, at: c.at + 200 }) }]))).toBe(true);
+    expect(has(search([{ line, direction: null, whole: true, calls: all.map(c => ({ ...c, at: c.at + 200 })) }]))).toBe(true);
+  });
+  it("isn't offered: a stop that a trip skips, at either end", () => {
+    const skips = (calls: CalledOff["calls"]) => search([{ line, direction: null, whole: false, calls }]).flatMap(rides).filter(r => r.line === line);
+    expect(skips([all[0]!]).some(r => r.from === from && r.startAt === startAt)).toBe(false);
+    expect(skips([all.at(-1)!]).some(r => r.to === to && r.endAt === all.at(-1)!.at)).toBe(false);
+    expect(has(search([{ line: "other", direction: null, whole: false, calls: all }]))).toBe(true);
+  });
+});
+
+it("leaving now, finds the trips of one kind where none is among the best of all", () => {
+  const vehicles = demo.frames[0]!.changed.concat(demo.frames[0]!.upcoming as never) as unknown as Vehicle[], then = demo.recordedAt;
+  const place = (name: string, lat: number, lon: number) => ({ ...locate(lat, lon)!, name }) as Place;
+  const ferry = place("Ferry", 37.7955, -122.3937), hall = place("City Hall", 37.7793, -122.4193), south = place("24th", 37.7523, -122.4184), haight = place("Haight", 37.7721, -122.4302);
+  const now = (from: Place, to: Place, kind?: "all" | "direct" | "mixed") => journeys(from, to, vehicles, then, [], undefined, undefined, undefined, kind);
+  const mixed = now(ferry, hall, "mixed"), direct = now(south, haight, "direct");
+  expect(mixed.length).toBeGreaterThan(0);
+  for (const t of mixed) expect(rides(t).map(r => r.mode === "bus").sort()).toEqual([false, true]);
+  expect(direct.some(t => rides(t).length)).toBe(true);
+  for (const t of direct) expect(rides(t).length).toBeLessThan(2);
+  expect(now(ferry, hall, "all")).toEqual(now(ferry, hall));
+});
+
+describe("with vehicles on the map", () => {
+  const vehicles = demo.frames[0]!.changed.concat(demo.frames[0]!.upcoming as never) as unknown as Vehicle[], then = demo.recordedAt;
+  it("says live only for a time that they reach", () => {
+    const soon = timedJourneys(home, work, { mode: "leave", at: then + 1200 }, vehicles, then).trips;
+    expect(soon.some(t => t.live)).toBe(true);
+    for (const r of soon.flatMap(rides)) {
+      if (r.vehicleId) expect(vehicles.some(v => v.id === r.vehicleId)).toBe(true);
+      // Muni would know of one that is this close.
+      else if (["metro", "bus"].includes(r.mode) && !runs.some(x => x.line === r.line && x.mode === "train")) expect(r.startAt!).toBeGreaterThanOrEqual(then + 900);
+    }
+    for (const t of soon) expect(starts(t)).toBeGreaterThanOrEqual(then);
+    const later = timedJourneys(home, work, { mode: "leave", at: then + 86400 }, vehicles, then).trips;
+    expect(later.length).toBeGreaterThan(3);
+    for (const t of later) expect(t.live).toBe(false);
+  });
+});
+
+it("the trains' timetable is for the stops that the map has now", () => {
+  const made = Object.values(trains).flatMap(t => Object.values(t.lines)).reduce((sum, l) => sum + l.runs.length, 0);
+  // After a change of the stops, run tools/city/rail-timetable.ts again.
+  expect(setRailTimetable(trains)).toBe(made);
+});

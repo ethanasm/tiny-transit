@@ -4,7 +4,7 @@ import { liveSeconds } from "@tms/shared";
 import type { Arrival, NearbyStop, Point } from "@tms/shared/city-planner";
 import type { Fix } from "../map/sf";
 import { shortSign } from "../ui/departures";
-import { BART_BADGES, clockTime, isLive } from "../ui/format";
+import { BART_BADGES, clockTime as twelveHour, isLive } from "../ui/format";
 
 export type Feed = "muni" | "bart" | "caltrain";
 export const feedOf = (line: string): Feed => line === "Caltrain" ? "caltrain" : BART_BADGES.has(line) ? "bart" : "muni";
@@ -57,9 +57,15 @@ export class Fresh {
 export const tone = (a: Arrival) => a.scheduled ? "scheduled" : isLive(a) ? "live" : "estimated";
 
 const pacificHour = new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "America/Los_Angeles" });
-export const half = (t: number) => Number(pacificHour.format(new Date(t * 1000))) % 24 < 12 ? "AM" : "PM";
+const pacificClock = new Intl.DateTimeFormat("en-US", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Los_Angeles" });
+/** Whether the rider's own clock goes to twelve. */
+export const twelve = () => new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hour12 !== false;
+/** Empty on a clock with 24 hours. */
+export const half = (t: number) => !twelve() ? "" : Number(pacificHour.format(new Date(t * 1000))) % 24 < 12 ? "AM" : "PM";
+/** "9:48", or "09:48" on a clock with 24 hours. */
+export const clockTime = (t: number) => twelve() ? twelveHour(t) : pacificClock.format(new Date(t * 1000));
 /** "9:48 AM", in San Francisco. */
-export const clockAndHalf = (t: number) => `${clockTime(t)} ${half(t)}`;
+export const clockAndHalf = (t: number) => `${clockTime(t)} ${half(t)}`.trim();
 
 /** How long ago, in words. */
 export const ago = (seconds: number) => seconds < 60 ? `${Math.max(0, Math.floor(seconds))}s ago` : `${Math.floor(seconds / 60)} min ago`;
