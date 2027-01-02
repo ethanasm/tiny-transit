@@ -226,6 +226,14 @@ describe("with vehicles on the map", () => {
   });
 });
 
+it("has one BART timetable on each day, also where a new one takes over", () => {
+  for (const [base] of trains.bart.days.slice(0, 14)) {
+    const noon = base + 12 * 3600, found = scheduledTrains(noon, noon + 3600, r => r.mode === "bart");
+    expect(new Set(found.map(t => t.run.line)), `${base}`).toEqual(new Set(["Blue", "Green", "Red", "Yellow"]));
+    expect(new Set(found.map(t => `${t.run.line} ${t.run.direction} ${t.at[0]}`)).size).toBe(found.length);
+  }
+});
+
 it("the trains' timetable is for the stops that the map has now", () => {
   const made = Object.values(trains).flatMap(t => Object.values(t.lines)).reduce((sum, l) => sum + l.runs.length, 0);
   // After a change of the stops, run tools/city/rail-timetable.ts again.

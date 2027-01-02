@@ -273,8 +273,12 @@ of their schedules or the stops in `city-network.json` change. A line whose stop
 changed is left out until it is, and a test fails. Outside the days of an agency's
 file, the page says that its timetable is missing.
 
+BART's file for a new timetable only has the days from its start. Until then, add the
+one that is still in force as a fourth file. BART keeps it on its page for developers.
+`timed.ts` takes one BART file at a time.
+
 ```sh
-npx tsx tools/city/rail-timetable.ts SF.zip BA.zip CT.zip
+npx tsx tools/city/rail-timetable.ts SF.zip BA.zip CT.zip [BA-in-force.zip]
 npx tsx tools/city/timed.ts SF.zip BA.zip CT.zip 240   # checks trips against those files, read on their own, and looks for a later start that was missed
 ```
 
