@@ -148,7 +148,7 @@ struct AccountView: View {
           }
         }
       } else {
-        Text(access.failing == .apple ? "Payment didn’t go through." : access.locked ? "No subscription on this iPhone." : "Paid through Apple.")
+        Text(access.failing == .apple ? "Payment didn’t go through." : access.locked ? "No subscription on this device." : "Paid through Apple.")
       }
       if paysApple {
         Button(access.failing == .apple ? "Fix payment with Apple" : "Manage subscription") { managing = true }

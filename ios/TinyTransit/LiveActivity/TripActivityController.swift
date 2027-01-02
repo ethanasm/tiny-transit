@@ -71,7 +71,7 @@ final class TripActivityController {
   @discardableResult
   func start(attributes: TripActivityAttributes, state: TripActivityAttributes.ContentState) -> Bool {
     guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-      problem = "Allow Live Activities for Tiny Transit in iPhone Settings, then try again."
+      problem = "Allow Live Activities for Tiny Transit in Settings, then try again."
       return false
     }
     do {

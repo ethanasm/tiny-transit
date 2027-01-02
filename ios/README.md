@@ -1,4 +1,4 @@
-# Tiny Transit for iPhone
+# Tiny Transit for iPhone and iPad
 
 The app opens on **All SF** to follow transit across the city.
 Switch to **Market Street** to explore the corridor from the Ferry Building to
