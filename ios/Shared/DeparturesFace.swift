@@ -133,9 +133,9 @@ struct DeparturesFace: View {
       if small {
         // A long name or large words leave out lines, but never how old the times are.
         ViewThatFits(in: .vertical) {
-          card(words, title: 2, detail: 2)
-          card(words, title: 1, detail: 2)
-          card(words, title: 1, detail: 1)
+          card(words, title: 2, apart: true)
+          card(words, title: 1, apart: true)
+          card(words, title: 1, apart: false)
         }
       } else {
         wide(words)
@@ -145,16 +145,19 @@ struct DeparturesFace: View {
     .accessibilityLabel(words.spoken)
   }
 
-  private func card(_ words: DepartureWords, title lines: Int, detail: Int) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
+  private func card(_ words: DepartureWords, title lines: Int, apart: Bool) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
       HStack(spacing: 6) {
-        badge(words)
+        if let badge = words.badge { FaceBadge(badge: badge, small: true) }
         Spacer(minLength: 0)
         time(words)
       }
-      title(words).lineLimit(lines)
-      Text(words.detail).font(.subheadline).foregroundStyle(Self.second).lineLimit(detail)
-      if let age = words.age { Text(age).font(.subheadline).foregroundStyle(Self.second).lineLimit(1).minimumScaleFactor(0.7) }
+      title(words, .subheadline.bold()).lineLimit(lines).padding(.top, 2)
+      // Where it goes and the one after it each have a line, if there is room.
+      let details = apart ? words.detail.components(separatedBy: " · ") : [words.detail]
+      ForEach(details + [words.age].compactMap { $0 }, id: \.self) {
+        Text($0).font(.footnote).foregroundStyle(Self.second).lineLimit(1).minimumScaleFactor(0.8)
+      }
     }
   }
 
@@ -174,7 +177,7 @@ struct DeparturesFace: View {
     if let badge = words.badge { FaceBadge(badge: badge) }
   }
 
-  private func title(_ words: DepartureWords) -> some View { Text(words.title).font(.headline).minimumScaleFactor(0.8) }
+  private func title(_ words: DepartureWords, _ font: Font = .headline) -> some View { Text(words.title).font(font).minimumScaleFactor(0.8) }
 
   private func time(_ words: DepartureWords) -> some View {
     Text(words.time).font(.title2.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
@@ -184,8 +187,10 @@ struct DeparturesFace: View {
 /// A line's badge, from what was saved with the stop.
 struct FaceBadge: View {
   let badge: StopBadge
+  var small = false
   @Environment(\.widgetRenderingMode) private var mode
-  @ScaledMetric(relativeTo: .headline) private var height: CGFloat = 36
+  @ScaledMetric(relativeTo: .headline) private var full: CGFloat = 36
+  private var height: CGFloat { small ? full * 0.89 : full }
 
   var body: some View {
     let kind = BadgeShape(badge.text), shape = BadgeOutline(badge.text, wide: height * 0.28)

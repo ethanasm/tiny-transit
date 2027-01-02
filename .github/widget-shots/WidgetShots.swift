@@ -70,7 +70,12 @@ final class Shots: XCTestCase {
     tap("widget-choice", "Ocean Beach"); sleep(8); shot("preview-bus")
     say("bus face: \(one("widget-face").label)")
     button("Close"); shot("setup-saved")
-    tap("widget-find"); app.typeText("16th"); sleep(1); shot("find")
+    tap("widget-find"); sleep(1)
+    // A new simulator's keyboard first explains itself.
+    let keyboard = app.buttons["Continue"].firstMatch
+    if keyboard.waitForExistence(timeout: 4) { keyboard.tap(); sleep(1) }
+    app.typeText("16th St Mission"); sleep(1); shot("find")
+    say("found: " + app.descendants(matching: .any).matching(identifier: "phone-found").allElementsBoundByIndex.map(\.label).joined(separator: " | "))
     tap("phone-found", "16th St Mission"); sleep(4); shot("ways")
     tap("widget-choice", "Antioch"); sleep(8); shot("preview-medium"); audit("preview")
     say("rail face: \(one("widget-face").label)")

@@ -196,7 +196,7 @@ struct WidgetSetup: View {
           .frame(maxWidth: .infinity, alignment: .leading)
           chevron
         }
-        .frame(minHeight: 66).contentShape(.rect)
+        .padding(.vertical, 8).frame(minHeight: 66).contentShape(.rect)
       }
       .buttonStyle(PressScale())
       .accessibilityElement(children: .combine)
