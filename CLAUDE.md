@@ -170,4 +170,5 @@ internal testers get it automatically. Run it by hand from the Actions tab
 - `main` has a ruleset that requires a PR, so the release job pushes the bump
   and tag with a deploy key (the `RELEASE_DEPLOY_KEY` secret; deploy keys are
   on the ruleset's bypass list). `GITHUB_TOKEN` can't bypass it. `deploy.yml` ignores
-  these bump commits when it checks that it is deploying the tip of `main`.
+  these bump commits when it checks that it is deploying the tip of `main`, or a
+  commit on `main` that is newer than the live one.

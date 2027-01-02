@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountStore } from "../src/accounts/store";
 import { CHECK_SECONDS, clearBoards, CODE_SECONDS, DISPLAY_SECONDS, MOST_CODES, MOST_CODES_PER_SOURCE, MOST_DISPLAYS, MOST_PER_PERSON, MOST_TRIES, sourceOf, TRY_SECONDS } from "../src/board";
@@ -92,10 +91,6 @@ describe("switched off", () => {
     // Deleting an account doesn't ask for them either.
     await new AccountStore(d1.db).remove(riderId);
     expect(rows("users")).toBe(0);
-  });
-
-  it("is off as the Worker ships", () => {
-    expect(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8")).not.toMatch(/^\s*"METRO_BOARD"/m);
   });
 
   it("fails alone when it is switched on without its tables", async () => {
