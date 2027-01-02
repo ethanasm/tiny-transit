@@ -189,12 +189,34 @@ describe("watching one", () => {
     expect(calls[0]![1].headers).toEqual({ "ride-token": LINK });
     gives(200, { ...answered, state: "unavailable", vehicle: null });
     expect(await look(LINK, live)).toEqual({ state: "unavailable", known });
+    gives(200, { ...answered, state: "coming", vehicle: null });
+    expect(await look(LINK, live)).toEqual({ state: "coming", known });
   });
 
   it("goes by the time that is left, whatever this device's clock says", async () => {
     vi.setSystemTime((T - 9_000) * 1000);
     gives(200, answered);
     expect(await look(LINK, first)).toMatchObject({ known: { heard: T - 9_000, until: T - 1_800 } });
+  });
+
+  it("gives the position's time by this device's clock, and how far the vehicle has come", async () => {
+    vi.setSystemTime((T + 500) * 1000);
+    const way = { from: "Church", done: 0.5 };
+    gives(200, { ...answered, vehicle: { ...vehicle, time: T - 20 }, way });
+    expect(await look(LINK, first)).toMatchObject({ state: "live", known: { vehicle: { time: T + 480 }, way } });
+  });
+
+  it("looks again at once when asked to", async () => {
+    fails();
+    const seen: string[] = [], watch = watchRide(LINK, (w) => seen.push(w.state), { hidden: false, addEventListener() {}, removeEventListener() {} } as unknown as Document);
+    await vi.advanceTimersByTimeAsync(0);
+    gives(200, answered);
+    watch.again();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen).toEqual(["offline", "live"]);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(calls).toHaveLength(3);
+    watch.stop();
   });
 
   it("says that it can't reach the server, and lets go of what it knew", async () => {
@@ -206,7 +228,7 @@ describe("watching one", () => {
     expect(old).toEqual({ state: "offline", known: { ...known, vehicle } });
     expect(offline(old, T + 179)).toEqual(old);
     expect(offline(old, T + 180)).toEqual({ state: "offline", known });
-    expect(offline(old, T + 7200)).toEqual({ state: "ended" });
+    expect(offline(old, T + 7200)).toEqual({ state: "ended", why: "expired" });
   });
 
   /** An answer that comes some seconds after it was asked for. */
@@ -218,7 +240,7 @@ describe("watching one", () => {
   it("counts an answer from when it was asked for, and never takes a slow one for live", async () => {
     // A second left when the server wrote it, and two on the way.
     answer = after(2, { ...answered, expiresAt: T + 1 });
-    expect(await look(LINK, first)).toEqual({ state: "ended" });
+    expect(await look(LINK, first)).toEqual({ state: "ended", why: "expired" });
     vi.setSystemTime(T * 1000);
     answer = after(65, answered);
     expect(await look(LINK, first)).toEqual({ state: "offline", known: { ...known, until: known.until + 65, vehicle } });
@@ -235,7 +257,7 @@ describe("watching one", () => {
 
   it("doesn't keep asking at once while every answer is slow", async () => {
     answer = after(12, answered);
-    const stop = watchRide(LINK, () => {}, { hidden: false, addEventListener() {}, removeEventListener() {} } as unknown as Document);
+    const { stop } = watchRide(LINK, () => {}, { hidden: false, addEventListener() {}, removeEventListener() {} } as unknown as Document);
     await vi.advanceTimersByTimeAsync(14_000);
     expect(calls).toHaveLength(2);
     stop();
@@ -257,8 +279,33 @@ describe("watching one", () => {
       gives(status);
       expect(await look(LINK, live)).toEqual({ state: "ended" });
     }
+    gives(410, { error: "arrived" });
+    expect(await look(LINK, live)).toEqual({ state: "ended", why: "arrived" });
     gives(200, answered);
     expect(await look(LINK, { state: "ended" })).toEqual({ state: "ended" });
+  });
+
+  it("says that the time is up to whoever watched until then", async () => {
+    gives(410);
+    vi.setSystemTime((T + 7199) * 1000);
+    expect(await look(LINK, live)).toEqual({ state: "ended" });
+    vi.setSystemTime((T + 7200) * 1000);
+    expect(await look(LINK, live)).toEqual({ state: "ended", why: "expired" });
+  });
+
+  it("doesn't tell of being offline again before there is an answer", async () => {
+    const seen: string[] = [];
+    gives(200, { ...answered, state: "unavailable", vehicle: null });
+    const watch = watchRide(LINK, (w) => seen.push(w.state), { hidden: false, addEventListener() {}, removeEventListener() {} } as unknown as Document);
+    await vi.advanceTimersByTimeAsync(0);
+    fails();
+    await vi.advanceTimersByTimeAsync(60_000);
+    const before = seen.length;
+    answer = () => new Promise(() => {});
+    watch.again();
+    expect(seen).toHaveLength(before);
+    expect(seen.at(-1)).toBe("offline");
+    watch.stop();
   });
 
   it("looks every 15 seconds, rests while hidden, and stops at the end", async () => {
@@ -291,7 +338,7 @@ describe("watching one", () => {
     const page = { hidden: false, addEventListener: (_: string, run: () => void) => void (shown = run), removeEventListener() {} };
     const seen: Watching[] = [];
     gives(200, answered);
-    const stop = watchRide(LINK, (w) => {
+    const { stop } = watchRide(LINK, (w) => {
       seen.push(w);
       throw new Error("drawing");
     }, page as unknown as Document);
@@ -314,7 +361,7 @@ describe("watching one", () => {
   it("tells nothing more once it is stopped", async () => {
     gives(200, answered);
     const show = vi.fn();
-    watchRide(LINK, show, { hidden: false, addEventListener() {}, removeEventListener() {} } as unknown as Document)();
+    watchRide(LINK, show, { hidden: false, addEventListener() {}, removeEventListener() {} } as unknown as Document).stop();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(show).not.toHaveBeenCalled();
   });

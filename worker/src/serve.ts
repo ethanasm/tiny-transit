@@ -8,7 +8,7 @@ import type { BillingEnv } from "./billing/config";
 import { accountHooks, handleBilling } from "./billing/routes";
 import { frontDoor } from "./front-door";
 import { type ApiDeps, handleApi } from "./router";
-import { forgetRides, handleShare, type RideData } from "./share";
+import { forgetRides, handleShare, type RideData, ridePage } from "./share";
 import { forgetTrips, handleTripPush, type TripData } from "./trip-push";
 
 const STATIC_JSON = JSON.stringify(staticData);
@@ -34,5 +34,6 @@ export async function serve(request: Request, env: ServeEnv, data: TransitData, 
     ?? (await handleBoard(request, env, data, { log, waitUntil }))
     ?? (await handleApi(request, { ...data, staticJson: STATIC_JSON, log, waitUntil, revision: env.REVISION }))
     ?? (await frontDoor(request, env, log, { waitUntil }))
+    ?? (await ridePage(request, env))
     ?? env.ASSETS.fetch(request);
 }
