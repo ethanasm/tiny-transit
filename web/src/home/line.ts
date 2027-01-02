@@ -54,11 +54,12 @@ export function alongLine({ stops: line, ids, ahead }: LineSelection, own: { id:
   };
   const other = (id: string, side: Other["side"], theirs: ReadonlyMap<number, NextStop>): Other => {
     const first = Math.min(...[...calls.keys()].filter((i) => theirs.has(i))), mine = calls.get(first), its = theirs.get(first), way = side === "behind" ? 1 : -1;
+    // Round once. The two countdowns cross their minute boundaries at different times.
+    const seconds = mine && its && way * (its.at - mine.at);
     return {
       id, side, destination: vehicles.get(id)?.destination ?? "", about: !mine?.predicted || !its?.predicted,
-      // Of the minutes that are shown, so that it agrees with the times beside it and with the other one's own page.
       // The order on the track is known better than the times. Times that say otherwise are no use.
-      ...(mine && its && way * (its.at - mine.at) >= 0 && { gap: way * (its.minutes - mine.minutes) }),
+      ...(seconds !== undefined && seconds >= 0 && { gap: Math.round(seconds / 60) }),
     };
   };
   const here = Math.max(0, next(own.id, calls));
@@ -78,10 +79,10 @@ export function alongLine({ stops: line, ids, ahead }: LineSelection, own: { id:
   return list;
 }
 
-/** "~6 min behind", "Right behind", or only "Behind" where no time is known. */
+/** Spacing is a forecast at a shared stop. */
 export function gapText({ side, gap, about }: Pick<Other, "side" | "gap" | "about">): string {
   if (gap === undefined) return side === "ahead" ? "Ahead" : "Behind";
-  return gap ? `${about ? "~" : ""}${gap} min ${side}` : side === "ahead" ? "Just ahead" : "Right behind";
+  return `Expected ${gap ? `${about ? "~" : ""}${gap}` : "<1"} min ${side}`;
 }
 /** The nearest ahead and the nearest behind. */
 export function beside(list: readonly Stretch[]): Other[] {

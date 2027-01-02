@@ -64,6 +64,16 @@ describe("fresh", () => {
     expect(new Fresh([{ line: "7", time: NOW }], NOW).has("7")).toBe(false);
     expect(new Fresh([{ line: "7", time: NOW }], NOW, NOW, { muni: true, bart: false }).has("7")).toBe(false);
   });
+  it("keeps regional bus reports separate from Muni and from each other", () => {
+    const fixes = [{ line: "GG:101", time: NOW - 230 }, { line: "SM:292", time: NOW - 10 }, { line: "N", time: NOW }];
+    const fresh = new Fresh(fixes, NOW, NOW, { muni: true, bart: false });
+    expect(fresh.has("N")).toBe(false);
+    expect(fresh.has("GG:101")).toBe(true);
+    expect(fresh.has("SM:292")).toBe(true);
+    expect(new Fresh(fixes, NOW, NOW - 60).has("SM:292")).toBe(false);
+    expect(new Fresh(fixes, NOW + 70, NOW + 70).has("GG:101")).toBe(false);
+    expect(new Fresh(fixes.slice(0, 2), NOW, NOW).has("N")).toBe(false);
+  });
   it("says how old the times are, or that there are none", () => {
     expect(muni().status([row(at(7))])).toEqual({ is: "live", age: 18 });
     expect(muni().status([row(at(7, { predicted: false }))])).toEqual({ is: "estimated", age: 18 });
