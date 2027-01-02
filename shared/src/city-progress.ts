@@ -14,8 +14,8 @@ export const passed = (c: Call) => Math.max(c.at, c.by ?? 0);
 /** The stops still ahead on a ride. */
 export const ahead = (ride: Leg, now: number) => (ride.calls ?? []).filter(c => passed(c) > now);
 
-/** When a ride's train leaves: when it is due, or once it can have got there from where it was last seen. */
-export const departs = (ride: Leg) => ride.vehicleId && ride.startAt !== undefined ? Math.max(ride.startAt, ride.boardBy ?? 0) : undefined;
+/** When a ride's train leaves: when it is due, or once it can have got there from where it was last seen. One from the timetable, when it is due. */
+export const departs = (ride: Leg) => (ride.vehicleId || ride.scheduled) && ride.startAt !== undefined ? Math.max(ride.startAt, ride.boardBy ?? 0) : undefined;
 
 /** Whether the rider's train has left with them by now. */
 export function boarded(trip: Trip, step: number, now: number): boolean {
