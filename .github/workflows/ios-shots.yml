@@ -2,7 +2,7 @@
 name: iPhone screenshots
 on:
   push:
-    branches: [claude/project-thread-gbngzh]
+    branches: [claude/free-map-ios]
     paths: [".github/ios-shots/**", ".github/workflows/ios-shots.yml"]
 permissions:
   contents: read
@@ -48,6 +48,9 @@ jobs:
           run phone390 iPhone-16e testF1Flow testF2Follow testF3Station testF4Near testF6Large testF7Night testF8Who
           run small iPhone-SE-3rd-generation testF1Flow
           run ipad iPad-Pro-11-inch-4th-generation-8GB testF9Turn
+          udid=$(xcrun simctl create unit com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$runtime")
+          xcodebuild test -project ios/TinyTransit.xcodeproj -scheme TinyTransit -destination "id=$udid" -derivedDataPath "$RUNNER_TEMP/app" CODE_SIGNING_ALLOWED=NO \
+            -only-testing:TinyTransitTests/FreeMapTests -only-testing:TinyTransitTests/PhoneHomeTests 2>&1 | tee /tmp/shots/unit.txt | grep -E "error:|✘|TEST|with [0-9]+ tests" || true
           access=revoke
           run denied iPhone-16 testF5Denied
           test -z "${missing:-}" && test -s /tmp/shots/phone390/follow.png
