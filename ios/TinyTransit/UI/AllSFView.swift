@@ -363,6 +363,8 @@ struct AllSFView: View {
     .onChange(of: mapSize, initial: true) { _, size in
       if phone {
         coverPhone { state.camera.resize(size) }
+        // Back from the other map, this one is where the rider left it.
+        if phoneCamera == nil, kind == .home, phoneShown, flow.isHome { phoneCamera = state.camera }
         // The other home can list another place. This one's list is about the rider only.
         if journey.look.place != nil { journey.lookAtRider(middle: aimed) }
         frameSelection()
@@ -1167,7 +1169,9 @@ struct AllSFView: View {
   /// This home and the map's own selection, which the sheets of a phone on its side and a visit to the other map change.
   private func followSelection() {
     guard phoneShown else { return }
-    if let camera = flow.follow(state.selected, camera: homeUntouched ? homeOpening : phoneCamera ?? homeOpening) { restore(camera) }
+    let untouched = homeUntouched
+    if untouched, flow.isHome, state.selected != nil { openHome() }
+    if let camera = flow.follow(state.selected, camera: (untouched ? state.homeOpened : phoneCamera) ?? homeOpening) { restore(camera) }
   }
 
   /// The home's map as it opens: around the rider, or downtown until they are found.

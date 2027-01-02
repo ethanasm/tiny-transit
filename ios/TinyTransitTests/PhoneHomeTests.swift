@@ -183,7 +183,7 @@ struct PhoneHomeTests {
     opened.open(layout.map, at: .init(x: 743, y: 540), in: layout.uncovered(over: layout.home))
     var moved = opened
     moved.pan(CGPoint(x: 40, y: 0))
-    #expect(flow.homeIs(nil, now: moved) && flow.homeIs(opened, now: opened) && !flow.homeIs(opened, now: moved))
+    #expect(flow.homeIs(nil, now: moved) && flow.homeIs(opened, now: nil) && flow.homeIs(opened, now: opened) && !flow.homeIs(opened, now: moved))
     // What is done to an open stop's map says nothing about home's.
     flow.openBoth(pierce, from: "a", camera: opened)
     #expect(flow.homeIs(opened, now: moved))
