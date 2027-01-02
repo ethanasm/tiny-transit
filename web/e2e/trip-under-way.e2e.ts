@@ -517,7 +517,7 @@ test("the home is about the rider after a trip that was stopped with the map els
   await open(page, { view: "home" });
   await expect(page.locator(".h-row").first()).toBeVisible();
   for (let n = 0; n < 4; n++) await page.keyboard.press("ArrowRight");
-  await expect(title(page)).toContainText("Near ");
+  await expect(title(page)).toContainText(/Near [A-Z0-9]/);
   await page.getByRole("button", { name: /Return to your trip/ }).click();
   await press(page, "Stop trip");
   await page.locator("#h-yes").click();

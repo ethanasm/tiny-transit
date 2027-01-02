@@ -229,7 +229,7 @@ for (const size of ["phone", "desktop"] as const) test(`the list follows the map
   await expect(title(page)).toContainText("Nearby stops");
   const mine = await page.locator(".h-stop").first().innerText();
   for (let n = 0; n < 4; n++) await page.keyboard.press("ArrowRight");
-  await expect(title(page)).toContainText("Near ");
+  await expect(title(page)).toContainText(/Near [A-Z0-9]/);
   await expect(title(page)).not.toContainText("Nearby stops");
   const there = page.locator(".h-stop").first();
   expect(await there.innerText()).not.toBe(mine);
@@ -264,7 +264,7 @@ test("a departure opens its vehicle, with its line and its stops, and back leads
 /** Moves the map until the list is about another place. */
 async function away(page: Page) {
   for (let n = 0; n < 4; n++) await page.keyboard.press("ArrowRight");
-  await expect(title(page)).toContainText("Near ");
+  await expect(title(page)).toContainText(/Near [A-Z0-9]/);
 }
 
 test("a reload near the rider stays about them when their location takes a while", async ({ page }) => {
@@ -313,7 +313,7 @@ test("with the map elsewhere the search still has what is near the rider, and th
   await expect(page.locator(".h-part", { hasText: "Near you" })).toBeVisible();
   await expect(page.locator("[data-found]").first()).toContainText("Haight St & Pierce St");
   await page.goBack();
-  await expect(title(page)).toContainText("Near ");
+  await expect(title(page)).toContainText(/Near [A-Z0-9]/);
   await page.locator("#h-layers").click();
   await page.locator('[data-map="all"]').click();
   await page.keyboard.press("Escape");
@@ -327,7 +327,7 @@ test("the pin of a place chosen by hand takes the map back there", async ({ page
   await page.getByRole("button", { name: "Use this point" }).click();
   await expect(title(page)).toContainText("Nearby stops");
   for (let n = 0; n < 2; n++) await page.keyboard.press("ArrowRight");
-  await expect(title(page)).toContainText("Near ");
+  await expect(title(page)).toContainText(/Near [A-Z0-9]/);
   await page.locator("#h-pin").click();
   await expect(title(page)).toContainText("Nearby stops");
   await centred(page);

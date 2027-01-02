@@ -224,7 +224,7 @@ for (const size of ["phone", "desktop"] as const) test(`stations have their name
   await expect(page.locator(".h-head h1")).toHaveText("Glen Park");
   await page.goBack();
   // The map is still there, so the list is about that.
-  await expect(page.locator(".h-head h1")).toContainText("Near ");
+  await expect(page.locator(".h-head h1")).toContainText(/Near [A-Z0-9]/);
   // Rail names go with the rail network.
   await page.locator("#h-layers").click();
   await page.locator("#h-rail").uncheck();
