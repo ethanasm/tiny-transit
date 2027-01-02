@@ -369,6 +369,7 @@ struct CityCamera: Equatable {
 
   /// Show the whole city over the phone's list, or let the map go back to how the others work.
   mutating func cover(_ next: CityCover?) {
+    lowering = nil
     guard let next else {
       cover = nil
       return constrain()

@@ -276,7 +276,8 @@ struct PhoneHomeTests {
   @Test func aLoweredSheetGivesTheMapItsRoom() {
     for size in [size, CGSize(width: 375, height: 667), CGSize(width: 430, height: 932), CGSize(width: 820, height: 1180)] {
       let layout = PhoneLayout(screen: size, safeTop: size.height < 700 ? 20 : 59), low = layout.lowered(layout.map, over: 110), end = size.height - 110
-      #expect(low != layout.map && low.isSame(as: layout.map) && !low.isSame(as: layout.tripMap(over: 400)) || size.width > 500)
+      #expect(low != layout.map && low.isSame(as: layout.map))
+      if size.width <= 500 { #expect(!low.isSame(as: layout.tripMap(over: 400))) }
       // At the whole city, where it opens without a rider, a little closer, and around a rider, the sheet goes down and up
       // and the map is where it was. In between it only moves to keep its end at the sheet.
       for scale in [0, -1, 0.6, 3] {
