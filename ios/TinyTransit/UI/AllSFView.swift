@@ -1873,7 +1873,9 @@ struct AllSFView: View {
   }
   private var freeService: ServiceSummary {
     let stops = if case .vehicle = free.page { [CityRail.Stop]() } else { free.stop.map { [$0] } ?? freeStops }
-    return places?.summary(service, stops: stops, lines: freeLines, now: store.serverNow) ?? .unknown
+    // Nothing tells us of Caltrain's, so with it among the whole city's lines the home would never be clear. The page that this opens says so.
+    let whole = if case .vehicle = free.page { false } else { free.stop == nil }
+    return places?.summary(service, stops: stops, lines: whole ? freeLines.subtracting(["Caltrain"]) : freeLines, now: store.serverNow) ?? .unknown
   }
 
   private var freeContent: FreeContent {
