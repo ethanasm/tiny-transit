@@ -80,6 +80,8 @@ actor CityPlanner {
       guard context.exception == nil else { throw Failure.unavailable }
       module = context.objectForKeyedSubscript("CityPlanner")
     }
+    // It stays set after a call that failed, and every later one would seem to have failed too.
+    module?.context.exception = nil
   }
 
   private func call<T: Decodable>(_ name: String, _ args: [Any]) throws -> T {

@@ -247,6 +247,7 @@ final class CityVehicles: UIView {
   func show(_ shown: Bool) {
     guard isHidden == shown else { return }
     isHidden = !shown
+    pulses.layer.isHidden = !shown
     if shown { setNeedsDisplay() } else {
       hits.removeAll()
       clearPulses()

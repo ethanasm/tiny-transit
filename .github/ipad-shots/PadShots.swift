@@ -15,7 +15,7 @@ final class PadShots: XCTestCase {
     if args.contains("phone"), !one("phone-nearby").waitForExistence(timeout: 15) { say("MISSING phone home"); shot("no-home") }
   }
   func shot(_ n: String) {
-    sleep(1)
+    sleep(2)
     try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(out)/\(n).png"))
   }
   func say(_ words: String) { print("SHOTS \(words)") }
@@ -82,7 +82,7 @@ final class PadShots: XCTestCase {
     turn(.portrait); start()
     let dot = place("phone-here")
     tap("phone-stop", pierce); tap("phone-way", "Ocean Beach"); shot("turn-1")
-    turn(.landscapeLeft); shot("turn-2"); say("turned: \(one("phone-title").label) way back \(one("phone-back").label)")
+    turn(.landscapeLeft); shot("turn-2"); audit("turned"); say("turned: \(one("phone-title").label) way back \(one("phone-back").label)")
     tap("phone-back"); shot("turn-3"); say("both after turning: \(one("phone-way").exists)")
     turn(.portrait); shot("turn-4")
     tap("phone-back"); shot("turn-5"); say("dot before \(dot) after \(place("phone-here"))")
@@ -119,3 +119,4 @@ final class PadShots: XCTestCase {
     turn(.landscapeLeft); shot("before-landscape")
   }
 }
+// 3

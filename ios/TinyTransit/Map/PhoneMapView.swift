@@ -128,11 +128,12 @@ final class PhoneMarksView: UIView {
     ("Treasure Island", 1238, 120), ("Pacific Heights", 783, 320), ("Mission Bay", 1037, 575), ("Balboa Park", 666, 918), ("Portola", 966, 911),
     ("Lake Merced", 387, 934),
   ]
+  private static let parks: Set = ["Golden Gate Park", "Presidio", "Balboa Park", "Lake Merced"]
   private static let largeStopNames = largeHomeNames.map { $0.0 == "Sunset" ? ("Sunset", 310, 699) : $0 }
 
   private var unit: Double { map.large ? 1.2 : 1 }
   private var endFont: UIFont { .systemFont(ofSize: map.large ? 15 : 13, weight: .bold) }
-  private var nameFont: UIFont { .systemFont(ofSize: map.large ? 15 : 12, weight: .heavy) }
+  private var nameFont: UIFont { .systemFont(ofSize: map.large ? 15 : 12, weight: map.large ? .bold : .heavy) }
   private func size(_ image: UIImage) -> CGSize { CGSize(width: image.size.width * unit, height: image.size.height * unit) }
 
   override init(frame: CGRect) {
@@ -288,11 +289,12 @@ final class PhoneMarksView: UIView {
     let color = UIColor(Color(hex: route.color)).cgColor
     let near = bounds.insetBy(dx: -40, dy: -40)
     let pin = map.pin.map { camera.screen($0.at.x, $0.at.y) }
-    let stops = PhoneMarks.spaced(route.stops.map { camera.screen($0.x, $0.y) }.filter(near.contains), apart: map.oneWay ? 24 : 15)
+    var stops = PhoneMarks.spaced(route.stops.map { camera.screen($0.x, $0.y) }.filter(near.contains), apart: map.oneWay ? 24 : 15)
     if map.oneWay {
       for path in route.paths {
         let points = path.map { camera.screen($0.x, $0.y) }
-        for (at, angle) in PhoneMarks.arrows(points, every: 64, avoiding: stops + (pin.map { [$0] } ?? [])) where near.contains(at) {
+        for (at, angle) in PhoneMarks.arrows(points, every: 64, avoiding: pin.map { [$0] } ?? []) where near.contains(at) {
+          stops.removeAll { hypot($0.x - at.x, $0.y - at.y) < 14 }
           ctx.saveGState()
           ctx.translateBy(x: at.x, y: at.y)
           ctx.rotate(by: angle)
@@ -322,8 +324,13 @@ final class PhoneMarksView: UIView {
   }
 
   private func drawName(_ name: Label) {
-    let ink = night ? UIColor.white : UIColor(Color(hex: "#25394b")), edge = night ? UIColor(Color(hex: "#0e1b2c")) : UIColor.white
-    (name.text as NSString).draw(at: name.box.origin, withAttributes: [.font: nameFont, .strokeColor: edge, .strokeWidth: 28])
+    let park = map.large && Self.parks.contains(name.text)
+    let ink = night ? UIColor.white : UIColor(Color(hex: park ? "#285235" : "#25394b")), edge = night ? UIColor(Color(hex: "#0e1b2c")) : UIColor.white
+    // An outlined M or W would have spikes.
+    let around = [(-1.5, 0), (1.5, 0), (0, -1.5), (0, 1.5), (-1, -1), (1, -1), (-1, 1), (1, 1)] as [(Double, Double)]
+    for (x, y) in around {
+      (name.text as NSString).draw(at: CGPoint(x: name.box.minX + x, y: name.box.minY + y), withAttributes: [.font: nameFont, .foregroundColor: edge])
+    }
     (name.text as NSString).draw(at: name.box.origin, withAttributes: [.font: nameFont, .foregroundColor: ink])
   }
 

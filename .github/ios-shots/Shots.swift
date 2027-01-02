@@ -15,7 +15,7 @@ final class Shots: XCTestCase {
     if args.contains("phone"), !one("phone-nearby").waitForExistence(timeout: 15) { say("MISSING phone home"); shot("no-home") }
   }
   func shot(_ n: String) {
-    sleep(1)
+    sleep(2)
     try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(out)/\(n).png"))
   }
   func say(_ words: String) { print("SHOTS \(words)") }
@@ -140,8 +140,12 @@ final class Shots: XCTestCase {
   func testA6Old() {
     start()
     server("down"); sleep(75)
-    shot("offline-home"); say("offline: \(one("phone-status").label)")
-    tap("phone-stop", "Haight St & Pierce St"); shot("offline-both")
+    shot("offline-home"); audit("offline-home"); say("offline: \(one("phone-status").label)")
+    say("offline stop \(place("phone-stop", "Haight St & Pierce St"))")
+    for n in 1...3 where !one("phone-way").exists {
+      tap("phone-stop", "Haight St & Pierce St"); say("offline tap \(n): open \(one("phone-way").exists) title \(one("phone-title").exists)")
+    }
+    shot("offline-both")
     server("up"); sleep(20)
     shot("offline-recovered"); say("recovered: \(one("phone-status").label)")
     server("stale"); sleep(18); shot("stale-both"); server("up")
@@ -151,7 +155,7 @@ final class Shots: XCTestCase {
     server("locked")
     start()
     shot("locked"); say("locked: phone home \(one("phone-nearby").exists)")
-    server("up")
+    server("open"); start(); server("up")
   }
 
   /// Simulator numbers, for comparing with the screen that is there now.

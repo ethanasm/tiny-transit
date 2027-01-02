@@ -256,7 +256,7 @@ Release. Pass launch arguments in the scheme or with `simctl launch`.
 | Argument | Effect |
 |:--|:--|
 | `-allSF 1` or `-allSF 0` | Start on All SF or Market Street explicitly |
-| `-home phone` | On All SF, the phone's new home with a stop and one way from it. Needs a server, not a fixture. Off in every release |
+| `-home phone` | On All SF, the phone's new home with a stop and one way from it, also laid out for an iPad both ways (the project itself is still iPhone only). Needs a server, not a fixture. Off in every release |
 | `-fixture recorded` | Replay the recorded corridor snapshot on Market Street (like the page's `?fixture=1`) |
 | `-fixture sample` | The hand-placed Market Street sample |
 | `-fixtureAt 120` | Start the replay this many seconds in |

@@ -24,6 +24,10 @@ datasets and trademarks retain their own terms.
 - Hand-made sample fixtures: `shared/fixtures/static.sample.json` and
   `shared/fixtures/snapshot.sample.json`.
 
+The pictures of downtown behind a shared ride's page (`web/src/ride/*.webp`) are
+the project's own concept art, generated with Google Gemini. They aren't photographs
+or survey data, and details differ from the real city.
+
 BART and Muni are trademarks of the San Francisco Bay Area Rapid Transit
 District and the San Francisco Municipal Transportation Agency. They are
 used here only to say which vehicles are shown. This project is not
@@ -47,6 +51,8 @@ agency logo or endorsement.
   Grotesk Project Authors, under the [SIL Open Font License 1.1](web/public/fonts/hanken-grotesk-LICENSE.txt).
   `web/public/fonts/hanken-grotesk.woff2` is cut down to Latin letters and weights 300 to 600,
   from the `@fontsource-variable/hanken-grotesk` 6.0.2 package.
+  `web/src/home/hanken-grotesk-wide.woff2` is the same font with weights 500 to 850, from
+  [Google Fonts](https://github.com/google/fonts/tree/main/ofl/hankengrotesk).
 
 ## Map sources and third-party material
 
