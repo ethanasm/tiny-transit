@@ -10,9 +10,9 @@ import { ALERT_INTERVALS, callsInHour, type Feed, type FetchState, INTERVALS, ty
 import type { WeatherHealth } from "./context";
 import { publicCity, type PublicService, publicSnapshot, publicVehicle, type PublicView } from "./public-data";
 import { callsOf, namedCalls, type Sighting } from "./ride";
-import { BartDetails, type BartTrains, type Departure, joinTrains } from "./bart-details";
+import { BartDetails, type BartTrains, cancelledOf, type Departure, joinTrains, platformsOf } from "./bart-details";
 import { type Changes, inForce, muniChanges, type NoticeAgency, type Notices, noticesOf } from "./service-facts";
-import { cancelledNow, matchCancelled, type Matched, type MostChanges, mostChanges, noChanges } from "./muni-cancelled";
+import { cancelledNow, dated, matchCancelled, type Matched, type MostChanges, mostChanges, noChanges } from "./muni-cancelled";
 import { along, type Places, placesOf } from "./muni-place";
 import type { MuniSchedule } from "./muni-schedule";
 import { follow, type Kind, logDay, type MuniSpacing, nothingObserved, type Observed, restored, told } from "./muni-spacing";
@@ -264,6 +264,7 @@ export class Poller {
   /** Keeps the stops that a late Muni vehicle is still short of. */
   private readonly putOff: ReturnType<typeof overdueStops>;
   private readonly bartDetails: BartDetails;
+  private boarding: { feed: string; platforms: BartTrains["platforms"] } | null = null;
   /** The last match of BART's trains, good until either list changes. */
   private joined: { feed: string; items: Departure[]; trains: BartTrains["trains"] } | null = null;
 
@@ -345,7 +346,7 @@ export class Poller {
   async service(now: number): Promise<PublicService> {
     const before = await this.load();
     before.positionBudget.wanted = now;
-    const [state, elevators] = await Promise.all([this.update(now, "corridor"), this.bartDetails.elevators(now)]);
+    const [state, elevators, departures] = await Promise.all([this.update(now, "corridor"), this.bartDetails.elevators(now), this.bartDetails.trains(now)]);
     // Notices hold for hours, so nobody is held up for a newer list, only for the first.
     const first = [...this.inflight.values()].filter((r) => (r.feed === "muniAlerts" && state.notices.muni.time === null) || (r.feed === "bartAlerts" && state.notices.bart.time === null));
     await this.wait(first.map((r) => ({ ...r, needed: false, slow: true })));
@@ -357,11 +358,13 @@ export class Poller {
       return { time, known: fresh && !cut, items: inForce(items, now) };
     };
     const { time, cancelled, skipping, cut } = state.changes, recent = time !== null && now - time < PREDICTIONS_LAST;
+    const trips = !recent ? { cancelled: [], skipping: [] } : this.deps.schedule ? dated({ cancelled, skipping }, this.deps.schedule, now) : { cancelled, skipping };
     return {
       generatedAt: now,
       notices: { muni: notices("muni"), bart: notices("bart") },
       elevators,
-      trips: { time, known: recent && !cut, cancelled: recent ? cancelled : [], skipping: recent ? skipping : [] },
+      trips: { time, known: recent && !cut, ...trips },
+      trains: { time: departures.time, known: departures.known, cancelled: cancelledOf(departures.items) },
     };
   }
 
@@ -411,8 +414,18 @@ export class Poller {
         this.log({ event: "bart_trains_error", error: err instanceof Error ? err.name : "unknown" });
       }
     }
-    const cancelled = items.filter((d) => d.cancelled).map(({ station, destination, platform, time }) => ({ station, destination, platform, time }));
-    return { generatedAt: now, time, known: trains !== null, trains: trains ?? {}, cancelled };
+    return { generatedAt: now, time, known: trains !== null, trains: trains ?? {}, cancelled: cancelledOf(items), platforms: this.platforms(feed, made, now) };
+  }
+
+  /** Read once for each live feed. */
+  private platforms(feed: string | null | undefined, made: number | null | undefined, now: number): BartTrains["platforms"] {
+    if (!feed || made == null || now - made >= PREDICTIONS_LAST) return {};
+    try {
+      if (this.boarding?.feed !== feed) this.boarding = { feed, platforms: platformsOf(decodeFeed(fromBase64(feed)), this.deps.index) };
+      return this.boarding.platforms;
+    } catch {
+      return {};
+    }
   }
 
   /** Late, bunched and widely spaced Muni vehicles. */
