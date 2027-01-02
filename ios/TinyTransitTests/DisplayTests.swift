@@ -161,8 +161,14 @@ struct DisplayTests {
   @Test func saysThatTheSessionEndedWhenTheListFindsOut() async throws {
     let desk = try desk()
     vault.token = "gone"
-    await desk.follow("a")
+    server.hold("GET /api/account")
+    let first = Task { await desk.follow("a") }
+    while !server.isHeld("GET /api/account") { await Task.yield() }
+    // The page turns to signing in, and drops what it was doing, before the first is through.
+    first.cancel()
     await desk.follow(nil)
+    server.release("GET /api/account")
+    await first.value
     #expect(desk.note?.text.hasPrefix("You’re signed out") == true)
   }
 

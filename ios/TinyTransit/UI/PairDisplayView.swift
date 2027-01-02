@@ -73,7 +73,7 @@ struct PairDisplayView: View {
   @ViewBuilder private var note: some View {
     if let note = desk.note {
       if note.failed {
-        ProblemNote(note.text).accessibilityFocused($spot, equals: .note).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+        ProblemNote(note.text).accessibilityElement(children: .combine).accessibilityFocused($spot, equals: .note).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
       } else {
         Text(note.text).accessibilityFocused($spot, equals: .note)
           .onChange(of: note, initial: true) { AccessibilityNotification.Announcement(note.text).post() }

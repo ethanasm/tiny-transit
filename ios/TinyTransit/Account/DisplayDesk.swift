@@ -86,14 +86,15 @@ final class DisplayDesk {
   /// What was known stays when this fails.
   func load() async {
     turn += 1
-    let asked = turn
+    let asked = turn, whose = owner
     do {
       let list = try await access.asAccount { try await self.access.api.displays(token: $0) }
       if asked == turn { (displays, unlisted) = (list, false) }
     } catch {
+      // Also when the page has already turned to signing in. Someone new isn't told.
+      if (error as? HTTPError)?.status == 401, owner == nil || owner == whose { note = Note(text: Self.said(error), failed: true) }
       guard asked == turn, !Task.isCancelled else { return }
       if displays.isEmpty { unlisted = true }
-      if (error as? HTTPError)?.status == 401 { note = Note(text: Self.said(error), failed: true) }
     }
   }
 

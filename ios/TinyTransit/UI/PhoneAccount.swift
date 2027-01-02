@@ -49,7 +49,8 @@ struct PhoneAccount: View {
     .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.9), value: expanded)
     .manageSubscriptionsSheet(isPresented: $managing)
     .onChange(of: pairing) { _, open in
-      if !open, let page = desk.page { point(at: page, back: true) }
+      // Once the sheet is out of the way.
+      if !open, let page = desk.page { point(at: page, back: true, after: .milliseconds(700)) }
     }
     .onChange(of: managing) { _, open in
       // They may have cancelled it, or fixed a payment.
@@ -69,9 +70,9 @@ struct PhoneAccount: View {
   }
 
   /// A moment later, when it is on screen.
-  private func point(at page: PhoneDesk.Page?, back: Bool) {
+  private func point(at page: PhoneDesk.Page?, back: Bool, after wait: Duration = .milliseconds(200)) {
     Task {
-      try? await Task.sleep(for: .milliseconds(200))
+      try? await Task.sleep(for: wait)
       guard desk.page == page, desk.pop == nil else { return }
       if let page { focus = back ? pressed[page] ?? "title" : "title" } else if !desk.closedForMap { left() }
     }
