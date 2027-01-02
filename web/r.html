@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d182d" />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="description" content="Follow one ride in San Francisco until it gets there." />
+    <title>A shared ride · Tiny Transit</title>
+    <meta property="og:site_name" content="Tiny Transit" />
+    <meta property="og:title" content="Follow my ride" />
+    <meta property="og:description" content="See where it is until it gets there, on Tiny Transit." />
+    <meta property="og:image" content="https://tiny-transit.ethanasm.me/share.jpg" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/src/ride/page.css" />
+  </head>
+  <body>
+    <main>
+      <div class="lockup"><img src="/front/mark.svg" alt="" width="40" height="40" />Tiny Transit</div>
+      <h1 tabindex="-1" aria-live="polite">Finding this ride…</h1>
+      <div id="ride"></div>
+      <a class="close" href="/">Close</a>
+      <p class="credit"><a href="https://511.org/">Powered by 511.org</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></p>
+    </main>
+    <noscript><style>main { display: none }</style><p>Turn on JavaScript to follow this ride.</p></noscript>
+    <script type="module" src="/src/ride/page.ts"></script>
+  </body>
+</html>

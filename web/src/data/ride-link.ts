@@ -38,7 +38,7 @@ export interface Watched {
   x: number;
   y: number;
   angle: number;
-  /** When it was there, in Unix seconds. */
+  /** When it was there, in Unix seconds. In `Known`, by this device's clock. */
   time: number;
   lat?: number;
   lon?: number;
@@ -52,11 +52,11 @@ export interface Watched {
  * What to show someone with a link. `waiting`: nothing is known yet. `live` and `unavailable` are the server's word,
  * the second when the vehicle can't be told to be on that trip. `offline`: this browser can't reach the server.
  * `known` is then the last that it heard, without the vehicle once that is too old to show. `ended`: for good, and
- * the same for a link that never was.
+ * the same for a link that never was. `why` is there if the server said that the vehicle has come, or the time is up.
  */
 export type Watching =
   | { state: "waiting" }
-  | { state: "ended" }
+  | { state: "ended"; why?: "arrived" | "expired" }
   | { state: "live"; known: Known & { vehicle: Watched } }
   | { state: "unavailable"; known: Known }
   | { state: "offline"; known?: Known };
@@ -65,6 +65,8 @@ export interface Known {
   line: string;
   stop: string;
   vehicle?: Watched;
+  /** How far the vehicle has come, as a share of the way from `from`, the first stop that its trip makes in the city. */
+  way?: { from: string; done: number };
   /** The agency's positions are behind. */
   stale: boolean;
   /**
@@ -189,7 +191,7 @@ export function offline(before: Watching, now: number): Watching {
   if (before.state === "ended") return before;
   if (before.state === "waiting" || !before.known) return { state: "offline" };
   const { vehicle, ...known } = before.known;
-  if (now >= known.until) return { state: "ended" };
+  if (now >= known.until) return { state: "ended", why: "expired" };
   return { state: "offline", known: vehicle && now - known.heard < SHOWN_FOR ? { ...known, vehicle } : known };
 }
 
@@ -205,15 +207,16 @@ export async function look(link: string, before: Watching): Promise<Watching> {
   try {
     const res = await fetch(PATH, { headers: { "ride-token": link }, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT) });
     // 400 is for what can't be a link, and 404 for when sharing is switched off.
-    if ([400, 404, 410].includes(res.status)) return { state: "ended" };
+    if ([400, 404].includes(res.status)) return { state: "ended" };
+    if (res.status === 410) return { state: "ended", ...((await res.json().catch(() => null))?.error === "arrived" && { why: "arrived" }) };
     if (!res.ok) throw new Error(`ride: HTTP ${res.status}`);
-    const { state, line, stop, stale, expiresAt, generatedAt, vehicle } = await res.json();
+    const { state, line, stop, stale, expiresAt, generatedAt, vehicle, way } = await res.json();
     const now = seconds(), slow = now - asked > PROMPT;
     // It can't be told how long ago the server wrote a slow one, so neither that its time is up. The next answer says.
     const until = (slow ? now : asked) + expiresAt - generatedAt;
     if (!Number.isFinite(until)) throw new Error("ride: no end");
     const known = { line, stop, stale, heard: asked, until };
-    const seen: Watching = state === "live" && vehicle ? { state, known: { ...known, vehicle } } : { state: "unavailable", known };
+    const seen: Watching = state === "live" && vehicle ? { state, known: { ...known, vehicle: { ...vehicle, time: vehicle.time + asked - generatedAt }, ...(way && { way }) } } : { state: "unavailable", known };
     return slow || now >= until ? offline(seen, now) : seen;
   } catch {
     return offline(before, seconds());
@@ -224,11 +227,11 @@ export async function look(link: string, before: Watching): Promise<Watching> {
 const EVERY = 15;
 
 /**
- * Watches until the ride ends or the returned function is called, telling `show` of each look. It rests while the
- * page is hidden, and looks at once when it is shown again.
+ * Watches until the ride ends or `stop` is called, telling `show` of each look. It rests while the page is hidden,
+ * and looks at once when it is shown again or `again` is called.
  */
-export function watchRide(link: string, show: (watching: Watching) => void, page: Pick<Document, "hidden" | "addEventListener" | "removeEventListener"> = document): () => void {
-  let last: Watching = { state: "waiting" }, timer: ReturnType<typeof setTimeout> | undefined, looking = false, again = false, stopped = false;
+export function watchRide(link: string, show: (watching: Watching) => void, page: Pick<Document, "hidden" | "addEventListener" | "removeEventListener"> = document): { stop: () => void; again: () => void } {
+  let last: Watching = { state: "waiting" }, timer: ReturnType<typeof setTimeout> | undefined, looking = false, hurried = false, stopped = false;
   const next = async () => {
     clearTimeout(timer);
     if (stopped || page.hidden) return;
@@ -241,8 +244,8 @@ export function watchRide(link: string, show: (watching: Watching) => void, page
     // `stopped` can have changed meanwhile.
     if (stopped) return;
     // At once after a slow answer, but not time after time, as when the server is in trouble.
-    again = !again && seconds() - asked > PROMPT;
-    if (seen.state !== "ended") timer = setTimeout(next, again ? 0 : EVERY * 1000);
+    hurried = !hurried && seconds() - asked > PROMPT;
+    if (seen.state !== "ended") timer = setTimeout(next, hurried ? 0 : EVERY * 1000);
     tell(seen);
   };
   const tell = (seen: Watching) => {
@@ -262,5 +265,5 @@ export function watchRide(link: string, show: (watching: Watching) => void, page
   };
   page.addEventListener("visibilitychange", next);
   void next();
-  return stop;
+  return { stop, again: () => void next() };
 }

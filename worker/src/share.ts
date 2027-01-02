@@ -13,7 +13,8 @@ import { Billing } from "./billing/access";
 import { appleSubscription } from "./billing/apple";
 import { type BillingEnv, billingConfig } from "./billing/config";
 import { type BillingDeps, defaults } from "./billing/routes";
-import { callAt, progress, type Ride, type Sighting } from "./ride";
+import { callAt, headway, progress, type Ride, type Sighting } from "./ride";
+import type { ServeEnv } from "./serve";
 
 export interface RideData {
   /** One vehicle on `trip`, or on whichever trip it is making. */
@@ -63,6 +64,12 @@ export async function handleShare(request: Request, env: BillingEnv, data: RideD
   }
   if (response) deps.log(JSON.stringify({ event: "http.request", method: request.method, route: PATH, status: response.status, duration_ms: Date.now() - started }));
   return response;
+}
+
+/** The page that a link opens, web/r.html, which is as missing as any other while sharing is switched off. */
+export function ridePage(request: Request, env: ServeEnv): Promise<Response> | null {
+  const url = new URL(request.url);
+  return /^\/r(\.html)?$/.test(url.pathname) && !on(env) ? env.ASSETS.fetch(new Request(new URL("/404-ride", url), { method: request.method })) : null;
 }
 
 async function route(request: Request, env: BillingEnv, data: RideData, deps: ShareDeps): Promise<Response | null> {
@@ -165,8 +172,11 @@ async function make(asked: Asked, maker: string, links: Links, data: RideData, d
   return json({ link, key, expiresAt }, 201);
 }
 
-/** One answer for a link that ended, by arriving, by its maker or by time, and for one that never was. */
-const gone = () => json({ error: "ended" }, 410);
+/**
+ * One answer for a link that ended, by its maker or by time, and for one that never was. Whoever is watching as the
+ * vehicle arrives hears that it did. Its row goes at once, so nobody does later.
+ */
+const gone = (error: "ended" | "arrived" = "ended") => json({ error }, 410);
 
 async function watch(request: Request, links: Links, data: RideData, now: number): Promise<Response> {
   const link = request.headers.get("ride-token") ?? "";
@@ -176,10 +186,10 @@ async function watch(request: Request, links: Links, data: RideData, now: number
   const found = await links.find(hash, now);
   if (!found) return gone();
   const sighting = await data.ride(found.vehicle, found.trip);
-  const { over, due, arrives } = progress(found, sighting, now);
+  const { over, arrived, due, arrives } = progress(found, sighting, now);
   if (over) {
     await links.remove("link_hash", hash);
-    return gone();
+    return gone(arrived ? "arrived" : "ended");
   }
   if (Math.abs(arrives - found.arrives) >= WORTH_SAVING) await links.expect(hash, arrives);
   // The line is checked too, as the vehicle could be seen on the trip with another.
@@ -187,7 +197,7 @@ async function watch(request: Request, links: Links, data: RideData, now: number
   const vehicle = !due && sighting.vehicle?.line === found.line ? sighting.vehicle : null;
   // It may have been ended while the agencies were asked.
   if (!(await links.find(hash, now))) return gone();
-  return json({ generatedAt: now, expiresAt: found.expiresAt, state: vehicle ? "live" : "unavailable", line: found.line, stop: found.stop, stale: sighting.stale, vehicle });
+  return json({ generatedAt: now, expiresAt: found.expiresAt, state: vehicle ? "live" : "unavailable", line: found.line, stop: found.stop, stale: sighting.stale, vehicle, way: vehicle && headway(found, sighting) });
 }
 
 /** Needs no subscription: it may have run out since, and the key is known only to whoever made the link. */
