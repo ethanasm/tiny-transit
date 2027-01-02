@@ -22,6 +22,8 @@ const press = async (id: string) => {
 const made = () => Response.json({ link: LINK, key: KEY, expiresAt: now + 7200 }, { status: 201 });
 
 beforeEach(() => {
+  // No locks, as in an old browser, so that no test waits for what the one before left. Those in ride-link.test.ts and the browser tests have them.
+  vi.stubGlobal("navigator", {});
   [now, leg] = [T, "trip 1"];
   const values: Record<string, string> = {};
   store = { values, getItem: (k) => values[k] ?? null, setItem: (k, v) => void (values[k] = v) };

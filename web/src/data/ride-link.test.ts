@@ -17,6 +17,8 @@ let answer: () => Response | Promise<Response>;
 let calls: [string, RequestInit][];
 beforeEach(() => {
   calls = [];
+  // No locks, as in an old browser, but for the tests of two tabs.
+  vi.stubGlobal("navigator", {});
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     calls.push([url, init]);
     return answer();
