@@ -80,7 +80,12 @@ struct PhonePlanSheet: View {
       pressed = nil
       focusOn(planning.returned ?? "title")
     }
-    .onChange(of: covered) { _, covered in if !covered { focusOn(pressed ?? "title") } }
+    .onChange(of: covered) { _, covered in
+      // The account takes care of its own way back.
+      guard !covered, let target = pressed else { return }
+      pressed = nil
+      focusOn(target)
+    }
     .onChange(of: planning.hint) { _, hint in if !hint.isEmpty { AccessibilityNotification.Announcement(hint).post() } }
     .alert(told?.title ?? "", isPresented: Binding(get: { told != nil }, set: { if !$0 { told = nil } }), presenting: told) { told in
       if told.later { Button("Find trips leaving now") { planning.leaveNow() } }
@@ -209,7 +214,8 @@ struct PhonePlanSheet: View {
       }
       PhoneAction("Find trips", symbol: "arrow.right", id: "phone-find", action: find).accessibilityFocused($focus, equals: "find")
       PhoneMoreRow(symbol: "bookmark", title: "Saved commutes") {
-        pressed = "saved"
+        // On a phone these have a sheet of their own, which gives the focus back.
+        if form != .phone { pressed = "saved" }
         commutes()
       }
       .accessibilityFocused($focus, equals: "saved")
@@ -469,7 +475,7 @@ struct PhonePlanSheet: View {
     if ask.to?.isLocation == false {
       PhoneMoreRow(symbol: "bookmark", title: "Save commute", under: ask.time == nil ? nil : "The chosen time isn’t saved",
                    spoken: ask.time == nil ? nil : "Save commute. The chosen time isn’t saved") {
-        pressed = "save"
+        if form != .phone { pressed = "save" }
         Task { if await !save(direct) { told = Told(title: "Couldn’t save this commute", text: "These places can’t be saved. Choose them again in Plan a trip.") } }
       }
         .accessibilityFocused($focus, equals: "save")
