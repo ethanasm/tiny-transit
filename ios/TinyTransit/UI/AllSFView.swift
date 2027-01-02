@@ -95,7 +95,8 @@ struct AllSFView: View {
     // A card that has just opened doesn't wait for the others' times.
     if cardLine == nil { line = CardLine(key: key, details: details, next: next ?? [], beside: [:]) }
     var beside: [String: [CityPlanner.NextStop]] = [:]
-    for id in (details?.ahead ?? []) + (details?.ids ?? []) {
+    // The free map lists none of their times.
+    for id in guest ? [] : (details?.ahead ?? []) + (details?.ids ?? []) {
       guard !Task.isCancelled else { return }
       guard let other = vehicles.first(where: { $0.key == id }) else { continue }
       beside[id] = try? await journey.planner.nextStops(of: other, bus: bus, now: now)
@@ -1634,7 +1635,8 @@ struct AllSFView: View {
     if location.place != nil { return .found }
     if location.denied { return .nowhere(.off) }
     if location.unfound { return .nowhere(.unknown) }
-    if location.message != nil { return .nowhere(.outside) }
+    // Without a position the words are from before, such as when location was off.
+    if location.message != nil, location.fix != nil { return .nowhere(.outside) }
     return location.undecided == true ? .ask : .finding
   }
 
