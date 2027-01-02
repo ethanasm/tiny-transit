@@ -79,6 +79,17 @@ test("coming back restores the list's place and the map's", async ({ page }) => 
   await expect.poll(async () => ({ scroll: await scroll(), at: await art(page) })).toEqual(before);
 });
 
+test("a view that this version of the page doesn't have opens home", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const { state } = history;
+    history.replaceState({ ...state, home: { ...state.home, now: { ...state.home.now, view: { is: "gone" } } } }, "");
+  });
+  await page.reload();
+  await expect(title(page)).toContainText("Nearby stops");
+  await expect(page.locator(".h-row").first()).toBeVisible();
+});
+
 test("another nearby stop adds to the way back", async ({ page }) => {
   await resize(page, "desktop");
   await open(page);
