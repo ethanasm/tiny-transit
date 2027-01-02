@@ -802,6 +802,8 @@ final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
     guard active else { return }
     switch manager.authorizationStatus {
     case .authorizedAlways, .authorizedWhenInUse:
+      // What was said while location was off is over.
+      if fix == nil, !unfound { message = nil }
       manager.startUpdatingLocation()
     case .notDetermined: forgetFailure()
     default:
