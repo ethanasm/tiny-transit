@@ -27,6 +27,8 @@ interface Host {
   credits(): void;
   layers(): void;
   notices(): void;
+  /** This page is about to go, to sign in or to pay. */
+  leaving(): void;
   /** The device asks for less motion. */
   calm(): boolean;
 }
@@ -86,6 +88,7 @@ export class Access {
     app.addEventListener("click", (e) => {
       if (!(e.target as Element).closest(".a-providers a")) return;
       this.keep(this.pop ? { at: "offer", plan: this.plan, trial: !this.member?.trialUsed } : { at: "account" });
+      this.host.leaving();
     });
     addEventListener("pageshow", (e) => {
       // Back from the payment page, to this one as it was left.
@@ -99,11 +102,6 @@ export class Access {
   /** Less motion, as the device or the rider here asks. */
   get still(): boolean {
     return this.host.calm() || this.host.store?.getItem(MOTION_KEY) === "1";
-  }
-
-  /** Something of it is open over the map. */
-  get asking(): boolean {
-    return this.dialog.open;
   }
 
   openAccount(): void {
@@ -160,7 +158,13 @@ export class Access {
     const access = !!this.member?.access;
     if (subscribe === "cancelled") note(PAYING_KEY, false);
     this.bought = access ? toThank(this.account) : null;
-    if (this.bought) return this.open("thanks");
+    if (this.bought) {
+      this.open("thanks");
+      // The purchase came through after this page was turned away.
+      if (isClosed()) this.ask = { onDismiss: () => location.reload() };
+      return;
+    }
+    if (access && isClosed() && (signin || subscribe)) return this.passed();
     if (subscribe) {
       // The address can say anything, so only the server's answer decides what is said about money.
       if (access) return;
@@ -292,6 +296,7 @@ export class Access {
       // So that this browser thanks them once, whichever page they come back to.
       note(PAYING_KEY, true);
       returnHere();
+      this.host.leaving();
       location.assign(url);
       // The button stays busy while the payment page loads.
       await new Promise((done) => setTimeout(done, 10_000));

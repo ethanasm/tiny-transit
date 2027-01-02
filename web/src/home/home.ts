@@ -363,23 +363,29 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   /** The same stop is open afterwards, with its times or without. */
   function offer() {
     history.replaceState(saved(stepNow("")), "");
-    openOffer({ onPass: renewed, onDismiss: () => focusOn("h-offer") });
+    const at = view;
+    // The browser's Back closes it along with the page under it.
+    openOffer({ onPass: renewed, onDismiss: () => { if (view === at) focusOn("h-offer"); } });
   }
   function renewed() {
     leaveOpen();
     location.reload();
   }
   function leaveOpen() {
-    const now = saved(stepNow(""));
-    history.replaceState(now, "");
+    history.replaceState(saved(stepNow("")), "");
+    // The account opens its own pages again, over the one that they were opened from.
+    const all = [...steps, stepNow("")];
+    let at = all.length - 1;
+    while (all[at]?.view.is === "account") at--;
+    const now: Saved = at < 0 ? { forgotten } : { forgotten, home: { now: all[at]!, steps: all.slice(0, at) } };
     try {
       sessionStorage.setItem(LEFT_KEY, JSON.stringify(now));
     } catch { /* The history has it too, for as long as the page isn't a new one. */ }
   }
 
-  // To sign in or to pay, from the offer.
-  addEventListener("pagehide", () => {
-    if (access.asking) leaveOpen();
+  addEventListener("pageshow", ({ persisted }) => {
+    // Back without having signed in or paid. What was left is this page.
+    if (persisted) sessionStorage.removeItem(LEFT_KEY);
   });
 
   /** The nearest stops with a line that runs now. */
@@ -466,7 +472,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     get checking() { return checking; },
   };
   const access = new Access(app, page, {
-    store, home, calm: () => calm.matches, update: () => { if (view.is === "account") render(); },
+    store, home, leaving: leaveOpen, calm: () => calm.matches, update: () => { if (view.is === "account") render(); },
     credits: () => showCredits(), layers: () => showLayers(), notices: () => showNotices(),
   });
   setAccess(access);
