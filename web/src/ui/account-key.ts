@@ -1,4 +1,4 @@
-import { endRides } from "../data/ride-link";
+import { endNow } from "../data/ride-link";
 
 /** Set once someone has signed in here, so that the page knows to offer their account. */
 export const ACCOUNT_KEY = "tt-account";
@@ -18,7 +18,7 @@ export const FORGOTTEN_KEY = "tt-forgotten";
 export function forgetPlaces(): void {
   try {
     // Nobody could end them once their keys are gone.
-    void endRides(localStorage, 0);
+    void endNow(localStorage, 0);
     for (const key of PLACE_KEYS) localStorage.removeItem(key);
     localStorage.setItem(FORGOTTEN_KEY, String(Date.now()));
   } catch {

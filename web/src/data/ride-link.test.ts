@@ -180,6 +180,11 @@ describe("sharing a ride", () => {
       return { live, waiting };
     };
     const settled = () => new Promise((done) => setTimeout(done, 5));
+    // Each tab may run in a process of its own, which hears a little later of what another stored.
+    const tab = (own: ReturnType<typeof memory>, other: typeof own) => ({ ...own, setItem: (k: string, v: string) => {
+      own.setItem(k, v);
+      setTimeout(() => other.setItem(k, v), 100);
+    } });
     /** The browser's locks, for one name: first come, first served. */
     const locks = () => {
       let last: Promise<unknown> = Promise.resolve();
@@ -240,11 +245,6 @@ describe("sharing a ride", () => {
 
     it("gives the second tab its turn once it can see what the first one stored", async () => {
       const here = memory(), there = memory(), { live, waiting } = server();
-      // Each tab may run in a process of its own, which hears a little later of what another stored.
-      const tab = (own: typeof here, other: typeof here) => ({ ...own, setItem: (k: string, v: string) => {
-        own.setItem(k, v);
-        setTimeout(() => other.setItem(k, v), 100);
-      } });
       const one = shareRide(N, tab(here, there), T, LEG), two = shareRide(N, tab(there, here), T, LEG);
       await settled();
       waiting[0]!();
@@ -270,6 +270,16 @@ describe("sharing a ride", () => {
         expect(sharedRides(store, T)).toEqual([made]);
       });
 
+      it("gives both the first tab's link when the second couldn't make one", async () => {
+        const store = memory(), { live, waiting } = server(), one = shareRide(N, store, T, LEG), two = shareRide(N, store, T, LEG);
+        await settled();
+        waiting[1]!(new Response(null, { status: 503 }));
+        expect(await two).toBe("unsure");
+        waiting[0]!();
+        expect(await one).toMatchObject({ key: KEY });
+        expect([...live]).toEqual([KEY]);
+      });
+
       it("ends a link that comes after the ride's was revoked, or after the ride", async () => {
         for (const end of [(s: ReturnType<typeof memory>) => endLeg(LEG, s, T), (s: ReturnType<typeof memory>) => endRides(s, T, (r) => r.leg === LEG)]) {
           const store = memory(), { live, waiting } = server(), late = shareRide(N, store, T, LEG);
@@ -282,6 +292,20 @@ describe("sharing a ride", () => {
           expect(sharedRides(store, T)).toEqual([]);
         }
       });
+    });
+
+    it("keeps the link to the next ride, which another tab makes while this one ends the last one's", async () => {
+      const last = JSON.stringify([{ link: LINK, key: "d".repeat(22), expiresAt: T + 7200, line: "N", stop: "Powell", leg: LEG }]);
+      const here = memory({ [RIDES_KEY]: last }), there = memory({ [RIDES_KEY]: last }), { live, waiting } = server();
+      const made = shareRide(N, tab(here, there), T, NEXT), ended = endRides(tab(there, here), T, (r) => r.leg === LEG);
+      await settled();
+      waiting[0]!();
+      expect(await made).toMatchObject({ key: KEY });
+      expect(await ended).toBe(true);
+      await new Promise((done) => setTimeout(done, 150));
+      for (const store of [here, there]) expect(sharedRides(store, T).map((r) => r.key)).toEqual([KEY]);
+      expect(await endLeg(NEXT, tab(there, here), T)).toBe(true);
+      expect([...live]).toEqual([]);
     });
 
     it("isn't done while one of two that are left can still be followed, and makes no other", async () => {

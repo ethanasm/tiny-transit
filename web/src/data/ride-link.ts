@@ -88,7 +88,7 @@ export const linkIn = (hash: string): string | null => (LINK.test(hash.slice(1))
 
 const problems: Record<number, RideProblem> = { 401: "signed out", 402: "no subscription", 409: "passed", 429: "too many" };
 
-/** Seconds to wait for another tab to finish with the same ride. One that a phone has put to sleep may never do. */
+/** Seconds to wait for another tab to finish with the rider's links. One that a phone has put to sleep may never do. */
 const PATIENCE = 25;
 
 /**
@@ -97,14 +97,14 @@ const PATIENCE = 25;
  */
 const SETTLE = 500;
 
-/** Runs `work` once no other tab is making or ending a link to this ride. */
-function alone<T>(leg: string, work: () => Promise<T>): Promise<T> {
+/** Runs `work` once no other tab is making or ending a link. Not one turn per ride, as all are stored in one list. */
+function alone<T>(work: () => Promise<T>): Promise<T> {
   // Not in an old browser. Then, as when the wait is over, what `shareRide` checks at its end has to do.
   if (!globalThis.navigator?.locks) return work();
   const signal = AbortSignal.timeout(PATIENCE * 1000);
   return new Promise((done) => {
     let begun = false;
-    navigator.locks.request(`tiny-transit:ride ${leg}`, { signal }, async () => {
+    navigator.locks.request("tiny-transit:shared-rides", { signal }, async () => {
       begun = true;
       const working = work();
       done(working);
@@ -125,12 +125,13 @@ export async function shareRide(ride: Ride, store: KeyValue | null, now: number,
   // The stamp tells it too when the rider's links were cleared and there are new ones.
   const left = () => isAway() || (known && !valueOf(store, ACCOUNT_KEY)) || valueOf(store, FORGOTTEN_KEY) !== forgotten;
   const open = () => sharedRides(store, now).find((r) => r.leg === leg);
-  return alone(leg, async () => {
+  return alone(async () => {
     if (left()) return "signed out";
     const before = open();
     if (before) return before;
     // One that the server has yet to hear the end of could still be followed.
-    if (!(await endRides(store, now, (r) => r.leg === leg))) return "unsure";
+    // Another tab that is making one goes on, if this one couldn't wait for it.
+    if (!(await endNow(store, now, (r) => "key" in r && r.leg === leg))) return "unsure";
     const mark = hold(store, now, leg);
     if (!mark) return "no room";
     const made = await ask(ride);
@@ -144,10 +145,10 @@ export async function shareRide(ride: Ride, store: KeyValue | null, now: number,
     };
     // Made for someone who has left since. Whoever is here now can't be shown it, and nobody else could end it.
     if (left()) return never("signed out");
-    if (!marked) return never("revoked");
     // Another tab didn't wait any longer.
     const other = open();
     if (other) return never(other);
+    if (!marked) return never("revoked");
     const shared: Shared = { ...made, line: ride.line, stop: ride.stop, leg };
     keep(store, [...read(store), shared]);
     return open() ? shared : never("no room");
@@ -155,7 +156,7 @@ export async function shareRide(ride: Ride, store: KeyValue | null, now: number,
 }
 
 /** Ends every link to a ride, also one that a tab is still making. False while any of them could still be followed. */
-export const endLeg = (leg: string, store: KeyValue | null, now: number): Promise<boolean> => alone(leg, async () => {
+export const endLeg = (leg: string, store: KeyValue | null, now: number): Promise<boolean> => alone(async () => {
   keep(store, read(store).filter((r) => isLink(r) || r.leg !== leg));
   const links = read(store).filter(isLink).filter((r) => r.leg === leg && r.expiresAt > now);
   return (await Promise.all(links.map((r) => endRide(r.key, store, now)))).every(Boolean);
@@ -257,12 +258,17 @@ export async function sharingIsOn(): Promise<boolean | undefined> {
 /**
  * Ends the links kept here that `which` picks, or all of them, and those that are still being made. One that the
  * server couldn't be told of stays, marked as over, so that it isn't offered any more and `endOver` can tell of it later.
+ * It doesn't wait its turn, which is for when the page is about to go.
  */
-export async function endRides(store: KeyValue | null, now: number, which: (ride: Partial<Shared>) => boolean = () => true): Promise<boolean> {
+export async function endNow(store: KeyValue | null, now: number, which: (ride: Partial<Shared>) => boolean = () => true): Promise<boolean> {
   const mine = read(store).filter((r) => which(r)), links = mine.filter(isLink).filter((r) => r.expiresAt > now);
   if (mine.some((r) => !isLink(r) || !r.over)) keep(store, read(store).flatMap((r) => !which(r) ? r : isLink(r) ? { ...r, over: true as const } : []));
   return (await Promise.all(links.map((r) => endRide(r.key, store, now)))).every(Boolean);
 }
+/** The same, once no other tab is making or ending a link. */
+export const endRides: typeof endNow = async (store, now, which = () => true) =>
+  // Mostly there is nothing to end, and nobody has to wait for that.
+  !read(store).some((r) => which(r)) || alone(() => endNow(store, now, which));
 export const endOver = (store: KeyValue | null, now: number): Promise<boolean> => endRides(store, now, (r) => !!r.over);
 
 /** Seconds for which a vehicle is still shown after the server was last heard. */
