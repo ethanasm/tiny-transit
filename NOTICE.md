@@ -47,6 +47,8 @@ agency logo or endorsement.
   Grotesk Project Authors, under the [SIL Open Font License 1.1](web/public/fonts/hanken-grotesk-LICENSE.txt).
   `web/public/fonts/hanken-grotesk.woff2` is cut down to Latin letters and weights 300 to 600,
   from the `@fontsource-variable/hanken-grotesk` 6.0.2 package.
+  `web/src/home/hanken-grotesk-wide.woff2` is the same font with weights 500 to 850, from
+  [Google Fonts](https://github.com/google/fonts/tree/main/ofl/hankengrotesk).
 
 ## Map sources and third-party material
 

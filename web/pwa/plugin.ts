@@ -15,6 +15,8 @@ const SHELL_MAP_FILES = ["manifest.json", "extent.json", "water.json", "water.pn
 const NOT_FOR_RIDERS = ["_headers", ".well-known/apple-app-site-association", "robots.txt", "share.jpg", "fonts/hanken-grotesk-LICENSE.txt"];
 /** Shown only to people who haven't subscribed, and fetched when it is: the demo and the front page. */
 const isDemo = (path: string) => path.startsWith("demo/") || path.startsWith("front/") || ["front.css", "help.css"].includes(path);
+/** Parts of the new home, which nobody gets without asking for it. Goes once everyone has that home. */
+const isUnreleased = (name: string) => /^assets\/(home|city-timetable|hanken-grotesk-wide)-/.test(name);
 const isShellPublicFile = (path: string) =>
   !isDemo(path) && !NOT_FOR_RIDERS.includes(path) && !path.endsWith(".html") &&
   !isCity(path) && (!isLidar(path) || SHELL_MAP_FILES.includes(path.slice("lidar/".length)));
@@ -62,7 +64,7 @@ export interface ServiceWorkerInputs {
 
 /** The service worker source for one build. Pure, so it can be tested without a build. */
 export function serviceWorkerSource({ bundle, publicFiles, template, versions }: ServiceWorkerInputs): string {
-  const built = bundle.filter(([name]) => !name.endsWith(".map") && name !== "sw.js");
+  const built = bundle.filter(([name]) => !name.endsWith(".map") && name !== "sw.js" && !isUnreleased(name));
   const shellPublic = publicFiles.filter(([path]) => isShellPublicFile(path));
   // The page is cached as "/": Cloudflare redirects /index.html to /, and a browser refuses a
   // redirected response for a navigation.
