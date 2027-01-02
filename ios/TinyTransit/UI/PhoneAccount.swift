@@ -11,12 +11,13 @@ struct PhoneAccount: View {
   let menu: () -> Void
   let notices: () -> Void
   let credits: () -> Void
+  /// Connecting a display, on a sheet of the map's: this view goes when a phone is turned on its side.
+  @Binding var pairing: Bool
   /// The last page was closed, and VoiceOver goes back to the button that opened the first.
   let left: () -> Void
 
   @State private var expanded = false
   @State private var managing = false
-  @State private var pairing = false
   /// The row that was pressed last on each page, which VoiceOver goes back to.
   @State private var pressed: [PhoneDesk.Page: String] = [:]
   @AccessibilityFocusState private var focus: String?
@@ -47,8 +48,8 @@ struct PhoneAccount: View {
     .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: desk.pop)
     .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.9), value: expanded)
     .manageSubscriptionsSheet(isPresented: $managing)
-    .sheet(isPresented: $pairing, onDismiss: { if let page = desk.page { point(at: page, back: true) } }) {
-      NavigationStack { PairDisplayView(access: access, closes: true) }
+    .onChange(of: pairing) { _, open in
+      if !open, let page = desk.page { point(at: page, back: true) }
     }
     .onChange(of: managing) { _, open in
       // They may have cancelled it, or fixed a payment.

@@ -147,6 +147,25 @@ struct DisplayTests {
     #expect(desk.displays.isEmpty && !desk.unlisted)
   }
 
+  @Test func aLateListOfAnAccountThatWasLeftIsDropped() async throws {
+    let desk = try desk(), list = "GET /api/board/displays"
+    server.hold(list)
+    let late = Task { await desk.follow("a") }
+    while !server.isHeld(list) { await Task.yield() }
+    await desk.follow(nil)
+    server.release(list)
+    await late.value
+    #expect(desk.displays.isEmpty)
+  }
+
+  @Test func saysThatTheSessionEndedWhenTheListFindsOut() async throws {
+    let desk = try desk()
+    vault.token = "gone"
+    await desk.follow("a")
+    await desk.follow(nil)
+    #expect(desk.note?.text.hasPrefix("You’re signed out") == true)
+  }
+
   @Test func twoQuickPressesAskOnce() async throws {
     let desk = try desk(), confirm = "POST /api/board/confirm"
     desk.code = "482917"
@@ -157,7 +176,7 @@ struct DisplayTests {
     await desk.confirm()
     desk.decline()
     await desk.check()
-    #expect(desk.waiting != nil && desk.busy)
+    #expect(desk.waiting != nil && desk.work == .confirm)
     server.release(confirm)
     await first.value
     #expect(server.asked.filter { $0.hasPrefix(confirm) }.count == 1)

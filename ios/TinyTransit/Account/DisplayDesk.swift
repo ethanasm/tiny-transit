@@ -47,7 +47,10 @@ final class DisplayDesk {
   private(set) var displays: [Display] = []
   private(set) var waiting: WaitingDisplay?
   private(set) var note: Note?
-  private(set) var busy = false
+  enum Work: Equatable { case check, confirm, revoke(String) }
+  /// What is under way, one at a time.
+  private(set) var work: Work?
+  var busy: Bool { work != nil }
   /// The list was never read, so an empty one doesn't mean that there are none.
   private(set) var unlisted = false
   /// What was typed, which is never more than six digits.
@@ -84,22 +87,27 @@ final class DisplayDesk {
   func load() async {
     turn += 1
     let asked = turn
-    let list = try? await access.asAccount { try await self.access.api.displays(token: $0) }
-    guard asked == turn, !Task.isCancelled else { return }
-    if let list { (displays, unlisted) = (list, false) } else if displays.isEmpty { unlisted = true }
+    do {
+      let list = try await access.asAccount { try await self.access.api.displays(token: $0) }
+      if asked == turn { (displays, unlisted) = (list, false) }
+    } catch {
+      guard asked == turn, !Task.isCancelled else { return }
+      if displays.isEmpty { unlisted = true }
+      if (error as? HTTPError)?.status == 401 { note = Note(text: Self.said(error), failed: true) }
+    }
   }
 
   func check() async {
     guard code.count == 6 else { return note = Note(text: "Type the six digits on your display.", failed: true) }
     let typed = code
-    await run {
+    await run(.check) {
       self.waiting = try await self.access.asAccount { try await self.access.api.findDisplay(code: typed, token: $0) }
     }
   }
 
   func confirm() async {
     guard let waiting else { return }
-    await run {
+    await run(.confirm) {
       do {
         try await self.access.asAccount { try await self.access.api.confirmDisplay(waiting.id, token: $0) }
       } catch let error as HTTPError {
@@ -125,7 +133,7 @@ final class DisplayDesk {
   }
 
   func revoke(_ display: Display) async {
-    await run(Self.saidOfRevoking) {
+    await run(.revoke(display.id), Self.saidOfRevoking) {
       try await self.access.asAccount { try await self.access.api.removeDisplay(display.id, token: $0) }
       self.turn += 1
       self.displays.removeAll { $0.id == display.id }
@@ -133,12 +141,11 @@ final class DisplayDesk {
     }
   }
 
-  /// One at a time.
-  private func run(_ said: (any Error) -> String = DisplayDesk.said, _ work: () async throws -> Void) async {
+  private func run(_ work: Work, _ said: (any Error) -> String = DisplayDesk.said, _ ask: () async throws -> Void) async {
     guard !busy else { return }
-    (busy, note) = (true, nil)
-    defer { busy = false }
-    do { try await work() } catch { note = Note(text: said(error), failed: true) }
+    (self.work, note) = (work, nil)
+    defer { self.work = nil }
+    do { try await ask() } catch { note = Note(text: said(error), failed: true) }
   }
 
   nonisolated static func saidOfRevoking(_ error: any Error) -> String {

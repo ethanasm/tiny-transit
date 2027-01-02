@@ -110,6 +110,7 @@ struct AllSFView: View {
   /// A screen about service, over the home or the open stop.
   @State private var over: PhoneOverKind?
   @State private var searching = false
+  @State private var pairing = false
   /// The sheets of a trip under way.
   @State private var tripPage = PhoneTripPage.ride
   @State private var tripHeight = 0.0
@@ -301,6 +302,7 @@ struct AllSFView: View {
       .modifier(widgetChanges)
       .sheet(isPresented: $searching, onDismiss: searchDone) { phoneSearch }
       .sheet(item: commutesSheet, onDismiss: commutesDone) { phoneCommutes($0) }
+      .sheet(isPresented: $pairing) { pairDisplay }
       .modifier(PhoneTripChanges(
         on: phone, ready: rail != nil, trip: routedTrip, height: tripShown ? tripHeight : 0, page: $tripPage, alert: $asked, journey: journey,
         restore: { journey.restore(now: store.serverNow) }, draw: drawTrip, fit: { if tripShown { fitMap(to: mapRoom) } }, answer: answer, ended: { refused = false }))
@@ -1036,8 +1038,10 @@ struct AllSFView: View {
       unpredicted: { unpredictedFact($0, fresh: fresh, modes: modes) }, showHidden: hiddenAgencies.isEmpty ? nil : { showServices(stop, rail) })
   }
 
+  private var pairDisplay: some View { NavigationStack { PairDisplayView(access: desk.access, closes: true) } }
+
   private var phoneAccount: some View {
-    PhoneAccount(desk: desk, layout: phoneLayout, safe: safe, clearRecents: clearRecents, menu: menu, notices: openNotices, credits: credits, left: { onAccount = true })
+    PhoneAccount(desk: desk, layout: phoneLayout, safe: safe, clearRecents: clearRecents, menu: menu, notices: openNotices, credits: credits, pairing: $pairing, left: { onAccount = true })
       // A stop or a vehicle that the rider pressed on the map, or found.
       .onChange(of: flow.screen) { _, _ in desk.close(forMap: true) }
       .onChange(of: flow.stop) { _, _ in desk.close(forMap: true) }

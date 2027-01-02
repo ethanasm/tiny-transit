@@ -8,7 +8,7 @@ struct PairDisplayView: View {
   @Environment(\.dismiss) private var dismiss
   @State private var desk: DisplayDesk
   @FocusState private var typing: Bool
-  private enum Spot { case code, asked }
+  private enum Spot { case code, asked, note }
   @AccessibilityFocusState private var spot: Spot?
 
   init(access: Access, closes: Bool = false) {
@@ -43,17 +43,17 @@ struct PairDisplayView: View {
       if closes { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.disabled(desk.busy) } }
     }
     .task(id: access.signedIn ? access.account?.id ?? "" : nil) { await desk.follow(access.signedIn ? access.account?.id ?? "" : nil) }
-    // A new display is listed once it has fetched its key, which takes it a few seconds.
+    // A new display is listed once it has fetched its key, which takes it up to 15 seconds.
     .task(id: desk.note) {
       guard desk.note?.failed == false else { return }
-      try? await Task.sleep(for: .seconds(15))
+      try? await Task.sleep(for: .seconds(20))
       if !Task.isCancelled { await desk.load() }
     }
     .onChange(of: desk.waiting?.id) { _, id in
       // A moment later, when it is on screen.
       Task {
         try? await Task.sleep(for: .milliseconds(200))
-        spot = id == nil ? .code : .asked
+        spot = id != nil ? .asked : desk.note == nil ? .code : .note
       }
     }
     .refreshable { await desk.load() }
@@ -73,9 +73,10 @@ struct PairDisplayView: View {
   @ViewBuilder private var note: some View {
     if let note = desk.note {
       if note.failed {
-        ProblemNote(note.text).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+        ProblemNote(note.text).accessibilityFocused($spot, equals: .note).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
       } else {
-        Text(note.text).onChange(of: note, initial: true) { AccessibilityNotification.Announcement(note.text).post() }
+        Text(note.text).accessibilityFocused($spot, equals: .note)
+          .onChange(of: note, initial: true) { AccessibilityNotification.Announcement(note.text).post() }
       }
     }
   }
@@ -90,7 +91,7 @@ struct PairDisplayView: View {
         .accessibilityFocused($spot, equals: .code)
         .accessibilityIdentifier("display-code")
       note
-      Button(desk.busy ? "Checking…" : "Check code") {
+      Button(desk.work == .check ? "Checking…" : "Check code") {
         typing = false
         Task { await desk.check() }
       }
@@ -113,7 +114,7 @@ struct PairDisplayView: View {
       .accessibilityElement(children: .combine)
       .accessibilityFocused($spot, equals: .asked)
       note
-      Button(desk.busy ? "Connecting…" : "Confirm pairing") { Task { await desk.confirm() } }.disabled(desk.busy)
+      Button(desk.work == .confirm ? "Connecting…" : "Confirm pairing") { Task { await desk.confirm() } }.disabled(desk.busy)
       Button("Decline", role: .cancel) { desk.decline() }.disabled(desk.busy)
     } footer: {
       Text("Share departure times and optional weather only. The display cannot access your account, location or billing.")
@@ -123,18 +124,21 @@ struct PairDisplayView: View {
   private var connected: some View {
     Section("Your displays") {
       ForEach(desk.displays) { display in
-        let lastOn = display.lastOn(now: Date.now.timeIntervalSince1970)
-        VStack(alignment: .leading, spacing: 4) {
-          Text(display.name).font(.rowTitle)
-          Text(lastOn).font(.subheadline).foregroundStyle(.secondary)
-          Button("Revoke display", role: .destructive) { Task { await desk.revoke(display) } }
-            .buttonStyle(.borderless)
-            .foregroundStyle(Theme.danger)
-            .frame(minHeight: 44)
-            .disabled(desk.busy)
-            .accessibilityLabel("Revoke display, \(display.name), \(lastOn)")
-        }
+        TimelineView(.periodic(from: .now, by: 5)) { tick in row(display, lastOn: display.lastOn(now: tick.date.timeIntervalSince1970)) }
       }
+    }
+  }
+
+  private func row(_ display: Display, lastOn: String) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(display.name).font(.rowTitle)
+      Text(lastOn).font(.subheadline).foregroundStyle(.secondary)
+      Button(desk.work == .revoke(display.id) ? "Revoking…" : "Revoke display", role: .destructive) { Task { await desk.revoke(display) } }
+        .buttonStyle(.borderless)
+        .foregroundStyle(Theme.danger)
+        .frame(minHeight: 44)
+        .disabled(desk.busy)
+        .accessibilityLabel("Revoke display, \(display.name), \(lastOn)")
     }
   }
 }
