@@ -238,11 +238,12 @@ predictions where a vehicle carries them (`stops` and `next` in
 and known destinations. Trains have no service calendar.
 
 `journeys` (`shared/src/city-journeys.ts`) also plans with Muni's buses and one
-change, and `follow` keeps such a trip up to date once it has started. No screen asks
-for either yet. A bus too far ahead to be predicted comes from
-`shared/data/city-timetable.json`. The iPhone app has a copy, which it only loads for
-the phone's new home (`-home phone`, in no release yet): `timetabled`
-(`shared/src/stop-timetable.ts`) lists a stop's buses after the last live one. Rebuild it
+change, and `follow` keeps such a trip up to date once it has started. Only the
+website's new home asks for either, which is still hidden. A bus too far ahead to be
+predicted comes from `shared/data/city-timetable.json`. The iPhone app has a copy,
+which it only loads for the phone's new home (`-home phone`, in no release yet):
+`timetabled` (`shared/src/stop-timetable.ts`) lists a stop's buses after the last live
+one. Rebuild it
 from the same 511 file whenever `bus.json` or Muni's schedule changes, after
 `muni-stops.py`. A line whose stops changed is left out until it is, a test fails,
 and past the last day of the schedule there are no timetable buses at all. It
@@ -264,6 +265,18 @@ from the same 511 file:
 
 ```sh
 python3 tools/city/muni-stops.py .local/coverage/SF.zip
+```
+
+`timedJourneys` (`shared/src/city-timed.ts`) plans for a time that the rider picks, to
+leave by or to be there by. It also needs `shared/data/rail-timetable.json`, with the
+trains of Muni, BART and Caltrain. Rebuild it from the three agencies' files when one
+of their schedules or the stops in `city-network.json` change. A line whose stops
+changed is left out until it is, and a test fails. Outside the days of an agency's
+file, the page says that its timetable is missing.
+
+```sh
+npx tsx tools/city/rail-timetable.ts SF.zip BA.zip CT.zip
+npx tsx tools/city/timed.ts SF.zip BA.zip CT.zip 240   # checks trips against those files, read on their own, and looks for a later start that was missed
 ```
 
 A bus's times are packed by their place in its line's list of stops

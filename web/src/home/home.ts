@@ -26,7 +26,7 @@ import { Asking, Poll } from "./poll";
 import { rideScreen } from "./ride-screen";
 import { busCalls, railHeading, routesFor } from "./routes";
 import type { Named, Page, RowId, Screen, Screens, View } from "./screens";
-import { type Service, type Summary, busDue, changesAt, countOf, current, linesAt, saidOf, summaryText } from "./service";
+import { type Service, type Summary, busDue, calledOff, changesAt, countOf, current, linesAt, saidOf, summaryText } from "./service";
 import { summaryAt } from "./service-screen";
 import { Fresh, PATIENCE, type ListedStop, type Row, type Way, ago, bound, clockAndHalf, feedOf, heading, large, listStops, note, routeDirection, rowsFor, spoken, tone, wayFor } from "./times";
 import { TrainDetails } from "./trains";
@@ -396,7 +396,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   const plans = planning({
     city, network, act, now: serverNow, go, back, pop, update: () => update(), remember, notices: noticeButton, status,
     search: searching,
-    vehicles: everything, stale: () => stale, me: () => me, view: () => view, before: () => steps.at(-1)?.view.is,
+    vehicles: everything, stale: () => stale, off: () => calledOff(service, network, serverNow()), me: () => me, view: () => view, before: () => steps.at(-1)?.view.is,
     lost: () => whereabouts && whereabouts !== "finding" ? { ask: "Allow your location, or type where you are.", off: "Location is off. Type where you are.",
       outside: "You’re outside San Francisco. Type a place in the city.", unknown: "Your location isn’t available. Type where you are." }[whereabouts] : undefined,
     locate: () => watch(),
@@ -579,6 +579,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     if (state?.forgotten !== forgotten || !state.home) return;
     restore(state.home);
     focusOn(state.home.now.origin);
+    plans.returned();
     void plans.refresh();
     // Going forward and back again finds it like this.
     history.replaceState(saved(stepNow(state.home.now.origin)), "");

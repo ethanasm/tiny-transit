@@ -124,6 +124,12 @@ and walking routes in `shared/data/city-network.json`.
 - `shared/data/city-timetable.json` and `worker/src/muni-schedule.json` hold
   the times of Muni's vehicles for the same dates, from the same 511.org feed and
   under the same notice.
+- `shared/data/rail-timetable.json` holds the times at stops on the map of
+  Muni's trains, streetcars and cable cars, from that 511.org feed and under the
+  same notice, of BART's trains for January 11 to August 8, 2027, from the
+  [BART GTFS feed](https://www.bart.gov/schedules/developers/gtfs) under the
+  transit terms below, and of Caltrain's for January 31, 2026 to January 31,
+  2027, from its GTFS feed above and under the same agreement.
 - Regional route paths and ordered passenger stops in `web/public/sf/bus.json`
   are clipped to the map and projected from 511.org's Golden Gate Transit feed
   for September 13, 2026 to January 9, 2027 and [SamTrans GTFS](https://www.samtrans.com/developer).

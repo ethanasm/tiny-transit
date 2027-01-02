@@ -1,13 +1,14 @@
 // Trips by bus and train, and saved commutes, worked out away from the page's own thread so that the map keeps
 // moving. The iPhone app has its planner on an actor, for the same reason.
-import type { BusRoute, CancelledBuses, commuteNow, CommuteNow, journeys, Trip } from "@tms/shared/city-planner";
+import type { BusRoute, CancelledBuses, commuteNow, journeys, timedJourneys } from "@tms/shared/city-planner";
 
-type Questions = { journeys: typeof journeys; commuteNow: typeof commuteNow };
-type Question = { id: number } & ({ kind: "journeys"; args: Parameters<typeof journeys> } | { kind: "commuteNow"; args: Parameters<typeof commuteNow> });
+type Questions = { journeys: typeof journeys; commuteNow: typeof commuteNow; timed: typeof timedJourneys };
+type Value = ReturnType<Questions[keyof Questions]>;
+type Question = { id: number } & ({ kind: "journeys"; args: Parameters<typeof journeys> } | { kind: "commuteNow"; args: Parameters<typeof commuteNow> } | { kind: "timed"; args: Parameters<typeof timedJourneys> });
 export type Message = Question | { kind: "buses"; routes: readonly BusRoute[] } | { kind: "cancelled"; buses: CancelledBuses | null | undefined };
-export type Answer = { id: number; value: Trip[] | CommuteNow } | { id: number; error: string };
+export type Answer = { id: number; value: Value } | { id: number; error: string };
 
-type Asked = { lane: string; question: Question; resolve: (value: Trip[] | CommuteNow | undefined) => void; reject: (error: Error) => void };
+type Asked = { lane: string; question: Question; resolve: (value: Value | undefined) => void; reject: (error: Error) => void };
 
 const start = () => new Worker(new URL("./trip-worker.ts", import.meta.url), { type: "module" });
 

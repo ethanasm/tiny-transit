@@ -1,7 +1,8 @@
 // The planner on a thread of its own, for trip-search.ts. A search by bus and train can take longer than a frame,
 // and here it can't hold up the map.
-import { commuteNow, journeys, prepare, setBuses, setCancelled, setTimetable, type Timetable } from "@tms/shared/city-planner";
+import { commuteNow, journeys, prepare, type RailTimetable, setBuses, setCancelled, setRailTimetable, setTimetable, timedJourneys, type Timetable } from "@tms/shared/city-planner";
 import timetable from "../../../shared/data/city-timetable.json";
+import railTimetable from "../../../shared/data/rail-timetable.json";
 import type { Answer, Message } from "./trip-search";
 
 /** Milliseconds to get ready for before looking for a question. */
@@ -34,7 +35,7 @@ scope.onmessage = ({ data }) => {
   } else {
     const { id } = data;
     try {
-      scope.postMessage({ id, value: data.kind === "journeys" ? journeys(...data.args) : commuteNow(...data.args) });
+      scope.postMessage({ id, value: data.kind === "journeys" ? journeys(...data.args) : data.kind === "timed" ? timedJourneys(...data.args) : commuteNow(...data.args) });
     } catch (error) {
       scope.postMessage({ id, error: String(error) });
     }
@@ -42,4 +43,5 @@ scope.onmessage = ({ data }) => {
 };
 
 setTimetable(timetable as unknown as Timetable);
+setRailTimetable(railTimetable as unknown as RailTimetable);
 getReady();

@@ -1,7 +1,7 @@
 // What the agencies say about service: notices, trips that won't run, elevators. The answer is PublicService in
 // worker/src/public-data.ts. All of it is public, so the free map can use it too.
 import { type BusTimes, type StopTime, stopsKey, unpackTimes } from "@tms/shared/city-bus-times";
-import type { Leg, Point, Vehicle } from "@tms/shared/city-planner";
+import type { CalledOff, Leg, Point, Vehicle } from "@tms/shared/city-planner";
 import type { BusRoute, Network } from "../map/sf";
 import { busCalls, wayBetween } from "./routes";
 import { HERE, feedOf } from "./times";
@@ -177,6 +177,22 @@ export function busDue({ line, from, path, vehicleId, startAt }: Leg, vehicles: 
   // It may still be on the trip before the rider's.
   const times = [bus.due, bus.later?.due].flatMap((due) => due && unpackTimes(stopsKey(stops), due)?.find(({ index }) => here(stops[index]!))?.at || []);
   return times.sort((a, b) => Math.abs(a - startAt) - Math.abs(b - startAt))[0];
+}
+
+/** Seconds after which what was called off may be back. */
+const HOLDS = 600;
+/** What the trip search has to leave out. A cancelled bus isn't here, as the search has those with the vehicles. */
+export function calledOff(service: Service | undefined, network: Network, now: number): CalledOff[] {
+  const { trips, trains } = service ?? {}, holds = (time: number | null | undefined) => !!time && now - time < HOLDS;
+  return [
+    ...(holds(trips?.time) ? trips!.cancelled ?? [] : []).flatMap(({ line, direction, stops }) => stops ? [{ line, direction, whole: true, calls: Object.entries(stops).map(([name, at]) => ({ name, at })) }] : []),
+    ...(holds(trips?.time) ? trips!.skipping ?? [] : []).map(({ line, direction, vehicle, stops }) =>
+      ({ line, direction, whole: false, calls: stops.flatMap(({ stop, at }) => stop !== undefined && at !== undefined ? [{ name: stop, at }] : []), ...(vehicle && { vehicle }) })),
+    ...(holds(trains?.time) ? trains!.cancelled : []).flatMap(({ station, line, direction, time }) => {
+      const name = network.stops.find((s) => s.bart === station)?.name;
+      return name ? [{ line, direction, whole: true, calls: [{ name, at: time }] }] : [];
+    }),
+  ];
 }
 
 // ---------- elevators ----------
