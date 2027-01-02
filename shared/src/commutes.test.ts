@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { type Commute, leaveAfter, LONGEST_NAME, minuteOf, MOST_COMMUTES, nearestFirst, putCommute, readCommutes, removeCommute, reverseCommute } from "./commutes";
 
@@ -63,3 +65,41 @@ describe("saved commutes", () => {
     expect(readCommutes(JSON.stringify(kept))).toEqual([commute({ avoid: ["f"] }), commute({ id: "b", from: "here" })]);
   });
 });
+
+// The iOS app ships its own copy of the planner. Check both against fixed
+// Pacific instants. Agreement alone would miss a shared calendar error.
+const data = (file: string) => readFileSync(new URL("../data/" + file, import.meta.url), "utf8");
+const packaged: { leaveAfter: typeof leaveAfter } = runInNewContext(data("city-planner.js") + "\nCityPlanner;", {
+  cityNetworkJSON: data("city-network.json"),
+});
+const seconds = (iso: string) => Date.parse(iso) / 1000;
+
+for (const [name, resolve] of [["shared", leaveAfter], ["iOS bundle", packaged.leaveAfter]] as const) {
+  describe(name + " saved departure on the Pacific calendar", () => {
+    it.each([
+      ["2027-03-13T01:50-08:00", 150, "2027-03-13T02:30-08:00"],
+      ["2027-03-14T01:50-08:00", 180, "2027-03-14T03:00-07:00"],
+      ["2027-11-07T01:50-07:00", 150, "2027-11-07T02:30-08:00"],
+      ["2027-11-07T01:10-08:00", 90, "2027-11-07T01:30-08:00"],
+    ] as const)("keeps the date and clock from %s", (now, after, expected) => {
+      expect(resolve({ after }, seconds(now))).toBe(seconds(expected));
+    });
+
+    it("does not substitute an earlier hour for a missing minute", () => {
+      for (let after = 120; after < 180; after++) {
+        expect(resolve({ after }, seconds("2027-03-14T01:50-08:00")), String(after)).toBeUndefined();
+      }
+    });
+
+    it("keeps the last hour on the same short day", () => {
+      const now = seconds("2027-03-14T00:30-08:00"), eleven = seconds("2027-03-14T23:00-07:00");
+      for (let minute = 0; minute < 60; minute++) {
+        expect(resolve({ after: 1380 + minute }, now), String(minute)).toBe(eleven + minute * 60);
+      }
+    });
+
+    it("does not move midnight or a past choice to tomorrow", () => {
+      for (const after of [0, 29, 30]) expect(resolve({ after }, seconds("2027-03-14T00:30-08:00"))).toBeUndefined();
+    });
+  });
+}
