@@ -59,7 +59,13 @@
   [RevenueCat's guide to these answers](https://www.revenuecat.com/docs/platform-resources/apple-platform-resources/apple-app-privacy)
   doesn't ask for them.
 
-  Position, searches, trips and preferences stay on the device, Web
+  Position, searches and preferences stay on the device. So does a trip,
+  unless the rider shares it: a ride link (`RIDE_LINKS`, on) keeps that
+  ride's line, stops and times on the server until it ends. A screen paired
+  with Metro Board (`METRO_BOARD`, on) is kept with the account: what kind it
+  is, when it was paired and when it was last on. Lock Screen updates
+  (`TRIP_UPDATES`, off) would send a trip's rides too. **The table above is
+  older than all three. Recheck it against the policy before submitting.** Web
   Analytics is off, and the Worker's log lines name nobody. Keep the answers
   the same as the [policy](../web/public/privacy.html) and
   [privacy manifest](../ios/TinyTransit/PrivacyInfo.xcprivacy), and review them

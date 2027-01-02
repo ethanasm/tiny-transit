@@ -240,12 +240,23 @@ struct PhoneHomeTests {
     #expect(!camera.showBuses && camera.scale > camera.least)
   }
 
+  /// Upright, so that the home that opens there isn't taken for a view of everything.
+  @Test(arguments: [CGSize(width: 375, height: 667), CGSize(width: 390, height: 844), CGSize(width: 430, height: 932), CGSize(width: 440, height: 956),
+                    CGSize(width: 1024, height: 1366)])
+  func downtownIsNotTheWholeCity(screen: CGSize) {
+    let layout = PhoneLayout(screen: screen, safeTop: 47)
+    var camera = CityCamera()
+    camera.resize(screen)
+    camera.open(layout.map, at: nil, in: layout.uncovered(over: layout.home))
+    #expect(!camera.isWhole)
+  }
+
   @Test func theWholeCityCoversTheScreenWithoutEdges() {
     let layout = PhoneLayout(screen: size, safeTop: 59)
     var camera = CityCamera()
     camera.resize(size)
     camera.cover(layout.map)
-    #expect(camera.isOverview)
+    #expect(camera.isOverview && camera.isWhole)
     #expect(camera.screen(0, 0).x <= 0.5 && camera.screen(0, 0).y <= layout.map.area.minY + 0.5)
     #expect(camera.screen(CityCamera.extent.width, 0).x >= 389.5)
     // Haight & Pierce is over the sheet and under the search.

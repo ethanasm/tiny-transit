@@ -459,6 +459,9 @@ final class CityJourney {
       return
     }
     progress.back(in: selected)
+    // Not off the last ride after all, and what was asked about the step is out of date.
+    (off, changes) = (false, [:])
+    keep()
   }
 
   /// Whether there is a later train for a rider whose train may have left without them.

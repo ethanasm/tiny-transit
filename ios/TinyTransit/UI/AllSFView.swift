@@ -58,6 +58,8 @@ struct AllSFView: View {
     let key: LineRequest
     let details: CityPlanner.Followers?
     let next: [CityPlanner.NextStop]
+    /// The same for the closest vehicle each way.
+    let beside: [String: [CityPlanner.NextStop]]
   }
   private var lineRequest: LineRequest? {
     guard rail != nil, let id = state.vehicleID else { return nil }
@@ -84,8 +86,13 @@ struct AllSFView: View {
     let next = try? await journey.planner.nextStops(of: lead, bus: bus, now: now)
     let details = try? await journey.planner.followers(of: lead, rail: rail, bus: bus,
                                                        vehicles: hiddenAgencies.visible(vehicles), now: now)
+    var beside: [String: [CityPlanner.NextStop]] = [:]
+    for id in [details?.ahead.first, details?.ids.first].compactMap(\.self) {
+      guard let other = vehicles.first(where: { $0.key == id }) else { continue }
+      beside[id] = try? await journey.planner.nextStops(of: other, bus: bus, now: now)
+    }
     guard !Task.isCancelled, lineRequest == key else { return }
-    line = CardLine(key: key, details: details, next: next ?? [])
+    line = CardLine(key: key, details: details, next: next ?? [], beside: beside)
   }
 
   /// The map has gone to the rider, once for each time the app is opened.
@@ -284,8 +291,9 @@ struct AllSFView: View {
       // Once the map rests somewhere else, the list is about that place.
       .task(id: browsing && (!phone || flow.isHome) ? state.camera : nil) {
         guard browsing, state.camera.size != .zero, (try? await Task.sleep(for: .milliseconds(200))) != nil else { return }
-        // The whole city has nobody in its middle, so the list is the rider's again.
-        if phone, state.camera == state.homeOpened || state.camera.isOverview { return journey.lookAtRider(middle: aimed) }
+        // The whole city has nobody in its middle, so the list is the rider's again. Without a location it is about the
+        // middle all the same, as an iPad on its side can open with all of the city in view.
+        if phone, state.camera == state.homeOpened || (state.camera.isWhole && journey.location.place != nil) { return journey.lookAtRider(middle: aimed) }
         guard phone || state.camera != held else { return }
         await journey.mapRested(at: aimed, scale: state.camera.scale)
         // The map is where the rider put it, also once their location is in.
@@ -570,7 +578,7 @@ struct AllSFView: View {
     if phoneShown || tripShown {
       PhoneSearchBar(edge: phoneLayout.edge, billing: billing, search: { searching = true }, account: desk.openAccount, onAccount: $onAccount)
         .frame(width: phoneLayout.searchWidth).offset(x: mapStart, y: phoneLayout.top)
-      PhoneControls(size: phoneLayout.control, hidden: hiddenAgencies, menu: menu, locate: locatePhone, zoom: phoneZooms ? zoomButtons : nil)
+      PhoneControls(size: phoneLayout.control, hidden: hiddenAgencies, menu: menu, locate: locatePhone, zoom: phoneZooms ? zoomButtons : nil, whole: phoneWhole)
         .offset(x: mapStart + phoneControls.minX, y: phoneControls.minY)
       if let corner = phoneLayout.zoom { PhoneZoom(size: corner.width, zoom: zoomButtons).offset(x: mapStart + corner.minX, y: corner.minY) }
     } else if kind.showsControls {
@@ -873,8 +881,10 @@ struct AllSFView: View {
   private var phoneZooms: Bool { phoneLayout.zoom == nil && (showsZoom || voiceOver || switchControl) }
   private var phoneControls: CGRect {
     let box = phoneLayout.controls
-    return phoneZooms ? CGRect(x: box.minX, y: box.minY, width: box.width, height: box.height * 2.5 + 8) : box
+    return phoneZooms ? CGRect(x: box.minX, y: box.minY, width: box.width, height: box.height * (phoneWhole ? 2.5 : 2) + 8) : box
   }
+  /// With a button for the whole city, unless it would be under the home sheet.
+  private var phoneWhole: Bool { phoneLayout.controls.minY + phoneLayout.controls.height * 2.5 + 8 <= homeMap.maxY }
   private var uncovered: CGRect {
     phoneShown || tripShown ? phoneLayout.uncovered(over: tripShown ? tripHeight : phoneHeight) : open(over: sheetHeight, gap: 0)
   }
@@ -1484,13 +1494,15 @@ struct AllSFView: View {
   }
 
   private var widgetStops: WidgetStops {
-    let near = homeStops.flatMap { stop -> [WidgetChoice] in
+    // Near the rider, and not near where they have moved the map.
+    let around = looking ? [] : homeStops
+    let near = around.flatMap { stop -> [WidgetChoice] in
       guard let at = platform(stop) else { return [] }
       return stop.rows.map { WidgetChoice(stop: at, key: $0.key) }
     }
     return WidgetStops(
       near: near, badge: { CityBadge(line: $0, styles: styles) }, detail: widgetDetail,
-      choices: widgetWays, stop: widgetStop, finder: finder, nearby: homeStops.compactMap(platform), here: journey.location.place?.point)
+      choices: widgetWays, stop: widgetStop, finder: finder, nearby: around.compactMap(platform), here: journey.location.place?.point)
   }
 
   /// "Yellow Line · Antioch". A bus goes by its number.
@@ -1565,13 +1577,14 @@ struct AllSFView: View {
   @ViewBuilder private func card(_ vehicle: CitySnapshot.Vehicle, _ part: SheetPart) -> some View {
     let model = cardModel(vehicle)
     if part == .body {
-      let line = cardLine?.details?.line(of: vehicle, in: vehicles, opened: state.openedID, now: store.serverNow)
+      let line = cardLine?.details?.line(of: vehicle, in: vehicles, opened: state.openedID, next: cardLine?.next ?? [],
+                                         beside: cardLine?.beside ?? [:], now: store.serverNow)
       let step = { (id: String) in state.openCard(id, from: state.board, stepping: true) }
       VStack(alignment: .leading, spacing: 14) {
         if let back = line?.back { BackToOpened(back: back, select: step) }
         vehicleCard(model, vehicle, part: .body)
         if let line, let details = cardLine?.details {
-          LineDetails(line: line, locate: { find(.init(x: details.stops[$0].x, y: details.stops[$0].y)) }, select: step)
+          LineDetails(line: line, badge: CityBadge(line: vehicle.line, styles: styles, service: vehicle.caltrainService), locate: { find(.init(x: details.stops[$0].x, y: details.stops[$0].y)) }, select: step)
         }
       }
     } else {

@@ -236,6 +236,7 @@ struct PhoneControls: View {
   let menu: () -> Void
   let locate: () -> Void
   let zoom: MapControls.Zoom?
+  let whole: Bool
 
   var body: some View {
     VStack(spacing: 8) {
@@ -250,7 +251,7 @@ struct PhoneControls: View {
         PhoneButton(symbol: "location.fill", label: "Show where I am", tint: PhoneTheme.locate, size: size, action: locate)
           .accessibilityIdentifier("locate")
       }
-      if let zoom { PhoneZoom(size: size, zoom: zoom, whole: true) }
+      if let zoom { PhoneZoom(size: size, zoom: zoom, whole: whole) }
     }
   }
 }

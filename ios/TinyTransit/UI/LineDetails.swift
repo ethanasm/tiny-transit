@@ -31,14 +31,143 @@ struct BackToOpened: View {
 /// this one and behind it.
 struct LineDetails: View {
   let line: LineAlong
+  /// The line's own, for the vehicles in the list of stops. Market Street's card has none.
+  var badge: CityBadge? = nil
   /// A stop, by its place in the list.
   let locate: (Int) -> Void
   let select: (String) -> Void
   @State private var showsStops = false
+  @State private var showsPassed = false
   @State private var showsAhead = false
   @State private var showsBehind = false
 
   var body: some View {
+    if let badge, let here = line.here { along(badge, here) } else { lists }
+  }
+
+  // MARK: - In order, with times
+
+  /// The closest vehicle each way, then the whole line with this one in its place.
+  private func along(_ badge: CityBadge, _ here: Int) -> some View {
+    VStack(spacing: 0) {
+      if let next = line.ahead.first { beside(next, badge, next.gap ?? "Ahead") }
+      if let next = line.behind.first { beside(next, badge, next.gap ?? "Behind") }
+      Hairline()
+      disclosure("All \(line.stops.count) stops", open: $showsStops).accessibilityIdentifier("line-stops")
+      if showsStops { route(badge, here) }
+    }
+    .foregroundStyle(Theme.ink)
+  }
+
+  private func beside(_ vehicle: LineAlong.Near, _ badge: CityBadge, _ sub: String) -> some View {
+    VStack(spacing: 0) {
+      Hairline()
+      Button { select(vehicle.id) } label: {
+        HStack(spacing: 12) {
+          BadgeChip(text: badge.text, color: badge.color, textColor: badge.textColor, size: 17)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(vehicle.toward).font(.rowTitle)
+            Text(sub).font(.rowDetail).foregroundStyle(Theme.muted)
+          }
+          .multilineTextAlignment(.leading)
+          Spacer(minLength: 4)
+          Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.ink)
+        }
+        .frame(minHeight: 60)
+        .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel("\(vehicle.toward), \(sub.replacingOccurrences(of: "~", with: "about "))")
+      .accessibilityHint("Shows this vehicle on the map")
+      .accessibilityAddTraits(.isButton)
+      .accessibilityIdentifier("line-beside")
+    }
+  }
+
+  private func route(_ badge: CityBadge, _ here: Int) -> some View {
+    let first = showsPassed ? 0 : max(0, here - 1), others = line.ahead + line.behind
+    return LazyVStack(spacing: 0) {
+      if here > 1 {
+        Button { showsPassed.toggle() } label: {
+          Text(showsPassed ? "Hide earlier stops" : here == 2 ? "1 earlier stop" : "\(here - 1) earlier stops").font(.rowTitle).foregroundStyle(Theme.link)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("line-passed")
+      }
+      ForEach(first..<line.stops.count, id: \.self) { i in
+        if i == here { thisOne(badge) }
+        call(i, badge, passed: i < here)
+        ForEach(others.filter { $0.after == i }) { passing($0, badge) }
+      }
+    }
+  }
+
+  private func track(_ badge: CityBadge) -> some View { Rectangle().fill(Color(hex: badge.color)).frame(width: 5) }
+
+  private func thisOne(_ badge: CityBadge) -> some View {
+    HStack(spacing: 12) {
+      BadgeChip(text: badge.text, color: badge.color, textColor: badge.textColor, size: 14).frame(width: 44).accessibilityHidden(true)
+      Text("This \(line.kind)").font(.rowTitle)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .padding(.horizontal, 12)
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color(hex: badge.color), lineWidth: 2) }
+    }
+    .padding(.vertical, 6)
+    .background(alignment: .leading) { track(badge).frame(width: 44) }
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("line-this")
+  }
+
+  private func call(_ i: Int, _ badge: CityBadge, passed: Bool) -> some View {
+    let time = line.times[i]
+    return Button { locate(i) } label: {
+      HStack(spacing: 12) {
+        Circle().fill(Theme.surface).overlay { Circle().strokeBorder(Color(hex: badge.color), lineWidth: 2.5) }.frame(width: 14, height: 14).frame(width: 44)
+        Text(line.stops[i]).font(.body).foregroundStyle(passed ? Theme.muted : Theme.ink).multilineTextAlignment(.leading)
+        Spacer(minLength: 4)
+        if let time {
+          Text(time.minutes == "now" ? "Now" : time.minutes).font(.rowTitle).monospacedDigit().foregroundStyle(time.minutes == "now" ? Theme.now : Theme.ink)
+          Text(time.clock).font(.rowDetail).monospacedDigit().foregroundStyle(Theme.muted).frame(minWidth: 48, alignment: .trailing)
+        }
+      }
+      .frame(minHeight: 48)
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .background(alignment: .leading) { track(badge).frame(width: 44) }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel([line.stops[i], time.map { "\($0.minutes), \($0.clock)".replacingOccurrences(of: "~", with: "about ") } ?? (passed ? "passed" : "")]
+      .filter { !$0.isEmpty }.joined(separator: ", "))
+    .accessibilityHint("Finds it on the map")
+    .accessibilityAddTraits(.isButton)
+    .accessibilityIdentifier("line-stop")
+  }
+
+  private func passing(_ vehicle: LineAlong.Near, _ badge: CityBadge) -> some View {
+    Button { select(vehicle.id) } label: {
+      HStack(spacing: 12) {
+        BadgeChip(text: badge.text, color: badge.color, textColor: badge.textColor, size: 14).frame(width: 44)
+        Text(vehicle.toward).font(.rowDetail).multilineTextAlignment(.leading)
+        Spacer(minLength: 4)
+        Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted)
+      }
+      .frame(minHeight: 44)
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .background(alignment: .leading) { track(badge).frame(width: 44) }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("Another \(line.kind), \(vehicle.toward)")
+    .accessibilityHint("Shows this vehicle on the map")
+    .accessibilityAddTraits(.isButton)
+  }
+
+  // MARK: - Without
+
+  private var lists: some View {
     VStack(spacing: 0) {
       if !line.stops.isEmpty {
         disclosure((line.stops.count == 1 ? "1 stop" : "All \(line.stops.count) stops") + (line.onMap ? " on the map" : ""), open: $showsStops)
