@@ -194,6 +194,9 @@ final class CityVehicles: UIView {
     })
   }
 
+  /// Where its marker is now, in the map's view.
+  func centre(of id: String) -> CGPoint? { hits.last { $0.id == id }?.centre }
+
   func line(of id: String) -> String? { fixes.first { $0.key == id }?.line }
 
   func update(camera: CityCamera, selected: String?, vehicles: [Vehicle], now: Double, followers: Set<String> = []) {

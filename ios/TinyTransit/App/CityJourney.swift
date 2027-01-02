@@ -244,7 +244,9 @@ final class CityJourney {
   /// What is coming at each of them on lines that only its timetable had.
   private(set) var nearbyMore: [[CityPlanner.Arrival]] = []
   private(set) var boardPlanned: [CityPlanner.Arrival] = []
-  /// When to set off for the lines of `nearby`. None for a place that the rider only looks at.
+  /// The rider's walk to each of them when they are around another place. Nil when they are the rider's own.
+  private(set) var nearbyWalks: [Int?]?
+  /// When to set off for the lines of `nearby`, from where the rider is.
   private(set) var nearbyLeaves: [PhoneRow.Leave] = []
 
   func useTimetable() async {
@@ -359,10 +361,31 @@ final class CityJourney {
       let board = ways.isEmpty ? nil : try? await planner.board(here, vehicles: vehicles, now: now, hidden: hidden)
       more.append(board?.arrivals.filter { ways.contains(wayID($0)) && !endsHere($0.destination, stop: stop.name) } ?? [])
     }
-    let leaves = !departures || looking != nil ? [] : (try? await planner.nearby(here, vehicles: vehicles, now: now, hidden: hidden)) ?? []
+    var leaves: [PhoneRow.Leave] = [], walks: [Int?]?
+    if departures, looking == nil {
+      let own = (try? await planner.nearby(here, vehicles: vehicles, now: now, hidden: hidden)) ?? []
+      leaves = own.flatMap { stop in stop.lines.compactMap { PhoneRow.Leave($0, at: stop) } }
+    } else if departures {
+      walks = []
+    }
+    if departures, looking != nil, let rider = location.current ?? location.place {
+      let fresh = PhoneFresh(vehicles, now: now, answered: reportedAt, stale: stale)
+      var around: [(stop: CityPlanner.NearbyStop, arrivals: [CityPlanner.Arrival])] = []
+      for (i, stop) in (next ?? []).enumerated() {
+        // The list has the next few of each line, which are often gone by the time that the rider is there.
+        let here = CityRail.Stop(name: stop.name, x: stop.x, y: stop.y, lines: [])
+        let board = (try? await planner.board(here, vehicles: vehicles, now: now, hidden: hidden))?.arrivals ?? []
+        let live = (stop.lines.flatMap(\.times) + board).filter { !endsHere($0.destination, stop: stop.name) }
+        around.append((stop, live + (planned.indices.contains(i) ? planned[i] : [])))
+      }
+      let reach = (try? await planner.reach(from: rider, to: around)) ?? []
+      walks = reach.map(\.walk)
+      leaves = zip(around, reach).flatMap { phoneLeaves($0.arrivals, ready: $1.ready, at: $0.stop, fresh: fresh) }
+    }
     guard !Task.isCancelled, hidden == hiddenAgencies, looking == look.place else { return }
     nearby = next ?? []
-    nearbyLeaves = leaves.flatMap { stop in stop.lines.compactMap { PhoneRow.Leave($0, at: stop) } }
+    nearbyLeaves = leaves
+    nearbyWalks = walks
     nearbyDepartures = departures
     nearbyFrom = from
     nearbyPlanned = planned
@@ -376,6 +399,7 @@ final class CityJourney {
     nearbyPlanned = []
     nearbyMore = []
     nearbyLeaves = []
+    nearbyWalks = nil
     look = CityLook()
   }
 

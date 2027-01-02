@@ -58,6 +58,42 @@ struct PhoneHomeTests {
     #expect(stop.leave(shown)?.minutes == 2)
   }
 
+  @Test func aroundAnotherPlaceTheWalksAreTheRiders() throws {
+    let near = arrival("7", 7), next = arrival("7", 70), other = arrival("22", 90, to: "Marina"), yellow = arrival("Yellow", 8, to: "Antioch", direction: 0, mode: "bart")
+    let stop = CityPlanner.NearbyStop(name: "A", x: 0, y: 0, walk: 1, lines: [.init(leave: 7, times: [near, next]), .init(leave: 90, times: [other])])
+    let leaves = phoneLeaves([near, next, other, yellow], ready: [25.5, 25.5, 25.5, nil], at: stop, fresh: try fresh())
+    // The first is missed from there, the 22 is over an hour off, and nobody knows a way to the last.
+    #expect(leaves.map(\.arrival.id) == ["7-70"] && leaves.first?.minutes == 44)
+    let all = phoneStops([stop, stop], planned: [], leaves: leaves, walks: [65, nil], fresh: try fresh())
+    #expect(all.map(\.walk) == [65, nil] && all.map(\.spokenWalk) == [", 1 hour 5 minute walk", ""])
+    #expect(phoneStops([stop], planned: [], walks: [], fresh: try fresh()).map(\.walk) == [nil])
+    #expect(phoneStops([stop], planned: [], fresh: try fresh()).map(\.walk) == [1])
+    #expect([0, 12, 60, 65].map { walkTime($0) } == ["0 min", "12 min", "1 hr", "1 hr 5 min"])
+  }
+
+  private func row(_ times: [CityPlanner.Arrival]) throws -> PhoneRow { try #require(phoneRows(times, planned: [], fresh: try fresh(), limit: 2).first) }
+
+  @Test func aRiderFarAwayLeavesForALaterBus() throws {
+    let often = [2, 9, 16, 23, 30, 37, 44].map { arrival("38R", $0, to: "Transit Center") }, planned = [20, 50].map { arrival("7", $0, scheduled: true) }, next = clockAndHalf(now + 50 * 60)
+    let stop = CityPlanner.NearbyStop(name: "A", x: 0, y: 0, walk: 1, lines: [.init(leave: 2, times: Array(often.prefix(3)))])
+    let all = often + planned
+    func notes(_ fresh: PhoneFresh) throws -> [String] {
+      let leaves = phoneLeaves(all, ready: all.map { _ in 35 }, at: stop, fresh: fresh)
+      let shown = try #require(phoneStops([stop], planned: [planned], leaves: leaves, walks: [35], fresh: fresh).first)
+      return shown.rows.map { $0.note(shown.leave($0)) }
+    }
+    #expect(try notes(try fresh()) == ["Scheduled · \(next) · leave in 15 min", "Then 9 min, 37 min · leave in 2 min"])
+    // With old reports the timetable's still counts.
+    #expect(try notes(try fresh(age: 4000)) == ["Scheduled · \(next) · leave in 15 min", "No prediction"])
+    // Timetable times have no id, so each is told by when it is.
+    let three = [20, 50, 58].map { arrival("7", $0, scheduled: true) }
+    let last = try #require(phoneLeaves(three, ready: [52, 52, 52], at: stop, fresh: try fresh()).first)
+    #expect(try row(three).note(last) == "Scheduled · \(clockAndHalf(three[2].at)) · leave in 6 min")
+    #expect(try row([arrival("7", 7)] + three).note(last) == "\(clockTime(three[0].at)) scheduled, \(clockAndHalf(three[2].at)) · leave in 6 min")
+    #expect(try row(Array(three.suffix(1))).note(last) == "Scheduled · leave in 6 min")
+    #expect(try row(three).spokenTimes(last).hasSuffix("leave in 6 minutes for the one scheduled at \(clockAndHalf(three[2].at))"))
+  }
+
   @Test func aScheduledTimeIsAClockNeverMinutes() throws {
     let rows = phoneRows([arrival("7", 19)], planned: [arrival("7", 34, scheduled: true)], fresh: try fresh())
     #expect(rows.first?.note == "\(clockTime(now + 34 * 60)) scheduled")

@@ -158,6 +158,20 @@ actor CityPlanner {
     try call("timetabled", [stops.map { ["name": $0.name, "x": $0.x, "y": $0.y] }, reports(vehicles.filter(\.isBus), includeBuses: true), now])
   }
 
+  /// The rider's walk to a stop, and how long until they are where each of its lines stops. Nil where no street leads.
+  struct Reach: Decodable, Sendable, Equatable {
+    let walk: Int?
+    let ready: [Double?]
+  }
+
+  /// The walk from `here` to each stop of a list around another place. See shared/src/city-reach.ts.
+  func reach(from here: Place, to stops: [(stop: NearbyStop, arrivals: [Arrival])]) throws -> [Reach] {
+    try call("reach", [here.object, stops.map { at in
+      ["name": at.stop.name, "x": at.stop.x, "y": at.stop.y,
+       "rows": at.arrivals.map { ["line": $0.line, "mode": $0.mode, "direction": $0.direction] as [String: Any] }] as [String: Any]
+    }])
+  }
+
   struct Followers: Decodable, Sendable, Equatable {
     struct Stop: Decodable, Sendable, Equatable {
       let name: String

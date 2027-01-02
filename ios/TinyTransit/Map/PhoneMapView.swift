@@ -11,7 +11,7 @@ import UIKit
                    (1, color("#75bacc"))], from: 0, to: bounds.height)
   }
 
-  /// The aerial a little lighter and warmer, and its north edge faded into the water. `edge` is where that is on screen.
+  /// The aerial a little lighter and warmer, and its north and south edges faded into the water. `edge` is where the north one is on screen.
   static func soften(_ ctx: CGContext, in bounds: CGRect, edge: Double, scale: Double, night: Bool) {
     let art = CGRect(x: 0, y: edge, width: bounds.width, height: CityCamera.extent.height * scale).intersection(bounds)
     guard !art.isNull else { return }
@@ -20,11 +20,14 @@ import UIKit
     ctx.setFillColor(color("#fff2d1", 0.12).cgColor)
     ctx.fill(art)
     let fade = CityCamera.extent.height * scale * 0.06
-    guard edge + fade > 0 else { return }
-    ctx.saveGState()
-    ctx.clip(to: CGRect(x: 0, y: edge, width: bounds.width, height: fade))
-    gradient(ctx, [(0, color("#abd8e5")), (1, color("#abd8e5", 0))], from: edge, to: edge + fade)
-    ctx.restoreGState()
+    // South of the city it is only in view beside a card, and below there is the water of the lower half.
+    let end = edge + CityCamera.extent.height * scale
+    for (from, to, water) in [(edge, edge + fade, "#abd8e5"), (end, end - fade, "#75bacc")] where max(from, to) > 0 && min(from, to) < bounds.height {
+      ctx.saveGState()
+      ctx.clip(to: CGRect(x: 0, y: min(from, to), width: bounds.width, height: fade))
+      gradient(ctx, [(0, color(water)), (1, color(water, 0))], from: from, to: to)
+      ctx.restoreGState()
+    }
   }
 
   private static func gradient(_ ctx: CGContext, _ stops: [(at: Double, color: UIColor)], from: Double, to: Double) {
@@ -315,6 +318,15 @@ final class PhoneMarksView: UIView {
 
   private final class MarkButton: UIAccessibilityElement {
     var press: (() -> Void)?
+    /// Where a vehicle is drawn now. It glides on from its last report, and the box goes with it.
+    var drawn: (() -> CGRect?)?
+    override var accessibilityFrame: CGRect {
+      get {
+        guard let box = drawn?(), let map = accessibilityContainer as? UIView else { return super.accessibilityFrame }
+        return UIAccessibility.convertToScreenCoordinates(box, in: map)
+      }
+      set { super.accessibilityFrame = newValue }
+    }
     override func accessibilityActivate() -> Bool {
       guard let press else { return false }
       press()
@@ -323,7 +335,7 @@ final class PhoneMarksView: UIView {
   }
 
   /// The same marks for VoiceOver, which keeps its place on one while the map is drawn again.
-  func elements(in container: UIView, area: CGRect, press: @escaping (PhoneTap) -> Void) -> [UIAccessibilityElement] {
+  func elements(in container: UIView, area: CGRect, drawn: @escaping (String) -> CGPoint?, press: @escaping (PhoneTap) -> Void) -> [UIAccessibilityElement] {
     var next: [String: MarkButton] = [:]
     let out = (hits + spoken).map { hit in
       let id = "\(hit.tap)"
@@ -337,6 +349,13 @@ final class PhoneMarksView: UIView {
       }
       button.accessibilityFrameInContainerSpace = box(hit.centre, 44).intersection(area)
       button.press = { press(hit.tap) }
+      if case .vehicle(let id) = hit.tap {
+        button.drawn = { [weak self] in
+          guard let self, let at = drawn(id) else { return nil }
+          let box = self.box(at, 44).intersection(area)
+          return box.isNull ? nil : box
+        }
+      }
       next[id] = button
       return button
     }
