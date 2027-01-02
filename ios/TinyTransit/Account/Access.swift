@@ -152,14 +152,14 @@ final class Access: PassSource {
   }
 
   /// Asks for something that the server keeps by who asked, which a pass doesn't say.
-  func asSubscriber(_ ask: (AccountAPI.Credential) async throws -> Void) async throws {
+  func asSubscriber<T>(_ ask: (AccountAPI.Credential) async throws -> T) async throws -> T {
     if let token = vault.token {
       do { return try await ask(.session(token)) } catch let error as HTTPError where error.status == 402 || error.status == 401 {
         // This iPhone may still have its own subscription.
       }
     }
     guard let record = await record() else { throw SubscriptionNeeded() }
-    try await ask(.record(record))
+    return try await ask(.record(record))
   }
 
   /// When the app comes to the front. Behind the paywall, they may have paid on the website, or the

@@ -119,6 +119,8 @@ final class AppModel {
   @ObservationIgnored let activities = TripActivityController()
   /// Who may see the live map.
   let access: Access
+  /// The links to the ride of a trip under way.
+  let share: RideShare
   @ObservationIgnored private var lines: [String: LineInfo] = [:]
   @ObservationIgnored private var refreshTask: Task<Void, Never>?
   @ObservationIgnored private var seenRevision = -1
@@ -151,6 +153,7 @@ final class AppModel {
     fixture = AppConfig.fixture
     let access = access ?? Self.makeAccess()
     self.access = access
+    share = RideShare(access: access, defaults: defaults)
     self.store = store ?? Self.makeStore(fixture: AppConfig.fixture, access: access)
     self.defaults = defaults
     hiddenAgencies = HiddenAgencies(rawValue: defaults.integer(forKey: Self.hiddenAgenciesKey)).intersection(.all)
@@ -359,6 +362,7 @@ final class AppModel {
     Recents.clear(defaults)
     Commutes.clear(defaults)
     KeptTrip.forget(defaults)
+    share.forget()
     recents = []
     stopTracking()
     origin = nil
