@@ -91,6 +91,8 @@ export class HomeCamera {
     this.y -= dy / this.scale;
     this.bound();
   }
+  /** A stop that was picked from a list, as close as today's map shows one. */
+  find(p: Pt) { this.spot = { zoom: Math.max(6 / this.fit.least, this.zoom), x: p.x, y: p.y }; }
   /** Zooms in to a point, and never out. */
   close(p: Pt, zoom: number) { this.spot = { zoom: Math.max(zoom, this.zoom), x: p.x, y: p.y }; }
   /** As close as all of these fit, with this much room to leave at each edge. */

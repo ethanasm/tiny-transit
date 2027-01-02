@@ -41,7 +41,7 @@ const button = (page: Page, name: string) => page.getByRole("button", { name, ex
 const shown = (page: Page) => page.locator(".h-live").evaluate((e) => Number((e as HTMLElement).dataset.vehicles ?? 0));
 /** Nothing in the list says when anything comes. */
 const noTimes = async (page: Page) => expect(await page.locator(".h-sheet").innerText()).not.toMatch(/\d\s*min\b(?! ago)|\d:\d\d|[Ss]cheduled|No prediction/);
-const camera = (page: Page) => page.locator(".h-marks .h-name").first().evaluate((e) => (e as HTMLElement).style.transform);
+const camera = (page: Page) => page.locator(".h-map").evaluate((e) => { const { scale, ox, oy } = (e as HTMLElement).dataset; return [scale, ox, oy].join(); });
 
 test("opens on the city without asking who or where anyone is", async ({ page }) => {
   await page.addInitScript(() => { navigator.geolocation.watchPosition = () => { throw new Error("asked"); }; });

@@ -541,6 +541,12 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     },
     retry: () => polls[0]!.start(),
     plan: (origin, to) => plans.plan(origin, to),
+    ride: (vehicle, to, origin) => plans.ride(vehicle, to, origin),
+    find(at) {
+      map.free();
+      map.camera.find(at);
+      map.queue();
+    },
     get guest() { return guest; },
     get finder() { return finder; },
     get near() { return guest ? near : stops.map((s) => ({ ...s, lines: [...new Set(s.rows.map((r) => r.line))] })); },
@@ -566,11 +572,12 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     sent = true;
     return search;
   }
+  const answers = () => answered !== undefined && serverNow() - answered < PATIENCE;
   const plans = planning({
     chosen: (places) => keepRecent(store, places),
     city, network, act, now: serverNow, go, back, pop, update: () => update(), remember, notices: noticeButton, status,
     search: searching,
-    vehicles: everything, stale: () => stale, me: () => me, view: () => view, before: () => steps.at(-1)?.view.is,
+    vehicles: everything, stale: () => stale, answers, me: () => me, view: () => view, before: () => steps.at(-1)?.view.is,
     lost: () => whereabouts && whereabouts !== "finding" ? { ask: "Allow your location, or type where you are.", off: "Location is off. Type where you are.",
       outside: "You’re outside San Francisco. Type a place in the city.", unknown: "Your location isn’t available. Type where you are." }[whereabouts] : undefined,
     locate: () => watch(),
@@ -578,7 +585,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   });
   const commutes = new Commutes({
     city, search: searching, store, now: serverNow, act, locate: watch, retry: () => polls[0]!.start(), pop, render,
-    feed: () => ({ vehicles: everything(), ...(stale && { stale }), down: answered === undefined || serverNow() - answered >= PATIENCE }),
+    feed: () => ({ vehicles: everything(), ...(stale && { stale }), down: !answers() }),
     here: () => me ? { place: me, spot } : whereabouts ?? "finding",
     open: go, back, view: () => view, before: () => steps.at(-1)?.view.is, plan: (origin) => plans.plan(origin), use: (ask, origin, trip) => plans.use(ask, origin, trip),
     start: ride.start,
@@ -675,7 +682,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     map.camera.free = !!map.scene.choosing;
     // As on today's map, those before and behind an open vehicle on its line stay in sight.
     const { only } = map.scene;
-    fleet.select(only?.id ? fleet.get(only.id)?.fix : undefined, serverNow());
+    map.light(only?.line, fleet.select(only?.id ? fleet.get(only.id)?.fix : undefined, serverNow()));
   }
   /** While the feed is asked again, only a view that wasn't there before is worked out. */
   function update(anew = !checking) {
@@ -880,7 +887,11 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     map.free();
     move();
     map.queue();
-    if (screen().dragged?.(view)) update(false);
+    if (!screen().dragged?.(view)) return;
+    // The button that stopped it is gone, and the one in its place gets the focus.
+    const held = document.activeElement?.id === "h-stop-follow";
+    update(false);
+    if (held) focusOn("h-follow");
   };
   /** Near the rider, or as today's map opens. The free map, which is for looking around, opens on the whole city. */
   const opening = () => {
