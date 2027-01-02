@@ -172,10 +172,18 @@ struct PhoneTrainStats: View {
   }
 
   private func cell(_ name: String, _ value: String, late: Bool = false) -> some View {
-    VStack(alignment: .leading, spacing: 5) {
-      Text(name).phoneType(14.3, .semibold).foregroundStyle(PhoneTheme.sub)
-      Text(value).phoneType(19.8, .bold, tight: 0.038).foregroundStyle(late ? Theme.adaptive(0x914100, dark: 0xffc27a) : PhoneTheme.ink)
-        .lineLimit(typeSize.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.7)
+    let label = Text(name).phoneType(14.3, .semibold).foregroundStyle(PhoneTheme.sub)
+    let text = Text(value).phoneType(19.8, .bold, tight: 0.038).foregroundStyle(late ? Theme.adaptive(0x914100, dark: 0xffc27a) : PhoneTheme.ink)
+    return Group {
+      if typeSize.isAccessibilitySize {
+        // On one line where they fit, so that the delay isn't far down.
+        ViewThatFits(in: .horizontal) {
+          HStack(alignment: .firstTextBaseline, spacing: 12) { label; Spacer(minLength: 0); text }
+          VStack(alignment: .leading, spacing: 5) { label; text }
+        }
+      } else {
+        VStack(alignment: .leading, spacing: 5) { label; text.lineLimit(1).minimumScaleFactor(0.7) }
+      }
     }
     .multilineTextAlignment(.leading)
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -195,7 +203,7 @@ private struct PhoneCar: View {
     }
     .frame(maxWidth: .infinity)
     .frame(height: 18)
-    .background(Color(hex: "#22374d"))
+    .background(Theme.adaptive(0x22374d, dark: 0x667fa6))
     .clipShape(shape)
   }
 }
@@ -287,7 +295,7 @@ struct PhoneWordsSheet: View {
           ForEach(Array(words.lines.enumerated()), id: \.offset) { i, line in
             Text(line).font(words.calls ? .body.weight(.semibold) : .body).foregroundStyle(words.calls && i == 0 ? PhoneTheme.ink : PhoneTheme.sub)
           }
-          if let link = words.link { Link("More about this", destination: link).font(.body.weight(.semibold)).frame(minHeight: 44) }
+          if let link = words.link { Link("More about this", destination: link).font(.body.weight(.semibold)).foregroundStyle(Theme.adaptive(0x005b95, dark: 0x91cdff)).frame(minHeight: 44) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
