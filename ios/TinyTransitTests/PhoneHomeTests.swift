@@ -36,7 +36,7 @@ struct PhoneHomeTests {
     #expect(row.note == "Then 34 min")
     #expect(row.listed.map(\.right) == ["7 min", "34 min", "Scheduled"])
     #expect(row.spokenTimes == "7 minutes, then 34 minutes")
-    #expect(row.vehicle == "7-7")
+    #expect(row.times.first?.id == "7-7")
   }
 
   @Test func aScheduledTimeIsAClockNeverMinutes() throws {
@@ -46,7 +46,7 @@ struct PhoneHomeTests {
     #expect(only.first?.first?.clock == true)
     #expect(only.first?.first?.text == clockAndHalf(now + 34 * 60))
     #expect(only.first?.note == "Scheduled")
-    #expect(only.first?.vehicle == nil)
+    #expect(only.first?.times.first?.id == "")
   }
 
   @Test func bartIsAnEstimate() throws {
@@ -209,6 +209,24 @@ struct PhoneHomeTests {
     camera.zoom(0.01)
     #expect(abs(camera.scale - whole.scale) < 1e-9)
     #expect(abs(camera.screen(700, 500).y - whole.screen(700, 500).y) < 0.5)
+  }
+
+  @Test(arguments: [CGSize(width: 375, height: 667), CGSize(width: 390, height: 844), CGSize(width: 834, height: 1194)])
+  func zoomingAllTheWayOutDoesNotJump(_ size: CGSize) {
+    let layout = PhoneLayout(screen: size, safeTop: size.height < 700 ? 20 : 59)
+    var camera = CityCamera()
+    camera.resize(CGSize(width: layout.map.area.width, height: size.height))
+    camera.cover(layout.map)
+    camera.zoom(2)
+    camera.pan(CGPoint(x: 0, y: -2000))
+    var last = camera.screen(0, CityCamera.extent.height).y, steps = 0
+    while camera.scale > camera.least {
+      camera.zoom(0.99)
+      let bottom = camera.screen(0, CityCamera.extent.height).y
+      #expect(abs(bottom - last) < 8)
+      (last, steps) = (bottom, steps + 1)
+    }
+    #expect(steps > 50)
   }
 
   @Test(arguments: [CGSize(width: 375, height: 667), CGSize(width: 390, height: 844), CGSize(width: 440, height: 956)])

@@ -486,7 +486,8 @@ struct CityCamera: Equatable {
       // The art's left and top edges on the screen.
       let left = min(0, max(size.width - Self.extent.width * scale, size.width / 2 - centre.x * scale))
       let whole = cover.area.minY + Self.extent.height * least
-      let end = scale > least * 1.001 || cover.slides ? min(whole, cover.area.maxY) : whole
+      // Little by little as it zooms out, so that the map doesn't jump where it ends.
+      let end = whole - max(0, whole - cover.area.maxY) * (cover.slides ? 1 : min(1, (scale / least - 1) / 0.4))
       let top = min(cover.area.minY, max(end - Self.extent.height * scale, size.height / 2 - centre.y * scale))
       centre = CGPoint(x: (size.width / 2 - left) / scale, y: (size.height / 2 - top) / scale)
       return

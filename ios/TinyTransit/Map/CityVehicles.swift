@@ -230,8 +230,7 @@ final class CityVehicles: UIView {
 
   /// Redraw while vehicles glide, and until every marker has settled.
   private func animate() {
-    // Hidden it is never drawn, so its markers would never settle.
-    guard animation == nil, !isHidden else { return }
+    guard animation == nil else { return }
     animation = Task { [weak self] in
       while !Task.isCancelled, let self, window != nil {
         setNeedsDisplay()
@@ -243,25 +242,6 @@ final class CityVehicles: UIView {
       }
     }
   }
-
-  /// The phone's map of the whole city has marks of its own.
-  func show(_ shown: Bool) {
-    guard isHidden == shown else { return }
-    isHidden = !shown
-    pulses.layer.isHidden = !shown
-    if shown {
-      setNeedsDisplay()
-      if finish > CACurrentMediaTime() { animate() }
-    } else {
-      animation?.cancel()
-      animation = nil
-      hits.removeAll()
-      clearPulses()
-    }
-  }
-
-  /// A vehicle's marker with its line's name, as this map draws it.
-  func marker(_ fix: Vehicle) -> (image: UIImage, size: CGSize) { (largeImage(fix), largeSize(fix)) }
 
   @objc private func refreshPulses() { setNeedsDisplay() }
 
