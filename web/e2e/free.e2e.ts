@@ -1,0 +1,230 @@
+// The free map behind /?home=new, for someone without a subscription, on a recorded weekday morning.
+import { readFileSync } from "node:fs";
+import { type Page, expect, test } from "@playwright/test";
+
+const recording = JSON.parse(readFileSync(new URL("../public/demo/sf.json", import.meta.url), "utf8")), [frame] = recording.frames;
+const HERE = { latitude: 37.77145, longitude: -122.434 };
+/** As worker/src/public-data.ts sends them. */
+const FREE = ["id", "destination", "direction", "service", "mode", "lat", "lon", "bearing", "previous", "line", "x", "y", "angle", "time", "idle"];
+type Vehicle = { id: string; line: string; time: number; x: number; y: number };
+const vehicles: Vehicle[] = frame.changed.map((v: object) => Object.fromEntries(Object.entries(v).filter(([k]) => FREE.includes(k))));
+
+interface Setup { url?: string; pass?: boolean; open?: boolean; change?: (all: Vehicle[]) => Vehicle[] }
+async function free(page: Page, { url = "/?home=new", pass = false, open = true, change = (v) => v }: Setup = {}) {
+  const began = Date.now(), now = () => recording.recordedAt + 5 + Math.floor((Date.now() - began) / 1000);
+  const state = { pass, change, asked: [] as string[] };
+  page.on("request", (r) => { if (r.url().includes("/api/")) state.asked.push(new URL(r.url()).pathname); });
+  await page.route("**/api/account", (r) => r.fulfill({ json: { signedIn: false, providers: ["google"], currency: null } }));
+  await page.route("**/api/pass", (r) => r.fulfill({ status: state.pass ? 200 : 402, json: {} }));
+  await page.route("**/api/sf-vehicles?buses=1", (r) => state.pass
+    ? r.fulfill({ json: { vehicles: frame.changed, upcoming: frame.upcoming, stale: { muni: false, bart: false } } }) : r.fulfill({ status: 402, json: {} }));
+  await page.route("**/api/public/sf-vehicles?buses=1", (r) => open || state.pass
+    ? r.fulfill({ json: { generatedAt: now(), vehicles: state.change(vehicles), stale: { muni: false, bart: false } } }) : r.fulfill({ status: 402, json: {} }));
+  await page.route("**/api/public/service", (r) => r.fulfill({ json: {
+    generatedAt: now(), notices: { muni: { time: now(), known: true, items: [] }, bart: { time: now(), known: true, items: [] } },
+    elevators: { time: now(), known: true, text: "", stations: [] }, trips: {},
+  } }));
+  await page.goto(url);
+  if (open) await expect(row(page, "Haight St & Pierce St")).toBeVisible();
+  return state;
+}
+const title = (page: Page) => page.locator(".h-panel h1");
+const row = (page: Page, name: string) => page.locator(".h-choice", { hasText: name }).first();
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+/** Nothing in the list says when anything comes. */
+const noTimes = async (page: Page) => expect(await page.locator(".h-sheet").innerText()).not.toMatch(/\d\s*min\b(?! ago)|\d:\d\d|[Ss]cheduled|No prediction/);
+const camera = (page: Page) => page.locator(".h-marks .h-name").first().evaluate((e) => (e as HTMLElement).style.transform);
+
+test("opens on the city without asking who or where anyone is", async ({ page }) => {
+  await page.addInitScript(() => { navigator.geolocation.watchPosition = () => { throw new Error("asked"); }; });
+  const errors: Error[] = [];
+  page.on("pageerror", (e) => errors.push(e));
+  const state = await free(page);
+  await expect(title(page)).toContainText("Explore San Francisco");
+  await expect(row(page, "Embarcadero")).toContainText("BART");
+  await noTimes(page);
+  await expect(page.locator(".h-marks button[id^=h-v-]").first()).toBeVisible();
+  await expect(button(page, "Account")).toBeVisible();
+  expect(state.asked).not.toContain("/api/account");
+  expect(errors).toEqual([]);
+});
+
+test("a station lists its lines, and one leads to a vehicle that can be followed", async ({ page }) => {
+  await free(page);
+  await row(page, "Embarcadero").click();
+  await expect(title(page)).toHaveText("Embarcadero");
+  await expect(row(page, "Muni Metro")).toContainText("J · K · L · M · N");
+  await expect(row(page, "BART")).toContainText("Blue · Green · Red · Yellow");
+  await noTimes(page);
+  await row(page, "F Market & Wharves").click();
+  await expect(page.locator(".h-head")).toContainText(/Streetcar · Position \d+(s| min) ago/);
+  await expect(page.locator(".h-identity")).toContainText(/bound\s*Next · /);
+  await noTimes(page);
+  const before = await camera(page);
+  await button(page, "Follow vehicle").click();
+  await expect(button(page, "Stop following")).toBeFocused();
+  await expect(page.locator("#h-watched")).toBeVisible();
+  expect(await camera(page)).not.toBe(before);
+  await button(page, "Stop following").click();
+  await expect(button(page, "Follow vehicle")).toBeFocused();
+  await expect.poll(() => camera(page)).toBe(before);
+  await button(page, "Close").click();
+  await expect(title(page)).toHaveText("Embarcadero");
+  await expect(row(page, "F Market & Wharves")).toBeFocused();
+  await row(page, "BART").click();
+  await expect(page.locator(".h-compare", { hasText: "Antioch" })).toBeVisible();
+  await expect(page.locator(".h-compare", { hasText: "Ocean Beach" })).toHaveCount(0);
+});
+
+test("following holds until the map is dragged, and says when the vehicle is lost", async ({ page }) => {
+  const state = await free(page);
+  await page.getByRole("button", { name: "Search stops or lines" }).click();
+  await page.getByRole("searchbox").fill("judah");
+  await row(page, "N Judah").click();
+  await button(page, "Follow vehicle").click();
+  const box = (await page.locator(".h-map").boundingBox())!;
+  await page.mouse.move(box.x + 60, box.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 140, box.y + 220, { steps: 5 });
+  await page.mouse.up();
+  await button(page, "Follow vehicle").click();
+  await expect(button(page, "Stop following")).toBeVisible();
+  state.change = (all) => all.filter((v) => v.line !== "N");
+  // The page asks again when it is looked at.
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.locator(".h-head")).toContainText("Position");
+  state.change = (all) => all.map((v) => v.line === "N" ? { ...v, time: v.time - 420 } : v);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.locator(".h-say")).toContainText("Following pauses until this vehicle reports again.");
+  await expect(page.locator(".h-head")).toContainText(/Last position \d+ min ago/);
+  await expect(page.locator("#h-watched")).toHaveCount(0);
+  state.change = (all) => all;
+  await button(page, "Retry").click();
+  await expect(page.locator(".h-say")).toHaveCount(0);
+});
+
+test("a stop shows both ways and where its buses are, and keeps its place through the offer", async ({ page }) => {
+  const state = await free(page);
+  await row(page, "Haight St & Pierce St").click();
+  await expect(page.locator(".h-head")).toContainText("Muni · 7 Haight");
+  await expect(page.locator(".h-compare", { hasText: "Ocean Beach" })).toContainText("Westbound");
+  await expect(page.locator(".h-marks button[id^=h-v-]").first()).toBeVisible();
+  await noTimes(page);
+  await page.locator(".h-compare", { hasText: "Ocean Beach" }).click();
+  await expect(page.locator(".h-next")).toContainText("Ocean Beach");
+  await noTimes(page);
+  await expect(button(page, "See live departures")).toBeVisible();
+  // They subscribed, and the page is a new one.
+  state.pass = true;
+  await page.reload();
+  await expect(title(page)).toHaveText("Haight St & Pierce St");
+  await expect(page.locator(".h-next")).toContainText(/Ocean Beach\s*Westbound\s*\d+ min/);
+  await expect(button(page, "See live departures")).toHaveCount(0);
+});
+
+test("the offer opens over the stop", async ({ page }) => {
+  await free(page);
+  await row(page, "Haight St & Pierce St").click();
+  await button(page, "See live departures").click();
+  await expect(page.locator("dialog[open]")).toBeVisible();
+  await expect(title(page)).toHaveText("Haight St & Pierce St");
+});
+
+test("location is asked for when it is needed, and there is always another way", async ({ page, context }) => {
+  await free(page);
+  await row(page, "Use my location").click();
+  await expect(title(page)).toHaveText("Find nearby stops");
+  await button(page, "Choose a stop instead").click();
+  await expect(title(page)).toHaveText("Location is off");
+  await row(page, "Choose a point on the map").click();
+  await expect(page.locator("#h-start")).toBeVisible();
+  await button(page, "Use this point").click();
+  await expect(page.locator(".h-part")).toHaveText("Near you");
+  await expect(page.locator(".h-me")).toBeVisible();
+  await noTimes(page);
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation(HERE);
+  await page.reload();
+  await expect(row(page, "Haight St & Pierce St")).toBeVisible();
+  await expect(page.locator(".h-part")).toHaveText("Near you");
+});
+
+test("allowing it lists the stops around, and a refusal says so", async ({ page, context }) => {
+  await free(page);
+  await row(page, "Use my location").click();
+  await button(page, "Allow while using").click();
+  await expect(title(page)).toHaveText("Location is off");
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 37.3, longitude: -121.9 });
+  await row(page, "Try location again").click();
+  await expect(title(page)).toHaveText("You’re outside San Francisco");
+  await context.setGeolocation(HERE);
+  await expect(page.locator(".h-part")).toHaveText("Near you");
+  await expect(title(page)).toContainText("Explore San Francisco");
+});
+
+test("search finds lines and stops, and says when there are none", async ({ page }) => {
+  await free(page);
+  await page.getByRole("button", { name: "Search stops or lines" }).click();
+  const query = page.getByRole("searchbox");
+  await expect(query).toBeFocused();
+  await query.fill("zzzz");
+  await expect(page.locator(".h-say")).toContainText("No matching stops");
+  await button(page, "Clear search").click();
+  await expect(query).toBeFocused();
+  await expect(query).toHaveValue("");
+  await query.fill("haight pierce");
+  await expect(page.locator("[data-found]").first()).toContainText("7 · Ocean Beach / Transit Center");
+  await noTimes(page);
+  await query.press("Enter");
+  await expect(title(page)).toHaveText("Haight St & Pierce St");
+  await page.goBack();
+  await expect(query).toHaveValue("haight pierce");
+});
+
+test("a subscription that ends leaves the free map at the same stop", async ({ page }) => {
+  const state = await free(page, { pass: true, open: false });
+  await page.getByRole("button", { name: "Search stops or lines" }).click();
+  await page.getByRole("searchbox").fill("haight pierce");
+  await page.locator("[data-found]").first().click();
+  await expect(page.locator(".h-compare", { hasText: "Ocean Beach" })).toContainText("min");
+  await page.unroute("**/api/public/sf-vehicles?buses=1");
+  await page.route("**/api/public/sf-vehicles?buses=1", (r) => r.fulfill({ json: { vehicles } }));
+  state.pass = false;
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(button(page, "See live departures")).toBeVisible();
+  await expect(title(page)).toHaveText("Haight St & Pierce St");
+  await noTimes(page);
+});
+
+test("a subscriber can look at the free map", async ({ page }) => {
+  await free(page, { url: "/?home=free", pass: true });
+  await expect(title(page)).toContainText("Explore San Francisco");
+  await noTimes(page);
+});
+
+for (const [name, width, height] of [["phone", 390, 844], ["narrow", 320, 690], ["desktop", 1440, 900], ["upright", 820, 1180]] as const) for (const text of [100, 200]) {
+  test(`fits and can be pressed: ${name}, text at ${text}%`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await free(page);
+    await page.evaluate((t) => { document.documentElement.style.fontSize = `${t}%`; }, text);
+    const check = async () => {
+      expect(await page.evaluate(() => [document.documentElement, ...document.querySelectorAll(".h-sheet, .h-panel, .h-panel *, .h-foot *")]
+        .filter((e) => e instanceof HTMLElement && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline").map((e) => `${e.className} ${e.scrollWidth}>${e.clientWidth}`))).toEqual([]);
+      const bad = await page.locator("#app button:visible").evaluateAll((all) => all.filter((b) => {
+        b.scrollIntoView({ block: "center" });
+        const r = b.getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return r.width < 43.9 || r.height < 43.9 || !top || !b.contains(top);
+      }).map((b) => b.id));
+      expect(bad).toEqual([]);
+    };
+    await check();
+    await row(page, "Embarcadero").click();
+    await check();
+    await row(page, "F Market & Wharves").click();
+    await button(page, "Follow vehicle").click();
+    await check();
+    await page.getByRole("button", { name: "Search stops or lines" }).click();
+    await check();
+  });
+}

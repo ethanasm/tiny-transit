@@ -36,10 +36,13 @@ export function allStops(rail: Network, buses: readonly BusRoute[]): Stop[] {
   return stops.filter((s) => s.x >= 0 && s.x <= SF.width && s.y >= 0 && s.y <= SF_SOUTH);
 }
 
+/** Lines with stations. Map units: 30 is about five minutes' walk. */
+const STATION = new Set(["J", "K", "L", "M", "N", "T", "Yellow", "Blue", "Green", "Red", "Caltrain"]);
+
 export class Finder {
   private readonly entries: { stop: Stop; words: string[]; lines: Set<string> }[];
 
-  constructor(stops: readonly Stop[], names: ReadonlyMap<string, string> = new Map()) {
+  constructor(stops: readonly Stop[], private readonly names: ReadonlyMap<string, string> = new Map()) {
     this.entries = stops.map((stop) => ({
       stop, words: fold(stop.name).split(" "),
       lines: new Set(stop.lines.flatMap((l) => [l, names.get(l) ?? l]).map(fold)),
@@ -62,6 +65,37 @@ export class Finder {
       if (out.some((s) => s.name === stop.name && far(s) < SAME)) continue;
       const platforms = this.entries.filter((e) => e.stop.name === stop.name && far(e.stop) <= PLATFORMS);
       out.push({ ...stop, lines: [...new Set([stop, ...platforms.map((e) => e.stop)].flatMap((s) => s.lines))] });
+      if (out.length === limit) break;
+    }
+    return out;
+  }
+
+  /** The lines that the words name, as "n", "judah" or "38r". */
+  lines(query: string, limit = 3): string[] {
+    const words = fold(query).split(" ").filter(Boolean);
+    if (!words.length) return [];
+    return [...this.names].flatMap(([line, name]) => {
+      const own = [fold(line), ...fold(name).split(" ")];
+      if (own[0] === words.join("")) return [{ line, rank: 0 }];
+      // Night buses, and buses in place of trains, share the trains' names.
+      return !/(OWL|BUS)$/.test(line) && words.every((w) => own.some((o) => w.length > 2 && o.startsWith(w))) ? [{ line, rank: 1 }] : [];
+    }).sort((a, b) => a.rank - b.rank).slice(0, limit).map((l) => l.line);
+  }
+
+  /** The one with just this name, with the lines of all its platforms. */
+  named(name: string): Stop | undefined {
+    return this.find(name, undefined, 1).find((s) => s.name === name);
+  }
+
+  /** The nearest stops that each add a line to those before. A station comes before the bus stops around it. */
+  around(at: Point, limit = 4, reach = 130): Stop[] {
+    const far = (s: Stop) => Math.hypot(s.x - at.x, s.y - at.y) - (s.lines.some((l) => STATION.has(l)) ? 30 : 0), out: Stop[] = [], lines = new Set<string>();
+    for (const { stop } of this.entries.filter((e) => far(e.stop) <= reach).sort((a, b) => far(a.stop) - far(b.stop))) {
+      if (stop.lines.every((l) => lines.has(l)) || out.some((s) => s.name === stop.name)) continue;
+      const platforms = this.entries.filter((e) => e.stop.name === stop.name && Math.hypot(e.stop.x - stop.x, e.stop.y - stop.y) <= PLATFORMS);
+      const all = { ...stop, lines: [...new Set(platforms.flatMap((e) => e.stop.lines))] };
+      for (const l of all.lines) lines.add(l);
+      out.push(all);
       if (out.length === limit) break;
     }
     return out;

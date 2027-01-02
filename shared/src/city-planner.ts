@@ -105,6 +105,7 @@ export type { CancelledBuses } from "./city-bus-times";
 export { setCancelled, type Timetable, setTimetable } from "./city-timetable";
 export { journeys, prepare } from "./city-journeys";
 export { timetabled } from "./stop-timetable";
+export { calling, type Calling } from "./stop-lines";
 export { locate, placeAt, search } from "./city-places";
 export { board } from "./city-lines";
 export { followers } from "./city-followers";

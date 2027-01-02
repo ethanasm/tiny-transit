@@ -128,7 +128,7 @@ test("the map's markers open what they stand for", async ({ page }) => {
   await expect(ocean(page)).toBeVisible();
   await page.goBack();
   await page.locator(".h-marks button[id^=h-v-]").first().click();
-  await expect(page.getByRole("dialog")).toContainText(/Position (updated|estimated)/);
+  await expect(page.locator(".h-head")).toContainText(/Position \d+(s| min) ago/);
 });
 
 test("dragging the map leaves its buttons working, and ends with the press", async ({ page }) => {
@@ -251,6 +251,8 @@ test("search finds a stop by name or line, away from the rider too", async ({ pa
   await expect(title(page)).toContainText("Ferry");
   await expect(page.locator(".h-compare").first()).toBeVisible();
   await page.goBack();
+  await expect(query).toHaveValue("ferry");
+  await page.goBack();
   await expect(page.getByRole("button", { name: "Search stops or lines" })).toBeFocused();
 });
 
@@ -279,7 +281,7 @@ test("asks for the rider's place only when they say so", async ({ page }) => {
   await expect(page.locator(".h-row")).toHaveCount(0);
   await page.getByRole("button", { name: "Search stops or lines" }).click();
   await page.getByRole("searchbox").fill("haight pierce");
-  await page.getByRole("dialog").getByRole("button", { name: /Haight St & Pierce St/ }).first().click();
+  await page.locator("[data-found]", { hasText: "Haight St & Pierce St" }).first().click();
   await expect(ocean(page)).toBeVisible();
 });
 

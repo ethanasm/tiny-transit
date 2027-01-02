@@ -77,8 +77,8 @@ interface State {
 
 async function start(): Promise<void> {
   const app = document.getElementById("app")!;
-  // The new home is unfinished, so only someone who asks for it gets it. It hands over to this page without a subscription.
-  if (params.get("home") === "new" && !["fixture", "from", "to"].some((key) => params.has(key))) {
+  // The new home is unfinished, so only someone who asks for it gets it. It hands over to this page where the server allows it nothing.
+  if (["new", "free"].includes(params.get("home") ?? "") && !["fixture", "from", "to"].some((key) => params.has(key))) {
     return (await import("./home/home")).start(app, outcome);
   }
   // What the map is, read in one go so its parts belong together: from the server, or from the
