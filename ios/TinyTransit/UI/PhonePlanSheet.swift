@@ -468,7 +468,7 @@ struct PhonePlanSheet: View {
   // MARK: - One of them
 
   @ViewBuilder private func trip(_ open: PhonePlanning.Open) -> some View {
-    let old = planning.isOld(open, now: now), stale = old && open.trip.live, trip = old ? open.trip.aged : open.trip
+    let old = planning.isOld(open, now: now), stale = old && (ask.time == nil || open.trip.live), trip = old ? open.trip.aged : open.trip
     if open.gone {
       warning(ask.time.map { "This trip no longer fits “\($0.said)”, or can’t be made. Go back and choose another." } ?? "This trip can’t be made any more. Go back for the others.")
     } else if stale, !checking {
