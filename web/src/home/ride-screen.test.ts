@@ -135,6 +135,45 @@ it("keeps the last known change while the reports are lost, and never says that 
   expect(tab.ride.screens.change.html({ is: "change", of: "own", next: false })).toContain("Using saved times");
 });
 
+describe("without reports, a change that was on offer", () => {
+  const row = (html: string) => ["h-own", "h-change"].filter((id) => html.includes(`id="${id}"`));
+  it("goes once the rider is aboard the connection that it was for", () => {
+    const tab = browser(kept({ step: 1, on: true })).open({ vehicles: late(480) });
+    tab.ride.follow();
+    tab.known.fresh = () => false;
+    tab.ride.follow();
+    for (const [step, on, rows] of [[1, true, ["h-change"]], [2, false, ["h-change"]], [3, true, []]] as const) {
+      while (tab.ride.active!.step < step || tab.ride.active!.on !== on) {
+        tab.show();
+        vi.advanceTimersByTime(3000);
+        tab.press("h-onward");
+      }
+      expect(row(tab.show())).toEqual(rows);
+    }
+    expect(tab.ride.screens.change.html({ is: "change", of: "connection", next: true })).not.toContain("h-use");
+  });
+  it("goes once the rider has done with their own bus", () => {
+    const now = bus.startAt! + 40, tab = browser(kept({ step: 1 })).open({ now, vehicles: feed.map((v) => ({ ...v, time: now })) });
+    tab.ride.follow();
+    expect(row(tab.show())).toContain("h-own");
+    tab.known.fresh = () => false;
+    tab.ride.follow();
+    expect(row(tab.show())).toContain("h-own");
+    vi.advanceTimersByTime(3000);
+    tab.press("h-onward");
+    expect(row(tab.show())).not.toContain("h-own");
+  });
+  it("goes once it is taken", () => {
+    const tab = browser(kept({ step: 1, on: true })).open({ vehicles: late(480) });
+    tab.ride.follow();
+    tab.known.fresh = () => false;
+    tab.ride.follow();
+    tab.ride.screens.change.html({ is: "change", of: "connection", next: true });
+    tab.press("h-use");
+    expect(row(tab.show())).toEqual([]);
+  });
+});
+
 it("ends again what a busy tab puts back after it was stopped", () => {
   const b = browser(kept()), one = b.open(), two = b.open();
   one.show();
