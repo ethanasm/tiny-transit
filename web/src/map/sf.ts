@@ -31,7 +31,7 @@ export interface RailRoute {
   directions?: number[];
 }
 export interface Label extends Pt { name: string }
-export interface Stop extends Label { lines: string[]; major?: boolean }
+export interface Stop extends Label { lines: string[]; major?: boolean; /** For a line whose trains stop here only one way, which. */ oneWay?: Record<string, number> }
 export interface Network { routes: RailRoute[]; stops: Stop[]; labels: Label[] }
 export interface BusRoute {
   line: string;

@@ -5,7 +5,7 @@ import packed from "../data/city-timetable.json";
 import { problems } from "../../tools/city/journey-check";
 import { packTimes, stopsKey } from "./city-bus-times";
 import { sailings } from "./city-journeys";
-import { type BusRoute, journeys, locate, type Place, prepare, setBuses, setCancelled, setTimetable, type Timetable, type Trip, trips, type Vehicle, working as feeds } from "./city-planner";
+import { type BusRoute, journeys, locate, type Leg, type Place, prepare, setBuses, setCancelled, setTimetable, type Timetable, type Trip, trips, type Vehicle, working as feeds } from "./city-planner";
 import { doors } from "./city-doors";
 import { runs } from "./city-lines";
 import { scheduledTrips } from "./city-timetable";
@@ -97,8 +97,11 @@ describe("trips with buses on a recorded morning", () => {
         for (const trip of trips(a, b, vehicles, now)) {
           const [one, two, more] = rides(trip);
           if (!two || more) continue;
-          const on = runs.filter(r => r.line === one!.line).find(r => r.calls.findIndex(c => c.name === one!.from) < r.calls.findIndex(c => c.name === one!.to))!;
-          const off = runs.filter(r => r.line === two.line).find(r => r.calls.findIndex(c => c.name === two.from) < r.calls.findIndex(c => c.name === two.to))!;
+          const taken = (ride: Leg) => runs.find(r => {
+            const start = r.calls.findIndex(c => c.name === ride.from);
+            return r.line === ride.line && start >= 0 && start < r.calls.findIndex(c => c.name === ride.to);
+          })!;
+          const on = taken(one!), off = taken(two);
           const before = on.calls.slice(0, on.calls.findIndex(c => c.name === one!.to)).map(c => ({ name: c.name, walk: access(c, false, doors(on, c))?.minutes ?? Infinity }));
           const after = off.calls.slice(off.calls.findIndex(c => c.name === two.from) + 1).map(c => ({ name: c.name, walk: egress(c, true, doors(off, c))?.minutes ?? Infinity }));
           for (const [list, name, end] of [[before, one!.from, "on"], [after, two.to, "off"]] as const) {

@@ -503,7 +503,12 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       go({ is: "both", stop }, "h-find");
     };
     query.oninput = list;
-    query.onkeydown = (e) => { if (e.key === "Enter" && query.value.trim()) pick(found[0]); };
+    query.onkeydown = (e) => {
+      if (e.key !== "Enter" || !query.value.trim()) return;
+      // Closing gives the focus back to the button that opened this, which the same key would press again.
+      e.preventDefault();
+      pick(found[0]);
+    };
     (results as HTMLElement).onclick = (e) => {
       const at = (e.target as Element).closest<HTMLElement>("[data-found]");
       if (at) pick(found[Number(at.dataset.found)]);

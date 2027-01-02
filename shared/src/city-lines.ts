@@ -97,6 +97,9 @@ for (const route of rail.routes) {
     const stops = new Map<string, Call>();
     for (const stop of rail.stops) {
       if (!stop.lines.includes(line) || stop.name === "Bayshore") continue;
+      // Trains the other way have their own stop at the next corner, and go past this one.
+      const way = (stop as { oneWay?: Record<string, number> }).oneWay?.[line];
+      if (way !== undefined && way !== direction) continue;
       const at = project(run, stop);
       if (!at || at.error > 5 || at.error >= (stops.get(stop.name)?.error ?? Infinity)) continue;
       stops.set(stop.name, { ...at, name: stop.name, detail: mode, x: stop.x, y: stop.y });

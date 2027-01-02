@@ -261,6 +261,7 @@ test("search finds a stop by name or line, away from the rider too", async ({ pa
   await query.press("Enter");
   await expect(title(page)).toContainText("Ferry");
   await expect(page.locator(".h-compare").first()).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.goBack();
   await expect(page.getByRole("button", { name: "Search stops or lines" })).toBeFocused();
 });
