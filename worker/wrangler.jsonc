@@ -14,10 +14,10 @@
   "routes": [{ "pattern": "tiny-transit.ethanasm.me", "custom_domain": true }],
   "assets": {
     // The page's build output (workstream B). /api/* reaches the worker. So do the page, its service
-    // worker and the front page for later, for src/front-door.ts. Everything else is a file.
+    // worker and the front page for later, for src/front-door.ts, and a shared ride's page. Everything else is a file.
     "directory": "../web/dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*", "/", "/sw.js", "/open", "/open.html"],
+    "run_worker_first": ["/api/*", "/", "/sw.js", "/open", "/open.html", "/r", "/r.html"],
     // The page lives at / and keeps its state in the query, so any other address is a 404.
     "not_found_handling": "404-page"
   },

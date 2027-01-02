@@ -69,22 +69,49 @@ export const callAt = (calls: readonly Call[], name: string, index?: number | nu
  * Whether the ride is over, and if not, when the vehicle is expected now. A vehicle that says where it is on the
  * trip is believed. Otherwise it goes by the predictions: a stop that is still listed hasn't been made, even when its time has passed: in recorded feeds, one link in 40 ended too soon when that was
  * enough. Muni's list is four minutes old at most while anyone is watching, and then the stop is gone from it.
+ * `arrived`: it is over because the vehicle came, and not for want of any word of it.
  * `due`: it should be there by now, but the predictions are too old to say so.
  */
-export function progress(ride: Ride, { calls, known, along, unnamed }: Pick<Sighting, "calls" | "known" | "along" | "unnamed">, now: number): { over: boolean; due: boolean; arrives: number } {
+export function progress(ride: Ride, { calls, known, along, unnamed }: Pick<Sighting, "calls" | "known" | "along" | "unnamed">, now: number): { over: boolean; arrived: boolean; due: boolean; arrives: number } {
   const call = calls && callAt(calls, ride.stop, ride.stopIndex);
   if (along) {
     const here = (s: Stop) => s.name === ride.stop && (ride.stopIndex === null || s.index === ride.stopIndex);
     // First those behind it: two platforms of one name in a row are one stop.
     const made = along.made.some(here);
-    if (made || along.left.some(here)) return { over: made, due: false, arrives: call?.at ?? ride.arrives };
+    if (made || along.left.some(here)) return { over: made, arrived: made, due: false, arrives: call?.at ?? ride.arrives };
   }
-  if (call) return { over: false, due: now >= call.at + SURELY_THERE, arrives: call.at };
+  if (call) return { over: false, arrived: false, due: now >= call.at + SURELY_THERE, arrives: call.at };
   const next = calls?.[0];
   // The stop is gone, and the next is past it. One that is skipped is gone while stops before it are still to come.
   const past = next ? (ride.stopIndex !== null && next.index !== undefined ? next.index > ride.stopIndex : next.at >= ride.arrives - SLACK) : calls !== null;
   const due = now >= ride.arrives + SURELY_THERE;
   // A vehicle that has dropped its trip can take it up again, in recorded feeds up to 40 minutes later, and meanwhile Muni also takes stops
   // off the list that it hasn't made. So nothing says that it came, until it is on a trip again or the link's time is up.
-  return { over: !unnamed && (past || (due && known)), due, arrives: ride.arrives };
+  return { over: !unnamed && (past || (due && known)), arrived: !unnamed && past, due, arrives: ride.arrives };
+}
+
+/** BART's stations in the city from north to south, by their names on the map. Every train makes them all. */
+const BART = ["Embarcadero", "Montgomery", "Powell", "Civic Center", "16th Street / Mission", "24th Street / Mission", "Glen Park", "Balboa Park"];
+
+/**
+ * How far the vehicle has come, as a share of the way in stops from the first one that its trip makes in the city.
+ * That one is the same for every rider of the trip, so it doesn't say where this one got on. Null when it isn't known.
+ */
+export function headway(ride: Pick<Ride, "vehicle" | "stop" | "stopIndex">, { calls, along }: Pick<Sighting, "calls" | "along">): { from: string; done: number } | null {
+  let names: string[], next: number, to: number;
+  if (ride.vehicle.startsWith("bart:")) {
+    const first = calls?.[0];
+    if (!first) return null;
+    const south = BART.indexOf(calls.at(-1)!.name) > BART.indexOf(first.name) || (calls.length === 1 && first.name === BART.at(-1));
+    names = south ? BART : BART.toReversed();
+    [next, to] = [names.indexOf(first.name), names.indexOf(ride.stop)];
+  } else {
+    if (!along) return null;
+    const stops = [...along.made, ...along.left];
+    names = stops.map((s) => s.name);
+    next = along.made.length;
+    to = stops.findIndex((s, i) => i >= next && s.name === ride.stop && (ride.stopIndex === null || s.index === ride.stopIndex));
+  }
+  // On its way to `next`, so halfway there from the one before.
+  return to > 0 && next >= 0 && next <= to ? { from: names[0]!, done: Math.max(0, next - 0.5) / to } : null;
 }

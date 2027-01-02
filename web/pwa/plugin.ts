@@ -17,6 +17,8 @@ const NOT_FOR_RIDERS = ["_headers", ".well-known/apple-app-site-association", "r
 const isDemo = (path: string) => path.startsWith("demo/") || path.startsWith("front/") || ["front.css", "help.css"].includes(path);
 /** Parts of the new home and its trip search, which nobody gets without asking for it. Goes once everyone has that home. */
 const isUnreleased = (name: string) => /^assets\/(home|city-timetable|hanken-grotesk-wide|trip-worker)-/.test(name);
+/** The page that a shared ride's link opens. It is for people without the app, and needs the network anyway. */
+const isRide = (name: string) => name === "r.html" || /^assets\/(ride-page|(day|dusk)(-tall)?)-/.test(name);
 const isShellPublicFile = (path: string) =>
   !isDemo(path) && !NOT_FOR_RIDERS.includes(path) && !path.endsWith(".html") &&
   !isCity(path) && (!isLidar(path) || SHELL_MAP_FILES.includes(path.slice("lidar/".length)));
@@ -64,7 +66,7 @@ export interface ServiceWorkerInputs {
 
 /** The service worker source for one build. Pure, so it can be tested without a build. */
 export function serviceWorkerSource({ bundle, publicFiles, template, versions }: ServiceWorkerInputs): string {
-  const built = bundle.filter(([name]) => !name.endsWith(".map") && name !== "sw.js" && !isUnreleased(name));
+  const built = bundle.filter(([name]) => !name.endsWith(".map") && name !== "sw.js" && !isUnreleased(name) && !isRide(name));
   const shellPublic = publicFiles.filter(([path]) => isShellPublicFile(path));
   // The page is cached as "/": Cloudflare redirects /index.html to /, and a browser refuses a
   // redirected response for a navigation.
