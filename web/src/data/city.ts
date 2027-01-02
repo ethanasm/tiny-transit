@@ -1,5 +1,5 @@
 // The city planner carries every street and rail stop in San Francisco, so it loads on first use.
-export type CityPlanner = typeof import("@tms/shared/city-planner");
+export type CityPlanner = typeof import("./planner");
 
 /** Goes through the steps of some work while the page has nothing else to do, a few milliseconds at a time. */
 export function whileIdle(steps: Iterator<unknown>): void {
@@ -18,7 +18,7 @@ let loading: Promise<CityPlanner> | undefined;
 
 /** Rejects when it can't be fetched; the next call tries again. */
 export function cityPlanner(): Promise<CityPlanner> {
-  loading ??= import("@tms/shared/city-planner").then((planner) => {
+  loading ??= import("./planner").then((planner) => {
     whileIdle(planner.prepare());
     return planner;
   }).catch((error: unknown) => {

@@ -7,7 +7,7 @@ import { esc, icon } from "./html";
 import { TRANSFER_ID, choice, itinerary, kindOf, legDetails, ridesOf, sets, signOf, transferDetails, transferOf } from "./itinerary";
 import { NOTHING, type Scene } from "./map";
 import { journeyOf } from "./routes";
-import { type Act, more, primary, segments } from "./pieces";
+import { type Act, field, more, primary, segments } from "./pieces";
 import type { Named, Screen, View } from "./screens";
 import { timedChoice, timedItinerary } from "./timed";
 import { type Row, clockAndHalf } from "./times";
@@ -44,6 +44,8 @@ export interface Host {
   stale(): { muni: boolean; bart: boolean } | undefined;
   /** The trips and stops that the agencies have called off. */
   off(): CalledOff[];
+  /** Whether the feed of the vehicles works. */
+  answers(): boolean;
   me(): Place | undefined;
   /** Why there is no place for the rider, or undefined while it may still come. */
   lost(): string | undefined;
@@ -63,13 +65,19 @@ export interface Host {
   /** The words under a title, and the button for the agencies' notices. */
   status(): string;
   notices(): string;
+  /** The rider can pick a time to leave by or to be there by, and which routes. Without it the page offers now and the next half hour. */
+  timed: boolean;
   hooks: Hooks;
 }
 
 /** Milliseconds after which a search that hasn't begun has failed. */
 const SLOW = 20_000;
+/** Seconds for which a ride goes on without a word of its vehicle, as on today's map. */
+const GRACE = 330;
 /** Seconds after which an answer is too old to show. */
 const OLD = 90;
+/** The later time to offer: the next half hour that is a quarter of an hour away or more. */
+export const laterFrom = (now: number) => Math.ceil((now + 900) / 1800) * 1800;
 const SIDES = ["from", "to"] as const;
 type Side = typeof SIDES[number];
 const other = (side: Side): Side => side === "from" ? "to" : "from";
@@ -104,7 +112,9 @@ export function planning(page: Host) {
   let found: { id: string; from: Place; to: Place; trips: Trip[]; at: number; missing: Timed["missing"] } | undefined;
   let failed: string | undefined;
   /** The open trip, as it was last found, and when that was. */
-  let open: { id: string; key: string; trip: Trip; at: number; gone: boolean } | undefined;
+  let open: { id: string; key: string; trip: Trip; at: number; gone: boolean; /** Which way the vehicle that it stays with went. */ direction?: number | null } | undefined;
+  /** A ride on one vehicle: since when a working feed hasn't had that, and the trip that it was already too late for as it opened. */
+  let missing: number | undefined, late: string | undefined;
   /** The page is asking for the feed after a while away. */
   let checking = false;
   /** The time that was chosen, on its way to the view that it is for. */
@@ -163,6 +173,10 @@ export function planning(page: Host) {
       if (page.lost()) checking = false;
       return;
     }
+    if (v.is === "trip" && v.on) {
+      ridden(v, v.on, now, vehicles);
+      return page.update();
+    }
     // The timetable of another day is no different a few seconds later.
     if (when && when.at > now + FAR * 2 && !checking && failed !== id && found?.id === id && same(found.from, asked.from) && same(found.to, asked.to) && now - found.at < OLD / 2) return;
     try {
@@ -187,6 +201,27 @@ export function planning(page: Host) {
       else if (was && !failed) was.gone = true;
     }
     page.update();
+  }
+
+  /** The ride goes on from where its vehicle is now, or ends once that can't be taken. */
+  function ridden(v: View<"trip">, on: string, now: number, vehicles: readonly Vehicle[]) {
+    checking = false;
+    const id = idOf(v.ask), vehicle = vehicles.find((f) => f.id === on), was = openTrip(v);
+    if (was?.gone) return;
+    const { trip, next, direction } = vehicle ? city.ride(vehicle, v.ask.to as Place, now, was?.direction) : { trip: null, next: null, direction: null };
+    if (trip) {
+      missing = late = undefined;
+      open = { id, key: keyOf(v.rides), trip, at: now, gone: false, direction };
+      return;
+    }
+    // Without the feed there is no telling, however long it takes.
+    if (!page.answers()) return;
+    if (!was) late = id;
+    else {
+      // One bad report is not the end of the ride.
+      missing ??= now;
+      was.gone = next !== null || now - missing >= GRACE;
+    }
   }
 
   // ---------- where from and to ----------
@@ -261,6 +296,7 @@ export function planning(page: Host) {
 
   function end(side: Side): string {
     const id = `h-p-${side}`, name = side === "from" ? "From" : "To";
+    if (!page.timed) return field(id, name, "Stop, place or address");
     return `<div class="h-end-of"><i></i><input type="text" id="${id}" aria-label="${name}" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="${name}: stop, place or address"></div>`;
   }
   const offers = (side: Side) => `<div class="h-offers" id="h-p-${side}-offers" role="group" aria-label="${side === "from" ? "Places to start" : "Places to go"}">${(editing === side ? offered : []).map((place, i) => `<button ${act(`h-p-${side}-${i}`, () => choose(side, place))}>${icon(place === "here" ? "locate" : "find", 18)}<span>${esc(nameOf(place))}${place === "here" ? "" : `<small>${esc(place.detail)}</small>`}</span></button>`).join("")}</div>`;
@@ -278,11 +314,24 @@ export function planning(page: Host) {
     })} aria-label="Trip time, ${esc(words)}${at ? `, ${esc(day)}, San Francisco time` : ""}">${icon("clock", 21)}<span>${esc(words)}${at ? `<small>${esc(day)} · San Francisco time</small>` : ""}</span>${icon("chevron", 16)}</button>`;
   }
   const filter = (kind: Ask["kind"]) => `<label class="h-kind">${icon("layers", 18)}<select id="h-p-kind" aria-label="Routes">${KINDS.map(([id, name]) => `<option value="${id}"${id === (kind ?? "all") ? " selected" : ""}>${name}</option>`).join("")}</select></label>`;
+  /** Where from and to, and now or the next half hour. */
+  function plainForm(ask: Partial<Ask>): string {
+    const after = setOff(ask), now = page.now(), later = after ?? laterFrom(now);
+    const leave = (at?: number) => () => {
+      if (at) ask.after = at;
+      else delete ask.after;
+      page.remember();
+      page.update();
+    };
+    return `${header("Plan a trip", after ? `Leave after ${clockAndHalf(after)}` : `Leave now · ${clockAndHalf(now)}`)}
+      ${end("from")}${offers("from")}<button class="h-swap" ${act("h-p-swap", swap)}>${icon("change", 20)}Reverse</button>${end("to")}${offers("to")}
+      ${segments(act, "When to leave", [{ id: "h-p-now", text: "Now", on: !after, press: leave() }, { id: "h-p-later", text: clockAndHalf(later), on: !!after, press: leave(later) }])}`;
+  }
   function form(): string {
     const ask = draft(), { hooks } = page;
-    return `${header("Plan a trip", "")}
+    return `${page.timed ? `${header("Plan a trip", "")}
       <div class="h-ends"><div>${end("from")}${end("to")}</div>${turner(swap, "h-p-swap")}</div>${offers("from")}${offers("to")}
-      <div class="h-set">${control(ask)}${filter(ask.kind)}</div>
+      <div class="h-set">${control(ask)}${filter(ask.kind)}</div>` : plainForm(ask)}
       <p class="h-hint" role="status">${esc(hint)}</p>
       ${primary(act, "h-p-find", "Find trips", find, "east")}
       ${hooks.saved ? more(act, "h-p-saved", "Saved commutes", "save", () => hooks.saved!("h-p-saved")) : ""}`;
@@ -348,10 +397,12 @@ export function planning(page: Host) {
   }
   function choices(ask: Ask): string {
     const id = idOf(ask), trips = when(ask) ? answer(id) : undefined, { save } = page.hooks;
-    const head = `${header(nameOf(ask.to), `From ${fromName(ask.from)}`)}<div class="h-set h-asked">${control(ask)}${turner(() => {
+    const turn = () => {
       page.go({ is: "trips", ask: { ...ask, from: ask.to, to: ask.from } }, "h-p-turn");
       void refresh();
-    }, "h-p-turn")}</div><div class="h-set h-meta">${trips?.length ? ask.when && !trips.some((t) => t.live) ? "<span>Scheduled · Door to door</span>" : page.status() : "<span>Trip options</span>"}${filter(ask.kind)}</div>`;
+    };
+    const after = setOff(ask), head = !page.timed ? header(nameOf(ask.to), `${after ? `After ${clockAndHalf(after)}` : "Leave now"} · From ${fromName(ask.from)}`, trips?.length ? page.status() : "")
+      : `${header(nameOf(ask.to), `From ${fromName(ask.from)}`)}<div class="h-set h-asked">${control(ask)}${turner(turn, "h-p-turn")}</div><div class="h-set h-meta">${trips?.length ? ask.when && !trips.some((t) => t.live) ? "<span>Scheduled · Door to door</span>" : page.status() : "<span>Trip options</span>"}${filter(ask.kind)}</div>`;
     if (!trips?.length) return head + without(ask, trips);
     const unknown = ask.when ? gaps() : "";
     return `${head}${unknown ? info("Some trips may be missing", `There is no ${unknown} timetable for this time yet.`) : ""}<div class="h-ways">${trips.map((trip) => {
@@ -361,35 +412,41 @@ export function planning(page: Host) {
         page.go({ is: "trip", ask, rides, ...(starts && { starts }) }, own);
       })}>${ask.when ? timedChoice(trip, ask.when) : choice(trip)}</button>`;
     }).join("")}</div>
-      ${save ? more(act, "h-p-save", "Save commute", "save", () => save(ask, undefined, "h-p-save"), ask.when ? "The chosen time isn’t saved" : "") : ""}${page.notices()}`;
+      ${page.timed ? "" : more(act, "h-p-turn", "Reverse trip", "change", turn)}${save ? more(act, "h-p-save", "Save commute", "save", () => save(ask, undefined, "h-p-save"), ask.when ? "The chosen time isn’t saved" : "") : ""}${page.notices()}`;
   }
   /** An answer for a deadline that has passed says nothing any more. */
   const when = ({ when }: Ask) => !when || when.at >= page.now();
   function one(v: PlanView & { is: "trip" }): string {
     const shown = openTrip(v), { start, save } = page.hooks, { when } = v.ask;
+    const others = (from = v.ask.from) => more(act, "h-p-others", "See other trips", "route", () => {
+      page.go({ is: "trips", ask: { ...v.ask, from } }, "h-p-others");
+      void refresh();
+    });
+    if (!shown && v.on) return header(nameOf(v.ask.to), `From ${fromName(v.ask.from)}`) + (late === idOf(v.ask) ? `<p class="h-none">That vehicle can no longer take you there.</p>${others()}` : `<p class="h-none" role="status">${page.answers() ? "Finding trips…" : "Live departures are unavailable right now."}</p>`);
     if (!shown) {
       const gone = answer(idOf(v.ask))?.length;
       return header(nameOf(v.ask.to), `From ${fromName(v.ask.from)}`) + (gone
         ? `<p class="h-none">This trip can’t be made ${when ? "by then any more" : "right now"}.</p>${more(act, "h-p-others", "See other trips", "route", () => page.go({ is: "trips", ask: v.ask }, "h-p-others"))}`
         : without(v.ask, answer(idOf(v.ask))));
     }
-    const now = page.now(), { gone } = shown, old = now - shown.at > OLD, trip = old ? aged(shown.trip) : shown.trip, rides = ridesOf(trip), change = transferOf(trip), asked = ends(v.ask);
+    const now = page.now(), { gone } = shown, old = now - shown.at > OLD, trip = old ? aged(shown.trip) : shown.trip, rides = ridesOf(trip), change = transferOf(trip), [first] = rides;
+    const from = v.on && first ? { name: first.from, detail: "Station", ...first.path[0]! } : v.ask.from, asked = ends({ ...v.ask, from });
     // A timetable says the same for longer.
-    const stale = old && trip.live;
+    const stale = old && (trip.live || !!v.on);
     rides.forEach((leg, i) => act(`h-p-leg-${i}`, () => { const { title, body } = legDetails(leg); page.pop(title, body); }));
     if (change) act(TRANSFER_ID, () => { const { title, body } = transferDetails(change); page.pop(title, body); });
     const what = change ? "1 transfer" : rides.length ? "No transfers" : "On foot";
     const head = when ? header("Trip details", `${trip.live ? "" : "Scheduled · "}${said(when)} · ${dayName(dayOf(when.at), now)}`, trip.live && (!old || checking) ? page.status() : "")
-      : header(nameOf(v.ask.to), `${what} · From ${fromName(v.ask.from)}`, rides.length && (!old || checking) ? page.status() : "");
+      : header(nameOf(v.ask.to), `${what} · From ${fromName(from)}`, rides.length && (!old || checking) ? page.status() : "");
     // One that is a while away, or that no vehicle is on yet, has to be looked at again when it is time to go.
     const ready = !when || (sets(trip) < now + SOON && rides.length > 0 && rides.every((l) => l.mode === "bus" ? l === rides[1] || l.vehicleId : l.vehicleId));
     const begin = !start || !asked || gone || stale ? "" : ready && !old ? primary(act, "h-p-start", "Start trip", () => start(trip, asked, "h-p-start"), "east")
       : when ? primary(act, "h-p-check", "Check before starting", () => check(trip, v.ask)) : "";
     return `${head}
-      ${stale && !checking && !gone ? `<p class="h-gone" role="status">These times may be out of date. ${esc((here(v.ask) && !page.me() && page.lost()) || "The trip search is offline.")}</p>` : ""}
-      ${gone ? `<p class="h-gone" role="status">${when ? `This trip no longer fits “${said(when)}”, or can’t be made. Go back and choose another.` : "This trip can’t be made any more. Go back for the others."}</p>` : ""}${when ? timedItinerary(trip, when, nameOf(v.ask.from), nameOf(v.ask.to)) : itinerary(trip, now)}
+      ${stale && !checking && !gone ? `<p class="h-gone" role="status">These times may be out of date. ${esc(v.on ? page.answers() ? "This vehicle isn’t reporting." : "Live departures are unavailable right now." : (here(v.ask) && !page.me() && page.lost()) || "The trip search is offline.")}</p>` : ""}
+      ${gone ? `<p class="h-gone" role="status">${when ? `This trip no longer fits “${said(when)}”, or can’t be made. Go back and choose another.` : `This trip can’t be made any more.${v.on ? "" : " Go back for the others."}`}</p>` : ""}${when ? timedItinerary(trip, when, nameOf(v.ask.from), nameOf(v.ask.to)) : itinerary(trip, now)}
       ${begin}
-      ${save ? more(act, "h-p-save", "Save commute", "save", () => save(v.ask, trip, "h-p-save"), when ? "The chosen time isn’t saved" : "") : ""}${rides.length ? page.notices() : ""}`;
+      ${v.on ? others(from) : save ? more(act, "h-p-save", "Save commute", "save", () => save(v.ask, trip, "h-p-save"), when ? "The chosen time isn’t saved" : "") : ""}${rides.length ? page.notices() : ""}`;
   }
   /** Nothing follows a trip until the rider starts it. */
   function check(trip: Trip, ask: Ask) {
@@ -409,7 +466,7 @@ export function planning(page: Host) {
     if (!trip || v.is !== "trip") return plain;
     const journey = journeyOf(trip, ridesOf(trip)[0], page.network), start = trip.legs[0]!.path[0];
     // The rider's own dot is there otherwise.
-    if (start && v.ask.from !== "here") journey.places.unshift({ name: nameOf(v.ask.from), x: start.x, y: start.y });
+    if (start && v.ask.from !== "here") journey.places.unshift({ name: v.is === "trip" && v.on ? trip.legs[0]!.from : nameOf(v.ask.from), x: start.x, y: start.y });
     return { ...plain, journey };
   }
   const screen = <V extends PlanView>(): Screen<V> => ({ html: render, scene: picture, kept: (v) => structuredClone(v) });
@@ -439,6 +496,15 @@ export function planning(page: Host) {
       if (trip) open = { id: idOf(ask), key: tripKey({ rides: routeOf(trip) }), trip, at: page.now(), gone: false };
       page.go(trip ? { is: "trip", ask, rides: routeOf(trip) } : { is: "trips", ask }, origin);
       void refresh();
+    },
+    /** Opens the ride on a vehicle from its next stop to a later one. */
+    ride(on: string, to: Named, origin: string) {
+      const vehicle = page.vehicles().find((f) => f.id === on), { trip = null, direction = null } = vehicle ? city.ride(vehicle, to, page.now()) : {};
+      if (!trip) return;
+      missing = late = undefined;
+      const [leg] = trip.legs, place = ({ name, x, y }: Named): Place => ({ name, detail: "Station", x, y }), ask: Ask = { from: place({ ...leg!.path[0]!, name: leg!.from }), to: place(to) }, rides = routeOf(trip);
+      open = { id: idOf(ask), key: keyOf(rides), trip, at: page.now(), gone: false, direction };
+      page.go({ is: "trip", ask, rides, on }, origin);
     },
     /** After the page has the markup: what a field holds isn't part of that. */
     filled() {

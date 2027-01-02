@@ -28,7 +28,8 @@ export interface Views extends RideViews, ShareViews {
   /** A station's lines, on the free map. */
   station: { stop: Named };
   /** Without an `id` it is the line's nearest one, once there is one. `loose` is after the map was dragged off it. */
-  vehicle: { id: string; line: string; follow?: boolean; loose?: boolean };
+  /** `opened` is the one that was opened first, before going along the line to others, and with `all` the whole line is listed. */
+  vehicle: { id: string; line: string; follow?: boolean; loose?: boolean; opened?: string; all?: boolean };
   search: { query: string };
   /** Asking for the rider's place, why it isn't known, and choosing a point instead. */
   permit: object;
@@ -38,8 +39,8 @@ export interface Views extends RideViews, ShareViews {
   plan: { ask: Partial<TripAsk> };
   /** The ways to go. */
   trips: { ask: TripAsk };
-  /** One of them, by its rides. At a time that the rider chose, also by when it starts, in Unix seconds. */
-  trip: { ask: TripAsk; rides: Route; starts?: number };
+  /** One of them, by its rides. At a time that the rider chose, also by when it starts, in Unix seconds. With `on` it is the ride on that vehicle and no other. */
+  trip: { ask: TripAsk; rides: Route; starts?: number; on?: string };
   /** The time that a trip is for, until it is applied to the view before. */
   when: { choice: Choice };
   /** The saved commutes. */
@@ -107,6 +108,10 @@ export interface Page {
   openStop(stop: Named, origin: string): void;
   /** Plans a trip, to this place if there is one. */
   plan(origin: string, to?: Place): void;
+  /** Plans the ride on a vehicle from its next stop to a later one. */
+  ride(vehicle: string, to: Named, origin: string): void;
+  /** Shows a stop close up on the map. */
+  find(at: Point): void;
   /** The title, with the button that leaves. `under` is html. With `closes` that is always a cross. */
   head(title: string, under: string, closes?: boolean): string;
   /** The way to the service notices, in a page of choices. */

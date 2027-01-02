@@ -297,6 +297,11 @@ export class RailLayer {
     this.highlight = { line, color, direction, path, stops };
   }
 
+  /** A picked line that there is something to draw of. */
+  get lit(): boolean {
+    return !!this.highlight && !!(this.highlight.path ?? this.lines.get(this.highlight.line));
+  }
+
   setBuses(data: BusNetwork) {
     const path = new TrackPath();
     const poles = new Map<string, Stop>();
