@@ -112,7 +112,7 @@ export function planning(page: Host) {
   let found: { id: string; from: Place; to: Place; trips: Trip[]; at: number; missing: Timed["missing"] } | undefined;
   let failed: string | undefined;
   /** The open trip, as it was last found, and when that was. */
-  let open: { id: string; key: string; trip: Trip; at: number; gone: boolean; /** Which way the vehicle that it stays with went. */ direction?: number | null } | undefined;
+  let open: { id: string; key: string; trip: Trip; at: number; gone: boolean; /** The one vehicle that it stays with, and which way that went. */ on?: string; direction?: number | null } | undefined;
   /** A ride on one vehicle: since when a working feed hasn't had that, and the trip that it was already too late for as it opened. */
   let missing: number | undefined, late: string | undefined;
   /** The page is asking for the feed after a while away. */
@@ -136,7 +136,7 @@ export function planning(page: Host) {
   const answer = (id: string) => found?.id === id && page.now() - found.at < OLD ? found.trips : undefined;
   const keyOf = (legs: Route) => city.routeKey({ legs: legs as Leg[] });
   const tripKey = (v: { rides: Route; starts?: number }) => `${keyOf(v.rides)}${v.starts ?? ""}`;
-  const openTrip = (v: PlanView) => v.is === "trip" && open?.id === idOf(v.ask) && open.key === tripKey(v) ? open : undefined;
+  const openTrip = (v: PlanView) => v.is === "trip" && open?.id === idOf(v.ask) && open.key === tripKey(v) && open.on === v.on ? open : undefined;
   /** The one that a view is of. At a chosen time its route can be there more than once. */
   function matching(trips: Trip[] | undefined, { rides, starts }: { rides: Route; starts?: number }): Trip | undefined {
     const key = keyOf(rides), all = trips?.filter((t) => city.routeKey(t) === key) ?? [];
@@ -211,11 +211,14 @@ export function planning(page: Host) {
     const { trip, next, direction } = vehicle ? city.ride(vehicle, v.ask.to as Place, now, was?.direction) : { trip: null, next: null, direction: null };
     if (trip) {
       missing = late = undefined;
-      open = { id, key: keyOf(v.rides), trip, at: now, gone: false, direction };
+      open = { id, key: keyOf(v.rides), trip, at: now, gone: false, on, direction };
       return;
     }
     // Without the feed there is no telling, however long it takes.
-    if (!page.answers()) return;
+    if (!page.answers()) {
+      missing = undefined;
+      return;
+    }
     if (!was) late = id;
     else {
       // One bad report is not the end of the ride.
@@ -339,7 +342,7 @@ export function planning(page: Host) {
 
   // ---------- when ----------
   const draftTime = () => (view() as PlanView & { is: "when" }).choice;
-  function change(next: Partial<Choice>) {
+  function chooseTime(next: Partial<Choice>) {
     Object.assign(draftTime(), next);
     page.remember();
     page.update();
@@ -354,10 +357,10 @@ export function planning(page: Host) {
     const now = page.now(), wrong = problem(choice, now), { hour, minute, half } = clock.of(choice.minute);
     const pick = (id: string, label: string, options: [number, string][], value: number) =>
       `<select id="h-w-${id}" aria-label="${label}">${options.map(([v, name]) => `<option value="${v}"${v === value ? " selected" : ""}>${name}</option>`).join("")}</select>`;
-    const step = (id: string, label: string, days: number) => `<button class="h-turn" ${act(id, () => change({ day: addDays(real(choice.day) ? choice.day : dayOf(now), days) }))} aria-label="${label}">${icon(days < 0 ? "back" : "chevron", 20)}</button>`;
+    const step = (id: string, label: string, days: number) => `<button class="h-turn" ${act(id, () => chooseTime({ day: addDays(real(choice.day) ? choice.day : dayOf(now), days) }))} aria-label="${label}">${icon(days < 0 ? "back" : "chevron", 20)}</button>`;
     const about = { now: `Start from your door at ${clockAndHalf(now)}, San Francisco time. Walking time is included.`, leave: "Leave your starting point by this time. The walk to your first stop is included.", arrive: "Reach your destination by this time, including the final walk." };
     return `<header class="h-head"><div class="h-title"><h1 tabindex="-1">Trip time</h1></div><button class="h-cancel" ${act("h-w-cancel", page.back)}>Cancel</button></header>
-      ${segments(act, "When to travel", (["now", "leave", "arrive"] as const).map((mode) => ({ id: `h-w-${mode}`, text: MODES[mode], on: choice.mode === mode, press: () => change({ mode }) })))}
+      ${segments(act, "When to travel", (["now", "leave", "arrive"] as const).map((mode) => ({ id: `h-w-${mode}`, text: MODES[mode], on: choice.mode === mode, press: () => chooseTime({ mode }) })))}
       ${choice.mode === "now" ? "" : `<div class="h-day">${step("h-w-before", "Previous day", -1)}<label><span>${esc(dayName(choice.day, now))}</span><input type="date" id="h-w-day" aria-label="Travel date" min="${dayOf(now)}" max="9999-12-31"></label>${step("h-w-next", "Next day", 1)}</div>
       <div class="h-clock">${pick("hour", "Hour", clock.hours(), hour)}<b aria-hidden="true">:</b>${pick("minute", "Minute", clock.minutes(), minute)}${half === undefined ? "" : pick("half", "AM or PM", [[0, "AM"], [1, "PM"]], half)}</div>
       <p class="h-zone">San Francisco time</p>`}
@@ -371,6 +374,7 @@ export function planning(page: Host) {
     return `<header class="h-head"><div class="h-title"><h1 tabindex="-1">${esc(title)}</h1>${sub && `<p class="h-by">${esc(sub)}</p>`}${status}</div>
       <button class="h-round" ${act("h-back", page.back)} aria-label="${back ? "Back" : "Close"}">${icon(back ? "back" : "close")}</button></header>`;
   }
+  const change = (ask: Ask) => more(act, "h-p-edit", "Change the trip", "find", () => page.go({ is: "plan", ask: structuredClone(ask) }, "h-p-edit"));
   /** The lists of some agencies end before the chosen day, or start after it. */
   const gaps = () => andAll((found?.missing ?? []).map((m) => AGENCIES[m]));
   const info = (title: string, text: string) => `<div class="h-told">${icon("info", 20)}<div><b>${esc(title)}</b><p>${esc(text)}</p></div></div>`;
@@ -382,7 +386,7 @@ export function planning(page: Host) {
       void refresh();
     });
     const missing = here(ask) && !page.me() && page.lost(), { when } = ask, now = page.now();
-    const edit = more(act, "h-p-edit", "Change the trip", "find", () => page.go({ is: "plan", ask: structuredClone(ask) }, "h-p-edit"));
+    const edit = change(ask);
     const another = primary(act, "h-p-retime", "Change time", () => page.go({ is: "when", choice: choiceOf(when, now) }, "h-p-retime"));
     if (missing) return `<p class="h-none">${esc(missing)}</p>${edit}`;
     if (when && when.at < now) return info("Choose a different time", `${said(when)} has passed.`) + another + edit;
@@ -412,7 +416,7 @@ export function planning(page: Host) {
         page.go({ is: "trip", ask, rides, ...(starts && { starts }) }, own);
       })}>${ask.when ? timedChoice(trip, ask.when) : choice(trip)}</button>`;
     }).join("")}</div>
-      ${page.timed ? "" : more(act, "h-p-turn", "Reverse trip", "change", turn)}${save ? more(act, "h-p-save", "Save commute", "save", () => save(ask, undefined, "h-p-save"), ask.when ? "The chosen time isn’t saved" : "") : ""}${page.notices()}`;
+      ${page.timed ? "" : more(act, "h-p-turn", "Reverse trip", "change", turn)}${change(ask)}${save ? more(act, "h-p-save", "Save commute", "save", () => save(ask, undefined, "h-p-save"), ask.when ? "The chosen time isn’t saved" : "") : ""}${page.notices()}`;
   }
   /** An answer for a deadline that has passed says nothing any more. */
   const when = ({ when }: Ask) => !when || when.at >= page.now();
@@ -503,7 +507,7 @@ export function planning(page: Host) {
       if (!trip) return;
       missing = late = undefined;
       const [leg] = trip.legs, place = ({ name, x, y }: Named): Place => ({ name, detail: "Station", x, y }), ask: Ask = { from: place({ ...leg!.path[0]!, name: leg!.from }), to: place(to) }, rides = routeOf(trip);
-      open = { id: idOf(ask), key: keyOf(rides), trip, at: page.now(), gone: false, direction };
+      open = { id: idOf(ask), key: keyOf(rides), trip, at: page.now(), gone: false, on, direction };
       page.go({ is: "trip", ask, rides, on }, origin);
     },
     /** After the page has the markup: what a field holds isn't part of that. */
@@ -575,7 +579,7 @@ export function planning(page: Host) {
     },
     typing(input: HTMLInputElement | HTMLSelectElement) {
       const v = view(), number = (id: string) => { const from = document.getElementById(`h-w-${id}`) as HTMLSelectElement | null; return from ? Number(from.value) : undefined; };
-      if (v.is === "when") return change(input.id === "h-w-day" ? { day: input.value } : { minute: clock.at(number("hour")!, number("minute")!, number("half")) });
+      if (v.is === "when") return chooseTime(input.id === "h-w-day" ? { day: input.value } : { minute: clock.at(number("hour")!, number("minute")!, number("half")) });
       if (input.id === "h-p-kind" && (v.is === "plan" || v.is === "trips")) {
         const { kind: _, ...rest } = v.ask;
         v.ask = { ...rest, ...(input.value !== "all" && { kind: input.value }) } as Ask;
