@@ -271,7 +271,7 @@ struct AllSFView: View {
       }
       .sheet(isPresented: $showNotices) { PhoneNotices(summary: summary(flow.isHome ? homeStops.flatMap(\.rows) : stopRows)) }
       .sheet(isPresented: $searching, onDismiss: searchDone) { phoneSearch }
-      .sheet(item: Binding(get: { commutesOver ? nil : commutesPage }, set: { commutesPage = $0 }), onDismiss: commutesDone) { phoneCommutes($0) }
+      .sheet(item: commutesSheet, onDismiss: commutesDone) { phoneCommutes($0) }
   }
 
   // Apart from what follows the map: the compiler gives up on one expression for all of it.
@@ -589,7 +589,7 @@ struct AllSFView: View {
       CityActiveTrip(journey: journey, lines: lines, now: store.serverNow, tracking: tracking, part: part,
                      toggleTracking: toggleTracking, close: close)
     default:
-      if part != .footer { CityOptionsSheet(journey: journey, lines: lines, now: store.serverNow, part: part, close: close, save: phone ? saveCommute : nil) }
+      if part != .footer { CityOptionsSheet(journey: journey, lines: lines, now: store.serverNow, part: part, close: close, save: commuteSaver) }
     }
   }
 
@@ -1007,6 +1007,15 @@ struct AllSFView: View {
       journey.wanted = SearchPlace(to)
       journey.picker = .from
     }
+  }
+
+  // Typed by themselves, as the compiler gives up on them inside a view.
+  private var commuteSaver: (() -> Void)? {
+    guard phone else { return nil }
+    return { saveCommute() }
+  }
+  private var commutesSheet: Binding<PhoneCommutesPage?> {
+    Binding(get: { commutesOver ? nil : commutesPage }, set: { commutesPage = $0 })
   }
 
   private func saveCommute() {
