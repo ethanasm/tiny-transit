@@ -58,7 +58,7 @@ struct AllSFView: View {
     let key: LineRequest
     let details: CityPlanner.Followers?
     let next: [CityPlanner.NextStop]
-    /// The same for the closest vehicle each way.
+    /// The same for the others on the line.
     let beside: [String: [CityPlanner.NextStop]]
   }
   private var lineRequest: LineRequest? {
@@ -87,7 +87,7 @@ struct AllSFView: View {
     let details = try? await journey.planner.followers(of: lead, rail: rail, bus: bus,
                                                        vehicles: hiddenAgencies.visible(vehicles), now: now)
     var beside: [String: [CityPlanner.NextStop]] = [:]
-    for id in [details?.ahead.first, details?.ids.first].compactMap(\.self) {
+    for id in (details?.ahead ?? []) + (details?.ids ?? []) {
       guard let other = vehicles.first(where: { $0.key == id }) else { continue }
       beside[id] = try? await journey.planner.nextStops(of: other, bus: bus, now: now)
     }

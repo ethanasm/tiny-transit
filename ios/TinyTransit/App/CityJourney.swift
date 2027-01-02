@@ -346,7 +346,7 @@ final class CityJourney {
     let leaves = !departures || looking != nil ? [] : (try? await planner.nearby(here, vehicles: vehicles, now: now, hidden: hidden)) ?? []
     guard !Task.isCancelled, hidden == hiddenAgencies, looking == look.place else { return }
     nearby = next ?? []
-    nearbyLeaves = leaves.flatMap(\.lines).compactMap(PhoneRow.Leave.init)
+    nearbyLeaves = leaves.flatMap { stop in stop.lines.compactMap { PhoneRow.Leave($0, at: stop) } }
     nearbyDepartures = departures
     nearbyFrom = from
     nearbyPlanned = planned

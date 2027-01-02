@@ -10,7 +10,7 @@ struct LineAlong: Sendable, Equatable {
     let stop: String?
     /// "8 min behind", from when each of the two comes to a stop that both still have ahead.
     var gap: String? = nil
-    /// The place in `stops` of the one that it is listed after.
+    /// The place in `stops` of the one that it is listed after. -1 is before them all.
     var after: Int? = nil
     /// "To Ocean Beach", or the way that it heads when it says no more.
     var toward: String { title.lowercased().hasSuffix("bound") || title.hasPrefix("Heading") ? title : "To " + title }
