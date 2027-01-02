@@ -230,7 +230,8 @@ final class CityVehicles: UIView {
 
   /// Redraw while vehicles glide, and until every marker has settled.
   private func animate() {
-    guard animation == nil else { return }
+    // Hidden it is never drawn, so its markers would never settle.
+    guard animation == nil, !isHidden else { return }
     animation = Task { [weak self] in
       while !Task.isCancelled, let self, window != nil {
         setNeedsDisplay()
@@ -248,7 +249,12 @@ final class CityVehicles: UIView {
     guard isHidden == shown else { return }
     isHidden = !shown
     pulses.layer.isHidden = !shown
-    if shown { setNeedsDisplay() } else {
+    if shown {
+      setNeedsDisplay()
+      if finish > CACurrentMediaTime() { animate() }
+    } else {
+      animation?.cancel()
+      animation = nil
       hits.removeAll()
       clearPulses()
     }

@@ -1,9 +1,9 @@
 // What the agencies say about service: notices, trips that won't run, elevators. The answer is PublicService in
 // worker/src/public-data.ts. All of it is public, so the free map can use it too.
 import { type BusTimes, stopsKey, unpackTimes } from "@tms/shared/city-bus-times";
-import type { Point } from "@tms/shared/city-planner";
+import type { Leg, Point } from "@tms/shared/city-planner";
 import type { BusRoute, Network } from "../map/sf";
-import { busCalls } from "./routes";
+import { busCalls, wayBetween } from "./routes";
 import { HERE, feedOf } from "./times";
 
 export interface Notice {
@@ -90,6 +90,41 @@ export function changesAt(service: Service | undefined, stop: Named, network: Ne
     if (code && station === code) out.push({ id: `bart:${line}:${sign}:${time}`, agency: "BART", line, direction, at: time, skips: false, ...(sign && { toward: sign }), ...told(trains!.time) });
   }
   return out.map((c) => ({ ...c, stop: stop.name })).filter((c) => c.at > now - PAST && c.at < now + AHEAD).sort((a, b) => a.at - b.at);
+}
+
+/** Seconds between a train's time in BART's two feeds, one of which has whole minutes. The worker's APART. */
+const SAME_TRAIN = 90;
+/** Seconds between two times of one trip that are both from Muni's timetable. */
+const SAME_TRIP = 60;
+/** What an agency says of one ride: that it won't run, or by a recent and whole answer nothing of the kind. */
+export type Said = "off" | "runs" | undefined;
+/**
+ * Muni says which trips it has called off but not which vehicle each was for. So this can tell of a ride that is from
+ * the timetable, by its time, and not of one on a bus that is on the map, which runs whatever else doesn't.
+ */
+export function saidOf(service: Service | undefined, { line, from, to, path, destination, startAt, vehicleId, scheduled }: Leg, network: Network, buses: readonly BusRoute[], now: number): Said {
+  const feed = feedOf(line), { trips, trains } = service ?? {}, at = path[0];
+  if (!service || !at || startAt === undefined) return;
+  let off: boolean | undefined, all: boolean | undefined;
+  if (feed === "bart" && vehicleId) {
+    const way = wayBetween(network, { line, path });
+    off = changesAt(service, { name: from, x: at.x, y: at.y }, network, buses, now).some((c) => c.line === line && Math.abs(c.at - startAt) <= SAME_TRAIN &&
+      (c.direction === null ? c.toward === destination : c.direction === way));
+    all = trains?.known;
+  } else if (feed === "muni" && scheduled && !vehicleId) {
+    const own = trips?.cancelled?.filter((c) => c.line === line) ?? [], stops = buses.find((b) => b.line === line)?.stops;
+    off = own.some((c) => {
+      // Where it was to call and when tell it from the other way's, whose stops can have the same names across the street.
+      const calls = c.due && stops ? (unpackTimes(stopsKey(stops), c.due) ?? []).map(({ index, at }) => ({ ...stops[index]!, at })) : Object.entries(c.stops ?? {}).map(([name, at]) => ({ name, at, x: NaN, y: NaN }));
+      const own = (call: (typeof calls)[number], name: string, p: Point) => {
+        const far = (s: Point) => Math.hypot(s.x - p.x, s.y - p.y), gap = far(call);
+        return call.name === name && !stops?.some((s) => s.name === name && far(s) < gap);
+      };
+      return calls.some((a) => Math.abs(a.at - startAt) <= SAME_TRIP && own(a, from, at) && calls.some((b) => b.at > a.at && own(b, to, path.at(-1)!)));
+    });
+    all = trips?.known && !own.some((c) => !c.stops && !c.due);
+  }
+  return off ? "off" : all && now - service.generatedAt < LASTS ? "runs" : undefined;
 }
 
 // ---------- elevators ----------

@@ -1,7 +1,7 @@
 // "Watch My Train": one link to the ride that the trip is on, to make, copy, look at and end. The trip's screens
 // (ride-screen.ts) say which ride that is, and when it is over.
-import { type Ride, type RideProblem, type Shared, endOver, endRide, endRides, look, rideAddress, shareRide, sharedRides, sharingIsOn } from "../data/ride-link";
-import { RIDES_KEY, whenAway } from "../ui/account-key";
+import { type Ride, type RideProblem, type Shared, endLeg, endOver, endRides, look, rideAddress, shareRide, sharedRides, sharingIsOn } from "../data/ride-link";
+import { RIDES_KEY } from "../ui/account-key";
 import type { KeyValue } from "../ui/places";
 import { esc, icon } from "./html";
 import type { RideScreen } from "./ride-screen";
@@ -21,6 +21,8 @@ const PROBLEMS: Record<RideProblem, string> = {
   "too many": "You have ten open links. End one, or wait until its ride is over.",
   unavailable: "Sharing isn’t available right now.",
   unsure: "We couldn’t create the link. Check your connection, then try again.",
+  "no room": "This browser has no room to keep a link, so you couldn’t revoke it later.",
+  revoked: "The link was revoked in another tab.",
 };
 
 export interface ShareHost {
@@ -40,15 +42,7 @@ export interface ShareHost {
 /** Gives a button its id, and what pressing it does. */
 type Act = (id: string, press: () => void) => string;
 
-/** Links that the browser had no room to keep, for as long as the page is open. */
-function inMemory(): KeyValue {
-  const values = new Map<string, string>();
-  return { getItem: (k) => values.get(k) ?? null, setItem: (k, v) => void values.set(k, v) };
-}
-
 export class RideShare {
-  private readonly loose = inMemory();
-  private readonly stores: (KeyValue | null)[];
   private busy: "making" | "ending" | undefined;
   /** What the last press came to, which is read out. */
   private said = "";
@@ -57,7 +51,6 @@ export class RideShare {
   private telling = false;
 
   constructor(private readonly host: ShareHost) {
-    this.stores = [host.store, this.loose];
     // What is left of rides that ended while no page was open.
     this.endAll((r) => r.leg !== host.leg());
   }
@@ -65,11 +58,11 @@ export class RideShare {
   /** The open link to the trip's current ride, also while there is no word of its vehicle. */
   private link(): Shared | undefined {
     const { leg, now } = this.host, id = leg();
-    return this.stores.flatMap((s) => sharedRides(s, now())).filter((s) => s.leg === id).at(-1);
+    return sharedRides(this.host.store, now()).find((s) => s.leg === id);
   }
 
-  private endAll(which?: (ride: Shared) => boolean): void {
-    for (const s of this.stores) void endRides(s, this.host.now(), which);
+  private endAll(which: (ride: Partial<Shared>) => boolean): void {
+    void endRides(this.host.store, this.host.now(), which);
   }
 
   opened(): void {
@@ -80,7 +73,7 @@ export class RideShare {
   async check(): Promise<void> {
     const shared = this.link();
     if (!shared || (await look(shared.link, { state: "waiting" })).state !== "ended") return;
-    for (const s of this.stores) await endRides(s, this.host.now(), (r) => r.key === shared.key);
+    await endRides(this.host.store, this.host.now(), (r) => r.key === shared.key);
     this.host.update();
   }
 
@@ -96,13 +89,15 @@ export class RideShare {
   async retry(): Promise<void> {
     if (this.telling) return;
     this.telling = true;
-    await Promise.all(this.stores.map((s) => endOver(s, this.host.now())));
+    await endOver(this.host.store, this.host.now());
     this.telling = false;
   }
 
-  /** The rider has signed out. What the browser kept is ended by then (`forgetPlaces`). */
-  away(): void {
-    void endRides(this.loose, 0);
+  /** Another tab has made the link or ended it, so what was said of it here no longer holds. */
+  changed(): void {
+    if (this.busy) return;
+    this.said = "";
+    this.host.update();
   }
 
   private async make(ride: Ride, leg: string) {
@@ -112,9 +107,6 @@ export class RideShare {
     this.said = "";
     update();
     const made = await shareRide(ride, store, now(), leg);
-    if (typeof made !== "string" && !sharedRides(store, now()).some((s) => s.key === made.key)) {
-      this.loose.setItem(RIDES_KEY, JSON.stringify([...JSON.parse(this.loose.getItem(RIDES_KEY) ?? "[]"), made]));
-    }
     // The trip ended while the server was making it.
     if (round !== this.round) return this.endAll((r) => r.leg === leg && leg !== this.host.leg());
     this.busy = undefined;
@@ -124,13 +116,15 @@ export class RideShare {
   }
 
   private async end(shared: Shared) {
-    if (this.busy) return;
-    const round = this.round, { now, update } = this.host;
+    // While this tab still waits to be given the link that another has made, it can be ended already. What the wait
+    // comes to doesn't matter then, and its turn is before this one's, so it makes no link after it.
+    if (this.busy === "ending") return;
+    const round = ++this.round, { store, now, update } = this.host;
     this.busy = "ending";
     this.said = "";
     update();
     // A rider who was told that it isn't revoked can try again, so it isn't marked as over.
-    const done = await endRide(shared.key, this.stores.find((s) => sharedRides(s, now()).some((r) => r.key === shared.key)) ?? null, now());
+    const done = await endLeg(shared.leg, store, now());
     if (round !== this.round) return;
     this.busy = undefined;
     if (done) {
@@ -184,10 +178,12 @@ export function shareScreen(page: Page, ride: RideScreen): Screen<{ is: "share" 
     },
   });
   ride.onLegEnd((leg) => share.over(leg));
-  whenAway(() => share.away());
   const retry = () => {
     if (!document.hidden) void share.retry();
   };
+  addEventListener("storage", ({ key }) => {
+    if (key === RIDES_KEY) share.changed();
+  });
   addEventListener("online", retry);
   document.addEventListener("visibilitychange", retry);
   setInterval(retry, AGAIN * 1000);

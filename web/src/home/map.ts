@@ -234,7 +234,7 @@ export class HomeMap {
   /** Puts the markers and names where there is room for them, the most useful first. */
   place() {
     const { camera: cam, scene, wide } = this, { left, top } = this.root.getBoundingClientRect();
-    const taken: Box[] = [...document.querySelectorAll(".h-controls, .h-scale, .h-nav button")].map((n) => n.getBoundingClientRect())
+    const taken: Box[] = [...document.querySelectorAll(".h-controls, .h-scale, .h-nav button, [data-covers]")].map((n) => n.getBoundingClientRect())
       .filter((r) => r.width).map((r) => [r.left - left, r.top - top, r.right - left, r.bottom - top]);
     const buttons: string[] = [], texts: string[] = [];
     const room = (x: number, y: number, rx: number, ry: number) =>
