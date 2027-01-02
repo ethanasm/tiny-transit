@@ -4,6 +4,7 @@ import type { Arrival, Place, Point } from "@tms/shared/city-planner";
 import { liveFetch, whenClosed } from "../data/access";
 import { type CityPlanner, cityPlanner } from "../data/city";
 import { clock, serverNow } from "../data/clock";
+import { tripSearch } from "../data/trip-search";
 import type { BusNetwork, BusRoute, Fix, Network } from "../map/sf";
 import { CityFleet, POLL_MS } from "../map/sf-fleet";
 import { endsAt } from "../ui/city-board";
@@ -11,6 +12,7 @@ import { creditList, CORNER_CREDIT, CORNER_OSM } from "../ui/credits";
 import { badgeShape } from "../ui/format";
 import { type Outcome, leaveWhenForgotten, offerAccount, openSession } from "../ui/session";
 import type { Spot } from "./camera";
+import { type CommuteView, Commutes } from "./commutes";
 import { Finder, type Stop, allStops } from "./finder";
 import { esc, icon, put } from "./html";
 import { HomeMap, NOTHING, badgeOf, titleOf } from "./map";
@@ -27,7 +29,10 @@ const MOVED = 1;
 
 type Named = Point & { name: string };
 type RowId = Pick<Row, "key" | "line" | "mode" | "sign" | "direction">;
-type View = { is: "home" } | { is: "both"; stop: Named } | { is: "detail"; stop: Named; row: RowId };
+type StopView = { is: "both"; stop: Named } | { is: "detail"; stop: Named; row: RowId };
+type View = { is: "home" } | StopView | CommuteView;
+const atStop = (v: View | undefined): v is StopView => v?.is === "both" || v?.is === "detail";
+const ofCommutes = (v: View): v is CommuteView => v.is === "commutes" || v.is === "commute";
 /** A view as it was left, and what was pressed there, which gets the focus back. */
 interface Step { view: View; spot: Spot; scroll: [number, number]; expanded: boolean; origin: string }
 /** What the browser's history has for each view. `forgotten` is when it was last cleared of a rider's places. */
@@ -130,8 +135,10 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     answered = serverNow();
     planner?.setCancelled(feed.cancelled ?? null);
     cancelled = feed.cancelled;
+    search.setCancelled(feed.cancelled ?? null);
   };
   let cancelled: Feed["cancelled"];
+  const search = tripSearch();
   const ask = async () => {
     service = await live<Service>("/api/public/service");
     clock.sync(service.generatedAt);
@@ -163,17 +170,21 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   let rows: Row[] = [];
   let ways = new Map<string, Way>();
   let me: Place | undefined, listedAt: Place | undefined;
+  /** The same place in the world. */
+  let spot: { lat: number; lon: number } | undefined;
   let whereabouts: "ask" | "finding" | "off" | "outside" | "unknown" | undefined = "finding";
   /** What each thing on the page does, by its id. */
   let presses = new Map<string, () => void>();
 
   const map = new HomeMap(find(".h-map"), network, fleet, () => fixes, serverNow, () => {});
 
+  /** Every vehicle with times, on the map or still to set out. */
+  const known = () => [...fixes, ...(upcoming ?? []).map((t) => ({ ...t, x: 0, y: 0, angle: 0 }))] as Parameters<CityPlanner["nearby"]>[1];
   /** Works out the departures again. They change with the time, the feed and the place. */
   function recalculate() {
     const now = serverNow();
     fresh = new Fresh(fixes, now, answered, stale);
-    const vehicles = [...fixes, ...(upcoming ?? []).map((t) => ({ ...t, x: 0, y: 0, angle: 0 }))] as Parameters<CityPlanner["nearby"]>[1];
+    const vehicles = known();
     // Without recent reports there is no last live bus to go on from, so the timetable has them all.
     const muni = fresh.has("N") ? vehicles : [];
     const leaves = (stop: Named) => (a: Arrival) => !endsAt(a.destination.replace(/ via .*/i, ""), stop.name);
@@ -187,7 +198,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       );
       listedAt = me;
     }
-    if (view.is === "home") return void (rows = []);
+    if (!atStop(view)) return void (rows = []);
     const { stop } = view, { arrivals } = city.board({ name: stop.name, x: stop.x, y: stop.y }, vehicles, now);
     rows = rowsFor(arrivals.filter(leaves(stop)), city.timetabled([stop], muni, now)[0]!.filter(leaves(stop)), fresh, 4);
     ways = new Map((view.is === "detail" ? [view.row, ...rows] : rows).flatMap((r): [string, Way][] => {
@@ -210,7 +221,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
 
   /** The open row, which stays open when nothing more is coming. */
   const openRow = (): Row | undefined => view.is === "detail" ? rows.find((r) => r.key === (view as { row: RowId }).row.key) ?? { ...view.row, times: [] } : undefined;
-  const shownRows = () => view.is === "home" ? stops.flatMap((s) => s.rows) : view.is === "both" ? rows : [openRow()!];
+  const shownRows = () => view.is === "home" ? stops.flatMap((s) => s.rows) : view.is === "both" ? rows : view.is === "detail" ? [openRow()!] : [];
 
   function status(): string {
     const list = shownRows();
@@ -277,12 +288,20 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     return `<p class="h-empty">${fresh.status([]).is === "old" ? "Live departures are unavailable right now. Search for a stop to see its timetable." : "Nothing leaves near here right now."}</p>`;
   }
 
+  /** The way back from a page that isn't a stop's. */
+  function leaveButton(): string {
+    const close = (steps.at(-1)?.view.is ?? "home") === "home";
+    return `<button class="h-round" ${act("h-back", back)} aria-label="${close ? "Close" : "Back"}">${icon(close ? "close" : "back")}</button>`;
+  }
+
   function render() {
     presses = new Map();
     sheet.dataset.view = view.is;
     sheet.toggleAttribute("data-expanded", view.is === "home" && expanded);
     if (view.is === "home") {
-      put(panel, `<header class="h-head"><h1 tabindex="-1"><button class="h-narrow" ${act("h-size", resize)} aria-expanded="${expanded}">Nearby stops</button><span class="h-wide">Nearby stops</span></h1>${status()}</header>${stops.length ? `<div class="h-groups">${stops.map(homeRows).join("")}</div>` : nothing()}`);
+      put(panel, `${commutes.home(checking || waiting)}<header class="h-head"><h1 tabindex="-1"><button class="h-narrow" ${act("h-size", resize)} aria-expanded="${expanded}">Nearby stops</button><span class="h-wide">Nearby stops</span></h1>${status()}</header>${stops.length ? `<div class="h-groups">${stops.map(homeRows).join("")}</div>` : nothing()}`);
+    } else if (ofCommutes(view)) {
+      put(panel, commutes.page(view, leaveButton()));
     } else {
       const { stop } = view, last = steps.at(-1)?.view.is, close = view.is === "both" && (last === "home" || !last);
       const leave = `<button class="h-round" ${act("h-back", back)} aria-label="${close ? "Close stop" : last === "both" ? "Back" : "Back to nearby stops"}">${icon(close ? "close" : "back")}</button>`;
@@ -295,7 +314,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
 
   /** What the map shows with the view that is open. */
   function picture() {
-    if (view.is === "home") {
+    if (!atStop(view)) {
       const [nearest] = stops;
       map.scene = { ...NOTHING, ...(me ? { me: { at: me, label: nearest ? `${nearest.name}, both directions` : "You are here" } } : {}) };
       return;
@@ -315,6 +334,28 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     map.queue();
   }
 
+  // ---------- saved commutes ----------
+  const commutes = new Commutes({
+    city, search, store, now: serverNow, act, locate: watch, retry: () => void poll(), pop, render,
+    feed: () => ({ vehicles: known(), ...(stale && { stale }), down: answered === undefined || serverNow() - answered >= PATIENCE }),
+    here: () => me && spot ? { place: me, spot } : whereabouts ?? "finding",
+    open: go,
+    leave: () => {
+      if (steps.at(-1)?.view.is === "commutes") return back();
+      open({ is: "commutes" });
+      focusOn("");
+      history.replaceState(saved(stepNow("")), "");
+    },
+  });
+  /** What is saved is planned with the buses, and only while it shows. */
+  function plan() {
+    if (view.is === "home" && !waiting && !checking && !document.hidden) void commutes.refresh();
+  }
+  panel.addEventListener("input", (e) => commutes.typed(e.target as HTMLInputElement));
+  panel.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing && (e.target as Element).matches(".h-field input")) commutes.keep();
+  });
+
   // ---------- going from view to view ----------
   const stepNow = (origin: string): Step => ({ view: kept(view), spot: map.camera.spot, scroll: [panel.scrollTop, sheet.scrollTop], expanded, origin });
   const saved = (now: Step): Saved => ({ forgotten, home: { now, steps } });
@@ -328,7 +369,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     history.pushState(saved(stepNow("")), "");
   }
   function open(next: View) {
-    view = next;
+    view = ofCommutes(next) && !commutes.has(next) ? { is: "commutes" } : next;
     panel.textContent = "";
     update(true);
     panel.scrollTop = sheet.scrollTop = 0;
@@ -341,6 +382,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     open(now.view);
     map.reveal();
     [panel.scrollTop, sheet.scrollTop] = now.scroll;
+    plan();
   }
   /** The rider came back after a while with a stop open, so the home shows the whole city again. */
   let startOver = false;
@@ -381,6 +423,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   function pop(title: string, body: string) {
     dialog.innerHTML = `<header><h2 id="h-heading">${esc(title)}</h2><button type="button" class="h-round" data-dismiss aria-label="Close">${icon("close")}</button></header>${body}`;
     dialog.showModal();
+    return dialog;
   }
   dialog.addEventListener("click", (e) => {
     if (e.target === dialog || (e.target as Element).closest("[data-dismiss]")) dialog.close();
@@ -424,12 +467,17 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   }
   function showLayers() {
     pop("Map layers", `<label><input type="checkbox" id="h-rail" ${map.rail ? "checked" : ""}>Rail network</label><label><input type="checkbox" id="h-names" ${map.names ? "checked" : ""}>Place names</label>
-      <button type="button" data-map="in">Zoom in</button><button type="button" data-map="out">Zoom out</button><button type="button" data-map="all">All San Francisco</button>`);
+      <button type="button" data-map="in">Zoom in</button><button type="button" data-map="out">Zoom out</button><button type="button" data-map="all">All San Francisco</button>
+      <button type="button" data-commutes>Saved commutes</button>`);
     dialog.onchange = ({ target }) => {
       const box = target as HTMLInputElement;
       if (box.id === "h-rail") map.rail = box.checked;
       if (box.id === "h-names") map.names = box.checked;
       map.queue();
+    };
+    dialog.querySelector<HTMLElement>("[data-commutes]")!.onclick = () => {
+      dialog.close();
+      if (view.is !== "commutes") commutes.all("h-layers");
     };
     for (const b of dialog.querySelectorAll<HTMLElement>("[data-map]")) b.onclick = () => b.dataset.map === "all" ? whole() : zoom(b.dataset.map === "in" ? 1.5 : 1 / 1.5);
   }
@@ -449,7 +497,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   };
 
   function pressPin() {
-    if (view.is === "home") {
+    if (!atStop(view)) {
       if (stops[0]) go({ is: "both", stop: stops[0] }, "h-pin");
     } else if (view.is === "detail") {
       const last = steps.at(-1)?.view;
@@ -507,22 +555,27 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     watching = navigator.geolocation.watchPosition(({ coords }) => {
       const place = city.locate(coords.latitude, coords.longitude);
       me = place ?? undefined;
+      spot = place ? { lat: coords.latitude, lon: coords.longitude } : undefined;
       if (!place) return found("outside");
       whereabouts = undefined;
       // Every fix moves the dot. The list waits for a few steps.
-      if (!listedAt || Math.hypot(place.x - listedAt.x, place.y - listedAt.y) > MOVED) return update();
+      if (!listedAt || Math.hypot(place.x - listedAt.x, place.y - listedAt.y) > MOVED) {
+        update();
+        return plan();
+      }
       picture();
       map.queue();
     }, ({ code }) => {
       // A fix that is late says nothing about the last one.
       if (code !== 1 && me) return;
-      me = undefined;
+      me = spot = undefined;
       found(code === 1 ? "off" : "unknown");
     }, { enableHighAccuracy: true, timeout: 20_000, maximumAge: 30_000 });
   }
   function found(now: typeof whereabouts) {
     whereabouts = now;
     update();
+    plan();
   }
 
   // ---------- keeping up ----------
@@ -530,12 +583,16 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   const seen = () => {
     fleet.update(fixes, serverNow(), performance.now(), calm.matches);
     update();
+    plan();
   };
   let asks = 0;
   /** Asks now and then again, for as long as the page is looked at. */
   const poll = async () => {
     clearTimeout(polling);
-    const own = ++asks, answer = await look().then(() => seen, () => update);
+    const own = ++asks, answer = await look().then(() => seen, () => () => {
+      update();
+      plan();
+    });
     // One from before the page was hidden says nothing about now.
     if (own !== asks) return;
     checking = false;
@@ -600,6 +657,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   const data = await again(() => getJson<BusNetwork>("sf/bus.json"));
   buses = data.routes;
   fleet.addRoutes(data);
+  search.setBuses(buses as Parameters<typeof search.setBuses>[0]);
+  search.setCancelled(cancelled);
   city.setBuses(buses as Parameters<CityPlanner["setBuses"]>[0]);
   finder = new Finder(allStops(network, buses), new Map(buses.map((b) => [b.line, b.name])));
   listFound();
@@ -612,7 +671,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
 
 /** Only what says which stop or row it is, for the browser's history. */
 function kept(view: View): View {
-  if (view.is === "home") return view;
+  if (!atStop(view)) return view;
   const { name, x, y } = view.stop, stop = { name, x, y };
   if (view.is === "both") return { is: "both", stop };
   const { key, line, mode, sign, direction } = view.row;
