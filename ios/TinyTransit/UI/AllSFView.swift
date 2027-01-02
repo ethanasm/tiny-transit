@@ -115,6 +115,8 @@ struct AllSFView: View {
   /// Asks for the reports again at once.
   @State private var retries = 0
   @State private var finder = PhoneFinder([])
+  /// Every stop on the map by its name, as looking one up in the rail data works all of them out again.
+  @State private var platforms: [String: [CityRail.Stop]] = [:]
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
   @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
   @State private var leftAt: Date?
@@ -269,6 +271,7 @@ struct AllSFView: View {
         guard phone, let rail else { return }
         let names = styles.mapValues { [$0.name] }.merging(bus.routes.map { ($0.line, [$0.name]) }) { $0 + $1 }
         let stops = rail.aligningStops().stops + corners
+        platforms = Dictionary(grouping: stops, by: \.name)
         finder = await Task.detached(priority: .utility) { PhoneFinder(stops, lineNames: names) }.value
       }
       .sheet(isPresented: $showNotices) { PhoneNotices(summary: summary(flow.isHome ? homeStops.flatMap(\.rows) : stopRows)) }
@@ -897,7 +900,9 @@ struct AllSFView: View {
     }
   }
 
-  private func platform(_ stop: PhoneStop) -> CityRail.Stop? { rail?.stop(for: stop.stop.place, corners: corners) }
+  private func platform(_ stop: PhoneStop) -> CityRail.Stop? {
+    platforms[stop.stop.name]?.min { hypot($0.x - stop.stop.x, $0.y - stop.stop.y) < hypot($1.x - stop.stop.x, $1.y - stop.stop.y) }
+  }
 
   private func way(_ key: PhoneRow.Key) -> PhoneWay? {
     guard let stop = flow.stop else { return nil }
@@ -960,7 +965,12 @@ struct AllSFView: View {
   }
 
   private func phoneBack() {
-    guard flow.before != .home, let camera = flow.back() else { return close() }
+    guard flow.before != .home, let camera = flow.back() else {
+      let home = flow.close()
+      close()
+      if let home { restore(home) }
+      return
+    }
     if let stop = flow.stop, stop != state.selected { select(stop) }
     restore(camera)
   }
@@ -971,6 +981,15 @@ struct AllSFView: View {
     camera.resize(mapSize)
     camera.keepCover(phoneLayout.map)
     state.camera = camera
+    phoneCamera = camera
+  }
+
+  /// This home and the map's own selection, which the sheets of a phone on its side and a visit to the other map change.
+  private func followSelection() {
+    guard phoneShown else { return }
+    var whole = state.camera
+    whole.cover(phoneLayout.map)
+    if let camera = flow.follow(state.selected, camera: whole) { restore(camera) }
   }
 
   private func wholeCity() {
@@ -1086,6 +1105,7 @@ struct AllSFView: View {
         pressed(tap)
       },
       looked: { phoneCamera = $0 },
+      appeared: followSelection,
       opened: { stop in
         // From the map or the search. A row or a card's way back has the flow there already.
         guard flow.isHome || stop != flow.stop else { return }
@@ -1155,6 +1175,7 @@ private struct PhoneChanges: ViewModifier {
   let camera: CityCamera?
   let pressed: (PhoneTap) -> Void
   let looked: (CityCamera) -> Void
+  let appeared: () -> Void
   let opened: (CityRail.Stop) -> Void
   let returned: () -> Void
 
@@ -1162,6 +1183,9 @@ private struct PhoneChanges: ViewModifier {
     content
       .onChange(of: tap) { _, tap in
         if on, let tap { pressed(tap) }
+      }
+      .onChange(of: on, initial: true) { _, on in
+        if on { appeared() }
       }
       .onChange(of: selected) { _, stop in
         if on, let stop { opened(stop) }

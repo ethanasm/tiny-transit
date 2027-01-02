@@ -401,6 +401,8 @@ final class CityCanvas: UIView {
       if a.midX != b.midX { return a.midX < b.midX }
       return ($0.accessibilityLabel ?? "") < ($1.accessibilityLabel ?? "")
     }
+    // Closer in, the phone's map has the stations again, and still the rider.
+    if phone != nil, !vehicleSelected { accessibilityElements?.append(contentsOf: phoneMarks.elements(in: self, area: area) { [weak self] in self?.state.phoneTap = $0 }) }
   }
 
   override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
