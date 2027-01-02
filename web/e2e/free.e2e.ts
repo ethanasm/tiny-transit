@@ -1,6 +1,7 @@
 // The free map behind /?home=new, for someone without a subscription, on a recorded weekday morning.
 import { readFileSync } from "node:fs";
 import { type Page, expect, test } from "@playwright/test";
+import { streetRailFrom } from "../src/map/sf";
 
 const recording = JSON.parse(readFileSync(new URL("../public/demo/sf.json", import.meta.url), "utf8")), [frame] = recording.frames;
 const HERE = { latitude: 37.77145, longitude: -122.434 };
@@ -36,6 +37,8 @@ async function free(page: Page, { url = "/?home=new", pass = false, open = true,
 const title = (page: Page) => page.locator(".h-panel h1");
 const row = (page: Page, name: string) => page.locator(".h-choice", { hasText: name }).first();
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+/** How many vehicles the map has drawn. */
+const shown = (page: Page) => page.locator(".h-live").evaluate((e) => Number((e as HTMLElement).dataset.vehicles ?? 0));
 /** Nothing in the list says when anything comes. */
 const noTimes = async (page: Page) => expect(await page.locator(".h-sheet").innerText()).not.toMatch(/\d\s*min\b(?! ago)|\d:\d\d|[Ss]cheduled|No prediction/);
 const camera = (page: Page) => page.locator(".h-marks .h-name").first().evaluate((e) => (e as HTMLElement).style.transform);
@@ -48,10 +51,27 @@ test("opens on the city without asking who or where anyone is", async ({ page })
   await expect(title(page)).toContainText("Explore San Francisco");
   await expect(row(page, "Embarcadero")).toContainText("BART");
   await noTimes(page);
-  await expect(page.locator(".h-marks button[id^=h-v-]").first()).toBeVisible();
+  await expect.poll(() => shown(page)).toBeGreaterThan(0);
   await expect(button(page, "Account")).toBeVisible();
   expect(state.asked).not.toContain("/api/account");
   expect(errors).toEqual([]);
+});
+
+test("vehicles come in at the same zoom as on today's map", async ({ page }) => {
+  await free(page);
+  const live = page.locator(".h-live"), kinds = () => live.evaluate((e) => (e as HTMLElement).dataset.shown!.replace(/ \d+/g, ""));
+  const rail = streetRailFrom(390, 844);
+  await expect.poll(kinds).toBe("bart,metro,train");
+  for (const [scale, shown] of [[rail * 1.02, "bart,cable,f,metro,train"], [2.45, "bart,cable,f,metro,train"], [2.55, "bart,bus,cable,f,metro,train"]] as const) {
+    await page.locator(".h-map").evaluate((e, scale) => {
+      const { left, top } = e.getBoundingClientRect(), map = e as HTMLElement;
+      // 0.006 is what a trackpad's pinch does for each px, and one event does no more than 25.
+      const px = -Math.log(scale / Number(map.dataset.scale)) / 0.006, times = Math.ceil(Math.abs(px) / 20);
+      for (let n = 0; n < times; n++) map.dispatchEvent(new WheelEvent("wheel", { deltaY: px / times, ctrlKey: true, cancelable: true, clientX: left + 200, clientY: top + 250 }));
+    }, scale);
+    await expect.poll(async () => Number(await live.getAttribute("data-scale"))).toBeCloseTo(scale, 1);
+    expect(await kinds()).toBe(shown);
+  }
 });
 
 test("a station lists its lines, and one leads to a vehicle that can be followed", async ({ page }) => {
@@ -69,7 +89,7 @@ test("a station lists its lines, and one leads to a vehicle that can be followed
   const before = await camera(page);
   await button(page, "Follow vehicle").click();
   await expect(button(page, "Stop following")).toBeFocused();
-  await expect(page.locator("#h-watched")).toBeVisible();
+  await expect.poll(() => shown(page)).toBe(1);
   expect(await camera(page)).not.toBe(before);
   await button(page, "Stop following").click();
   await expect(button(page, "Follow vehicle")).toBeFocused();
@@ -103,7 +123,7 @@ test("following holds until the map is dragged, and says when the vehicle is los
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(page.locator(".h-say")).toContainText("Following pauses until this vehicle reports again.");
   await expect(page.locator(".h-head")).toContainText(/Last position \d+ min ago/);
-  await expect(page.locator("#h-watched")).toHaveCount(0);
+  await expect.poll(() => shown(page)).toBe(0);
   state.change = (all) => all;
   await button(page, "Retry").click();
   await expect(page.locator(".h-say")).toHaveCount(0);
@@ -114,7 +134,7 @@ test("a stop shows both ways and where its buses are, and keeps its place throug
   await row(page, "Haight St & Pierce St").click();
   await expect(page.locator(".h-head")).toContainText("Muni · 7 Haight");
   await expect(page.locator(".h-compare", { hasText: "Ocean Beach" })).toContainText("Westbound");
-  await expect(page.locator(".h-marks button[id^=h-v-]").first()).toBeVisible();
+  await expect.poll(() => shown(page)).toBeGreaterThan(0);
   await noTimes(page);
   await page.locator(".h-compare", { hasText: "Ocean Beach" }).click();
   await expect(page.locator(".h-next")).toContainText("Ocean Beach");

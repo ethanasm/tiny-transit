@@ -59,6 +59,11 @@ export interface Fix extends Pt {
 export const VEHICLE_DETAIL = 2.5;
 export const isStreetRail = (mode: Mode | "bus") => mode === "f" || mode === "cable";
 export const FULL_SPRITES = 6;
+
+/** The scale the map opens at, whatever the shape of the screen. */
+const openingScale = (width: number, height: number) => height > width ? Math.max(width / SF.width, height / SF.height) : Math.min(width / 1440, height / 915);
+/** Streetcars and cable cars come in here on a screen of this size, one zoom step in from the opening view and never after buses. */
+export const streetRailFrom = (width: number, height: number) => Math.min(openingScale(width, height) * 1.25, VEHICLE_DETAIL);
 export const BUS_ROUTES = 9;
 
 /** Station names have first choice of space, then Metro stops, then local stops. */
@@ -107,13 +112,8 @@ export class SfCamera {
   get open() { return { width: this.width - this.left, height: this.height - this.bottom }; }
   get middle() { return { x: (this.width + this.left) / 2, y: (this.height - this.bottom) / 2 }; }
 
-  /** The scale the map opens at, whatever the shape of the screen. */
-  private get opening() {
-    return this.height > this.width ? Math.max(this.width / SF.width, this.height / SF.height) :
-      Math.min(this.width / 1440, this.height / 915);
-  }
-  /** Streetcars and cable cars come in here, one zoom step in from the opening view and never after buses. */
-  get streetRail() { return Math.min(this.opening * 1.25, VEHICLE_DETAIL); }
+  private get opening() { return openingScale(this.width, this.height); }
+  get streetRail() { return streetRailFrom(this.width, this.height); }
 
   screen(p: Pt) { return { x: p.x * this.scale + this.ox, y: p.y * this.scale + this.oy }; }
   world(p: Pt) { return { x: (p.x - this.ox) / this.scale, y: (p.y - this.oy) / this.scale }; }

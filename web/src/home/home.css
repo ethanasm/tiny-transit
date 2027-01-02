@@ -228,10 +228,6 @@
   background: #eef2f5; color: var(--ink); font: inherit; font-size: 1.04rem; appearance: none;
 }
 .h-field input::placeholder { color: var(--sub); opacity: 1; }
-#h-watched::before {
-  content: ""; grid-area: 1 / 1; width: 58px; height: 58px; border: 3px solid #005b9599; border-radius: 50%; background: #005b9526;
-}
-#h-watched .h-vehicle { grid-area: 1 / 1; }
 .h-identity .h-badge[data-shape="diamond"] { min-width: 2rem; width: 2rem; height: 2rem; margin: 0.3rem; border-radius: 5px; transform: rotate(45deg); }
 .h-badge b { font-weight: inherit; }
 .h-identity .h-badge[data-shape="diamond"] b { transform: rotate(-45deg); }

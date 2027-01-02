@@ -18,6 +18,7 @@ import { Commutes } from "./commutes";
 import { Finder, type Stop, allStops } from "./finder";
 import { choice, coming, groupsOf, isStation, lineName, linesAt as linesOf, main, sheetOf, stopNote } from "./explore";
 import { exploreList } from "./free";
+import { STEP } from "./gestures";
 import { esc, icon, put } from "./html";
 import { HomeMap, NOTHING, type Scene, badge, badgeOf, titleOf } from "./map";
 import { moreScreens } from "./more";
@@ -38,8 +39,6 @@ import "./alerts.css";
 import "./ride.css";
 
 const SERVICE_MS = 60_000;
-/** Away for longer, the rider is somewhere else: the whole city shows again. */
-const LONG_AWAY = 10 * 60_000;
 /** How far in the map comes to a place. */
 const NEAR = 2.1;
 /** What the free map had open when the rider went to sign in or pay, which may come back as a new page. */
@@ -50,7 +49,7 @@ const TIMED: Record<keyof RideViews | keyof ShareViews | "spacing" | "plan" | "t
 const MOVED = 1;
 
 /** A view as it was left, and what was pressed there, which gets the focus back. */
-interface Step { view: View; spot: Spot; scroll: [number, number]; expanded: boolean; origin: string }
+interface Step { view: View; spot: Spot; touches: number; scroll: [number, number]; expanded: boolean; origin: string }
 /** What the browser's history has for each view. `forgotten` is when it was last cleared of a rider's places. */
 interface Saved { forgotten: string; home?: { now: Step; steps: Step[] } }
 
@@ -217,9 +216,9 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   /** What each thing on the page does, by its id. */
   let presses = new Map<string, () => void>();
 
-  const map = new HomeMap(find(".h-map"), network, fleet, () => fixes, serverNow, () => {
-    if (screen().dragged?.(view)) update(false);
-  });
+  const map = new HomeMap(find(".h-map"), network, fleet, () => fixes, serverNow, (panned) => {
+    if (panned && screen().dragged?.(view)) update(false);
+  }, pressVehicle);
 
   /** Every vehicle, with the trips that haven't begun. */
   const everything = () => [...fixes, ...(upcoming ?? []).map((t) => ({ ...t, x: 0, y: 0, angle: 0 }))] as Parameters<CityPlanner["nearby"]>[1];
@@ -508,7 +507,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   const sceneAt = (stop: Named, list: Row[], open?: Row) => ({
     routes: routesFor(list, network, buses), oneWay: !!open,
     pin: { at: stop, way: open ? ways.get(open.key) ?? "both" : "both", label: `${stop.name}, both directions` } as const,
-    vehicles: list.map((r) => ({ ids: guest ? coming(stop, r, fixes, city, network, buses, serverNow()) : r.times.flatMap((t) => t.id || []), label: `${r.line} to ${r.sign}` })),
+    vehicles: list.flatMap((r) => guest ? coming(stop, r, fixes, city, network, buses, serverNow()) : r.times.flatMap((t) => t.id || [])),
   });
 
   const page: Page = {
@@ -661,7 +660,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   }
 
   // ---------- going from view to view ----------
-  const stepNow = (origin: string): Step => ({ view: kept(view), spot: map.camera.spot, scroll: [panel.scrollTop, sheet.scrollTop], expanded, origin });
+  const stepNow = (origin: string): Step => ({ view: kept(view), spot: map.camera.spot, touches: map.touches, scroll: [panel.scrollTop, sheet.scrollTop], expanded, origin });
   const saved = (now: Step): Saved => ({ forgotten, home: { now, steps } });
   function go(next: View, origin: string) {
     const now = stepNow(origin);
@@ -701,7 +700,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     access.dismiss();
     ({ expanded } = now);
     steps = before;
-    map.camera.spot = now.spot;
+    // One that the rider moved since stays as they have it.
+    if (now.touches === map.touches) map.camera.spot = now.spot;
     // Another version of the page may have left a view that this one doesn't have.
     // A trip under way goes by live times, so the free map has none.
     const gone = !Object.hasOwn(screens, now.view.is) || (guest && Object.hasOwn(TIMED, now.view.is)), last: View = gone ? { is: "home" } : now.view;
@@ -714,19 +714,12 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     [panel.scrollTop, sheet.scrollTop] = now.scroll;
     replan();
   }
-  /** The rider came back after a while with a stop open, so the home shows the whole city again. */
-  let startOver = false;
-  function startedOver() {
-    if (!startOver || view.is !== "home") return;
-    startOver = false;
-    whole();
-  }
   function back() {
     if (steps.length) return history.back();
-    if (view.is === "home") return startedOver();
+    if (view.is === "home") return;
     open({ is: "home" });
     // Nothing says where the map was before.
-    whole();
+    if (!map.touches) whole();
     focusOn("");
   }
   /** To the home that this was opened from, however many pages ago. */
@@ -736,7 +729,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     steps = [];
     open({ is: "home" });
     // Nothing says where the map was before.
-    whole();
+    if (!map.touches) whole();
     focusOn("");
     history.replaceState(saved(stepNow("")), "");
   }
@@ -759,7 +752,6 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     }
     if (state?.forgotten !== forgotten || !state.home) return;
     restore(state.home);
-    startedOver();
     focusOn(state.home.now.origin);
     void plans.refresh();
     // Going forward and back again finds it like this.
@@ -808,7 +800,13 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       if (guest) offer("h-layers");
       else if (view.is !== "commutes") commutes.all("h-layers");
     };
-    for (const b of dialog.querySelectorAll<HTMLElement>("[data-map]")) b.onclick = () => b.dataset.map === "all" ? whole() : zoom(b.dataset.map === "in" ? 1.5 : 1 / 1.5);
+    for (const b of dialog.querySelectorAll<HTMLElement>("[data-map]")) b.onclick = () => b.dataset.map === "all" ? whole() : zoom(b.dataset.map === "in" ? STEP : 1 / STEP);
+  }
+  function pressVehicle(id: string) {
+    if (screen().pressVehicle?.(view, id, `h-v-${id}`)) return;
+    const fix = fixes.find((f) => f.id === id);
+    // The open one is the only one on the map.
+    if (fix && !(view.is === "vehicle" && view.id === id)) go({ is: "vehicle", id, line: fix.line }, `h-v-${id}`);
   }
   const zoom = (by: number) => {
     map.free();
@@ -822,7 +820,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   };
 
   const fixed: Record<string, () => void> = {
-    "h-find": showSearch, "h-account": () => openAccount(), "h-layers": showLayers, "h-in": () => zoom(1.4), "h-out": () => zoom(1 / 1.4), "h-pin": () => screen().pressPin?.(view),
+    "h-find": showSearch, "h-account": () => openAccount(), "h-layers": showLayers, "h-in": () => zoom(STEP), "h-out": () => zoom(1 / STEP), "h-pin": () => screen().pressPin?.(view),
     "h-locate": () => {
       if (map.scene.journey) {
         map.frame();
@@ -839,12 +837,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   };
   app.addEventListener("click", (e) => {
     const id = (e.target as Element).closest("button")?.id ?? "";
-    if (id.startsWith("h-v-")) {
-      const vehicle = id.slice("h-v-".length);
-      if (screen().pressVehicle?.(view, vehicle, id)) return;
-      const fix = fixes.find((f) => f.id === vehicle);
-      if (fix) go({ is: "vehicle", id: vehicle, line: fix.line }, id);
-    } else (presses.get(id) ?? fixed[id])?.();
+    if (id.startsWith("h-v-")) pressVehicle(id.slice("h-v-".length));
+    else (presses.get(id) ?? fixed[id])?.();
   });
   app.addEventListener("input", ({ target }) => {
     if (view.is !== "search" || (target as Element).id !== "h-query") return;
@@ -971,10 +965,6 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     const away = hiddenAt === undefined ? 0 : Date.now() - hiddenAt;
     // The server's clock here can stand still while the phone sleeps, so it may not know how old the last answer is.
     if (away > PATIENCE * 1000) check();
-    if (away > LONG_AWAY) {
-      startOver = true;
-      startedOver();
-    }
     // What was left is old by now, and the feed takes a moment.
     update();
     for (const p of polls) p.start();
@@ -998,6 +988,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     sessionStorage.removeItem(LEFT_KEY);
   } catch { /* Then it starts at home. */ }
   if (before?.forgotten === forgotten && before.home) {
+    map.touches = before.home.now.touches;
     restore(before.home);
     // Back would lead to the sign-in or the payment, so the pages before this one are put in again. Their address
     // doesn't say how that went: it has been heard, and a reload there would hear it again.
