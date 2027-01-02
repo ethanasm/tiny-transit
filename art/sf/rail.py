@@ -10,13 +10,15 @@ from zipfile import ZipFile
 import numpy as np
 from geometry import DX, DY, INPUT, NORTH, OUT, WEST, H, W, project
 from scipy.interpolate import CubicSpline
-from shapely import LineString, box
+from shapely import LineString, Point, box
 
 # Stop coverage ends at the city limit. Regional tracks continue to the
 # edge of the artwork. Include a southern margin before projection because
 # elevation moves the track north in drawing coordinates.
 BOUNDS = box(WEST, NORTH - DY - 0.01, WEST + DX, NORTH)
 FRAME = box(0, 0, W, H)
+# Degrees, about 40 m: a stop this close to a line is on it.
+NEAR = 0.0004
 COLORS = {
     "train": "#d33332",
     "metro": "#007568",
@@ -59,7 +61,7 @@ def station(x, y, name):
     return {"name": name, "x": u, "y": v}
 
 
-def feed(agency, z, routes, stops, bart):
+def feed(agency, z, routes, stops, bart, ways, rare):
     def rows(table):
         return csv.DictReader(
             io.TextIOWrapper(z.open(table + ".txt"), encoding="utf-8-sig")
@@ -80,7 +82,7 @@ def feed(agency, z, routes, stops, bart):
             agency,
             "f" if name == "F" else "cable" if r["route_type"] == "5" else "metro",
         )
-    trips = {}
+    trips, headed = {}, {}
     counts = defaultdict(Counter)
     directions = defaultdict(Counter)
     for t in rows("trips"):
@@ -88,6 +90,7 @@ def feed(agency, z, routes, stops, bart):
             continue
         line = names[t["route_id"]]
         trips[t["trip_id"]] = (line, t["shape_id"])
+        headed[t["trip_id"]] = int(t["direction_id"])
         directions[line, t["shape_id"]][int(t["direction_id"])] += 1
         if agency == "caltrain" and t["route_id"] != "Local Weekday":
             continue
@@ -95,12 +98,16 @@ def feed(agency, z, routes, stops, bart):
     selected = {key: c.most_common(1)[0][0] for key, c in counts.items()}
     # Include less frequent branches when they are the only service at a stop,
     # e.g. K, L and M trips continuing beyond Embarcadero to Folsom.
-    served = defaultdict(Counter)
+    served, toward, usual = defaultdict(Counter), defaultdict(set), set()
     for row in rows("stop_times"):
         trip = trips.get(row["trip_id"])
         if trip and (row.get("pickup_type"), row.get("drop_off_type")) != ("1", "1"):
             service, shape = trip
             served[service, row["stop_id"]][shape] += 1
+            way = headed[row["trip_id"]]
+            toward[service, row["stop_id"]].add(way)
+            if shape == selected.get((service, str(way))):
+                usual.add((service, way, row["stop_id"]))
     primary = set(selected.values())
     for (service, _), freq in sorted(served.items()):
         if agency == "muni" and primary.isdisjoint(freq):
@@ -116,6 +123,12 @@ def feed(agency, z, routes, stops, bart):
                     (float(p["shape_pt_lon"]), float(p["shape_pt_lat"])),
                 )
             )
+    main = {
+        (line, way): LineString([q for _, q in sorted(points[selected[line, str(way)]])])
+        for line in (modes if agency == "muni" else ())
+        for way in (0, 1)
+        if (line, str(way)) in selected
+    }
     stations = {s["stop_id"]: s for s in rows("stops")}
     for line, sid in sorted(served):
         s = stations[stations[sid].get("parent_station") or sid]
@@ -127,6 +140,15 @@ def feed(agency, z, routes, stops, bart):
                 .replace("San Francisco Caltrain Station", "4th & King")
             )
             stops[x, y, name].add(line)
+            if agency == "muni":
+                ways[x, y, name][line] |= toward[line, sid]
+                # On the line's usual way, and its trains go past: a few that start or end short call here.
+                rare[x, y, name][line] |= {
+                    way
+                    for way in toward[line, sid]
+                    if (line, way, sid) not in usual
+                    and main[line, way].distance(Point(x, y)) < NEAR
+                }
             if agency == "bart":
                 bart[x, y, name] = s["stop_id"]
     for line, mode in sorted(modes.items()):
@@ -237,7 +259,7 @@ def display_name(raw):
     return ALIASES.get(name, name)
 
 
-def platforms(stops, bart):
+def platforms(stops, bart, ways, rare):
     major = {
         display_name(key[2])
         for key, lines in stops.items()
@@ -253,6 +275,13 @@ def platforms(stops, bart):
             record["bart"] = bart[key]
         if name in major:
             record["major"] = True
+        # On the street, trains one way may stop at another corner than trains the other way.
+        only = {line: min(d) for line, d in sorted(ways[key].items()) if len(d) == 1}
+        if only:
+            record["oneWay"] = only
+        few = {line: sorted(d) for line, d in sorted(rare[key].items()) if d}
+        if few:
+            record["rarely"] = few
         yield record
 
 
@@ -307,10 +336,11 @@ def caltrain_approach(path, terminal):
 
 def build():
     routes, stops, bart = [], defaultdict(set), {}
+    ways, rare = (defaultdict(lambda: defaultdict(set)) for _ in range(2))
     for agency, name in [("muni", "SF"), ("bart", "bart"), ("caltrain", "CT")]:
         with ZipFile(INPUT / (name + ".zip")) as z:
-            feed(agency, z, routes, stops, bart)
-    stations = list(platforms(stops, bart))
+            feed(agency, z, routes, stops, bart, ways, rare)
+    stations = list(platforms(stops, bart, ways, rare))
     king = {
         line: (p["x"], p["y"])
         for p in stations
