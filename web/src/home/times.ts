@@ -124,7 +124,7 @@ export function note(row: Row, now?: number): string {
   const then = !next ? "" : next.scheduled ? `${clockTime(next.at)} scheduled` : `then ${inWords(next)}`;
   const parts = leave?.index === 0 ? [...kind, ...going, first.scheduled ? "" : then]
     : !leave ? [...kind, first.scheduled ? "" : then]
-    : first.scheduled ? [...kind, `${clockTime(target!.at)}`, ...going]
+    : first.scheduled ? [...kind, target!.scheduled ? clockTime(target!.at) : `then ${inWords(target!)}`, ...going]
     : [...kind, then + (leave.index > 1 ? `, ${target!.scheduled ? `${clockTime(target!.at)} scheduled` : inWords(target!)}` : ""), ...going];
   const text = parts.filter(Boolean).join(" · ");
   return text && text[0]!.toUpperCase() + text.slice(1);

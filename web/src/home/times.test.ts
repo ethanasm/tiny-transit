@@ -47,6 +47,7 @@ describe("what a time says", () => {
     expect(seen(5, guess(5, 270), at(9))).toEqual(["Estimated · then 9 min · leave in 4 min", ", leave in 4 minutes for the second"]);
     expect(seen(5, planned(34), planned(43))).toEqual(["Scheduled · leave in 29 min", ", leave in 29 minutes for the first"]);
     expect(seen(5, planned(2), planned(34))).toEqual(["Scheduled · 10:15 · leave in 29 min", ", leave in 29 minutes for the second"]);
+    expect(seen(5, planned(2), guess(20))).toEqual(["Scheduled · then ~20 min · leave in ~15 min", ", leave in about 15 minutes for the second"]);
     // None that the rider can walk to, one that is hours away, and no walk known.
     expect(seen(5, at(2), at(4))).toEqual(["Then 4 min", ""]);
     expect(seen(5, planned(90))).toEqual(["Scheduled", ""]);
