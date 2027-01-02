@@ -1,0 +1,53 @@
+# Temporary: pictures of the iPhone group with the sheet pulled down. On no pull request.
+name: iPhone screenshots
+on:
+  push:
+    branches: [claude/project-thread-gbngzh]
+    paths: [".github/ios-shots/**", ".github/workflows/ios-shots.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: ios-shots-group
+  cancel-in-progress: true
+jobs:
+  shots:
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          which xcodegen || brew install xcodegen
+          mkdir -p /tmp/shots
+          cp -r .github/ios-shots /tmp/kit
+          set -o pipefail
+          xcodebuild build -quiet -project ios/TinyTransit.xcodeproj -scheme TinyTransit -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$RUNNER_TEMP/app" CODE_SIGNING_ALLOWED=NO ARCHS=arm64 2>&1 | tee /tmp/shots/build.txt | grep -E "error|warning: .*Phone|FAILED" || true
+          test -d "$RUNNER_TEMP/app/Build/Products/Debug-iphonesimulator/TinyTransit.app"
+          cd /tmp/kit && xcodegen
+      - name: Run
+        run: |
+          python3 /tmp/kit/serve.py 8787 > /tmp/shots/serve.log 2>&1 &
+          runtime=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and (.identifier | test("SimRuntime.iOS-26")))] | last.identifier'); echo "runtime $runtime"
+          run() { # folder, device type, tests
+            udid=$(xcrun simctl create "$1" "com.apple.CoreSimulator.SimDeviceType.$2" "$runtime") || { echo "no simulator $2"; missing=1; return; }
+            xcrun simctl bootstatus "$udid" -b > /dev/null
+            xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100
+            xcrun simctl install "$udid" "$RUNNER_TEMP/app/Build/Products/Debug-iphonesimulator/TinyTransit.app"
+            xcrun simctl privacy "$udid" grant location me.ethanasm.tinytransit
+            xcrun simctl location "$udid" set 37.7716,-122.4335
+            mkdir -p "/tmp/shots/$1"; folder=$1; shift 2
+            only=(); for t in "$@"; do only+=("-only-testing:Shots/Shots/$t"); done
+            (cd /tmp/kit && TEST_RUNNER_OUT="/tmp/shots/$folder" xcodebuild test -project Shots.xcodeproj -scheme Shots "${only[@]}" \
+              -destination "id=$udid" -derivedDataPath "$RUNNER_TEMP/ui" CODE_SIGNING_ALLOWED=NO 2>&1 | tee "/tmp/shots/$folder/log.txt" \
+              | grep --line-buffered -E "SHOTS|error:|measured|Test Case|TEST" || true)
+            xcrun simctl shutdown "$udid"
+          }
+          run phone390 iPhone-16e testH1Home testH2Stop testH3Plan testH4Trip testH5Free testF1Flow testF3Station testF11Located testG1Moved testG2Boxes
+          run small iPhone-SE-3rd-generation testH1Home
+          run ipad iPad-Pro-11-inch-4th-generation-8GB testH6Pad testF1Flow testG3Pad
+          test -z "${missing:-}" && test -s /tmp/shots/phone390/home-low.png
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: {name: group-shots, path: /tmp/shots, retention-days: 3}
