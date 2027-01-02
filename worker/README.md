@@ -53,7 +53,7 @@ Muni's notices come from 511 every 20 minutes and BART's from BART every 2, and 
 
 ### Ride links
 
-[`worker/src/share.ts`](src/share.ts) makes a link that lets anyone watch one Muni vehicle or BART train until it gets to the rider's stop. No screen uses it yet, and it is off until `RIDE_LINKS` is `"on"` in [`wrangler.jsonc`](wrangler.jsonc), which needs the maintainer's yes, migration 0008 in the live database, and the privacy policy to say what is kept.
+[`worker/src/share.ts`](src/share.ts) makes a link that lets anyone watch one Muni vehicle or BART train until it gets to the rider's stop. The trip under way on the website's new home (`/?home=new`) makes them. `RIDE_LINKS` in [`wrangler.jsonc`](wrangler.jsonc) switches it on, with migration 0008 in the live database and [the privacy policy](../web/public/privacy.html) saying what is kept.
 
 | Request to `/api/ride` | Answer |
 | --- | --- |
@@ -69,11 +69,11 @@ Muni's notices come from 511 every 20 minutes and BART's from BART every 2, and 
 - **The limits** are 10 open links for one subscriber and 1,000 in all. A pass won't do for making a link, since it says nothing about whose it is.
 - **It costs no extra 511 requests** beyond the usual limit: someone watching counts like someone with the map open.
 
-To undo it, take out `RIDE_LINKS`: every link stops working at once. Rows left behind hold what is above, and `DELETE FROM ride_links` removes them. Versions from before it work with the table there.
+To undo it, take out `RIDE_LINKS`: every link stops working at once. The hourly clean-up still deletes the rows as their time runs out, and `DELETE FROM ride_links` removes them sooner. Versions from before it work with the table there.
 
 ### Metro Board
 
-[`worker/src/board.ts`](src/board.ts) lets a TV, tablet or computer show the live map on someone's subscription without being signed in. The screen shows a six-digit code, and the subscriber types it in and confirms the screen where they are signed in. No page uses it yet, and it is off until `METRO_BOARD` is `"on"` in [`wrangler.jsonc`](wrangler.jsonc), which needs the maintainer's yes, migration 0009 in the live database, and the privacy policy to say what is kept. A screen that is signed in itself doesn't need any of this. The screen's side of it, without anything to look at yet, is [`web/src/data/board.ts`](../web/src/data/board.ts).
+[`worker/src/board.ts`](src/board.ts) lets a TV, tablet or computer show the live map on someone's subscription without being signed in. The screen shows a six-digit code, and the subscriber types it in and confirms the screen where they are signed in. The pages are `/?board` and `/?board=pair`, also reached from the account. `METRO_BOARD` in [`wrangler.jsonc`](wrangler.jsonc) switches it on, with migration 0009 in the live database and [the privacy policy](../web/public/privacy.html) saying what is kept. A screen that is signed in itself doesn't need any of this. The screen's side of it is [`web/src/data/board.ts`](../web/src/data/board.ts).
 
 | Request | From | Answer |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ To undo it, take out `RIDE_LINKS`: every link stops working at once. Rows left b
 - **A read every 90 seconds** shows a screen that is alone Muni as fresh as one every 45 would: its positions are fetched every 150 seconds and its predictions every 240, and the read waits for both, usually a second at most. BART's data is 45 seconds old on average, not 22. While others use the map, Muni's is about 30 seconds older as well, and its positions can be up to 240 seconds old just before a read.
 - **It costs no extra 511 requests** beyond the usual limit, but a screen that is always on keeps the feeds running day and night.
 
-To undo it, take out `METRO_BOARD`: every screen stops at its next read. `DELETE FROM board_displays` also ends the sessions for good. Versions from before it work with the tables there.
+To undo it, take out `METRO_BOARD`: every screen stops at its next read. The hourly clean-up still deletes the screens 30 days after they were last on. `DELETE FROM board_displays` also ends the sessions for good. Versions from before it work with the tables there.
 
 ### Trip updates
 

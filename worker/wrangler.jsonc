@@ -53,12 +53,16 @@
     "BART_PUBLIC_KEY": "MW9S-E7SL-26DU-VV8V",
     "BILLING_MODE": "live",
     "BILLING_SERVER": "https://tiny-transit.ethanasm.me",
+    // Paired screens. Without this line every screen stops at its next read.
+    "METRO_BOARD": "on",
     "GOOGLE_CLIENT_ID": "682859412001-bv2c4lgm7nsesg6kmnc5prjjjiis8i6k.apps.googleusercontent.com",
     "APPLE_TEAM_ID": "RWT3WVHZ4F",
     "APPLE_KEY_ID": "53K3JGCDY3",
     "APPLE_WEB_CLIENT_ID": "me.ethanasm.tinytransit.web",
     // The "Tiny Transit push" key, which sends nothing until TRIP_UPDATES is on. Its file is the APNS_PRIVATE_KEY secret.
     "APNS_KEY_ID": "2ZKTB22893",
+    // Shared rides. Without this line every link stops working at once.
+    "RIDE_LINKS": "on",
     "STRIPE_PORTAL_CONFIGURATION": "bpc_1UsUKyLoLiMZlFnnhNkwZMY3",
     "REVENUECAT_STRIPE_PUBLIC_KEY": "strp_blJSeycUxoookgpATSUJmwkwbUi"
   },

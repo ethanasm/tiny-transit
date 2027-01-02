@@ -1,5 +1,5 @@
 // The signed-in home: what leaves near the rider, both ways from a stop, and one way from it, beside one map.
-// Only /?home=new has it until it is finished.
+// Everyone who has signed in gets it, and /?home=old is the one before it.
 import type { Arrival, Place } from "@tms/shared/city-planner";
 import { liveFetch, whenClosed } from "../data/access";
 import { type CityPlanner, cityPlanner } from "../data/city";
@@ -10,7 +10,7 @@ import { CityFleet, POLL_MS } from "../map/sf-fleet";
 import { endsAt } from "../ui/city-board";
 import { creditList, CORNER_CREDIT, CORNER_OSM } from "../ui/credits";
 import { badgeShape } from "../ui/format";
-import { type Outcome, leaveWhenForgotten, openSession } from "../ui/session";
+import { HANDED_OVER, type Outcome, leaveWhenForgotten, openSession } from "../ui/session";
 import { type Word, card, rowFacts, whole as wholeFact, wordFor } from "./alerts";
 import { Access } from "./account/access";
 import type { Spot } from "./camera";
@@ -41,7 +41,7 @@ const GATHER_MS = 2500;
 const MOVED = 1;
 
 /** A view as it was left, and what was pressed there, which gets the focus back. */
-interface Step { view: View; spot: Spot; scale: number; touches: number; scroll: [number, number]; expanded: boolean; origin: string }
+interface Step { view: View; spot: Spot; scale: number; touches: number; framed: boolean; scroll: [number, number]; expanded: boolean; origin: string }
 /** What the browser's history has for each view. `forgotten` is when it was last cleared of a rider's places. */
 interface Saved { forgotten: string; home?: { now: Step; steps: Step[] } }
 
@@ -118,7 +118,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   whenClosed(() => {
     leaving = true;
     const url = new URL(location.href);
-    url.searchParams.delete("home");
+    url.searchParams.set("home", HANDED_OVER);
     location.replace(url);
   });
 
@@ -508,7 +508,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   }
 
   // ---------- going from view to view ----------
-  const stepNow = (origin: string): Step => ({ view: kept(view), spot: map.camera.spot, scale: map.camera.scale, touches: map.touches, scroll: [panel.scrollTop, sheet.scrollTop], expanded, origin });
+  const stepNow = (origin: string): Step => ({ view: kept(view), spot: map.camera.spot, scale: map.camera.scale, touches: map.touches, framed: map.framed, scroll: [panel.scrollTop, sheet.scrollTop], expanded, origin });
   const saved = (now: Step): Saved => ({ forgotten, home: { now, steps } });
   function go(next: View, origin: string) {
     const now = stepNow(origin);
@@ -552,6 +552,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     map.fit();
     if (now.touches === map.touches) {
       map.camera.put(now.spot, now.scale);
+      // A trip that the page framed is framed again, as the map may have another size.
+      if (now.framed) map.frame();
       map.reveal();
     }
     [panel.scrollTop, sheet.scrollTop] = now.scroll;

@@ -130,7 +130,7 @@ export class TransitHub extends DurableObject<Env> {
 
   async trackTrip(trip: TrackedTrip) {
     const kept = this.trips().track(trip);
-    if (kept === "ok" && (await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + TICK * 1000);
+    if (typeof kept === "number" && (await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + TICK * 1000);
     return kept;
   }
 

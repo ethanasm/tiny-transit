@@ -24,6 +24,7 @@ const source = serviceWorkerSource({
     ["fonts/hanken-grotesk.woff2", bytes("font")],
     ["front.css", bytes("css")],
     ["front/lights.json", bytes("{}")],
+    ["front/mark.svg", bytes("<svg>")],
     ["404.html", bytes("<html>")],
     ["icons/icon-192.png", bytes("png")],
     ["manifest.webmanifest", bytes("{}")],
@@ -85,6 +86,7 @@ describe("service worker source", () => {
       "/assets/index-abc.js",
       "/design.css",
       "/fonts/hanken-grotesk.woff2",
+      "/front/mark.svg",
       "/icons/icon-192.png",
       "/manifest.webmanifest",
       "/lidar/occlusion.json",
@@ -95,6 +97,7 @@ describe("service worker source", () => {
       "/lidar/water.png",
       "/lidar/windows.json",
       "/sprites/bus.svg",
+      "/sf/rail.json",
       "/lidar/version.json",
     ]);
   });
