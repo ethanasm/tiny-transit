@@ -44,7 +44,7 @@ enum Theme {
     }
   }
 
-  private static func adaptive(_ light: UInt32, dark: UInt32, opacity: (CGFloat, CGFloat) = (1, 1)) -> Color {
+  static func adaptive(_ light: UInt32, dark: UInt32, opacity: (CGFloat, CGFloat) = (1, 1)) -> Color {
     Color(UIColor { $0.userInterfaceStyle == .dark ? uiColor(dark, opacity.1) : uiColor(light, opacity.0) })
   }
 

@@ -259,15 +259,35 @@ struct CitySnapshot: Decodable, Sendable {
   let upcoming: [Upcoming]
   /// Which agencies' feeds are behind, or nil from a server that doesn't say.
   let stale: Snapshot.Stale?
+  /// Muni's buses that won't run, for the timetable. Nil when there are none.
+  let cancelled: Cancelled?
 
-  private enum CodingKeys: String, CodingKey { case vehicles, upcoming, stale }
+  struct Cancelled: Codable, Sendable, Equatable {
+    struct Trip: Codable, Sendable, Equatable {
+      let line: String
+      let direction: Int
+      let start, end: Double
+    }
+    let expires: Double
+    let trips: [Trip]
+  }
+
+  private enum CodingKeys: String, CodingKey { case vehicles, upcoming, stale, cancelled }
 
   init(from decoder: any Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     vehicles = try c.decode(Readable<Vehicle>.self, forKey: .vehicles).elements
     upcoming = (try? c.decode(Readable<Upcoming>.self, forKey: .upcoming).elements) ?? []
     stale = try? c.decode(Snapshot.Stale.self, forKey: .stale)
+    cancelled = try? c.decode(Cancelled.self, forKey: .cancelled)
   }
+}
+
+/// The part of the map that a list leaves open, and how wide the art is drawn to fill it with the whole city.
+struct CityCover: Equatable, Sendable {
+  let area: CGRect
+  /// How much of the art's width the window shows, and what is in the middle of it.
+  let span, middle: Double
 }
 
 struct CityCamera: Equatable {
@@ -306,17 +326,47 @@ struct CityCamera: Equatable {
   private(set) var centre = CGPoint(x: visible.width / 2, y: visible.height / 2)
   private(set) var scale = 1.0
 
+  /// The phone's home: the part of the window that its list leaves to the map. The art covers the window from side to
+  /// side and its top edge stays at or above this one's, so the map has no edges to show. Nil for every other map.
+  private(set) var cover: CityCover?
+  /// As far out as the map goes.
+  var least: Double { cover == nil ? fitScale : max(0.284, size.width / (cover?.span ?? Self.extent.width)) }
+  /// The whole city is in view, or nearly, where there is only room for a few names and vehicles.
+  var isOverview: Bool { cover != nil && scale < least * 1.6 }
+
+  /// Show the whole city over the phone's list, or let the map go back to how the others work.
+  mutating func cover(_ next: CityCover?) {
+    guard let next else {
+      cover = nil
+      return constrain()
+    }
+    (cover, focusArea, initial) = (next, nil, false)
+    scale = least
+    centre = CGPoint(x: next.middle, y: (size.height / 2 - next.area.minY) / scale)
+    constrain()
+  }
+
+  /// The list takes another part of the window. The map stays where it was, or the whole city stays whole.
+  mutating func keepCover(_ next: CityCover) {
+    guard cover != next else { return }
+    if cover == nil || scale <= least * 1.001 { return cover(next) }
+    cover = next
+    constrain()
+  }
+
   var fitScale: Double { min(size.width / Self.visible.width, size.height / Self.visible.height) }
 
   mutating func resize(_ newSize: CGSize) {
     guard newSize.width > 0, newSize.height > 0, size != newSize else { return }
-    let wasFit = scale == fitScale
+    let wasFit = scale == fitScale, wasWhole = cover != nil && scale <= least * 1.001
     focusArea = nil
     size = newSize
     if initial {
       scale = openingScale
       centre = CGPoint(x: size.height > size.width ? 865 : 750, y: 587)
-    } else if wasFit {
+    } else if wasWhole {
+      scale = least
+    } else if wasFit, cover == nil {
       scale = fitScale
     }
     constrain()
@@ -333,7 +383,7 @@ struct CityCamera: Equatable {
     focusArea = area
     let width = max(1, area.width - 68), height = max(1, area.height - 68)
     scale = min(Self.maximum, maxScale, width / max(1, box.width), height / max(1, box.height))
-    scale = max(scale, fitScale)
+    scale = max(scale, least)
     centre = CGPoint(x: box.midX + (size.width / 2 - area.midX) / scale,
                      y: box.midY + (size.height / 2 - area.midY) / scale)
     constrain()
@@ -356,6 +406,7 @@ struct CityCamera: Equatable {
   }
 
   mutating func fit() {
+    if let cover { return self.cover(cover) }
     focusArea = nil
     initial = false
     scale = fitScale
@@ -410,7 +461,7 @@ struct CityCamera: Equatable {
   mutating func zoom(_ factor: Double, at touch: CGPoint? = nil) {
     initial = false
     let old = scale
-    scale = min(Self.maximum, max(fitScale, factor * scale))
+    scale = min(Self.maximum, max(least, factor * scale))
     if let touch {
       centre.x += (touch.x - size.width / 2) * (1 / old - 1 / scale)
       centre.y += (touch.y - size.height / 2) * (1 / old - 1 / scale)
@@ -419,13 +470,22 @@ struct CityCamera: Equatable {
   }
 
   private mutating func constrain() {
-    scale = min(Self.maximum, max(fitScale, scale))
+    scale = min(Self.maximum, max(least, scale))
     let extent = Self.visible
     let dx = min(extent.width / 2, size.width / (2 * scale))
     // The sixteen-unit margin below Bayshore never grows beyond sixteen
     // screen points, even at street scale.
     let bottom = Self.south + (extent.height - Self.south) / max(1, scale)
     let dy = min(bottom / 2, size.height / (2 * scale))
+    if let cover {
+      // The art's left and top edges on the screen.
+      let left = min(0, max(size.width - Self.extent.width * scale, size.width / 2 - centre.x * scale))
+      let whole = cover.area.minY + Self.extent.height * least
+      let end = scale > least * 1.001 ? min(whole, cover.area.maxY) : whole
+      let top = min(cover.area.minY, max(end - Self.extent.height * scale, size.height / 2 - centre.y * scale))
+      centre = CGPoint(x: (size.width / 2 - left) / scale, y: (size.height / 2 - top) / scale)
+      return
+    }
     if let area = focusArea {
       let x = (size.width / 2 - area.midX) / scale, y = (size.height / 2 - area.midY) / scale
       centre.x = x + min(extent.width, max(0, centre.x - x))

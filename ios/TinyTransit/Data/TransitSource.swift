@@ -57,6 +57,7 @@ struct LiveSource: TransitSource {
   }
 
   func loadCityVehicles() async throws -> CitySnapshot { try await get("sf-vehicles", as: CitySnapshot.self) }
+  func loadService() async throws -> PublicService { try await get("public/service", as: PublicService.self) }
   func loadStatic() async throws -> StaticData { try await get("static", as: StaticData.self) }
   func loadSnapshot() async throws -> Snapshot { try await get("snapshot", as: Snapshot.self) }
 }

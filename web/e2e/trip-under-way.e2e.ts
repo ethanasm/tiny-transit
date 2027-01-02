@@ -6,10 +6,16 @@ import { type Page, expect, test } from "@playwright/test";
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const recording = read("../public/demo/sf.json"), [frame] = recording.frames, recorded = read("./active-trip.json");
 const [, bus, , train] = recorded.trip.legs;
+/** Where the 22 takes the rider on and lets them off, as the Worker names a stop that it skips: by its place in the line's list. */
+const stops: { name: string; x: number; y: number }[] = read("../public/sf/bus.json").routes.find((r: { line: string }) => r.line === "22").stops;
+const [getOn, getOff] = [[bus.from, bus.path[0], bus.startAt], [bus.to, bus.path.at(-1), bus.endAt]].map(([stop, p, at]) => {
+  const far = (s: { x: number; y: number }) => Math.hypot(s.x - p.x, s.y - p.y);
+  return { stop, at: at - 120, index: stops.reduce((best, s, i) => s.name === stop && (best < 0 || far(s) < far(stops[best]!)) ? i : best, -1) };
+});
 
 /** `late` holds the rider's own 22 up by that many seconds. `feed` can be changed while the page is open. */
 async function open(page: Page, { trip = recorded as object | null, late = 0, view = "trip" }: { trip?: object | null; late?: number; view?: "trip" | "home" } = {}) {
-  const feed = { up: true, late, canceled: false, told: true }, began = Date.now(), now = () => recording.recordedAt + 5 + Math.floor((Date.now() - began) / 1000);
+  const feed = { up: true, late, canceled: false, told: true, skips: [] as unknown[] }, began = Date.now(), now = () => recording.recordedAt + 5 + Math.floor((Date.now() - began) / 1000);
   const since = () => now() - recording.recordedAt - 5;
   await page.route("**/api/account", (r) => r.fulfill({ json: { signedIn: true, access: true, free: true, subscriptions: [] } }));
   await page.route("**/api/sf-vehicles?buses=1", (r) => feed.up ? r.fulfill({ headers: { date: new Date(now() * 1000).toUTCString() }, json: {
@@ -17,7 +23,8 @@ async function open(page: Page, { trip = recorded as object | null, late = 0, vi
     upcoming: frame.upcoming.filter((v: { id: string }) => !feed.canceled || v.id !== train.vehicleId), stale: { muni: false, bart: false },
   } }) : r.abort());
   await page.route("**/api/public/service", (r) => feed.up && feed.told ? r.fulfill({ json: {
-    generatedAt: now(), notices: { muni: { time: now(), known: true, items: [] }, bart: { time: now(), known: true, items: [] } }, elevators: { time: now(), known: true, text: "", stations: [] }, trips: {},
+    generatedAt: now(), notices: { muni: { time: now(), known: true, items: [] }, bart: { time: now(), known: true, items: [] } }, elevators: { time: now(), known: true, text: "", stations: [] },
+    trips: { time: now(), known: true, cancelled: [], skipping: feed.skips.length ? [{ tripId: "1", serviceDay: "20261230", line: "22", direction: 0, vehicle: bus.vehicleId, stops: feed.skips }] : [] },
     trains: { time: now(), known: true, cancelled: feed.canceled ? [{ station: "16TH", sign: "Daly City", line: "Green", direction: 1, time: train.startAt }] : [] },
   } }) : r.abort());
   await page.addInitScript((trip) => {
@@ -180,6 +187,28 @@ for (const [name, width, height] of [["phone", 390, 844], ["desktop", 1280, 720]
     expect(await connection()).not.toBe(train.vehicleId);
   });
 }
+
+test("a live bus that skips the rider's stop is warned of, and another is offered", async ({ page }) => {
+  const feed = await open(page, { trip: { ...recorded, step: 1 } });
+  await expect(fact(page)).toContainText("Board at Fillmore St & Haight St");
+  feed.skips = [getOn];
+  await page.reload();
+  await expect(fact(page)).toContainText(/\d+:\d\d AM bus skips Fillmore St & Haight St\s*Arrival depends on another bus/);
+  await page.getByRole("button", { name: /Take another bus/ }).click();
+  await expect(page.locator(".h-change")).toContainText("This bus won’t stop at Fillmore St & Haight St.");
+  await page.getByRole("button", { name: /See next bus/ }).click();
+  await page.getByRole("button", { name: /Use the \d+:\d\d AM bus/ }).click();
+  await expect(fact(page)).toContainText(/Board at Fillmore St & Haight St\s*Arrive about \d+:\d\d AM/);
+  expect(JSON.parse((await kept(page))!).trip.legs[1].vehicleId).not.toBe(bus.vehicleId);
+});
+
+test("a rider on a bus that skips where they get off is told to ask the driver", async ({ page }) => {
+  const feed = await open(page, { trip: { ...recorded, step: 1, on: true } });
+  await expect(fact(page)).toContainText("Get off at 16th St & Mission St");
+  feed.skips = [getOff];
+  await page.reload();
+  await expect(fact(page)).toContainText(/This bus skips 16th St & Mission St\s*Ask the driver for the closest stop/);
+});
 
 test("a trip started in another tab takes the question about the old one away", async ({ page, context }) => {
   await open(page);

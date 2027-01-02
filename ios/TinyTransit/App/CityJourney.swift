@@ -55,13 +55,34 @@ final class CityJourney {
   /// When the trip in progress was first known to have arrived.
   private var arrivedAt: Double?
   /// When the feed last answered.
-  private var reportedAt: Double?
+  private(set) var reportedAt: Double?
   private(set) var board: CityPlanner.Board?
   /// What leaves around the rider, or the place they moved the map to. Nil until it has been worked out.
   private(set) var nearby: [CityPlanner.NearbyStop]?
   /// The place that `nearby` is about, when it isn't where the rider is.
   private(set) var nearbyPlace: Place?
   private(set) var look = CityLook()
+  /// The phone's home also lists what the rider can't reach any more, and the timetable's buses.
+  private(set) var timetable = false
+  /// Where `nearby` was made, also while lines from then are kept in it.
+  private var nearbyFrom: Place?
+  /// The timetable's buses at each stop of `nearby`, and at the open stop.
+  private(set) var nearbyPlanned: [[CityPlanner.Arrival]] = []
+  /// What is coming at each of them on lines that only its timetable had.
+  private(set) var nearbyMore: [[CityPlanner.Arrival]] = []
+  private(set) var boardPlanned: [CityPlanner.Arrival] = []
+
+  func useTimetable() async {
+    try? await planner.setTimetable()
+    timetable = true
+  }
+
+  /// Without Muni's reports, or with old ones, what would run.
+  private func planned(_ stops: [(name: String, x: Double, y: Double)], vehicles: [CitySnapshot.Vehicle], now: Double) async -> [[CityPlanner.Arrival]] {
+    guard timetable, !stops.isEmpty, !hiddenAgencies.contains(.buses) else { return [] }
+    let known = PhoneFresh(vehicles, now: now, answered: reportedAt, stale: stale).isFresh("N")
+    return (try? await planner.timetabled(stops, vehicles: known ? vehicles : [], now: now)) ?? []
+  }
   var direction: Int?
   /// The direction to choose, by name, once the board loads.
   private var returning: String?
@@ -143,15 +164,34 @@ final class CityJourney {
     guard let here = looking ?? location.current ?? (nearby != nil || !location.locating ? location.place : nil) else { return }
     guard feed != .waiting else { return }
     let hidden = hiddenAgencies
-    let next = try? await planner.nearby(here, vehicles: vehicles, now: now, hidden: hidden, looking: looking != nil)
+    var next = try? await planner.nearby(here, vehicles: vehicles, now: now, hidden: hidden, looking: looking != nil || timetable)
+    var from = here
+    if timetable, let last = nearby, let made = nearbyFrom, stillNear(made, here),
+       !PhoneFresh(vehicles, now: now, answered: reportedAt, stale: stale).isFresh("N") {
+      let kept = keeping(last, with: next ?? [], hidden: hidden)
+      if kept != next { from = made }
+      next = kept
+    }
+    let planned = await self.planned((next ?? []).map { ($0.name, $0.x, $0.y) }, vehicles: vehicles, now: now)
+    var more: [[CityPlanner.Arrival]] = []
+    for (stop, ways) in zip(next ?? [], unlisted(next ?? [], planned: planned)) {
+      let here = CityRail.Stop(name: stop.name, x: stop.x, y: stop.y, lines: [])
+      let board = ways.isEmpty ? nil : try? await planner.board(here, vehicles: vehicles, now: now, hidden: hidden)
+      more.append(board?.arrivals.filter { ways.contains(wayID($0)) && !endsHere($0.destination, stop: stop.name) } ?? [])
+    }
     guard !Task.isCancelled, hidden == hiddenAgencies, looking == look.place else { return }
     nearby = next ?? []
+    nearbyFrom = from
+    nearbyPlanned = planned
+    nearbyMore = more
     nearbyPlace = looking
   }
 
   /// The app has been away too long for the last list to stand.
   func forgetNearby() {
     nearby = nil
+    nearbyPlanned = []
+    nearbyMore = []
     look = CityLook()
   }
 
@@ -181,6 +221,7 @@ final class CityJourney {
 
   func resetBoard(returningTo name: String? = nil) {
     board = nil
+    boardPlanned = []
     direction = nil
     returning = name
     failed = false
@@ -420,12 +461,14 @@ final class CityJourney {
       } else if let stop {
         if board == nil { loading = true }
         let next = try await planner.board(stop, vehicles: vehicles, now: now, hidden: hidden)
+        let planned = await self.planned([(stop.name, stop.x, stop.y)], vehicles: vehicles, now: now).first ?? []
         guard !Task.isCancelled, hidden == hiddenAgencies, pair == nil else { return }
         let name = directionName ?? returning
         returning = nil
         direction = name.flatMap { name in next.directions.firstIndex { $0.name == name } }
         // The board says who is leaving, so a run that ends here is on neither it nor the map.
         board = CityPlanner.Board(directions: next.directions, arrivals: next.arrivals.filter { !endsHere($0.destination, stop: stop.name) })
+        boardPlanned = planned.filter { !endsHere($0.destination, stop: stop.name) }
       }
       failed = false
     } catch {

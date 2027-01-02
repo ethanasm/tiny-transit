@@ -6,6 +6,9 @@ struct BookLayout: Equatable {
   let panelEnd: CGFloat
   let mapStart: CGFloat
 
+  /// The new home's page beside the map, with no fold between them.
+  init(page: CGFloat) { (panelEnd, mapStart) = (page, page) }
+
   init?(width: CGFloat, division: CGRect, margins: EdgeInsets) {
     let left = division.minX - margins.leading
     let right = division.maxX + margins.trailing

@@ -56,7 +56,21 @@ actor CityPlanner {
   private var module: JSValue?
   private enum Failure: Error { case unavailable }
 
-  private func call<T: Decodable>(_ name: String, _ args: [Any]) throws -> T {
+  /// A large file is read in JavaScript, rather than object by object.
+  private func parsed(_ text: String) throws -> Any {
+    try load()
+    guard let value = module?.context.objectForKeyedSubscript("JSON")?.invokeMethod("parse", withArguments: [text]),
+          value.context.exception == nil else { throw Failure.unavailable }
+    return value
+  }
+
+  /// For a function that answers nothing.
+  private func run(_ name: String, _ args: [Any]) throws {
+    try load()
+    guard let result = module?.invokeMethod(name, withArguments: args), result.context.exception == nil else { throw Failure.unavailable }
+  }
+
+  private func load() throws {
     if module == nil {
       let script = try String(contentsOf: BundleData.url("Data/city-planner.js"), encoding: .utf8)
       guard let context = JSContext() else { throw Failure.unavailable }
@@ -66,6 +80,12 @@ actor CityPlanner {
       guard context.exception == nil else { throw Failure.unavailable }
       module = context.objectForKeyedSubscript("CityPlanner")
     }
+    // It stays set after a call that failed, and every later one would seem to have failed too.
+    module?.context.exception = nil
+  }
+
+  private func call<T: Decodable>(_ name: String, _ args: [Any]) throws -> T {
+    try load()
     guard let result = module?.invokeMethod(name, withArguments: args),
           result.context.exception == nil, !result.isUndefined else { throw Failure.unavailable }
     let value: Any = result.toObject() ?? NSNull()
@@ -108,6 +128,23 @@ actor CityPlanner {
       return object
     }
     let _: Int = try call("setBuses", [routes])
+  }
+
+  /// Muni's bus timetable, for `timetabled`. After the routes, as it goes by their stops.
+  func setTimetable() throws {
+    let text = try String(contentsOf: BundleData.url("Data/city-timetable.json"), encoding: .utf8)
+    let _: Int = try call("setTimetable", [parsed(text)])
+  }
+
+  /// The buses that `timetabled` leaves out from now on.
+  func setCancelled(_ buses: CitySnapshot.Cancelled?) throws {
+    let object: Any = try buses.map { try JSONSerialization.jsonObject(with: JSONEncoder().encode($0)) } ?? NSNull()
+    try run("setCancelled", [object])
+  }
+
+  /// The timetable's buses after the last live one, for each stop. See shared/src/stop-timetable.ts.
+  func timetabled(_ stops: [(name: String, x: Double, y: Double)], vehicles: [CitySnapshot.Vehicle], now: Double) throws -> [[Arrival]] {
+    try call("timetabled", [stops.map { ["name": $0.name, "x": $0.x, "y": $0.y] }, reports(vehicles.filter(\.isBus), includeBuses: true), now])
   }
 
   struct Followers: Decodable, Sendable, Equatable {
