@@ -681,7 +681,8 @@ struct PhoneSearch: View {
   let here: CityPlanner.Point?
   let badge: (String) -> CityBadge
   let choose: (CityRail.Stop) -> Void
-  let plan: () -> Void
+  /// Nil where only a stop is wanted.
+  let plan: (() -> Void)?
   @State private var query = ""
   @FocusState private var typing: Bool
   @Environment(\.dismiss) private var dismiss
@@ -691,7 +692,7 @@ struct PhoneSearch: View {
     let found = asked ? finder.find(query, near: here) : nearby.map { PhoneFinder.Found(stop: $0) }
     NavigationStack {
       List {
-        if !asked {
+        if !asked, let plan {
           Button(action: plan) { Label("Plan a trip", systemImage: "arrow.triangle.turn.up.right.diamond") }.accessibilityIdentifier("phone-plan")
         }
         ForEach(found) { item in

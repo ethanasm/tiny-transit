@@ -19,6 +19,10 @@ final class CityMapState {
   var phoneTap: PhoneTap?
   /// A station whose board to open once the map is up.
   var requested: CityPlanner.Place?
+  /// The widget that asked for it, whose line the phone's home then opens.
+  var requestedWidget: WidgetStop?
+  /// Goes up with every tap on a widget, which the search and the notices make way for.
+  var widgetTaps = 0
 
   struct Board {
     let stop: CityRail.Stop

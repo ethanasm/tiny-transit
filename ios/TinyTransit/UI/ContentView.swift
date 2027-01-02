@@ -13,6 +13,7 @@ struct ContentView: View {
   @State private var showMenu = false
   @State private var showAccount = false
   @State private var showCredits = false
+  @State private var showWidget = false
   /// The height Market Street's sheet has settled at; 0 beside the map.
   @State private var sheetHeight = 0.0
   @State private var noteHeight = 0.0
@@ -51,14 +52,16 @@ struct ContentView: View {
           AllSFView(state: city, journey: journey, screen: screen, safe: safe, store: model.store, fixture: model.fixture, night: night,
                     hiddenAgencies: model.hiddenAgencies, activities: model.activities, book: book, layout: layout,
                     recents: model.recents, desk: desk, clearRecents: model.clearRecents, billing: model.access.billing, go: goCity, menu: { showMenu = true },
-                    account: { showAccount = true }, credits: { showCredits = true }, showServices: showServices)
+                    account: { showAccount = true }, credits: { showCredits = true }, showServices: showServices,
+                    widgets: model.access.widgets, choosingWidget: $showWidget)
         } else {
           marketStreet(SheetFrame(screen: screen, safe: safe, layout: layout, notes: noteHeight), night: night)
         }
       }
       .ignoresSafeArea()
       .modifier(Modals(model: model, journey: journey, allSF: $allSF, lighting: $lighting, showMenu: $showMenu,
-                       showAccount: $showAccount, showCredits: $showCredits, searchView: searchView, searchClosed: searchClosed))
+                       showAccount: $showAccount, showCredits: $showCredits,
+                       showWidget: $showWidget, searchView: searchView, searchClosed: searchClosed))
     }
     .ignoresSafeArea(.keyboard)
     .alert("Live Activity unavailable", isPresented: Binding(
@@ -73,10 +76,21 @@ struct ContentView: View {
     .onChange(of: model.store.revision) { _, _ in model.refresh() }
     // From the widget. A trip under way stays, as its stop is what matters now.
     .onOpenURL { url in
-      guard let stop = model.access.widgets.stop(for: url), journey.phase != .active, model.followed == nil else { return }
-      (showMenu, showAccount, showCredits, journey.picker) = (false, false, false, nil)
-      city.requested = .init(name: stop.name, detail: "", x: stop.x, y: stop.y)
+      let stop = model.access.widgets.stop(for: url)
+      guard stop != nil || (url == WidgetStop.setup && AppConfig.phoneHome), journey.phase != .active, model.followed == nil else { return }
+      (showMenu, showAccount, showCredits, showWidget, journey.picker) = (false, false, false, false, nil)
+      city.widgetTaps += 1
       allSF = true
+      guard let stop else {
+        // Any other sheet has to be gone first, or this one is dropped.
+        Task {
+          try? await Task.sleep(for: .seconds(0.8))
+          showWidget = true
+        }
+        return
+      }
+      city.requestedWidget = stop
+      city.requested = .init(name: stop.name, detail: "", x: stop.x, y: stop.y)
     }
     // Another All SF trip, or none, ends the last one's Live Activity.
     .onChange(of: journey.id) { old, _ in
@@ -88,6 +102,8 @@ struct ContentView: View {
       city.clearSelection()
       city.modeFilter = nil
       city.requested = nil
+      city.requestedWidget = nil
+      showWidget = false
       if city.camera.size != .zero { city.camera.fit() }
       journey.wanted = nil
       journey.picker = nil
@@ -277,19 +293,24 @@ private struct Modals: ViewModifier {
   @Binding var showMenu: Bool
   @Binding var showAccount: Bool
   @Binding var showCredits: Bool
+  @Binding var showWidget: Bool
   let searchView: (PickerStep) -> SearchView
   let searchClosed: () -> Void
   @State private var thanks: Thanks?
   /// Opens once the map menu is gone, as two sheets can't show at once.
   @State private var creditsNext = false
+  @State private var widgetNext = false
 
   func body(content: Content) -> some View {
     content
       .sheet(item: $journey.picker, onDismiss: searchClosed) { searchView($0) }
       .sheet(isPresented: $showMenu, onDismiss: {
         if creditsNext { (creditsNext, showCredits) = (false, true) }
+        // Its sheet is All SF's, which knows the stops.
+        if widgetNext { (widgetNext, allSF, showWidget) = (false, true, true) }
       }) {
-        MapMenu(model: model, allSF: $allSF, lighting: $lighting, credits: { creditsNext = true })
+        MapMenu(model: model, allSF: $allSF, lighting: $lighting, credits: { creditsNext = true },
+                widget: AppConfig.phoneHome ? { widgetNext = true } : nil)
       }
       .sheet(isPresented: $showAccount) { NavigationStack { AccountView(access: model.access, model: model, closes: true) } }
       .sheet(isPresented: $showCredits) { CreditsSheet() }
