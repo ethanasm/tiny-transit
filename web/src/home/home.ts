@@ -187,20 +187,24 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
     cancelled = feed.cancelled;
   };
   let cancelled: Feed["cancelled"];
-  const [network] = await Promise.all([
-    getJson<Network>("sf/rail.json"),
-    // Nothing shows before the server has said that this browser may have it, or can't say.
-    look().then(keep, (error: unknown) => {
-      if (leaving || guest || !(error instanceof ClosedError)) return;
-      guest = true;
-      return look().then(keep, () => {});
-    }),
-    cityPlanner().then((p) => { planner = p; }),
-  ]);
+  // Load in parallel, but only a rider staying on this map needs these files.
+  // Capture an early failure while the server still decides which map can open.
+  const assets = Promise.all([getJson<Network>("sf/rail.json"), cityPlanner()]).then(
+    ([network, city]) => ({ network, city }),
+    (error: unknown) => ({ error }),
+  );
+  await look().then(keep, (error: unknown) => {
+    if (leaving || guest || !(error instanceof ClosedError)) return;
+    guest = true;
+    return look().then(keep, () => {});
+  });
   if (leaving) return isAway() ? undefined : { forgotten };
+  const result = await assets;
+  if ("error" in result) throw result.error;
+  const { network, city } = result;
   started = true;
-  planner!.setCancelled(cancelled ?? null);
-  const city = planner!;
+  planner = city;
+  city.setCancelled(cancelled ?? null);
 
   // ---------- the page ----------
   document.getElementById("map")?.remove();

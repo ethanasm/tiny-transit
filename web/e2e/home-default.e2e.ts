@@ -35,8 +35,9 @@ test("the demo and everyone who hasn't signed in get the older page", async ({ p
   await expect(page.locator(NEW)).toHaveCount(0);
 });
 
-for (const [who, url, pass, signedIn, slow] of [
+for (const [who, url, pass, signedIn, slow, failedRail] of [
   ["a subscription that is over", "/", 402, true],
+  ["a subscription that is over when the home map fails", "/", 402, true, false, true],
   ["a pass that has run out", "/", 401, true],
   ["a session that has run out", "/", 401, false],
   ["a session that has run out with a slow account check", "/", 401, false, true],
@@ -54,6 +55,8 @@ for (const [who, url, pass, signedIn, slow] of [
   page.on("request", (r) => {
     if (r.isNavigationRequest() && r.frame() === page.mainFrame()) documents.push(new URL(r.url()).pathname);
   });
+  // Only the initial home request fails. The demo loads its own copy.
+  if (failedRail) await page.route("**/sf/rail.json", (r) => r.abort(), { times: 1 });
   let release!: () => void;
   const assets = new Promise<void>((done) => { release = done; });
   let reply: Promise<void> | undefined;
@@ -81,6 +84,7 @@ for (const [who, url, pass, signedIn, slow] of [
   await expect(page).toHaveURL(/\/$/);
   await page.waitForTimeout(1000);
   await expect(page.locator(".sf-map")).toBeVisible();
+  await expect(page.locator("#failed")).toBeHidden();
   if (pass === 402) expect(documents).toEqual(["/"]);
   else expect(documents.length).toBeLessThanOrEqual(2);
   // The map draws behind the demo's label too.
