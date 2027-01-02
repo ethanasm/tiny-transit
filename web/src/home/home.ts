@@ -444,7 +444,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   });
 
   const page: Page = {
-    go, back, act, head, pop, live, city, network, update: () => update(), now: serverNow, swap, openStop, around, noticeRow, offerButton, focus: focusOn,
+    go, back, act, head, pop, live, store, city, network, update: () => update(), now: serverNow, swap, openStop, around, noticeRow, offerButton, focus: focusOn,
     close(at, zoom) {
       map.camera.close(at, zoom);
       map.queue();
@@ -583,7 +583,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     map.camera.spot = now.spot;
     // Another version of the page may have left a view that this one doesn't have.
     // A trip under way goes by live times, so the free map has none.
-    const gone = !Object.hasOwn(screens, now.view.is) || (guest && ["ride", "change", "finished"].includes(now.view.is)), last: View = gone ? { is: "home" } : now.view;
+    const gone = !Object.hasOwn(screens, now.view.is) || (guest && ["ride", "change", "finished", "share"].includes(now.view.is)), last: View = gone ? { is: "home" } : now.view;
     if (gone) steps = [];
     // A station lists lines without times, which is only for the free map.
     open(last.is === "station" && !guest ? { is: "both", stop: last.stop } : last);
