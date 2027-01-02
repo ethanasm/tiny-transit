@@ -1269,6 +1269,8 @@ struct AllSFView: View {
     Task {
       if let pair = await journey.commutes.pair(for: commute, here: journey.location.place) { return plan(pair, commute: commute) }
       guard let to = await journey.commutes.end(of: commute) else { return }
+      // The search would rather have the ends of a trip that is open.
+      if journey.pair != nil { close() }
       journey.wanted = SearchPlace(to)
       journey.wantedBy = commute
       journey.picker = .from

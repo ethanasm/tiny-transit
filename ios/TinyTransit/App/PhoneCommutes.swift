@@ -52,12 +52,16 @@ final class PhoneCommutes {
   }
 
   /// What this iPhone keeps, which may be something else by the time the planner has read it.
-  func load() async {
+  /// False when it can’t be read.
+  @discardableResult func load() async -> Bool {
     while true {
       let text = Commutes.load(store)
-      guard text != self.text, let next = try? await planner.commutes(in: text) else { return }
+      guard text != self.text else { return true }
+      guard let next = try? await planner.commutes(in: text) else { return false }
       guard text == Commutes.load(store) else { continue }
-      return take(next, text)
+      // Another load may have read the same meanwhile.
+      if text != self.text { take(next, text) }
+      return true
     }
   }
 
@@ -138,7 +142,7 @@ final class PhoneCommutes {
   /// a session that ran out, and then it isn't brought back.
   func save(_ commute: Commute, was: Commute? = nil) async -> Commute.Problem? {
     while true {
-      await load()
+      guard await load() else { return .storage }
       if let was, !list.contains(was) { return .changed }
       let text = text
       guard let saved = try? await planner.put(commute, in: list) else { return .storage }
@@ -149,7 +153,7 @@ final class PhoneCommutes {
   }
 
   func delete(_ was: Commute) async -> Commute.Problem? {
-    await load()
+    guard await load() else { return .storage }
     return list.contains(was) ? keep(list.filter { $0.id != was.id }) : .changed
   }
 
