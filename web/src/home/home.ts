@@ -26,7 +26,7 @@ import { STEP } from "./gestures";
 import { esc, icon, put } from "./html";
 import { HomeMap, NOTHING, type Scene, badge, badgeOf, titleOf } from "./map";
 import { moreScreens } from "./more";
-import { type PlanView, isPlan, planning } from "./plan";
+import { type PlanView, isPlan, planning, untimed } from "./plan";
 import { openAccount, openOffer, setAccess } from "./offer";
 import { type Whereabouts, placeScreens } from "./place";
 import { Asking, Poll } from "./poll";
@@ -38,7 +38,7 @@ import { Light, Services, keyRow, settings, wire } from "./settings";
 import type { ShareViews } from "./share";
 import { type Service, type Summary, busDue, calledOff, changesAt, countOf, current, linesAt, saidOf, summaryText, withoutTimes } from "./service";
 import { summaryAt } from "./service-screen";
-import { Fresh, PATIENCE, type ListedStop, type Row, type Way, ago, bound, byName, clockAndHalf, feedOf, heading, keptStop, large, listStops, note, routeDirection, rowsFor, spoken, spokenLeave, tone, wayFor } from "./times";
+import { Fresh, PATIENCE, type ListedStop, type Row, type Way, ago, bound, byName, clockAndHalf, feedOf, heading, keptStop, large, listStops, note, ridersClock, routeDirection, rowsFor, spoken, spokenLeave, tone, wayFor } from "./times";
 import { TrainDetails } from "./trains";
 import "./home.css";
 import "./alerts.css";
@@ -670,6 +670,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
     return search;
   }
   const answers = () => answered !== undefined && serverNow() - answered < PATIENCE;
+  const picking = picksTimes();
+  ridersClock(picking);
   const plans = planning({
     chosen: (places) => keepRecent(store, places),
     city, network, act, now: serverNow, go, back, pop, update: () => update(), remember, notices: noticeButton, status,
@@ -678,7 +680,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
     lost: () => whereabouts && whereabouts !== "finding" ? { ask: "Allow your location, or type where you are.", off: "Location is off. Type where you are.",
       outside: "You’re outside San Francisco. Type a place in the city.", unknown: "Your location isn’t available. Type where you are." }[whereabouts] : undefined,
     locate: () => watch(),
-    timed: picksTimes(),
+    timed: picking,
     hooks: { start: ride.start, save: (ask, trip, origin) => commutes.save(ask, trip, origin), saved: (origin) => commutes.all(origin) },
   });
   const commutes = new Commutes({
@@ -837,10 +839,15 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
     if (dialog.open) dialog.close();
     access.dismiss();
     ({ expanded } = now);
+    // What was kept can be from before the choice of a time was put away.
+    if (!picking) {
+      now = { ...now, view: untimed(now.view) };
+      before = before.filter((s) => s.view.is !== "when").map((s) => ({ ...s, view: untimed(s.view) }));
+    }
     steps = before;
     // Another version of the page may have left a view that this one doesn't have.
     // A trip under way goes by live times, so the free map has none.
-    const gone = !Object.hasOwn(screens, now.view.is) || (guest && Object.hasOwn(TIMED, now.view.is)), last: View = gone ? { is: "home" } : now.view;
+    const gone = !Object.hasOwn(screens, now.view.is) || (!picking && now.view.is === "when") || (guest && Object.hasOwn(TIMED, now.view.is)), last: View = gone ? { is: "home" } : now.view;
     if (gone) steps = [];
     // A station lists lines without times, which is only for the free map.
     open(last.is === "station" && !guest ? { is: "both", stop: last.stop } : last);

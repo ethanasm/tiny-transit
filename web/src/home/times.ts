@@ -58,8 +58,11 @@ export const tone = (a: Arrival) => a.scheduled ? "scheduled" : isLive(a) ? "liv
 
 const pacificHour = new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "America/Los_Angeles" });
 const pacificClock = new Intl.DateTimeFormat("en-US", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Los_Angeles" });
-/** Whether the rider's own clock goes to twelve. */
-export const twelve = () => new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hour12 !== false;
+let own = false;
+/** Goes by the rider's own clock, which can have 24 hours. Together with the choice of a time. */
+export function ridersClock(on: boolean) { own = on; }
+/** Whether times go to twelve. */
+export const twelve = () => !own || new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hour12 !== false;
 /** Empty on a clock with 24 hours. */
 export const half = (t: number) => !twelve() ? "" : Number(pacificHour.format(new Date(t * 1000))) % 24 < 12 ? "AM" : "PM";
 /** "9:48", or "09:48" on a clock with 24 hours. */

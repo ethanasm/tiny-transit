@@ -76,6 +76,12 @@ const SLOW = 20_000;
 const GRACE = 330;
 /** Seconds after which an answer is too old to show. */
 const OLD = 90;
+/** A view that was kept while the rider could pick a time and routes, as it is without that. */
+export function untimed<V extends { is: string }>(view: V): V {
+  if (!("ask" in view)) return view;
+  const { when: _, kind: __, ...ask } = view.ask as Partial<Ask>, { starts: ___, ...rest } = view as V & { starts?: number };
+  return { ...rest, ask } as unknown as V;
+}
 /** The later time to offer: the next half hour that is a quarter of an hour away or more. */
 export const laterFrom = (now: number) => Math.ceil((now + 900) / 1800) * 1800;
 const SIDES = ["from", "to"] as const;
@@ -336,7 +342,7 @@ export function planning(page: Host) {
       <div class="h-ends"><div>${end("from")}${end("to")}</div>${turner(swap, "h-p-swap")}</div>${offers("from")}${offers("to")}
       <div class="h-set">${control(ask)}${filter(ask.kind)}</div>` : plainForm(ask)}
       <p class="h-hint" role="status">${esc(hint)}</p>
-      ${primary(act, "h-p-find", "Find trips", find, "east")}
+      ${primary(act, "h-p-find", "Find trips", find, page.timed ? "east" : undefined)}
       ${hooks.saved ? more(act, "h-p-saved", "Saved commutes", "save", () => hooks.saved!("h-p-saved")) : ""}`;
   }
 
@@ -436,7 +442,7 @@ export function planning(page: Host) {
     const now = page.now(), { gone } = shown, old = now - shown.at > OLD, trip = old ? aged(shown.trip) : shown.trip, rides = ridesOf(trip), change = transferOf(trip), [first] = rides;
     const from = v.on && first ? { name: first.from, detail: "Station", ...first.path[0]! } : v.ask.from, asked = ends({ ...v.ask, from });
     // A timetable says the same for longer.
-    const stale = old && (trip.live || !!v.on);
+    const stale = old && (!when || trip.live);
     rides.forEach((leg, i) => act(`h-p-leg-${i}`, () => { const { title, body } = legDetails(leg); page.pop(title, body); }));
     if (change) act(TRANSFER_ID, () => { const { title, body } = transferDetails(change); page.pop(title, body); });
     const what = change ? "1 transfer" : rides.length ? "No transfers" : "On foot";
