@@ -652,7 +652,7 @@ struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
     .scrollBounceBehavior(side || !pulls ? .basedOnSize : .always)
     .onScrollPhaseChange { was, phase in
       // A finger that catches the list as it bounces at its top isn't pulling it down.
-      if was == .decelerating, phase != .idle, pulled { caught = true } else if phase == .idle { caught = false }
+      if was == .idle || was == .decelerating { caught = was == .decelerating && phase != .idle && pulled }
       held = phase == .interacting && !caught
     }
     // Pulled down from its top, the list hands the drag on to the sheet.
@@ -662,7 +662,7 @@ struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
       if now, pulls, !side, !isLow { go(to: snap.previous(in: snaps)) }
     }
     // With the largest text a low sheet has a new list, which starts afresh.
-    .onChange(of: isLow) { _, _ in (held, pulled) = (false, false) }
+    .onChange(of: isLow) { _, _ in (held, pulled, caught) = (false, false, false) }
     .highPriorityGesture(drag, including: grows ? .all : .subviews)
     .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.contentOffset.y - $0.containerSize.height > 8 } action: { more = $1 }
     .overlay(alignment: .bottom) {
