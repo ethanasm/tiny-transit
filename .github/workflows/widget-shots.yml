@@ -1,0 +1,55 @@
+# Temporary: pictures of the departures widget. Removed before merging.
+name: Widget screenshots
+on:
+  push:
+    branches: [claude/project-thread-fksn3s]
+    paths: [".github/widget-shots/**", ".github/workflows/widget-shots.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: widget-shots
+  cancel-in-progress: true
+jobs:
+  shots:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          which xcodegen || brew install xcodegen
+          mkdir -p /tmp/shots
+          cp -r .github/widget-shots /tmp/kit
+          # Someone who is signed in to the kit's own server, and a widget that may ask it.
+          python3 - <<'P'
+          p = "ios/TinyTransit/Account/Vault.swift"; s = open(p).read()
+          a = "  var token: String? {\n    get {\n"; assert a in s
+          open(p, "w").write(s.replace(a, a + "      if !query.isEmpty { return \"shots\" }\n"))
+          P
+          plutil -insert NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' ios/TinyTransitWidgets/Info.plist
+          set -o pipefail
+          # Signed, as the two only share a folder and a keychain with their entitlements.
+          xcodebuild build -quiet -project ios/TinyTransit.xcodeproj -scheme TinyTransit -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$RUNNER_TEMP/app" CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= ARCHS=arm64 2>&1 | tee /tmp/shots/build.txt | grep -E "error|FAILED|warning: .*(idget|Face)" || true
+          test -d "$RUNNER_TEMP/app/Build/Products/Debug-iphonesimulator/TinyTransit.app"
+          cd /tmp/kit && xcodegen
+      - name: Run
+        run: |
+          python3 /tmp/kit/serve.py 8787 > /tmp/shots/serve.log 2>&1 &
+          runtime=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and (.identifier | test("SimRuntime.iOS-26")))] | last.identifier'); echo "runtime $runtime"
+          udid=$(xcrun simctl create w com.apple.CoreSimulator.SimDeviceType.iPhone-16e "$runtime")
+          xcrun simctl bootstatus "$udid" -b > /dev/null
+          xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100
+          xcrun simctl install "$udid" "$RUNNER_TEMP/app/Build/Products/Debug-iphonesimulator/TinyTransit.app"
+          xcrun simctl privacy "$udid" grant location me.ethanasm.tinytransit
+          xcrun simctl location "$udid" set 37.7716,-122.4335
+          for kv in "home phone" "baseURL http://localhost:8787" "allSF 1" "mapLighting day"; do xcrun simctl spawn "$udid" defaults write me.ethanasm.tinytransit $kv; done
+          cd /tmp/kit && TEST_RUNNER_OUT=/tmp/shots xcodebuild test -project Shots.xcodeproj -scheme Shots \
+            -destination "id=$udid" -derivedDataPath "$RUNNER_TEMP/ui" CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/shots/log.txt \
+            | grep --line-buffered -E "SHOTS|error:|Test Case" || true
+          xcrun simctl spawn "$udid" log show --last 20m --predicate 'process == "TinyTransitWidgets" OR process == "TinyTransitWidgetsExtension"' --style compact 2>/dev/null | tail -200 > /tmp/shots/widget.log || true
+          test -s /tmp/shots/setup-empty.png
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: {name: shots, path: /tmp/shots, retention-days: 3}
