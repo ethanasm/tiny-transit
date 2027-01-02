@@ -17,7 +17,7 @@ const [getOn, getOff] = [[bus.from, bus.path[0], bus.startAt], [bus.to, bus.path
 async function open(page: Page, { trip = recorded as object | null, late = 0, view = "trip" }: { trip?: object | null; late?: number; view?: "trip" | "home" } = {}) {
   const feed = { up: true, late, canceled: false, told: true, skips: [] as unknown[] }, began = Date.now(), now = () => recording.recordedAt + 5 + Math.floor((Date.now() - began) / 1000);
   const since = () => now() - recording.recordedAt - 5;
-  await page.route("**/api/account", (r) => r.fulfill({ json: { signedIn: true, access: true, free: true, subscriptions: [] } }));
+  await page.route("**/api/account", (r) => r.fulfill({ json: { signedIn: true, access: true, free: true, identities: [], subscriptions: [] } }));
   await page.route("**/api/sf-vehicles?buses=1", (r) => feed.up ? r.fulfill({ headers: { date: new Date(now() * 1000).toUTCString() }, json: {
     vehicles: frame.changed.map((v: { id: string; time: number; due?: number[] }) => ({ ...v, time: v.time + since(), ...(v.id === bus.vehicleId && { due: v.due!.map((n, i) => i === 2 ? n + feed.late : n) }) })),
     upcoming: frame.upcoming.filter((v: { id: string }) => !feed.canceled || v.id !== train.vehicleId), stale: { muni: false, bart: false },
@@ -80,6 +80,25 @@ for (const [name, width, height] of [["phone", 390, 844], ["desktop", 1440, 900]
   });
 }
 
+test("a point chosen on the map is not where the rider is on the trip", async ({ page, context }) => {
+  await open(page);
+  const walk = page.locator(".h-sheet").getByText(/min walk/).first(), before = await walk.innerText();
+  await press(page, "Close trip");
+  await press(page, "Center on my location");
+  await press(page, "Choose a stop instead");
+  await page.getByRole("button", { name: /Choose a point on the map/ }).click();
+  await press(page, "Use this point");
+  await expect(page.locator(".h-me")).toBeVisible();
+  await page.getByRole("button", { name: /Return to your trip/ }).click();
+  await expect(walk).toHaveText(before);
+  await expect(page.locator("#h-here")).toHaveCount(0);
+  // The button asks where the rider really is.
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 37.7719, longitude: -122.4331 });
+  await press(page, "Center on my location");
+  await expect(page.locator("#h-here")).toBeVisible();
+});
+
 test("closing the trip leaves it under way, and a reload finds it again", async ({ page }) => {
   await open(page);
   await onward(page, "I’m on board");
@@ -124,13 +143,13 @@ test("a connection changes only when the rider takes the next train", async ({ p
   await expect(fact(page)).toContainText("Get off at 16th St & Mission St");
   await expect(page.locator("#h-change")).toHaveCount(0);
   expect(await train()).not.toBe(before);
-  // The change is behind them, and the home shows the whole city again.
+  // The change is behind them, and the home is as it opens without a location.
   await page.goBack();
   await expect(fact(page)).toContainText("Nothing to change now");
   await page.goForward();
   await press(page, "Close trip");
   await expect(title(page)).toContainText("Nearby stops");
-  await expect(page.locator(".h-name", { hasText: "Richmond" })).toBeVisible();
+  await expect.poll(async () => Number(await page.locator(".h-map").getAttribute("data-scale"))).toBeCloseTo(0.82, 1);
 });
 
 for (const [name, width, height] of [["phone", 390, 844], ["desktop", 1280, 720]] as const) {
@@ -191,6 +210,74 @@ test("a rider on a bus that skips where they get off is told to ask the driver",
   await expect(fact(page)).toContainText(/This bus skips 16th St & Mission St\s*Ask the driver for the closest stop/);
 });
 
+test("a shared skipped exit survives a second tab reloading before the bus routes arrive", async ({ page, context }) => {
+  const link = "a".repeat(22), key = "b".repeat(22), ended: string[] = [];
+  let made = 0;
+  await context.route("**/api/ride", (r) => {
+    const request = r.request();
+    if (request.method() === "POST") {
+      made++;
+      return r.fulfill({ status: 201, json: { link, key, expiresAt: recording.recordedAt + 7200 } });
+    }
+    if (request.method() === "DELETE") {
+      ended.push(request.headers()["ride-key"]!);
+      return r.fulfill({ json: { ended: true } });
+    }
+    // Sharing is enabled, but a delayed viewer update cannot confirm that the link ended.
+    return r.fulfill({ status: request.headers()["ride-token"] ? 503 : 400 });
+  });
+  const feed = await open(page, { trip: { ...recorded, step: 1, on: true } });
+  const other = await context.newPage();
+  const peer = await open(other, { trip: null });
+  await press(page, "Watch My Train");
+  await press(page, "Create ride link");
+  await expect(page.locator("#h-recipient")).toHaveAttribute("href", new RegExp("#" + link + "$"));
+  await press(page, "Close sharing");
+
+  feed.skips = peer.skips = [getOff];
+  const warning = "Ask the driver for the closest stop";
+  await page.reload();
+  await expect(fact(page)).toContainText(warning);
+  const saved = async () => JSON.parse((await kept(page))!).off;
+  const skip = expect.arrayContaining([expect.objectContaining({ riding: true, skips: bus.to })]);
+  await expect.poll(saved).toEqual(skip);
+
+  // The fresh service report names a stop by index. It cannot be resolved yet in this tab.
+  let release!: () => void;
+  const routes = new Promise<void>((resolve) => { release = resolve; });
+  await other.route(/\/sf\/bus\.json(?:\?.*)?$/, async (r) => {
+    await routes;
+    await r.continue();
+  });
+  let loaded: Promise<unknown>;
+  try {
+    await Promise.all([
+      other.waitForRequest(/\/sf\/bus\.json/),
+      other.waitForResponse("**/api/public/service"),
+      other.reload({ waitUntil: "domcontentloaded" }),
+    ]);
+    await expect(other.locator(".h-head .h-fresh")).toContainText("Live");
+    await expect(fact(other)).toContainText(warning);
+    await press(other, "Watch My Train");
+    await expect(other.locator("#h-recipient")).toHaveAttribute("href", new RegExp("#" + link + "$"));
+    await press(other, "Close sharing");
+    await expect(fact(other)).toContainText(warning);
+    await expect(fact(page)).toContainText(warning);
+    expect(await saved()).toEqual(skip);
+    loaded = other.waitForResponse(/\/sf\/bus\.json/).then(r => r.finished());
+  } finally {
+    release();
+  }
+  expect(await loaded).toBeNull();
+  for (const tab of [page, other]) await expect(fact(tab)).toContainText(warning);
+  expect([made, ended]).toEqual([1, []]);
+  await press(other, "Stop trip");
+  await other.getByRole("dialog").getByRole("button", { name: "Stop trip" }).click();
+  await expect.poll(() => ended).toContain(key);
+  await expect.poll(() => kept(page)).toBeNull();
+  for (const tab of [page, other]) await expect(tab.getByText(warning)).toHaveCount(0);
+});
+
 test("a trip started in another tab takes the question about the old one away", async ({ page, context }) => {
   await open(page);
   await press(page, "Stop trip");
@@ -227,6 +314,23 @@ test("fits large text and a narrow phone", async ({ page }) => {
   await page.getByRole("button", { name: "Stop trip" }).scrollIntoViewIfNeeded();
   await expect(page.getByRole("button", { name: "Stop trip" })).toBeInViewport();
   for (const b of await page.locator(".h-trip button").all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});
+
+test("a trip that the rider never moved is framed again after the page changed size on another screen", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page);
+  const scale = async () => { await page.waitForTimeout(200); return page.locator(".h-map").evaluate((e) => Number(e.dataset.scale)); };
+  const before = await scale();
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await expect(title(page)).not.toHaveText("Balboa Park");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goBack();
+  await expect(title(page)).toHaveText("Balboa Park");
+  const after = await scale();
+  expect(after).toBeLessThan(before);
+  // The button that fits the trip has nothing left to do.
+  await page.evaluate(() => document.getElementById("h-locate")!.click());
+  expect(await scale()).toBeCloseTo(after, 4);
 });
 
 test("a sign-out takes the trip along, in every tab", async ({ page, context }) => {
@@ -313,7 +417,7 @@ test("shares the ride while sharing is on, and ends the link with the trip", asy
   await expect(title(page)).toHaveText("Watch My Train");
   await page.getByRole("button", { name: "Create ride link" }).press("Enter");
   await expect(page.getByRole("button", { name: "Copy existing link" })).toBeFocused();
-  await expect(page.locator(".s-share")).toContainText(/Sharing to 16th St & Mission St · Ends by \d+:\d\d/);
+  await expect(page.locator(".s-share")).toContainText("Sharing to 16th St & Mission St · Ends by 10:31 AM");
   expect(JSON.parse(asked.find((a) => a.startsWith("{"))!)).toMatchObject({ vehicle: bus.vehicleId, line: "22", stop: "16th St & Mission St" });
   await press(page, "Copy existing link");
   await expect(page.getByRole("status")).toHaveText("Link copied");

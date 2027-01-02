@@ -27,7 +27,7 @@ function host(): Host {
     search: async () => ({ ask: (_lane: string, _kind: string, ...args: unknown[]) => new Promise((answer, no) => asks.push({ args, answer: answer as never, fail: () => no(new Error("broken")) })) }) as never,
     now: () => now, vehicles: () => [], stale: () => undefined, off: () => [], me: () => me, lost: () => lost, locate() {},
     act: (id, press) => { presses.set(id, press); return `id="${id}"`; },
-    view: () => view, go: (v) => { view = v; }, back() {}, before: () => "trips", pop: (_title, body) => { dialog = body; return { querySelector: () => ({ addEventListener() {} }) } as never; }, update() {}, remember() {},
+    view: () => view, go: (v) => { view = v; }, back() {}, chosen() {}, before: () => "trips", pop: (_title, body) => { dialog = body; return { querySelector: () => ({ addEventListener() {} }) } as never; }, update() {}, remember() {},
     status: () => "STATUS", notices: () => "", hooks: { start() {} },
   };
 }

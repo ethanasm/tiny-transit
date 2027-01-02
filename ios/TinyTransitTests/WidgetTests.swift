@@ -74,12 +74,78 @@ struct WidgetMomentTests {
     #expect(shown.map { $0.departures[0].minutes } == [4, 5])
   }
 
+  @Test func withoutSignalNothingIsLeftAfterFiveMinutes() {
+    let moments = board(line("N", 3.5, 20)).moments(from: noon + 60, reached: false)
+    #expect(moments.map(\.age) == [.current, .current, .current, .current, .expired])
+    #expect(moments.last?.date == noon + 300 && moments.last?.lines.isEmpty == true)
+    #expect(board(line("N", 20)).moments(from: noon + 600, reached: false).map(\.age) == [.expired])
+  }
+
   @Test func anOldAnswerShownLateStartsWhereItIs() {
     #expect(board(line("N", 20)).moments(from: noon + 600).first?.age == .old)
     let late = board(line("N", 90)).moments(from: noon + 3600)
     #expect(late.count == 1 && late[0].age == .expired)
     // The clock was set back.
     #expect(board(line("N", 90)).moment(at: noon - 600).age == .expired)
+  }
+}
+
+struct DepartureWordsTests {
+  private let stop = {
+    var stop = WidgetStop(id: "1", title: "16th St Mission", name: "16th St Mission", x: 1, y: 2, lines: ["Yellow"])
+    stop.badges = ["Yellow": StopBadge(text: "Y", color: "#ffdd33", textColor: "#101e30")]
+    return stop
+  }()
+  private func yellow(_ minutes: Double..., live: Bool = false, scheduled: Bool? = nil, behind: Bool = false) -> StopLine {
+    StopLine(line: "Yellow", mode: "bart", destination: "Antioch", behind: behind,
+             times: minutes.map { .init(at: noon.timeIntervalSince1970 + $0 * 60, live: live, scheduled: scheduled) })
+  }
+  private func words(_ lines: [StopLine], after minutes: Double = 0, reached: Bool = true) -> DepartureWords {
+    DepartureWords(stop, StopBoard(stop: stop, updated: noon, lines: lines).moment(at: noon + minutes * 60, reached: reached))
+  }
+
+  @Test func saysTheNextOneTheOneAfterAndHowOldItIs() {
+    let shown = words([yellow(7, 22)])
+    #expect(shown.badge?.text == "Y" && shown.title == "16th St Mission" && shown.time == "~7 min")
+    #expect(shown.detail == "Antioch · Then ~22 min" && shown.age == "Just now")
+    #expect(shown.spoken == "16th St Mission, Yellow to Antioch, about 7 minutes, then about 22 minutes, Just now")
+    let later = words([yellow(7, 22, live: true)], after: 2)
+    #expect(later.detail == "Antioch · Then 20 min" && later.age == "2 min ago")
+    #expect(words([yellow(0.4, live: true)]).time == "Now")
+  }
+
+  @Test func theOneAfterCanBeSignedForSomewhereElse() {
+    let short = StopLine(line: "Yellow", mode: "bart", destination: "Pittsburg / Bay Point", behind: false, times: [.init(at: noon.timeIntervalSince1970 + 1020, live: false)])
+    let shown = words([yellow(7, 37), short])
+    #expect(shown.detail == "Antioch · Then ~17 min to Pittsburg / Bay Point")
+    #expect(shown.spoken.contains("then about 17 minutes to Pittsburg / Bay Point"))
+  }
+
+  @Test func saysThatTheOneAfterIsFromTheTimetable() {
+    var line = yellow(7, 50)
+    line.times[1].scheduled = true
+    #expect(words([line]).detail == "Antioch · Then 12:50 PM scheduled")
+  }
+
+  @Test func oldTimesAreClockTimes() {
+    let shown = words([yellow(20, 35)], after: 6)
+    #expect(shown.time == "12:20 PM" && shown.detail == "Antioch · Then 12:35 PM" && shown.age == "Updated 12:00 PM")
+  }
+
+  @Test func theTimetableIsNeverCountedDown() {
+    let shown = words([yellow(20, 35, scheduled: true)])
+    #expect(shown.time == "12:20 PM" && shown.detail == "Antioch · Scheduled")
+  }
+
+  @Test func saysWhenItsAgencyIsBehind() {
+    #expect(words([yellow(20, behind: true)]).age == "Reports are behind")
+  }
+
+  @Test func withoutTimesItSaysSo() {
+    let lost = words([yellow(20)], after: 11, reached: false)
+    #expect(lost.badge?.text == "Y" && lost.time == "—" && lost.detail == "Live times unavailable" && lost.age == "Updated 12:00 PM")
+    #expect(DepartureWords(stop, nil).detail == "Live times unavailable")
+    #expect(words([]).detail == "No live departures")
   }
 }
 
@@ -294,6 +360,70 @@ struct WidgetDeskTests {
     store.boards = [StopBoard(stop: powell, updated: noon, lines: [])]
     desk.open(WidgetKey(server: server, proof: .session("s2")), pass: "p2")
     #expect(store.boards.isEmpty)
+  }
+
+  @Test func theSameWayOutOfAStopIsKeptOnceAndAtMostTen() {
+    let store = store([]), desk = desk(store)
+    func stop(_ i: Int, _ toward: String = "Ocean Beach", x: Double = 0) -> WidgetStop {
+      WidgetStop(id: UUID().uuidString, title: "Stop \(i)", name: "Stop \(i)", x: x, y: 0, lines: ["N"], toward: toward)
+    }
+    let first = desk.add(stop(0), in: desk.era)
+    #expect(first != nil && desk.add(stop(0, x: 5), in: desk.era) == first && desk.stops.count == 1)
+    #expect(desk.add(stop(0, "Downtown"), in: desk.era) != nil)
+    for i in 1...8 { #expect(desk.add(stop(i), in: desk.era) != nil) }
+    #expect(desk.isFull && desk.add(stop(20), in: desk.era) == nil && desk.stops.count == WidgetStore.most)
+    if let first { desk.remove(first) }
+    #expect(!desk.isFull && desk.add(stop(20), in: desk.era) != nil)
+  }
+
+  @Test func stopsFollowTheMapWhenAnUpdateMovesIt() {
+    let desk = desk(store([]))
+    let kept = desk.add(WidgetStop(id: "1", title: "Castro", name: "Castro", x: 3, y: 4, lines: ["K"]), in: desk.era)
+    let moved = CityRail.Stop(name: "Castro", x: 5, y: 6, lines: ["K", "L"]), bus = CityRail.Stop(name: "Castro", x: 3, y: 4, lines: ["24"])
+    desk.settle([bus, moved])
+    #expect(desk.stops.map { [$0.x, $0.y] } == [[5, 6]] && desk.stops.first?.id == kept?.id)
+    let count = count.reloads
+    desk.settle([bus, moved])
+    desk.settle([])
+    #expect(self.count.reloads == count && desk.stops.count == 1)
+  }
+
+  /// Across Mission Street at 3rd, where each pole has the 14 one way and no name for it.
+  @Test func theOtherWayFromThePoleAcrossTheStreetIsAnotherFavorite() {
+    let desk = desk(store([])), era = desk.era
+    func pole(_ id: String, _ x: Double, _ y: Double, way: Int) -> WidgetStop {
+      WidgetStop(id: id, title: "Mission St & 3rd St", name: "Mission St & 3rd St", x: x, y: y, lines: ["14"], way: way)
+    }
+    #expect(desk.add(pole("1", 996, 413, way: 1), in: era)?.id == "1")
+    #expect(desk.add(pole("2", 1003, 409, way: 0), in: era)?.id == "2")
+    #expect(desk.add(pole("3", 997, 413, way: 1), in: era)?.id == "1" && desk.stops.count == 2)
+    // Without its own pole on the map, a stop further off isn't it.
+    desk.settle([CityRail.Stop(name: "Mission St & 3rd St", x: 1100, y: 409, lines: ["14"])])
+    #expect(desk.stops.map(\.x) == [996, 1003])
+  }
+
+  @Test func aBusStopBesideTrainsFollowsTheMapToo() {
+    let desk = desk(store([]))
+    #expect(desk.add(WidgetStop(id: "1", title: "Church", name: "Church St & Duboce Ave", x: 3, y: 4, lines: ["22"]), in: desk.era) != nil)
+    desk.settle([CityRail.Stop(name: "Church St & Duboce Ave", x: 300, y: 4, lines: ["J"])])
+    #expect(desk.stops.first?.x == 3)
+    desk.settle([CityRail.Stop(name: "Church St & Duboce Ave", x: 8, y: 4, lines: ["N"])])
+    #expect(desk.stops.first?.x == 8)
+  }
+
+  @Test func aStopChosenBeforeSigningOutIsNotKept() {
+    let desk = desk(store([])), era = desk.era
+    desk.forget()
+    #expect(desk.add(powell, in: era) == nil && desk.stops.isEmpty)
+  }
+
+  @Test func theNextRiderGetsTheSafeSetting() {
+    let store = store(), desk = desk(store)
+    #expect(desk.hidesWhenLocked)
+    desk.hidesWhenLocked = false
+    #expect(!store.hidesWhenLocked && count.reloads == 1)
+    desk.forget()
+    #expect(store.hidesWhenLocked)
   }
 
   @Test func onlyTheWidgetsOwnAddressesFindAStop() {

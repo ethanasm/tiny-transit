@@ -177,3 +177,8 @@ export function heading(calls: readonly (Point & { name: string })[], stop: Poin
   const a = calls[i]!, b = calls[i + 1]!;
   return Math.atan2(b.x - a.x, a.y - b.y) * 180 / Math.PI;
 }
+
+type Named = Point & { name: string };
+export const byName = (stop: Named) => `${stop.name}@${stop.x},${stop.y}`;
+/** Only what says which stop it is, for the browser's history. */
+export const keptStop = ({ name, x, y }: Named): Named => ({ name, x, y });

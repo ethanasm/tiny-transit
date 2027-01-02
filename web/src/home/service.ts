@@ -38,6 +38,19 @@ function dueAt({ due, branch = [] }: { due?: BusTimes; branch?: StopTime[] }, st
 }
 
 // ---------- trips that won't come ----------
+/**
+ * For the free map. A trip that is called off is told by when it was due, which is a departure time, so it isn't told at
+ * all. Its line stays on record as one with more to say, and nothing calls it clear.
+ */
+export function withoutTimes({ trips, trains, ...service }: Service): Service {
+  const held = [...(trips?.cancelled ?? []), ...(trips?.skipping ?? [])];
+  return {
+    ...service,
+    ...(trips && { trips: { ...trips, cancelled: held.map(({ tripId, line, direction, serviceDay }) => ({ tripId, line, direction, serviceDay })), skipping: [] } }),
+    ...(trains && { trains: { ...trains, known: trains.known && !trains.cancelled.length, cancelled: [] } }),
+  };
+}
+
 /** A departure from a stop that an agency has called off. */
 export interface Change {
   id: string;
@@ -260,8 +273,10 @@ export function toldAll({ notices, trips, trains }: Service, agency: "muni" | "b
 /** What is known for these lines and BART stations. It is only clear when every agency that they belong to has said so. */
 export function summary(service: Service | undefined, lines: ReadonlySet<string>, stations: readonly string[] = [], changes: readonly Change[] = []): Summary {
   const feeds = new Set([...lines].map(feedOf));
-  if (!service || !feeds.size) return { notices: [], lifts: new Map(), changes, known: false };
+  if (!service) return { notices: [], lifts: new Map(), changes, known: false };
   const { notices: { muni, bart }, elevators } = service;
+  // Without a line there are still those about no line, or about all.
+  if (!feeds.size) return { notices: [...muni.items, ...bart.items].filter((n) => concerns(n, lines)), lifts: new Map(), changes, known: false };
   // Nothing tells us of Caltrain's.
   let known = !feeds.has("caltrain");
   const notices: Notice[] = [];

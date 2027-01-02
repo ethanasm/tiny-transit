@@ -45,8 +45,8 @@ struct SearchView: View {
       end = model.dest.map { SearchPlace($0) }
       street = [origin, model.dest].contains { $0.map { !$0.station } ?? false }
     } else {
-      start = (journey.pair?.from ?? journey.location.place).map { SearchPlace($0) }
-      end = (journey.pair?.to).map { SearchPlace($0) } ?? journey.wanted
+      start = (journey.shownPair?.from ?? journey.location.place).map { SearchPlace($0) }
+      end = (journey.shownPair?.to).map { SearchPlace($0) } ?? journey.wanted
     }
     let waits = !onMarket && start == nil && journey.location.message == nil
     _onMarket = State(initialValue: onMarket)

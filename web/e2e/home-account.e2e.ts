@@ -319,10 +319,14 @@ for (const [button, call, after] of [["Sign out", "POST /api/auth/sign-out", "Ne
     await account(page);
     await press(page, button);
     if (button === "Delete account") await expect(dialog(page)).toContainText("Your web subscription is canceled at once");
+    await expect(dialog(page)).not.toContainText("ride links");
     await press(dialog(page), "Keep account");
     await expect(page.getByRole("button", { name: button })).toBeFocused();
     expect(state.calls).not.toContain(call);
+    // A ride that they shared from here ends with it.
+    await page.evaluate((expiresAt) => localStorage.setItem("tiny-transit:shared-rides", JSON.stringify([{ link: "l".repeat(22), key: "k".repeat(22), expiresAt, line: "N", stop: "Powell", leg: "1" }])), Math.floor(Date.now() / 1000) + 7200);
     await press(page, button);
+    await expect(dialog(page)).toContainText("Active ride links will end.");
     state.account = guest;
     await Promise.all([page.waitForEvent("load"), press(dialog(page), button === "Delete account" ? "Delete permanently" : "Continue")]);
     expect(state.calls).toContain(call);
@@ -342,13 +346,14 @@ test("a sign-in that went wrong says so where they can try again", async ({ page
 test("someone whose plan has ended still reads the agencies' notices, and comes back to their account", async ({ page }) => {
   const at = Date.now() / 1000, known = { time: at, known: true, items: [] };
   await open(page, { ...member, access: false, subscriptions: [{ ...yearly, willRenew: false, expiresAt: now - DAY }] }, { answers: { "/api/public/service": { json: {
-    generatedAt: at, notices: { muni: known, bart: known }, elevators: { time: at, known: true, text: "", stations: [] },
+    generatedAt: at, notices: { muni: { ...known, items: [{ id: "1", header: "No buses on Market Street", about: [] }, { id: "2", header: "Only the 7", about: [{ line: "7" }] }] }, bart: known }, elevators: { time: at, known: true, text: "", stations: [] },
   } } } });
   await account(page);
   await press(page, "Commuter Pro");
   await press(page, "Public notices");
   await expect(title(page)).toHaveText("Service & accessibility");
-  await expect(page.locator(".h-facts .h-card").first()).toBeVisible();
+  // Nothing says where they are, so only what is about every line.
+  await expect(page.locator(".h-facts .h-card b")).toHaveText(["No buses on Market Street", "No lines to check"]);
   await page.goBack();
   await expect(title(page)).toHaveText("Commuter Pro");
   await expect(page.getByRole("button", { name: "Public notices" })).toBeFocused();
@@ -437,3 +442,11 @@ for (const [width, height, size] of [[390, 844, 100], [320, 690, 200], [1440, 90
     await expect(dialog(page).getByRole("button", { name: "Restore purchases" })).toBeInViewport();
   });
 }
+
+test("someone who can still withdraw finds the button, which the older page has", async ({ page }) => {
+  await open(page, { ...member, subscriptions: [{ ...yearly, currency: "eur", withdrawUntil: now + 9 * DAY }] });
+  await account(page);
+  await press(page, "Commuter Pro");
+  await expect(page.locator(".h-panel")).toContainText("You can withdraw until");
+  await expect(page.getByRole("link", { name: "Withdraw from contract here" })).toHaveAttribute("href", "/?home=old");
+});

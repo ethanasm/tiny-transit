@@ -30,7 +30,7 @@ import { locate, resolveOrigin } from "./ui/locate";
 import { type Located, type SearchRequest, openPicker, type Step } from "./ui/picker";
 import { type Endpoint, placeList as buildPlaceList, inCity, loadRecents, onCorridor, rideMinutes, sameEnd, saveRecents } from "./ui/places";
 import { marketScrubber } from "./ui/scrubber";
-import { account, leaveWhenForgotten, offerAccount, openSession, returned } from "./ui/session";
+import { HANDED_OVER, account, getsNewHome, leaveWhenForgotten, offerAccount, openSession, returned } from "./ui/session";
 import { type ResultRow, resultsNote, resultsTitle, rowModel, stopsBefore } from "./ui/results";
 import { Sheet, type StripModel } from "./ui/sheet";
 import { button, el } from "./ui/sf-elements";
@@ -77,10 +77,8 @@ interface State {
 
 async function start(): Promise<void> {
   const app = document.getElementById("app")!;
-  // The new home is unfinished, so only someone who asks for it gets it. It hands over to this page without a subscription.
-  if (params.get("home") === "new" && !["fixture", "from", "to"].some((key) => params.has(key))) {
-    return (await import("./home/home")).start(app, outcome);
-  }
+  // It hands over to this page without a subscription.
+  if (getsNewHome(params)) return (await import("./home/home")).start(app, outcome);
   // Metro Board, which goes on to this page while the server has it switched off.
   if (params.has("board") && await (await import("./board/board")).start(app, outcome)) return;
   // What the map is, read in one go so its parts belong together: from the server, or from the
@@ -124,6 +122,8 @@ async function start(): Promise<void> {
     params.delete(key);
     address.searchParams.delete(key);
   }
+  // Handed over by the new home, which gets another try the next time.
+  if (params.get("home") === HANDED_OVER) address.searchParams.delete("home");
   history.replaceState({ forgotten }, "", address);
 
   const me = params.get("me")?.split(",").map(Number);

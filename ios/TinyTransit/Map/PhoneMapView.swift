@@ -72,6 +72,22 @@ import UIKit
     ctx.restoreGState()
   }
 
+  static func walks(_ ctx: CGContext, _ walks: [[CGPoint]], scale: Double) {
+    ctx.saveGState()
+    for (width, white) in [(6.5, true), (3.6, false)] {
+      for points in walks {
+        let path = CGMutablePath()
+        path.addLines(between: points)
+        ctx.addPath(path)
+        ctx.setLineDash(phase: 0, lengths: white ? [] : [0.1 / scale, 6.5 / scale])
+        ctx.setLineWidth(width / scale)
+        ctx.setStrokeColor(white ? UIColor.white.withAlphaComponent(0.85).cgColor : color("#11263d").cgColor)
+        ctx.strokePath()
+      }
+    }
+    ctx.restoreGState()
+  }
+
   static func picked(_ ctx: CGContext, _ routes: [PhoneMap.Route], scale: Double) {
     let unit = CityCamera.trackUnit(scale) / CityCamera.trackUnit(0.284) / scale
     for (width, white) in [(8.8, true), (5.2, false)] {
@@ -176,12 +192,13 @@ final class PhoneMarksView: UIView {
     // Clear of the search over the map and the sheet under it.
     let inside = CGRect(x: 6, y: area.minY, width: max(1, area.width - 12), height: max(1, area.height))
     var taken: [CGRect] = ([controls].compactMap { $0 } + map.covered).map { $0.insetBy(dx: -6, dy: -6) }
-    if let pin = map.pin { layoutStop(pin, vehicles, inside, &taken) } else { layoutHome(vehicles, inside, &taken) }
-    if camera.isOverview {
+    if let trip = map.trip { layoutTrip(trip, vehicles, inside, &taken) } else if let pin = map.pin { layoutStop(pin, vehicles, inside, &taken) } else { layoutHome(vehicles, inside, &taken) }
+    if camera.isOverview, map.trip == nil {
       let names = map.large ? (map.pin == nil ? Self.largeHomeNames : Self.largeStopNames) : map.pin == nil ? Self.homeNames : Self.stopNames
       for (name, x, y) in names { layoutName(name, camera.screen(x, y), inside, taken) }
     }
-    reserved = taken + (camera.overviewNames > 0.5 ? names.map(\.box) : [])
+    // On a trip its vehicle comes first. Kept clear of the line's badge it would be a dot as it passes.
+    reserved = map.trip != nil ? [] : taken + (camera.overviewNames > 0.5 ? names.map(\.box) : [])
     setNeedsDisplay()
     pinView.setNeedsDisplay()
   }
@@ -232,6 +249,52 @@ final class PhoneMarksView: UIView {
       guard let spot = PhoneMarks.place(whole, around: at, offsets: offsets, avoiding: taken, in: inside) else { continue }
       ends.append(Label(text: end.name, box: spot))
       taken.append(spot)
+    }
+  }
+
+  /// The names of where to board, change and get off, and those on the way where there is room.
+  private func layoutTrip(_ trip: PhoneMap.Journey, _ vehicles: [CitySnapshot.Vehicle], _ inside: CGRect, _ taken: inout [CGRect]) {
+    let buttons = taken, stops = trip.places.filter { !$0.way }
+    for place in stops { taken.append(box(camera.screen(place.at.x, place.at.y), 20 * unit)) }
+    for badge in trip.badges { taken.append(box(camera.screen(badge.at.x, badge.at.y), 34 * unit)) }
+    if let fix = vehicles.first(where: { $0.key == trip.vehicle }) { taken.append(box(camera.screen(fix.x, fix.y), 40 * unit)) }
+    let spots = PhoneMarks.tripNames(stops.map { place in
+      let size = (place.name as NSString).size(withAttributes: [.font: endFont])
+      return (camera.screen(place.at.x, place.at.y), CGSize(width: ceil(size.width) + 18, height: ceil(size.height) + 8 * unit))
+    }, unit: unit, avoiding: taken, buttons: buttons, in: inside)
+    for case let (place, spot?) in zip(stops, spots) {
+      ends.append(Label(text: place.name, box: spot))
+      taken.append(spot)
+    }
+    for place in trip.places where place.way {
+      let at = camera.screen(place.at.x, place.at.y), size = (place.name as NSString).size(withAttributes: [.font: nameFont])
+      let side = size.width / 2 + 10 * unit
+      guard inside.contains(at), let spot = PhoneMarks.place(size, around: at, offsets: [CGPoint(x: -side, y: 0), CGPoint(x: side, y: 0)], avoiding: taken, in: inside) else { continue }
+      names.append(Label(text: place.name, box: spot))
+      taken.append(spot.insetBy(dx: -2, dy: -3))
+    }
+  }
+
+  private func drawTrip(_ ctx: CGContext, _ trip: PhoneMap.Journey) {
+    for place in trip.places where !place.way {
+      let at = camera.screen(place.at.x, place.at.y)
+      ctx.setFillColor(UIColor.white.cgColor)
+      ctx.fillEllipse(in: box(at, 17 * unit))
+      ctx.setStrokeColor(UIColor(Color(hex: "#11263d")).cgColor)
+      ctx.setLineWidth(2.6)
+      ctx.strokeEllipse(in: box(at, 17 * unit))
+    }
+    for badge in trip.badges {
+      let at = camera.screen(badge.at.x, badge.at.y), font = UIFont.systemFont(ofSize: 14 * unit, weight: .heavy)
+      let size = (badge.text as NSString).size(withAttributes: [.font: font])
+      let frame = CGRect(x: at.x, y: at.y, width: 0, height: 0).insetBy(dx: -max(14 * unit, size.width / 2 + 6), dy: -14 * unit)
+      shadowed(ctx) {
+        UIColor.white.setFill()
+        UIBezierPath(roundedRect: frame.insetBy(dx: -2, dy: -2), cornerRadius: 10 * unit).fill()
+      }
+      UIColor(Color(hex: badge.color)).setFill()
+      UIBezierPath(roundedRect: frame, cornerRadius: 8 * unit).fill()
+      (badge.text as NSString).draw(at: CGPoint(x: at.x - size.width / 2, y: at.y - size.height / 2), withAttributes: [.font: font, .foregroundColor: UIColor(Color(hex: badge.textColor))])
     }
   }
 
@@ -286,9 +349,10 @@ final class PhoneMarksView: UIView {
   override func draw(_ rect: CGRect) {
     guard let ctx = UIGraphicsGetCurrentContext() else { return }
     for route in map.routes { drawRoute(ctx, route) }
+    if let trip = map.trip { drawTrip(ctx, trip) }
     if !names.isEmpty {
       ctx.saveGState()
-      ctx.setAlpha(camera.overviewNames)
+      ctx.setAlpha(map.trip == nil ? camera.overviewNames : 1)
       for name in names { drawName(name) }
       ctx.restoreGState()
     }

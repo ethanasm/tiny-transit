@@ -53,7 +53,7 @@ Muni's notices come from 511 every 20 minutes and BART's from BART every 2, and 
 
 ### Ride links
 
-[`worker/src/share.ts`](src/share.ts) makes a link that lets anyone watch one Muni vehicle or BART train until it gets to the rider's stop. No screen uses it yet, and it is off until `RIDE_LINKS` is `"on"` in [`wrangler.jsonc`](wrangler.jsonc), which needs the maintainer's yes, migration 0008 in the live database, and the privacy policy to say what is kept.
+[`worker/src/share.ts`](src/share.ts) makes a link that lets anyone watch one Muni vehicle or BART train until it gets to the rider's stop. The trip under way on the website's new home (`/?home=new`) makes them. `RIDE_LINKS` in [`wrangler.jsonc`](wrangler.jsonc) switches it on, with migration 0008 in the live database and [the privacy policy](../web/public/privacy.html) saying what is kept.
 
 | Request to `/api/ride` | Answer |
 | --- | --- |
@@ -73,7 +73,7 @@ To undo it, take out `RIDE_LINKS`: every link stops working at once. The hourly 
 
 ### Metro Board
 
-[`worker/src/board.ts`](src/board.ts) lets a TV, tablet or computer show the live map on someone's subscription without being signed in. The screen shows a six-digit code, and the subscriber types it in and confirms the screen where they are signed in. No page uses it yet, and it is off until `METRO_BOARD` is `"on"` in [`wrangler.jsonc`](wrangler.jsonc), which needs the maintainer's yes, migration 0009 in the live database, and the privacy policy to say what is kept. A screen that is signed in itself doesn't need any of this. The screen's side of it, without anything to look at yet, is [`web/src/data/board.ts`](../web/src/data/board.ts).
+[`worker/src/board.ts`](src/board.ts) lets a TV, tablet or computer show the live map on someone's subscription without being signed in. The screen shows a six-digit code, and the subscriber types it in and confirms the screen where they are signed in. The pages are `/?board` and `/?board=pair`, also reached from the account. `METRO_BOARD` in [`wrangler.jsonc`](wrangler.jsonc) switches it on, with migration 0009 in the live database and [the privacy policy](../web/public/privacy.html) saying what is kept. A screen that is signed in itself doesn't need any of this. The screen's side of it is [`web/src/data/board.ts`](../web/src/data/board.ts).
 
 | Request | From | Answer |
 | --- | --- | --- |
