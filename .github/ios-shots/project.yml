@@ -6,7 +6,7 @@ targets:
     platform: iOS
     deploymentTarget: "26.0"
     sources: [Shots.swift]
-    settings: {GENERATE_INFOPLIST_FILE: YES, SWIFT_VERSION: "5.0"}
+    settings: {GENERATE_INFOPLIST_FILE: YES, TARGETED_DEVICE_FAMILY: "1,2", SWIFT_VERSION: "5.0"}
 schemes:
   Shots:
     build: {targets: {Shots: [test]}}

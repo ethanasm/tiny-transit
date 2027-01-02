@@ -1,13 +1,13 @@
-# Temporary: pictures of the phone's new home. Removed before merging.
+# Temporary: pictures of the new home's account. Removed before merging.
 name: iPhone screenshots
 on:
   push:
-    branches: [claude/phone-v3-home]
+    branches: [claude/project-thread-40mjbr]
     paths: [".github/ios-shots/**", ".github/workflows/ios-shots.yml"]
 permissions:
   contents: read
 concurrency:
-  group: ios-shots-phone
+  group: ios-shots-account
   cancel-in-progress: true
 jobs:
   shots:
@@ -23,7 +23,7 @@ jobs:
           cp -r .github/ios-shots /tmp/kit
           set -o pipefail
           xcodebuild build -quiet -project ios/TinyTransit.xcodeproj -scheme TinyTransit -destination "generic/platform=iOS Simulator" \
-            -derivedDataPath "$RUNNER_TEMP/app" CODE_SIGNING_ALLOWED=NO ARCHS=arm64 2>&1 | tee /tmp/shots/build.txt | grep -E "error|warning: .*Phone|FAILED" || true
+            -derivedDataPath "$RUNNER_TEMP/app" CODE_SIGNING_ALLOWED=NO ARCHS=arm64 "TARGETED_DEVICE_FAMILY=1,2" 2>&1 | tee /tmp/shots/build.txt | grep -E "error|warning: .*Phone|FAILED" || true
           test -d "$RUNNER_TEMP/app/Build/Products/Debug-iphonesimulator/TinyTransit.app"
           cd /tmp/kit && xcodegen
       - name: Run
@@ -44,8 +44,9 @@ jobs:
               | grep --line-buffered -E "SHOTS|error:|measured|Test Case|TEST" || true)
             xcrun simctl shutdown "$udid"
           }
-          run phone390 iPhone-16e testA1Flow testA2Map testA4Large testA6Old testA8Speed
-          test -z "${missing:-}" && test -s /tmp/shots/phone390/detail.png
+          run phone390 iPhone-16e testC1Guest testC2Member testC3Offer testC4Large testC5Night
+          run ipad iPad-Pro-11-inch-4th-generation-8GB testC6Wide
+          test -z "${missing:-}" && test -s /tmp/shots/phone390/offer.png
       - if: always()
         uses: actions/upload-artifact@v7
         with: {name: shots, path: /tmp/shots, retention-days: 3}

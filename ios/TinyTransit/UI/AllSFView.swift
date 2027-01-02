@@ -820,6 +820,7 @@ struct AllSFView: View {
       .onChange(of: flow.screen) { _, _ in desk.close() }
       .onChange(of: flow.stop) { _, _ in desk.close() }
       .onChange(of: phoneShown) { _, shown in if !shown { desk.close() } }
+      .onAppear { if AppConfig.phoneOffer { desk.openOffer() } }
   }
 
   private var phoneSheets: some View {
