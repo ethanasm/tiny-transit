@@ -63,15 +63,19 @@ export class HomeMap {
     this.listen();
   }
 
+  /** Where `frame` left the map. */
+  private framed = "";
+
   private fit() {
-    const { clientWidth, clientHeight } = this.root;
+    const { clientWidth, clientHeight } = this.root, still = this.framed === JSON.stringify(this.camera.spot);
     if (!clientWidth || !clientHeight) return;
     this.beside = getComputedStyle(this.root).getPropertyValue("--layout").trim() === "rail";
     this.wide = innerWidth >= 680;
     this.camera.resize(clientWidth, clientHeight, this.beside);
     const dpr = Math.min(devicePixelRatio, 3);
     for (const c of this.canvases) [c.width, c.height] = [Math.round(clientWidth * dpr), Math.round(clientHeight * dpr)];
-    if (this.scene.trip) this.frame();
+    // Not once the rider has moved it.
+    if (this.scene.trip && still) this.frame();
     else this.reveal();
     // A canvas is empty once its size is set, so not a frame later.
     this.draw();
@@ -90,6 +94,7 @@ export class HomeMap {
     const points = [...trip.ends, ...[...trip.walks, ...routes.flatMap((r) => r.paths)].flat().map(([x, y]) => ({ x, y }))];
     // The search is over the map, unless the list has a place of its own beside it.
     this.camera.frame(points, this.beside ? { top: 70, right: 110, bottom: 70, left: 70 } : { top: this.wide ? 110 : 100, right: 76, bottom: 64, left: 44 });
+    this.framed = JSON.stringify(this.camera.spot);
   }
 
   /** What the list and the page's edges leave. */

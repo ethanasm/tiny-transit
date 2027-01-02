@@ -553,7 +553,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       me = place ?? undefined;
       if (!place) return found("outside");
       whereabouts = undefined;
-      if (first) void plans.refresh();
+      if (first) plans.placed();
       // Every fix moves the dot. The list waits for a few steps.
       if (!listedAt || Math.hypot(place.x - listedAt.x, place.y - listedAt.y) > MOVED) return update();
       picture();
@@ -568,6 +568,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   function found(now: typeof whereabouts) {
     whereabouts = now;
     update();
+    if (now !== "finding") plans.placed();
   }
 
   // ---------- keeping up ----------

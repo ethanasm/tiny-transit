@@ -90,7 +90,7 @@ export function choice(trip: Trip): string {
   const kinds = rides.map(kindOf), walk = on ? `Includes ${on === 11 || on === 18 || String(on).startsWith("8") ? "an" : "a"} ${on} min walk` : "No walking";
   const last = change ? transferTitle(change) : !rides.length ? count(on, "minute") : kinds[0] === "scheduled" ? `Scheduled · ${walk[0]!.toLowerCase()}${walk.slice(1)}` : walk;
   const tone = change ? change.is : kinds[0] === "live" || kinds[0] === "estimated" ? "safe" : "unconfirmed";
-  return `<span class="h-marked">${marks}</span><b>${kinds.includes("guess") ? "~" : ""}${span(sets(trip), ends(trip))}</b><small>${esc(what)}</small><strong data-is="${tone}">${esc(last)}</strong>${icon("chevron", 17)}`;
+  return `<span class="h-marked">${marks}</span><b>${rides.some(about) ? "~" : ""}${span(sets(trip), ends(trip))}</b><small>${esc(what)}</small><strong data-is="${tone}">${esc(last)}</strong>${icon("chevron", 17)}`;
 }
 
 const legId = (i: number) => `h-p-leg-${i}`;
@@ -123,7 +123,10 @@ export function itinerary(trip: Trip, now: number): string {
 export function legDetails(leg: Leg): { title: string; body: string } {
   const kind = kindOf(leg), time = (at: number) => `${about(leg)}${clockAndHalf(at)}`;
   const source = { live: "", estimated: "These times are estimates.", scheduled: "These times are from the timetable.", guess: "No vehicle is in sight yet, so these times are from how often it usually runs." }[kind];
-  const later = (leg.later ?? []).map((l) => `${l.line === leg.line ? "" : `${l.line} `}${clockAndHalf(l.startAt)}`);
+  const later = (leg.later ?? []).map((l) => {
+    const sure = isLive({ ...l, mode: leg.mode });
+    return `${l.line === leg.line ? "" : `${l.line} `}${l.vehicleId && !sure ? "~" : ""}${clockAndHalf(l.startAt)}${l.vehicleId ? "" : " scheduled"}`;
+  });
   return {
     title: `${start(lineName(leg).replace(/^the /, ""))} · ${signOf(leg)}`,
     body: `<p>Get on at ${esc(leg.from)} · ${time(leg.startAt!)}</p><p>Get off at ${esc(leg.to)} · ${time(leg.endAt!)}</p><p>${count(leg.stops, "stop")}</p>${source && `<p>${source}</p>`}${later.length ? `<p>After that: ${esc(later.join(", "))}</p>` : ""}`,

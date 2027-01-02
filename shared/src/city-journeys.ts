@@ -1,4 +1,4 @@
-// Trips that take Muni's buses as well as trains, with one change at most. No screen asks for them yet.
+// Trips that take Muni's buses as well as trains, with one change at most.
 import type { Boarding, Leg, Place, Point, Trip, Vehicle } from "./city-planner";
 import { choose, COST, type Option, platformWalks, railOptions, routeKey, type Working, withTrains, working } from "./city-planner";
 import { busPath, type BusRoute, type BusRun, busRuns, busTrips } from "./city-bus";
