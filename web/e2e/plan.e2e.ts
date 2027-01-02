@@ -191,9 +191,10 @@ test("a new size of page fits the trip again, unless the rider has zoomed", asyn
   await page.keyboard.press("Escape");
   // The ends are out of sight now, and a page that fits the trip again brings them back.
   await expect(page.locator(".h-marks .h-end")).not.toHaveCount(3);
+  const scale = () => page.locator(".h-map").evaluate((e) => Number(e.dataset.scale)), zoomed = await scale();
   await page.setViewportSize({ width: 600, height: 844 });
   await page.waitForTimeout(500);
-  await expect(page.locator(".h-marks .h-end")).not.toHaveCount(3, { timeout: 1 });
+  expect(await scale()).toBeCloseTo(zoomed, 4);
 });
 
 for (const size of Object.keys(SIZES) as (keyof typeof SIZES)[]) for (const text of [100, 200]) {

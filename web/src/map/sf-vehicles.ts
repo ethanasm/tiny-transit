@@ -1,12 +1,13 @@
 import { iconURL, regional, type RegionalAgency } from "./agencies";
 import type { Sprites } from "../vehicles/sprites";
-import { type Fix, type Mode, clamp, FULL_SPRITES, SfCamera, vehicleVisibility } from "./sf";
+import { type Fix, type Mode, clamp, FULL_SPRITES, vehicleVisibility } from "./sf";
 import { type Box, overlap } from "./sf-draw";
 import { BADGE_EDGE, NOSE, type Size, body, drawNose, drawSmall, noseBase, smallBox } from "./sf-marks";
 import { DOT_SCALE, MarkerMotion, type Placement, grow, placeDots, placeMarkers, touches } from "./sf-markers";
 import { SignMotion, type Spot } from "./sf-signs";
 import { CityFleet, lineBadge, type LineLookup, type Service } from "./sf-fleet";
 import { marketPoint, marketTaper } from "./sf-tracks";
+import type { CityView } from "./sf-tiles";
 import type { Pt } from "./view";
 
 type Target = Pt & { fix: Fix; dx: number; dy: number; width: number; length: number };
@@ -91,14 +92,14 @@ function centered(p: Pt, w: number, h: number): Box {
 }
 
 // Canvas bounds can extend into the fog, where hit testing is disabled.
-function onMap(cam: SfCamera, box: Box) {
+function onMap(cam: CityView, box: Box) {
   return vehicleVisibility(cam.world(box), cam.scale) > 0 &&
     vehicleVisibility(cam.world({ x: box.x + box.w, y: box.y + box.h }), cam.scale) > 0;
 }
 
 // Opposing BART trains share the same route centerline. Offset each car
 // to its right just enough to keep the two bodies apart at street zoom.
-function carPoint(cam: SfCamera, car: Pt, angle: number, mode: Service, length: number, selected?: string, filter?: Mode) {
+function carPoint(cam: CityView, car: Pt, angle: number, mode: Service, length: number, selected?: string, filter?: Mode) {
   const p = cam.screen(car);
   if (mode !== "bart" || selected) return p;
   // On Market, leave the shared centerline clear for Muni.
@@ -141,7 +142,10 @@ export class CityVehicles {
     this.caltrainMid.src = import.meta.env.BASE_URL + "sprites/caltrain_mid.svg";
   }
 
-  hit(cam: SfCamera, p: Pt, padding = 10) {
+  /** How many were drawn last. */
+  get shown() { return new Set(this.hits.map(h => h.fix.id)).size; }
+
+  hit(cam: CityView, p: Pt, padding = 10) {
     if (!vehicleVisibility(cam.world(p), cam.scale)) return;
     // The generous hit padding must not steal taps on station names.
     if (this.labels.some((b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h)) padding = 0;
@@ -162,7 +166,7 @@ export class CityVehicles {
   // The same layout supplies station exclusions and visible, tappable
   // markers. Reserve the heading tip as well as the two contrasting rims.
   // Every vehicle on screen gets a marker, however crowded the line is.
-  private layout(cam: SfCamera, fleet: CityFleet, now: number, ms: number, reduced: boolean, selected?: string, labels: Box[] = []) {
+  private layout(cam: CityView, fleet: CityFleet, now: number, ms: number, reduced: boolean, selected?: string, labels: Box[] = []) {
     // Another line or selection is another map. Start it in its own layout.
     this.markers.show(`${selected ?? ""} ${this.filter ?? ""}`, cam.scale, reduced);
     const candidates = [];
@@ -239,7 +243,7 @@ export class CityVehicles {
   }
 
   /** The layout for this frame, eased from the one before. */
-  private shields(cam: SfCamera, fleet: CityFleet, now: number, ms: number, reduced: boolean, selected?: string, labels: Box[] = []) {
+  private shields(cam: CityView, fleet: CityFleet, now: number, ms: number, reduced: boolean, selected?: string, labels: Box[] = []) {
     const { candidates, placed, moving } = this.layout(cam, fleet, now, ms, reduced, selected, labels);
     const { drawn, moving: settling } = this.markers.step(candidates.map((c, i) => (
       { id: c.fix.id, p: c.p, world: c.world, placed: placed[i]!, full: c.scale })), ms, cam.scale, reduced);
@@ -251,7 +255,7 @@ export class CityVehicles {
     return { visible, moving: moving || settling };
   }
 
-  reserved(cam: SfCamera, fleet: CityFleet, reduced: boolean, now: number, selected?: string) {
+  reserved(cam: CityView, fleet: CityFleet, reduced: boolean, now: number, selected?: string) {
     const ms = performance.now();
     if (cam.scale < FULL_SPRITES) {
       return this.layout(cam, fleet, now, ms, reduced, selected).placed.map(m => m.box);
@@ -269,7 +273,7 @@ export class CityVehicles {
     return boxes;
   }
 
-  draw(ctx: CanvasRenderingContext2D, cam: SfCamera, fleet: CityFleet, labels: Box[],
+  draw(ctx: CanvasRenderingContext2D, cam: CityView, fleet: CityFleet, labels: Box[],
        now: number, ms: number, reduced: boolean, selected?: string) {
     this.hits = [];
     this.labels = labels;

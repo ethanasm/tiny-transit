@@ -111,9 +111,11 @@ export class CityFleet {
   focus?: ReadonlySet<string>;
   /** The scale streetcars and cable cars appear at. The page keeps it in step with the camera's. */
   streetRail = 1;
+  /** The scale buses appear at. */
+  streetBuses = VEHICLE_DETAIL;
   readonly busNames = new Map<string, string>();
 
-  constructor(private readonly data: Network, private readonly hidden: ReadonlySet<MapFilter> = new Set()) { this.addRoutes(data); }
+  constructor(private readonly data: Network, public hidden: ReadonlySet<MapFilter> = new Set()) { this.addRoutes(data); }
 
   addRoutes(data: Network | BusNetwork) {
     for (const route of data.routes) {
@@ -217,7 +219,7 @@ export class CityFleet {
   *frame(now: number, ms: number, scale: number, reduce: boolean, selected?: string, filter?: Mode) {
     // Don't leave an empty city overview when the rider isolates regional buses.
     const regionalOnly = this.hidden.has("bart") && this.hidden.has("caltrain") && muniTypes.every(mode => this.hidden.has(mode));
-    const buses = regionalOnly || scale >= VEHICLE_DETAIL;
+    const buses = regionalOnly || scale >= this.streetBuses;
     const streetRail = this.showsStreetRail(scale);
     for (const journey of this.journeys.values()) {
       const { fix, mode, track } = journey;

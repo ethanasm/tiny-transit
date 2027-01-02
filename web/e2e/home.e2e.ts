@@ -4,7 +4,23 @@ import { SIZES, type Setup, fits, frame, open, read, recording, resize } from ".
 
 const title = (page: Page) => page.locator(".h-panel h1");
 const ocean = (page: Page) => page.locator(".h-compare", { hasText: "Ocean Beach" });
-const art = (page: Page) => page.locator("#h-pin").evaluate((e) => e.style.transform);
+const shown = (page: Page) => page.locator(".h-live").evaluate((e) => Number((e as HTMLElement).dataset.vehicles ?? 0));
+/** Presses a vehicle that the map has drawn with nothing over it, as a finger would. */
+async function pressVehicle(page: Page) {
+  const at = await page.locator(".h-live").evaluate((e) => {
+    const canvas = e as HTMLCanvasElement, box = canvas.getBoundingClientRect(), k = canvas.width / box.width;
+    const { data, width } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+    for (let y = 60; y < box.height - 60; y += 3) for (let x = 20; x < box.width - 20; x += 3) {
+      // Solid all around, so not its ring or its edge.
+      const solid = [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]].every(([dx, dy]) => data[(Math.round((y + dy!) * k) * width + Math.round((x + dx!) * k)) * 4 + 3]! > 250);
+      if (solid && document.elementFromPoint(box.left + x, box.top + y)?.closest(".h-map") && !document.elementFromPoint(box.left + x, box.top + y)?.closest("button")) return { x: box.left + x, y: box.top + y };
+    }
+    return undefined;
+  });
+  expect(at).toBeDefined();
+  await page.mouse.click(at!.x, at!.y);
+}
+const art = (page: Page) => page.locator(".h-map").evaluate((e) => [e.dataset.scale, e.dataset.ox, e.dataset.oy].join());
 
 for (const size of ["phone", "desktop"] as const) {
   test(`goes from home to one way from a stop and back (${size})`, async ({ page }) => {
@@ -53,7 +69,6 @@ test("coming back restores the list's place and the map's", async ({ page }) => 
   await page.locator(".h-stop", { hasText: "Duboce Park" }).click();
   await expect(title(page)).toHaveText("Duboce Park");
   expect(await scroll()).toBe(0);
-  await page.getByRole("button", { name: "Zoom in" }).click();
   await page.getByRole("button", { name: "Close stop" }).click();
   await expect(title(page)).toContainText("Nearby stops");
   await expect.poll(async () => ({ scroll: await scroll(), at: await art(page) })).toEqual(before);
@@ -113,12 +128,15 @@ test("the map's markers open what they stand for", async ({ page }) => {
   await open(page);
   await page.locator("#h-pin").click();
   await expect(title(page)).toHaveText("Haight St & Pierce St");
-  await page.locator(".h-marks").getByRole("button", { name: "7 to Ocean Beach" }).click();
-  await expect(page.locator(".h-next")).toContainText("Ocean Beach");
+  // The first of the vehicles that are coming, wherever it is on the map now.
+  await expect.poll(() => shown(page)).toBeGreaterThan(1);
+  await pressVehicle(page);
+  await expect(page.locator(".h-next")).toBeVisible();
   await page.locator("#h-pin").click();
   await expect(ocean(page)).toBeVisible();
   await page.goBack();
-  await page.locator(".h-marks button[id^=h-v-]").first().click();
+  await expect.poll(() => shown(page)).toBeGreaterThan(50);
+  await pressVehicle(page);
   await expect(page.getByRole("dialog")).toContainText(/Position (updated|estimated)/);
 });
 
@@ -155,7 +173,7 @@ test("dragging the map leaves its buttons working, and ends with the press", asy
   expect(await art(page)).toBe(after);
 });
 
-test("after a while away the times are worked out at once, and home shows the whole city", async ({ page }) => {
+test("after a while away the times are worked out at once, and the map is where the rider left it", async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(document, "hidden", { get: () => Boolean((window as { away?: boolean }).away) });
   });
@@ -180,15 +198,14 @@ test("after a while away the times are worked out at once, and home shows the wh
   expect(await look(false)).toBe("Checking live times…");
   await expect(ocean(page)).toContainText("Checking…");
   await page.goBack();
-  await expect.poll(() => art(page)).toBe(whole);
+  await expect.poll(() => art(page)).toBe(zoomed);
   await expect(page.locator(".h-fresh")).toHaveText("Checking live times…");
   await expect(page.locator(".h-row").first()).toHaveAccessibleName("7 to Ocean Beach: checking");
   answer();
   await expect(page.locator(".h-row").first()).toHaveAccessibleName(/minutes/);
-  expect(zoomed).not.toBe(whole);
   await page.goForward();
   await page.goBack();
-  await expect.poll(() => art(page)).toBe(whole);
+  await expect.poll(() => art(page)).toBe(zoomed);
 });
 
 test("coming back keeps the list and its place while the feed is asked again", async ({ page }) => {
