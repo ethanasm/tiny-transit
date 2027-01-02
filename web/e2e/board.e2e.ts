@@ -6,8 +6,8 @@ import { type Page, expect, test } from "@playwright/test";
 const recording = JSON.parse(readFileSync(new URL("../public/demo/sf.json", import.meta.url), "utf8")), [frame] = recording.frames;
 const TOKEN = "t".repeat(43), CODE = "482917";
 
-interface Setup { url?: string; token?: boolean; signedIn?: boolean; access?: boolean; on?: boolean; store?: Record<string, string>; size?: [number, number]; lock?: "refused" | "granted" }
-async function open(page: Page, { url = "/?board", token = false, signedIn = false, access = true, on = true, store = {}, size, lock = "granted" }: Setup = {}) {
+interface Setup { url?: string; token?: boolean; signedIn?: boolean; access?: boolean; on?: boolean; store?: Record<string, string>; size?: [number, number]; lock?: "refused" | "granted"; late?: Promise<void> }
+async function open(page: Page, { url = "/?board", token = false, signedIn = false, access = true, on = true, store = {}, size, lock = "granted", late }: Setup = {}) {
   if (size) await page.setViewportSize({ width: size[0], height: size[1] });
   const began = Date.now(), now = () => recording.recordedAt + 5 + Math.floor((Date.now() - began) / 1000);
   const server = { answer: 200, closed: false, confirmed: false, reads: 0, displays: [{ id: "old", kind: "tv", pairedAt: now() - 900, seenAt: now() - 40 }], sent: [] as string[], slow: undefined as Promise<void> | undefined };
@@ -19,12 +19,13 @@ async function open(page: Page, { url = "/?board", token = false, signedIn = fal
   await page.route("**/api/pass", (r) => r.fulfill({ status: 402, json: {} }));
   await page.route("**/api/sf-vehicles?buses=1", (r) => server.closed ? r.fulfill({ status: 402, json: {} }) : r.fulfill({ json: feed, headers: date() }));
   await page.route("**/api/city-context", (r) => r.fulfill({ json: weather() }));
-  await page.route(/\/api\/board(\?|$)/, (r) => {
+  await page.route(/\/api\/board(\?|$)/, async (r) => {
     const request = r.request();
     if (!on) return r.fulfill({ status: 404, json: {} });
     if (request.headers()["board-token"] !== TOKEN) return r.fulfill({ status: 400, json: {} });
     if (request.method() === "DELETE") return r.fulfill({ json: { paired: false } });
     server.reads++;
+    await late;
     return r.fulfill(server.answer === 200 ? { json: { generatedAt: now(), refresh: 90, city: feed, ...(request.url().includes("weather") && { weather: weather() }) } } : { status: server.answer, json: {} });
   });
   await page.route("**/api/board/*", async (r) => {
@@ -58,7 +59,8 @@ async function open(page: Page, { url = "/?board", token = false, signedIn = fal
   return server;
 }
 const heading = (page: Page) => page.locator("h1:visible");
-const rows = (page: Page) => page.locator(".b-board li");
+/** The departures, and not the empty rows that keep their room. */
+const rows = (page: Page) => page.locator(".b-board ul:not([aria-hidden]) li");
 const controls = (page: Page) => page.locator(".b-controls");
 const press = (page: Page, name: string | RegExp) => page.getByRole("button", { name }).click();
 /** What a display does by itself every 90 seconds. */
@@ -82,11 +84,64 @@ for (const size of [[1920, 1080], [960, 540], [768, 1024], [820, 1180], [1024, 1
     expect([await edges("strong"), await edges("small")]).toEqual([1, 1]);
     expect(await overflows(page)).toEqual([]);
     for (const part of [controls(page), page.locator(".b-credit"), page.locator(".b-lockup"), page.locator(".b-board")]) await expect(part).toBeInViewport({ ratio: 1 });
-    expect(await page.locator(".b-face").evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0);
+    expect(await page.locator(".b-face, .b-scroll").evaluateAll((all) => all.map((e) => e.scrollHeight - e.clientHeight))).toEqual([0, 0]);
     // The map fills the page, with no sky over the art on a tall one.
     expect(await page.locator(".h-map").evaluate((e) => [e.clientWidth, e.clientHeight, Math.round(Number.parseFloat(e.style.getPropertyValue("--north")))])).toEqual([...size, 0]);
   });
 }
+
+for (const size of [[320, 568], [390, 844], [820, 1180], [1440, 900]] as [number, number][]) for (const text of [1, 2]) for (const lock of ["granted", "refused"] as const) {
+  test(`keeps the departures' room while it connects, with the controls clear of the rest (${size.join("x")}, text ${text}x, screen lock ${lock})`, async ({ page }) => {
+    let answer = () => {};
+    const late = new Promise<void>((done) => { answer = done; });
+    await page.addInitScript((text) => {
+      document.addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = `${text * 100}%`; });
+      const shifts = { sum: 0 };
+      Object.assign(window, { shifts });
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) if (!e.hadRecentInput) shifts.sum += e.value;
+      }).observe({ type: "layout-shift", buffered: true });
+    }, text);
+    await open(page, { token: true, size, lock, late });
+    await expect(page.locator(".b-board")).toContainText("Connecting…");
+    // Nothing that looks or sounds like a departure.
+    await expect(page.locator(".b-board ul")).toHaveText(/^\s*$/);
+    await expect(page.getByRole("listitem")).toHaveCount(0);
+    /** How much of the controls covers something else that shows. */
+    const covered = () => page.evaluate(() => {
+      const frame = document.querySelector(".b-scroll"), clip = !frame || getComputedStyle(frame).display === "contents" ? undefined : frame.getBoundingClientRect();
+      const on = document.querySelector(".b-controls")!.getBoundingClientRect();
+      return [".b-clock", ".b-board", ".b-lockup", ".b-credit"].filter((part) => {
+        const it = [...document.querySelectorAll(`.b-face ${part}`)].at(-1)!.getBoundingClientRect(), top = Math.max(it.top, clip?.top ?? it.top), bottom = Math.min(it.bottom, clip?.bottom ?? it.bottom);
+        return bottom > top && Math.min(on.right, it.right) - Math.max(on.left, it.left) > 1 && Math.min(on.bottom, bottom) - Math.max(on.top, top) > 1;
+      });
+    });
+    await page.keyboard.press("ArrowDown");
+    await expect(controls(page)).toBeInViewport({ ratio: 1 });
+    expect(await covered()).toEqual([]);
+    // Shifts within half a second of a key don't count.
+    await page.waitForTimeout(600);
+    answer();
+    await expect(page.locator(".b-board")).toContainText("Updated");
+    await page.waitForTimeout(500);
+    expect(await covered()).toEqual([]);
+    expect(await page.evaluate(() => (window as unknown as { shifts: { sum: number } }).shifts.sum)).toBeLessThanOrEqual(0.1);
+    // All of it can be reached by the keys that scroll, also from the controls.
+    for (let i = 0; i < 8; i++) await page.keyboard.press("PageDown");
+    await expect(page.locator(".b-credit")).toBeInViewport({ ratio: 0.9 });
+    expect(await overflows(page)).toEqual([]);
+  });
+}
+
+test("on a small phone the credits are in full once the controls are away", async ({ page }) => {
+  await open(page, { token: true, size: [320, 568] });
+  await expect(rows(page)).toHaveCount(3);
+  await page.keyboard.press("ArrowDown");
+  await expect(controls(page)).toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await expect(controls(page)).toHaveCSS("opacity", "0", { timeout: 7000 });
+  await expect(page.locator(".b-credit")).toBeInViewport({ ratio: 1 });
+});
 
 test("the shortest phones show three lines", async ({ page }) => {
   await open(page, { token: true, size: [375, 553] });
