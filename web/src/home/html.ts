@@ -28,7 +28,12 @@ const paths = {
   signal: "M5 5A10 10 0 0 0 5 19M19 5a10 10 0 0 1 0 14M8 8a5.8 5.8 0 0 0 0 8M16 8a5.8 5.8 0 0 1 0 8M13 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0",
   train: "M5 17V5Q5 2.5 12 2.5T19 5V17H5ZM5 11H19M12 4V11M8 14H8.1M16 14H16.1M8 17L5 21M16 17L19 21",
   lift: "M4 3H20V21H4ZM8.5 16V8M6 10.5L8.5 8L11 10.5M15.5 8V16M13 13.5L15.5 16L18 13.5",
-  clock: "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M12 7V12L16 14",
+  clock: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6.5V12l3.7 2.3",
+  phone: "M6 2h12v20H6zM10.5 18.5h3",
+  refresh: "M21 4v6h-6M20 10a8 8 0 1 0-1 7",
+  change: "M4 8h16l-4-4M20 16H4l4 4",
+  mail: "M3 5h18v14H3zM3.5 6L12 13l8.5-7",
+  card: "M3 5h18v14H3zM3 10h18M7 15h4",
 } as const;
 export type Icon = keyof typeof paths;
 export const icon = (name: Icon, size = 22, width = 2) =>

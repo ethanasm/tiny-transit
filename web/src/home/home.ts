@@ -9,13 +9,15 @@ import { CityFleet, POLL_MS } from "../map/sf-fleet";
 import { endsAt } from "../ui/city-board";
 import { creditList, CORNER_CREDIT, CORNER_OSM } from "../ui/credits";
 import { badgeShape } from "../ui/format";
-import { type Outcome, leaveWhenForgotten, offerAccount, openSession } from "../ui/session";
+import { type Outcome, leaveWhenForgotten, openSession } from "../ui/session";
 import { type Word, card, rowFacts, whole as wholeFact, wordFor } from "./alerts";
+import { Access } from "./account/access";
 import type { Spot } from "./camera";
 import { Finder, type Stop, allStops } from "./finder";
 import { esc, icon, put } from "./html";
 import { HomeMap, NOTHING, badgeOf, titleOf } from "./map";
 import { moreScreens } from "./more";
+import { openAccount, setAccess } from "./offer";
 import { Asking, Poll } from "./poll";
 import { rideScreen } from "./ride-screen";
 import { busCalls, railHeading, routesFor } from "./routes";
@@ -64,7 +66,7 @@ const SHELL = `
     <nav class="h-nav" aria-label="Search and account">
       <div class="h-brand"><img alt="" src="${import.meta.env.BASE_URL}front/mark.svg">Tiny Transit</div>
       <button type="button" class="h-find" id="h-find" aria-label="Search stops or lines">${icon("find", 22, 2.3)}<span>Search stops or lines</span></button>
-      <button type="button" class="h-account map-account" id="h-account" aria-label="Account">${icon("person", 23)}</button>
+      <button type="button" class="h-account" id="h-account" aria-label="Account">${icon("person", 23)}</button>
     </nav>
     <section class="h-sheet" aria-label="Departures"><div class="h-panel"></div><div class="h-foot"></div></section>
   </div>
@@ -226,7 +228,9 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
 
   /** The open row, which stays open when nothing more is coming. */
   const openRow = (row: RowId): Row => rows.find((r) => r.key === row.key) ?? { ...row, times: [] };
-  const shownRows = () => view.is === "home" ? stops.flatMap((s) => s.rows) : view.is === "detail" ? [openRow(view.row)] : rows;
+  /** Whether what is near the rider is what the screen is about, and not one stop. The account has no stop of its own. */
+  const atHome = () => view.is === "home" || view.is === "account";
+  const shownRows = () => atHome() ? stops.flatMap((s) => s.rows) : view.is === "detail" ? [openRow(view.row)] : rows;
 
   /** At a stop, an agency that has gone quiet is a warning under the title, which says how old its last word is. */
   function lost(): number | undefined {
@@ -313,14 +317,14 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
 
   function noticeButton(): string {
     const now = notices(), count = countOf(now), clear = now.known && !count;
-    return `<button class="h-notice" ${act("h-notice", openService)}>${icon(clear ? "check" : "info", 21)}<span>Service &amp; accessibility${view.is === "home" && clear ? "" : `<span class="h-sub">${summaryText(now)}</span>`}</span>${icon("chevron", 17)}</button>`;
+    return `<button class="h-notice" ${act("h-notice", () => openService())}>${icon(clear ? "check" : "info", 21)}<span>Service &amp; accessibility${view.is === "home" && clear ? "" : `<span class="h-sub">${summaryText(now)}</span>`}</span>${icon("chevron", 17)}</button>`;
   }
   /** At a stop, a line that has nothing coming can have a notice too. */
-  const shownLines = () => [...new Set([...shownRows().map((r) => r.line), ...view.is === "home" ? stops.flatMap((s) => changesAt(service, s, network, buses, serverNow()).map((c) => c.line))
+  const shownLines = () => [...new Set([...shownRows().map((r) => r.line), ...atHome() ? stops.flatMap((s) => changesAt(service, s, network, buses, serverNow()).map((c) => c.line))
     : view.is === "both" ? linesAt(view.stop, network, buses) : []])];
-  const places = (): Named[] => view.is === "home" ? stops : "stop" in view && view.stop ? [view.stop] : [];
+  const places = (): Named[] => atHome() ? stops : "stop" in view && view.stop ? [view.stop] : [];
   const notices = (): Summary => summaryAt(page, places(), new Set(shownLines()));
-  const openService = () => go({ is: "service", lines: shownLines(), nearby: view.is === "home" ? stops : [], ...(view.is !== "home" && { stop: places()[0]! }) }, "h-notice");
+  const openService = (origin = "h-notice") => go({ is: "service", lines: shownLines(), nearby: atHome() ? stops : [], ...(!atHome() && { stop: places()[0]! }) }, origin);
 
   function others(open: Named): string {
     const list = stops.filter((s) => s.name !== open.name || Math.hypot(s.x - open.x, s.y - open.y) > 20);
@@ -370,18 +374,29 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     get checking() { return checking; },
   };
   const trains = new TrainDetails(page, (row) => badgeOf(row.line, row.mode).bg);
+  const access = new Access(app, page, {
+    store, home, calm: () => calm.matches, update: () => { if (view.is === "account") render(); },
+    credits: () => showCredits(), layers: () => showLayers(), notices: () => openService("h-a-notices"),
+  });
+  setAccess(access);
+  map.still = () => access.still;
+  /** The whole city, and the nearest stop. */
+  const wholeCity = {
+    scene() {
+      const [nearest] = stops;
+      return { ...NOTHING, ...(me ? { me: { at: me, label: nearest ? `${nearest.name}, both directions` : "You are here" } } : {}) };
+    },
+    pressPin() {
+      if (stops[0]) go({ is: "both", stop: stops[0] }, "h-pin");
+    },
+  };
   const screens: Screens = {
     home: {
       html: () => `${ride.homeRow()}<header class="h-head"><h1 tabindex="-1"><button class="h-narrow" ${act("h-size", resize)} aria-expanded="${expanded}">Nearby stops</button><span class="h-wide">Nearby stops</span></h1>${status()}</header>${stops.length ? `<div class="h-groups">${stops.map(homeRows).join("")}</div>` : nothing()}`,
       foot: noticeButton,
-      scene() {
-        const [nearest] = stops;
-        return { ...NOTHING, ...(me ? { me: { at: me, label: nearest ? `${nearest.name}, both directions` : "You are here" } } : {}) };
-      },
-      pressPin() {
-        if (stops[0]) go({ is: "both", stop: stops[0] }, "h-pin");
-      },
+      ...wholeCity,
     },
+    account: { html: (v) => access.html(v.page), ...wholeCity },
     both: {
       refresh: ({ stop }) => listRows(stop),
       html: ({ stop }) => atStop(stop, rowsWithFacts(stop) || `<p class="h-none">${checking ? "Checking live times…" : "Nothing leaves here right now."}</p>`),
@@ -417,6 +432,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
 
   function render() {
     presses = new Map();
+    app.toggleAttribute("data-still", access.still);
     sheet.dataset.view = view.is;
     sheet.toggleAttribute("data-expanded", view.is === "home" && expanded);
     put(panel, screen().html(view));
@@ -447,6 +463,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   }
   function open(next: View) {
     view = next;
+    access.entered(next.is === "account");
     keepOwn();
     panel.textContent = "";
     update(true);
@@ -464,6 +481,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   }
   function restore({ now, steps: before }: NonNullable<Saved["home"]>) {
     if (dialog.open) dialog.close();
+    access.dismiss();
     ({ expanded } = now);
     steps = before;
     map.camera.spot = now.spot;
@@ -486,6 +504,17 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     // Nothing says where the map was before.
     whole();
     focusOn("");
+  }
+  /** To the home that this was opened from, however many pages ago. */
+  function home() {
+    const at = steps.map((s) => s.view.is).lastIndexOf("home");
+    if (at >= 0) return history.go(at - steps.length);
+    steps = [];
+    open({ is: "home" });
+    // Nothing says where the map was before.
+    whole();
+    focusOn("");
+    history.replaceState(saved(stepNow("")), "");
   }
   /** To what was pressed, or else the title. */
   function focusOn(id: string) {
@@ -578,7 +607,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   };
 
   const fixed: Record<string, () => void> = {
-    "h-find": showSearch, "h-layers": showLayers, "h-in": () => zoom(1.4), "h-out": () => zoom(1 / 1.4), "h-pin": () => screen().pressPin?.(view),
+    "h-find": showSearch, "h-account": () => openAccount(), "h-layers": showLayers, "h-in": () => zoom(1.4), "h-out": () => zoom(1 / 1.4), "h-pin": () => screen().pressPin?.(view),
     "h-locate": () => {
       if (map.scene.journey) map.frame();
       else whole();
@@ -652,7 +681,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     ride.follow();
   };
   const seen = () => {
-    fleet.update(fixes, serverNow(), performance.now(), calm.matches);
+    fleet.update(fixes, serverNow(), performance.now(), access.still);
     followed();
     update();
   };
@@ -705,7 +734,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     update();
     history.replaceState(saved(stepNow("")), "");
   }
-  offerAccount(app, store, outcome);
+  void access.start(outcome);
   seen();
   if (!document.hidden) {
     polls[0]!.start(answered === undefined ? 1000 : POLL_MS);
