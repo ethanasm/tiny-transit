@@ -2,26 +2,28 @@
 import { readFileSync } from "node:fs";
 import { type Page, expect } from "@playwright/test";
 
-const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+export const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 export const recording = read("../public/demo/sf.json"), [frame] = recording.frames;
 const HERE = { latitude: 37.77145, longitude: -122.434 };
 export const SIZES = { phone: [390, 844], short: [390, 664], narrow: [320, 690], desktop: [1440, 900], laptop: [1280, 800], compact: [1024, 768], upright: [820, 1180] } as const;
 export const resize = (page: Page, size: keyof typeof SIZES) => page.setViewportSize({ width: SIZES[size][0], height: SIZES[size][1] });
 
-export interface Setup { url?: string; located?: boolean; feed?: boolean; notices?: unknown[]; rows?: boolean }
-export async function open(page: Page, { url = "/?home=new", located = true, feed = true, notices = [], rows = true }: Setup = {}) {
+export interface Setup { url?: string; located?: boolean; feed?: boolean; notices?: unknown[]; rows?: boolean; service?: object; trains?: object; spacing?: object; place?: { latitude: number; longitude: number } }
+export async function open(page: Page, { url = "/?home=new", located = true, feed = true, notices = [], rows = true, service = {}, trains, spacing, place = HERE }: Setup = {}) {
   const began = Date.now(), now = () => recording.recordedAt + 5 + Math.floor((Date.now() - began) / 1000);
   if (located) {
     await page.context().grantPermissions(["geolocation"]);
-    await page.context().setGeolocation(HERE);
+    await page.context().setGeolocation(place);
   }
   await page.route("**/api/account", (r) => r.fulfill({ json: { signedIn: true, access: true, free: true, subscriptions: [] } }));
   await page.route("**/api/sf-vehicles?buses=1", (r) => feed
     ? r.fulfill({ json: { vehicles: frame.changed, upcoming: frame.upcoming, stale: { muni: false, bart: false } } }) : r.fulfill({ status: 503, json: {} }));
   await page.route("**/api/public/service", (r) => r.fulfill({ json: {
     generatedAt: now(), notices: { muni: { time: now(), known: true, items: notices }, bart: { time: now(), known: true, items: [] } },
-    elevators: { time: now(), known: true, text: "", stations: [] }, trips: {},
+    elevators: { time: now(), known: true, text: "All elevators are in service.", stations: [] }, trips: {}, ...service,
   } }));
+  await page.route("**/api/bart-trains", (r) => trains ? r.fulfill({ json: { generatedAt: now(), time: now() - 9, known: true, cancelled: [], ...trains } }) : r.fulfill({ status: 503, json: {} }));
+  await page.route("**/api/muni-spacing", (r) => spacing ? r.fulfill({ json: { generatedAt: now(), time: now() - 13, expires: now() + 500, known: true, judged: ["7"], late: [], bunches: [], gaps: [], ...spacing } }) : r.fulfill({ status: 503, json: {} }));
   await page.goto(url);
   if (rows) await expect(page.locator(".h-row").first()).toBeVisible();
 }

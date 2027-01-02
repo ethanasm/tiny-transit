@@ -2,7 +2,7 @@
 // stops they will skip. Only what a feed states outright. A vehicle or a time that is missing says nothing.
 import type { RtFeed, RtTrip } from "../../shared/src/gtfsrt";
 import type { MostChanges } from "./muni-cancelled";
-import stopNames from "./sf-muni-stops.json";
+import { stopNameOf, wayAt } from "./sf-predictions";
 
 export type NoticeAgency = "muni" | "bart";
 
@@ -13,7 +13,7 @@ export interface NoticeScope {
   routeType?: number;
   direction?: 0 | 1;
   stopId?: string;
-  /** The stop's name on the city map, for a Muni train's stop. */
+  /** The stop's name on the city map, for Muni's stops. */
   stop?: string;
   tripId?: string;
 }
@@ -77,7 +77,6 @@ function room(): (entry: object) => boolean {
   };
 }
 
-const names = new Map(Object.entries(stopNames as Record<string, string>));
 const EFFECTS = ["", "NO_SERVICE", "REDUCED_SERVICE", "SIGNIFICANT_DELAYS", "DETOUR", "ADDITIONAL_SERVICE", "MODIFIED_SERVICE", "OTHER_EFFECT", "", "STOP_MOVED", "NO_EFFECT", "ACCESSIBILITY_ISSUE"];
 
 const way = (direction: number | null) => (direction === 0 || direction === 1 ? direction : null);
@@ -102,7 +101,7 @@ export function noticesOf(feed: RtFeed, agency: NoticeAgency, now: number): Omit
     if (alert.periods.length && !periods.length) continue;
     const about = ours.slice(0, MOST_ABOUT).map((e): NoticeScope => {
       const line = local(e.routeId || e.trip?.routeId || ""), stopId = local(e.stopId), tripId = local(e.trip?.tripId ?? "");
-      const direction = way(e.directionId ?? e.trip?.directionId ?? null), stop = agency === "muni" ? names.get(stopId) : undefined;
+      const direction = way(e.directionId ?? e.trip?.directionId ?? null) ?? (agency === "muni" && stopId ? wayAt(line, stopId) : null), stop = agency === "muni" ? stopNameOf(stopId) : undefined;
       return { ...(line && { line }), ...(e.routeType !== null && { routeType: e.routeType }), ...(direction !== null && { direction }), ...(stopId && { stopId }), ...(stop && { stop }), ...(tripId && { tripId }) };
     });
     const effect = EFFECTS[alert.effect ?? 0], url = link(alert.url);
@@ -153,7 +152,7 @@ export function muniChanges(feed: RtFeed): Omit<Changes, "time" | "most"> {
       continue;
     }
     const stops = tripUpdate.stopTimeUpdates.filter((u) => u.scheduleRelationship === 1).map((u) => {
-      const stop = names.get(u.stopId);
+      const stop = stopNameOf(u.stopId);
       return { stopId: u.stopId, ...(stop && { stop }), ...(u.stopSequence !== null && { sequence: u.stopSequence }) };
     });
     if (stops.length) keep(skipping, { ...run(tripUpdate.trip), stops });

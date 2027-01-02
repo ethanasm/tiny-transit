@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { StaticData } from "../../shared/src/contract";
+import { unpackTimes } from "../../shared/src/city-bus-times";
 import { type BusRoute, type CancelledBuses, setBuses, setCancelled, setTimetable, type Timetable } from "../../shared/src/city-planner";
 import { scheduledTrips } from "../../shared/src/city-timetable";
 import { decodeFeed } from "../../shared/src/gtfsrt";
 import type { TripIndex } from "../../shared/src/lines";
 import { encodeFeed, type EncTripUpdate } from "../../shared/src/testing/rt-encode";
-import { cancelledNow, matchCancelled } from "../src/muni-cancelled";
+import { cancelledNow, dated, matchCancelled } from "../src/muni-cancelled";
 import { MuniSchedule, type ScheduleData } from "../src/muni-schedule";
 import { memoryStore, Poller } from "../src/poller";
 import { muniChanges } from "../src/service-facts";
@@ -58,6 +59,30 @@ describe("Muni's cancelled buses", () => {
     expect(told(T + 599)).toEqual({ expires: T + 600, trips: [one] });
     expect(told(T + 600)).toBeUndefined();
     expect(cancelledNow({ ...changes, time: null }, { trips: [one], unknown: 0, over: 0 }, T, 600)).toBeUndefined();
+  });
+});
+
+describe("the notice at a stop", () => {
+  const train = live.find((t) => t.routeId === "N")!, bus = live.find((t) => t.routeId === "38R")!;
+  it("says when a cancelled trip was due at each stop, as the schedule has it", () => {
+    const { cancelled: [n, b, ...others] } = dated({ cancelled: listed(cancel([train, bus, { ...bus, tripId: "1" }])), skipping: [] }, schedule, T);
+    const on = ({ routeId, tripId, startDate }: typeof bus) => schedule.on(routeId, tripId, startDate)!;
+    const times = Object.values(n!.stops!);
+    expect(times.length).toBeGreaterThan(10);
+    expect(Math.min(...times)).toBeGreaterThanOrEqual(on(train).start);
+    expect(n!.due).toBeUndefined();
+    const due = unpackTimes(b!.due![0]!, b!.due!)!;
+    expect(due[0]!.at).toBe(on(bus).start);
+    expect(due.at(-1)!.at).toBe(on(bus).start + on(bus).trip.offsets.at(-1)!);
+    expect(others).toEqual([expect.not.objectContaining({ due: expect.anything() })]);
+    // Nobody waits for it yet, or any more.
+    for (const t of [on(bus).start - 7201, due.at(-1)!.at + 600]) expect(dated({ cancelled: listed(cancel([bus])), skipping: [] }, schedule, t).cancelled[0]!.due, String(t)).toBeUndefined();
+  });
+  it("names a skipped stop as the map does, with its time", () => {
+    const run = schedule.on(bus.routeId, bus.tripId, bus.startDate)!, stopId = run.trip.pattern.stops[3]!;
+    const skip = (sequence: number | undefined, id = stopId) => dated({ cancelled: [], skipping: [{ tripId: bus.tripId, line: "38R", direction: 0, serviceDay: bus.startDate, stops: [{ stopId: id, ...(sequence && { sequence }) }] }] }, schedule, T).skipping[0]!.stops[0]!;
+    for (const sequence of [4, undefined, 9]) expect(skip(sequence)).toMatchObject({ stopId, stop: expect.any(String), index: expect.any(Number), at: run.start + run.trip.offsets[3]! });
+    expect(skip(4, "nowhere")).toEqual({ stopId: "nowhere", sequence: 4 });
   });
 });
 

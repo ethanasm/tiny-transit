@@ -96,6 +96,8 @@ export function accountHooks(env: BillingEnv, overrides: Partial<BillingDeps> = 
       const { selling, signInPeople } = accountsConfig(env)!;
       const { until, free, subscriptions } = await b.access(userId, now);
       return { access: until !== null, free, subscriptions: subscriptions.map((s) => describeOne(b, s, now)), trialUsed: await b.store.trialUsed(userId), canSubscribe: selling && b.stripe !== null,
+        // The page offers it only then.
+        ...(env.METRO_BOARD === "on" ? { board: true } : {}),
         // Let in early, so the page doesn't send them back to the front page, and nothing is for sale to them there.
         ...(await b.store.isListed(userId, signInPeople ?? new Set()) ? { open: undefined, selling: false, currency: null } : {}) };
     },
