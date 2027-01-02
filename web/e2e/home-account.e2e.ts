@@ -342,13 +342,14 @@ test("a sign-in that went wrong says so where they can try again", async ({ page
 test("someone whose plan has ended still reads the agencies' notices, and comes back to their account", async ({ page }) => {
   const at = Date.now() / 1000, known = { time: at, known: true, items: [] };
   await open(page, { ...member, access: false, subscriptions: [{ ...yearly, willRenew: false, expiresAt: now - DAY }] }, { answers: { "/api/public/service": { json: {
-    generatedAt: at, notices: { muni: known, bart: known }, elevators: { time: at, known: true, text: "", stations: [] },
+    generatedAt: at, notices: { muni: { ...known, items: [{ id: "1", header: "No buses on Market Street", about: [] }, { id: "2", header: "Only the 7", about: [{ line: "7" }] }] }, bart: known }, elevators: { time: at, known: true, text: "", stations: [] },
   } } } });
   await account(page);
   await press(page, "Commuter Pro");
   await press(page, "Public notices");
   await expect(title(page)).toHaveText("Service & accessibility");
-  await expect(page.locator(".h-facts .h-card").first()).toBeVisible();
+  // Nothing says where they are, so only what is about every line.
+  await expect(page.locator(".h-facts .h-card b")).toHaveText(["No buses on Market Street", "No lines to check"]);
   await page.goBack();
   await expect(title(page)).toHaveText("Commuter Pro");
   await expect(page.getByRole("button", { name: "Public notices" })).toBeFocused();

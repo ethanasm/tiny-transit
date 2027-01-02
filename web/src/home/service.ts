@@ -157,8 +157,10 @@ export function toldAll({ notices, trips, trains }: Service, agency: "muni" | "b
 /** What is known for these lines and BART stations. It is only clear when every agency that they belong to has said so. */
 export function summary(service: Service | undefined, lines: ReadonlySet<string>, stations: readonly string[] = [], changes: readonly Change[] = []): Summary {
   const feeds = new Set([...lines].map(feedOf));
-  if (!service || !feeds.size) return { notices: [], lifts: new Map(), changes, known: false };
+  if (!service) return { notices: [], lifts: new Map(), changes, known: false };
   const { notices: { muni, bart }, elevators } = service;
+  // Without a line there are still those about no line, or about all.
+  if (!feeds.size) return { notices: [...muni.items, ...bart.items].filter((n) => concerns(n, lines)), lifts: new Map(), changes, known: false };
   // Nothing tells us of Caltrain's.
   let known = !feeds.has("caltrain");
   const notices: Notice[] = [];
