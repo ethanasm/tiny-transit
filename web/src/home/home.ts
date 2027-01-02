@@ -8,7 +8,7 @@ import { tripSearch } from "../data/trip-search";
 import { clock, serverNow } from "../data/clock";
 import type { BusNetwork, BusRoute, Fix, Network } from "../map/sf";
 import { CityFleet, POLL_MS, hiddenModes } from "../map/sf-fleet";
-import { readAccount } from "../ui/account-api";
+import { openingAccount } from "../ui/account-api";
 import { isAway } from "../ui/account-key";
 import { endsAt } from "../ui/city-board";
 import { keysBelongElsewhere } from "../ui/keys";
@@ -115,7 +115,7 @@ const walking = (minutes: number) => `${Math.max(1, Math.round(minutes))} minute
 const times = (row: Row, none: string) => row.times.length ? row.times.slice(0, 2).map(spoken).join(", then ") : none;
 const link = ({ text, href }: { text: string; href: string }) => `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(text)}</a>`;
 
-export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
+export async function start(app: HTMLElement, outcome: Outcome): Promise<void | { forgotten: string }> {
   const store = (() => {
     try {
       return localStorage;
@@ -133,8 +133,12 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   const leavePage = async () => {
     if (leaving) return;
     leaving = true;
+    // Clear an expired session even if the demo's map files never arrive. At startup
+    // the demo can open here and share the check without another navigation.
+    const checked = openingAccount(outcome).catch(() => {});
+    if (!started) return;
     // Someone whose session is over goes to the plain page from here, and not by way of the older one, which would find out again.
-    await Promise.race([readAccount(outcome).catch(() => {}), new Promise((done) => setTimeout(done, 3000))]);
+    await Promise.race([checked, new Promise((done) => setTimeout(done, 3000))]);
     if (isAway()) return;
     const url = new URL(location.href);
     url.searchParams.set("home", HANDED_OVER);
@@ -183,20 +187,24 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     cancelled = feed.cancelled;
   };
   let cancelled: Feed["cancelled"];
-  const [network] = await Promise.all([
-    getJson<Network>("sf/rail.json"),
-    // Nothing shows before the server has said that this browser may have it, or can't say.
-    look().then(keep, (error: unknown) => {
-      if (leaving || guest || !(error instanceof ClosedError)) return;
-      guest = true;
-      return look().then(keep, () => {});
-    }),
-    cityPlanner().then((p) => { planner = p; }),
-  ]);
-  if (leaving) return;
+  // Load in parallel, but only a rider staying on this map needs these files.
+  // Capture an early failure while the server still decides which map can open.
+  const assets = Promise.all([getJson<Network>("sf/rail.json"), cityPlanner()]).then(
+    ([network, city]) => ({ network, city }),
+    (error: unknown) => ({ error }),
+  );
+  await look().then(keep, (error: unknown) => {
+    if (leaving || guest || !(error instanceof ClosedError)) return;
+    guest = true;
+    return look().then(keep, () => {});
+  });
+  if (leaving) return isAway() ? undefined : { forgotten };
+  const result = await assets;
+  if ("error" in result) throw result.error;
+  const { network, city } = result;
   started = true;
-  planner!.setCancelled(cancelled ?? null);
-  const city = planner!;
+  planner = city;
+  city.setCancelled(cancelled ?? null);
 
   // ---------- the page ----------
   document.getElementById("map")?.remove();
