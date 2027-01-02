@@ -1,10 +1,10 @@
 // The buses that Muni says it has cancelled, as the trip planner's timetable has them. That one has no trip ids, so
 // each is found in the Worker's copy of the schedule, which is made from the same file.
-import { type BusTimes, type CancelledBuses, packTimes, stopsKey } from "../../shared/src/city-bus-times";
+import { type BusTimes, type CancelledBuses, packTimes, type StopTime, stopsKey } from "../../shared/src/city-bus-times";
 import bus from "../../web/public/sf/bus.json";
 import type { MuniSchedule } from "./muni-schedule";
 import type { Cancelled, Changes, Skipping } from "./service-facts";
-import { namedStops } from "./sf-predictions";
+import { branchStop, namedStops } from "./sf-predictions";
 
 /** Seconds ahead that a cancelled bus is sent. The planner looks an hour and a quarter ahead. */
 const AHEAD = 2 * 3600;
@@ -39,7 +39,7 @@ export function cancelledNow({ time }: Changes, { trips }: Matched, now: number,
  * When a cancelled trip was due at each of its stops, for the notice there: by name for a train, packed for a bus, as a
  * vehicle's predictions are. Without them the schedule doesn't have it, or it isn't out soon.
  */
-export type CancelledRun = Cancelled & { stops?: Record<string, number>; due?: BusTimes };
+export type CancelledRun = Cancelled & { stops?: Record<string, number>; due?: BusTimes; /** The stops off a bus line's usual way, which can't be packed with the rest. */ branch?: StopTime[] };
 /** Each skipped stop with its name and place as the map has them, and when the bus was due there by the schedule. */
 export type SkippingRun = Omit<Skipping, "stops"> & { stops: (Skipping["stops"][number] & { index?: number; at?: number })[] };
 
@@ -55,9 +55,15 @@ export function dated({ cancelled, skipping }: Pick<Changes, "cancelled" | "skip
       const run = near(c.line, c.tripId, c.serviceDay);
       if (!run) return c;
       const { pattern, offsets } = run.trip, key = keys.get(c.line);
-      const calls = namedStops(c.line, pattern.direction, pattern.stops).flatMap((stop, i) => (stop ? [{ ...stop, at: run.start + offsets[i]! }] : []));
+      const named = namedStops(c.line, pattern.direction, pattern.stops), calls = named.flatMap((stop, i) => (stop ? [{ ...stop, at: run.start + offsets[i]! }] : []));
       const placed = calls.flatMap(({ index, at }) => (index === undefined ? [] : [{ index, at }]));
-      if (key !== undefined) return placed.length ? { ...c, due: packTimes(key, placed) } : c;
+      if (key !== undefined) {
+        const branch = pattern.stops.flatMap((id, i) => {
+          const stop = branchStop(c.line, pattern.direction, id), at = run.start + offsets[i]!;
+          return stop && !named[i] ? [{ index: stop.index, at }] : [];
+        });
+        return { ...c, ...(placed.length && { due: packTimes(key, placed) }), ...(branch.length && { branch }) };
+      }
       // A loop calls at one twice. The first counts.
       return calls.length ? { ...c, stops: Object.fromEntries(calls.reverse().map(({ name, at }) => [name, at])) } : c;
     }),
@@ -67,7 +73,7 @@ export function dated({ cancelled, skipping }: Pick<Changes, "cancelled" | "skip
       const { pattern, offsets } = run.trip, named = namedStops(s.line, pattern.direction, pattern.stops);
       return { ...s, stops: s.stops.map((stop) => {
         const own = stop.sequence !== undefined && pattern.stops[stop.sequence - 1] === stop.stopId ? stop.sequence - 1 : pattern.stops.indexOf(stop.stopId);
-        const place = named[own];
+        const place = named[own] ?? branchStop(s.line, pattern.direction, stop.stopId);
         return own < 0 ? stop : { ...stop, ...(place && { stop: place.name, ...(place.index !== undefined && { index: place.index }) }), at: run.start + offsets[own]! };
       }) };
     }),
