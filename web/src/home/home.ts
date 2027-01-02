@@ -816,12 +816,15 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
   const saved = (now: Step): Saved => ({ forgotten, home: { now, steps } });
   function go(next: View, origin: string) {
     const now = stepNow(origin);
+    // One that was pressed beside a strip is not to end up behind the list.
+    const pressed = isStrip() && next.is === "vehicle" && map.sees(next.id) ? next.id : undefined;
     history.replaceState(saved(now), "");
     steps = [...steps, now];
     framing = next.is === "ride" || next.is === "trip";
     open(kept(next));
     map.frameStop();
     map.reveal();
+    if (pressed && !map.sees(pressed)) map.show(pressed);
     if (next.is === "manual") map.camera.close(map.camera.spot, 2);
     focusOn(screen().focus ?? "");
     history.pushState(saved(stepNow("")), "");
@@ -961,7 +964,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
     map.fit(to && !map.scene.choosing);
     if (still) camera.put(still.from, still.scale);
     lifted = to ? { from: was, scale, to: camera.spot } : undefined;
-    if (settled) settled = { x: settled.x + camera.spot.x - was.x, y: settled.y + camera.spot.y - was.y };
+    if (settled && view.is === "home") settled = { x: settled.x + camera.spot.x - was.x, y: settled.y + camera.spot.y - was.y };
     map.queue();
     if (!to) [panel.scrollTop, sheet.scrollTop] = scrolled;
     remember();

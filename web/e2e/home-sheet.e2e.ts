@@ -236,6 +236,40 @@ test("what is opened from the strip leaves the rider where they were on the map"
   await same(page, before);
 });
 
+test("a vehicle that is pressed low on the map isn't behind its own list", async ({ page }) => {
+  await resize(page, "phone");
+  await open(page);
+  await less(page);
+  await page.waitForTimeout(500);
+  // A 24 is there in the recording, where the list's first rows will be.
+  const was = await at(page), x = 175, y = 535;
+  await page.mouse.click(x, y);
+  await expect(page.locator(".h-sheet")).toHaveAttribute("data-view", "vehicle");
+  await expect(strip(page)).toBeHidden();
+  await expect(page.locator(".h-panel .h-badge").first()).toHaveText("24");
+  await page.waitForTimeout(300);
+  const now = await at(page), up = now.oy + (y - was.oy) / was.scale * now.scale;
+  expect(up).toBeGreaterThan(80);
+  expect(up).toBeLessThan((await sheet(page)).y - 15);
+});
+
+test("a moved map's list keeps its name after something else was made small", async ({ page }) => {
+  await resize(page, "phone");
+  await open(page);
+  await page.mouse.move(150, 300);
+  await page.mouse.down();
+  await page.mouse.move(150, 120, { steps: 5 });
+  await page.mouse.up();
+  await less(page);
+  await expect(strip(page)).toHaveText(/^Near [A-Z0-9]/);
+  const name = await strip(page).innerText();
+  await page.locator("#h-find").click();
+  await less(page);
+  await page.goBack();
+  await page.waitForTimeout(700);
+  await expect(strip(page)).toHaveText(name);
+});
+
 for (const [size, text] of [["phone", 100], ["narrow", 200], ["upright", 100]] as const) test(`the strip fits: ${size}, text at ${text}%`, async ({ page }) => {
   await resize(page, size);
   await open(page);

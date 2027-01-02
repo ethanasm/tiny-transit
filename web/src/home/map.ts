@@ -194,6 +194,18 @@ export class HomeMap {
     if (pin && this.camera.zoom > 1 && !this.inside(this.camera.screen(pin.at), 22)) this.camera.centre(pin.at);
   }
 
+  /** A vehicle is where the list and the page's edges leave it in sight. */
+  sees(id: string) {
+    const at = this.where(id);
+    return !!at && this.inside(this.camera.screen(at), 22);
+  }
+  /** Brings a vehicle to the middle. */
+  show(id: string) {
+    const at = this.where(id);
+    if (at) this.camera.centre(at);
+    this.queue();
+  }
+
   /** Brings the next vehicles to an open stop into sight with it, on a map that the rider hasn't moved. */
   frameStop() {
     const { pin, next } = this.scene;
