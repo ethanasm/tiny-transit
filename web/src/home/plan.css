@@ -63,7 +63,7 @@ p.h-on-foot > strong { color: var(--ink); font-weight: 720; }
 .h-arrive i { flex: none; width: 17px; height: 17px; margin: 0 calc(1.3125rem - 8.5px); border: 4px solid #193659; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px var(--paper); }
 .h-gone { margin: 0 0 12px; padding: 13px 14px; border-radius: 17px; background: #fff0d8; color: #733800; font-weight: 620; }
 /* "Start trip" stays in view while the trip scrolls. */
-[data-view="trip"] .h-do { position: sticky; bottom: 6px; box-shadow: 0 8px 0 2px var(--paper); }
+[data-view="trip"] .h-do { position: sticky; bottom: 6px; box-shadow: 0 calc(6px + var(--safe)) 0 2px var(--paper); }
 .h-plan :is(.h-leg, .h-change) { scroll-margin-bottom: calc(3rem + 36px); }
 
 @media (hover: hover) {
