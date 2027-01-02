@@ -39,7 +39,8 @@ struct ContentView: View {
     GeometryReader { geo in
       let safe = geo.safeAreaInsets
       let screen = CGSize(width: geo.size.width + safe.leading + safe.trailing, height: geo.size.height + safe.top + safe.bottom)
-      let book = BookLayout.read(geo)
+      let home = PhoneLayout(screen: screen, safeTop: safe.top)
+      let book = BookLayout.read(geo) ?? (AppConfig.phoneHome && home.form == .side ? BookLayout(page: home.page) : nil)
       let layout = ChromeLayout(screen: screen, safe: .init(leading: safe.leading, trailing: safe.trailing), book: book)
       ZStack(alignment: .topLeading) {
         if model.showsPaywall {

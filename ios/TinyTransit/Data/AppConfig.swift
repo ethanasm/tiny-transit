@@ -68,6 +68,9 @@ enum AppConfig {
     return FixtureKind(rawValue: raw)
   }
 
+  /// `-home phone` opens the phone's new first screen, with a stop and one way from it. No release has a way to turn it on.
+  static var phoneHome: Bool { fixtureValue("home") == "phone" }
+
   /// `-paywall map` shows the screen for someone without a subscription, with sample prices. `plans`,
   /// `account`, `paid` and `thanks` open what comes after it. `failed` and `failed-web` have a payment to fix.
   static var samplePaywall: String? { fixtureValue("paywall") }
