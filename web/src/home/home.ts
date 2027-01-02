@@ -337,7 +337,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     return `<button class="h-notice" ${act("h-notice", () => openService())}>${icon(clear ? "check" : "info", 21)}<span>Service &amp; accessibility${view.is === "home" && clear ? "" : `<span class="h-sub">${summaryText(now)}</span>`}</span>${icon("chevron", 17)}</button>`;
   }
   /** At a stop, a line that has nothing coming can have a notice too. */
-  const shownLines = () => [...new Set([...shownRows().map((r) => r.line), ...atHome() ? stops.flatMap((s) => changesAt(service, s, network, buses, serverNow()).map((c) => c.line))
+  const nearbyLines = () => stops.flatMap((s) => [...s.rows, ...changesAt(service, s, network, buses, serverNow())].map((x) => x.line));
+  const shownLines = () => [...new Set([...shownRows().map((r) => r.line), ...atHome() ? nearbyLines()
     : view.is === "both" ? linesAt(view.stop, network, buses) : []])];
   const places = (): Named[] => atHome() ? stops : isPlan(view) ? plans.stops() : "stop" in view && view.stop ? [view.stop] : [];
   const notices = (): Summary => summaryAt(page, places(), new Set(shownLines()));
@@ -353,7 +354,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   }
 
   function nothing(): string {
-    if (whereabouts === "finding" || ((gathering || checking) && !whereabouts)) return '<p class="h-empty h-finding">Finding what’s leaving near you…</p>';
+    if (whereabouts === "finding" || ((gathering || waiting || checking) && !whereabouts)) return '<p class="h-empty h-finding">Finding what’s leaving near you…</p>';
     const words = { ask: "See what’s leaving near you.", off: "Location is off. Search for a stop to see its departures.",
       outside: "You’re outside San Francisco. Search for a stop to see its departures.", unknown: "Your location isn’t available. Search for a stop to see its departures." };
     if (whereabouts) return `<div class="h-empty">${words[whereabouts]}${whereabouts === "ask" || whereabouts === "unknown" ? `<button ${act("h-use", watch)}>Use my location</button>` : ""}</div>`;
@@ -493,6 +494,12 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   /** While the feed is asked again, only a view that wasn't there before is worked out. */
   function update(anew = !checking) {
     if (anew) recalculate();
+    // Opened from the home before its list was there.
+    const from = steps.at(-1)?.view.is;
+    if (view.is === "service" && !view.lines.length && stops.length && (from === "home" || from === "account")) {
+      view = { ...view, lines: [...new Set(nearbyLines())], nearby: stops };
+      remember();
+    }
     map.scene = screen().scene(view);
     if (framing) map.frame();
     framing = false;
@@ -843,6 +850,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       }
     }
   };
+  const planned = again(() => import("@tms/shared/data/city-timetable.json"));
   const data = await again(() => getJson<BusNetwork>("sf/bus.json"));
   buses = data.routes;
   fleet.addRoutes(data);
@@ -854,7 +862,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   void plans.refresh();
   replan();
   seen();
-  const { default: timetable } = await again(() => import("@tms/shared/data/city-timetable.json"));
+  const { default: timetable } = await planned;
   city.setTimetable(timetable as unknown as Parameters<CityPlanner["setTimetable"]>[0]);
   ready = true;
   gathering = false;

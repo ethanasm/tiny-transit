@@ -513,11 +513,18 @@ test("leaves when another tab signs out", async ({ page }) => {
   await expect(page.locator(".h-dock")).toHaveCount(0);
 });
 
-test.describe("a small phone", () => {
-  const SMALL = { width: 320, height: 568 };
-  /** How much moved by itself while the page loaded, as Chrome counts it. */
-  async function shifts(page: Page, rem: number, setup: Parameters<typeof open>[1], slow: string, wait = 400) {
-    await page.setViewportSize(SMALL);
+test.describe("while the nearby stops load", () => {
+  /** Waits for a request that the test lets go. Without the first answer of the feed there is no page yet. */
+  async function held(page: Page, url: string, setup: Setup = {}) {
+    let release = () => {};
+    const until = new Promise<void>((done) => { release = done; });
+    await open(page, { ...setup, rows: false, hold: [url, until] });
+    if (url === BUSES) await expect(page.locator(".h-foot .h-notice")).toBeAttached();
+    return release;
+  }
+  /** Counts how much moves by itself on a small phone, as Chrome does. */
+  async function small(page: Page, rem: number) {
+    await page.setViewportSize({ width: 320, height: 568 });
     await page.addInitScript((px) => {
       addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = `${px}px`; });
       const moved: number[] = Object.assign(window, { moved: [] }).moved;
@@ -525,34 +532,55 @@ test.describe("a small phone", () => {
         for (const e of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) if (!e.hadRecentInput) moved.push(e.value);
       }).observe({ type: "layout-shift", buffered: true });
     }, rem);
-    await open(page, { ...setup, rows: false, hold: [slow, wait] });
   }
   const moved = (page: Page) => page.evaluate(() => (window as unknown as { moved: number[] }).moved.reduce((a, b) => a + b, 0));
+  const first = (page: Page) => page.locator(".h-stop").first();
+  const BUSES = "**/sf/bus.json", HAIGHT = "Haight St & Pierce St", slowly = { timeout: 10_000 };
 
   for (const rem of [16, 32]) {
-    for (const [late, slow] of [["the buses", "**/sf/bus.json"], ["the feed", "**/api/sf-vehicles?buses=1"]] as const) {
-      test(`the list loads in place with ${late} last, at ${rem} px`, async ({ page }) => {
-        await shifts(page, rem, {}, slow);
-        await expect(page.locator(".h-row").first()).toBeVisible();
-        await expect(page.locator(".h-stop").first()).toContainText("Haight St & Pierce St");
-        await page.waitForTimeout(700);
+    for (const [late, url] of [["buses", BUSES], ["feed", "**/api/sf-vehicles?buses=1"]] as const) {
+      test(`nothing jumps with the ${late} last, at ${rem} px`, async ({ page }) => {
+        await small(page, rem);
+        const release = await held(page, url);
+        await page.waitForTimeout(300);
+        release();
+        await expect(first(page)).toContainText(HAIGHT, slowly);
+        await page.waitForTimeout(500);
         expect(await moved(page)).toBeLessThan(0.1);
         await fits(page);
       });
     }
-    test(`without a location, search and the credits are in reach at ${rem} px`, async ({ page }) => {
-      await shifts(page, rem, { located: false }, "**/sf/bus.json");
+    test(`nothing jumps without a location, at ${rem} px`, async ({ page }) => {
+      await small(page, rem);
+      await open(page, { located: false, rows: false });
       await expect(page.locator(".h-empty")).toContainText(/Search for a stop|near you/);
-      await page.waitForTimeout(900);
+      await page.waitForTimeout(700);
       expect(await moved(page)).toBeLessThan(0.1);
       await fits(page);
     });
   }
 
   test("the trains don’t wait long for the buses", async ({ page }) => {
-    await shifts(page, 16, {}, "**/sf/bus.json", 6000);
-    await expect(page.locator(".h-row").first()).toBeVisible({ timeout: 5000 });
-    await expect(page.locator(".h-stop").first()).toContainText("Duboce Park");
-    await expect(page.locator(".h-stop").first()).toContainText("Haight St & Pierce St", { timeout: 9000 });
+    const release = await held(page, BUSES);
+    await expect(first(page)).toContainText("Duboce Park", slowly);
+    release();
+    await expect(first(page)).toContainText(HAIGHT, slowly);
+  });
+
+  test("it doesn’t say that nothing leaves where only buses do", async ({ page }) => {
+    const release = await held(page, BUSES, { place: { latitude: 37.7767, longitude: -122.4945 } });
+    await page.waitForTimeout(3500);
+    await expect(page.locator(".h-empty")).toContainText("Finding what’s leaving near you");
+    release();
+    await expect(page.locator(".h-row").first()).toBeVisible(slowly);
+  });
+
+  test("the notices opened meanwhile are for the stops that come", async ({ page }) => {
+    const release = await held(page, BUSES);
+    await page.locator(".h-foot .h-notice").click();
+    await expect(title(page)).toHaveText("Service & accessibility");
+    release();
+    await expect(page.getByText("No lines to check")).toHaveCount(0, slowly);
+    await expect(page.locator(".h-panel")).toContainText("Muni");
   });
 });
