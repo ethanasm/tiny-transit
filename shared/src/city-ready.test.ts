@@ -30,7 +30,7 @@ describe("the walk to a line", () => {
     const glen = runs.find((r) => r.line === "Yellow")!.calls.find((c) => c.name === "Glen Park")!;
     const ready = readyFrom({ name: "Here", detail: "", x: glen.x, y: glen.y });
     expect(ready(glen, { line: "J", mode: "metro", direction: 0 })).not.toEqual(ready(glen, { line: "Yellow", mode: "bart", direction: 0 }));
-const pier = runs.find((r) => r.line === "N")!.calls.find((c) => c.name === "Embarcadero")!;
+    const pier = runs.find((r) => r.line === "N")!.calls.find((c) => c.name === "Embarcadero")!;
     const far = [0, 1].flatMap((direction) => ready(pier, { line: "N", mode: "metro", direction })?.walk ?? []);
     expect(far.length).toBeGreaterThan(0);
     for (const walk of far) expect(walk).toBeGreaterThan(60);
