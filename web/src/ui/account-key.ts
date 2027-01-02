@@ -8,9 +8,13 @@ export const RECENTS_KEY = "tiny-transit:recent-places";
 export const COMMUTES_KEY = "tiny-transit:commutes";
 /** The ride links made here that are still open, with the keys that end them. */
 export const RIDES_KEY = "tiny-transit:shared-rides";
+/** What Metro Board shows on this device: its stop or commute, and its view of the map. */
+export const BOARD_VIEW_KEY = "tiny-transit:board-view";
 /** The trip that a rider has started, until they finish or stop it. */
 export const ACTIVE_TRIP_KEY = "tiny-transit:active-trip";
-export const PLACE_KEYS = [RECENTS_KEY, COMMUTES_KEY, RIDES_KEY, ACTIVE_TRIP_KEY];
+/** Set to "1" by a rider who wants less motion here than the device asks for. */
+export const MOTION_KEY = "tiny-transit:reduce-motion";
+export const PLACE_KEYS = [RECENTS_KEY, COMMUTES_KEY, RIDES_KEY, BOARD_VIEW_KEY, ACTIVE_TRIP_KEY];
 /** When a rider's places were last forgotten here. A page that started before then may still show their trip. */
 export const FORGOTTEN_KEY = "tt-forgotten";
 

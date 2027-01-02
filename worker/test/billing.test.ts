@@ -428,6 +428,17 @@ describe("the live website's front page", () => {
     expect(await from("/", "DE")).toBe("<html>Not sold on our website in your country yet. €2.49 €22.99 VAT included");
     expect(await from("/?signin=uninvited", "US")).toContain("can’t sign in here");
   });
+  it("gives a Metro Board screen its page only while that is on, closed or open", async () => {
+    expect(await get("/?board", "")).not.toBeNull();
+    env.METRO_BOARD = "on";
+    for (const site of [undefined, "on"]) {
+      env.SITE_OPEN = site;
+      for (const path of ["/?board", "/?board=pair"]) expect(await get(path, "")).toBeNull();
+      expect(await get("/", "")).not.toBeNull();
+    }
+    env.SITE_OPEN = undefined;
+    expect(await get("/sw.js?board", "")).not.toBeNull();
+  });
   it("leaves other files alone, and steps aside once the site is open", async () => {
     for (const path of ["/about", "/privacy", "/terms", "/support", "/sf/manifest.json"]) expect(await get(path, "")).toBeNull();
     expect(await get("/", "", "POST")).toBeNull();

@@ -11,6 +11,8 @@ export const feedOf = (line: string): Feed => line === "Caltrain" ? "caltrain" :
 
 /** A feed that stopped answering this many seconds ago says nothing about now. */
 export const PATIENCE = 60;
+/** Seconds without an answer that a page stands, and how much older than on the map a report may be. */
+export interface Allowance { silence: number; age: number }
 
 /** What the line under a title says about the times below it. Ages are in seconds. */
 export type Status = { is: "live" | "estimated"; age: number } | { is: "quiet"; checked: number } | { is: "old"; last?: number };
@@ -22,16 +24,16 @@ export class Fresh {
 
   /** `answered` is when the server last did. */
   constructor(vehicles: readonly Pick<Fix, "line" | "time">[], readonly now: number, private readonly answered?: number,
-    private readonly stale?: { muni: boolean; bart: boolean }) {
+    private readonly stale?: { muni: boolean; bart: boolean }, private readonly allow: Allowance = { silence: PATIENCE, age: 0 }) {
     for (const { line, time } of vehicles) this.reported.set(feedOf(line), Math.max(this.reported.get(feedOf(line)) ?? 0, time));
   }
 
-  private get answers() { return this.answered !== undefined && this.now - this.answered < PATIENCE; }
+  private get answers() { return this.answered !== undefined && this.now - this.answered < this.allow.silence; }
 
   has(line: string): boolean {
     const feed = feedOf(line), time = this.reported.get(feed);
     if (!this.answers || time === undefined || (feed !== "caltrain" && this.stale?.[feed])) return false;
-    return this.now - time < liveSeconds(line);
+    return this.now - time < liveSeconds(line) + this.allow.age;
   }
 
   status(rows: readonly Row[]): Status {
