@@ -43,7 +43,6 @@ interface Resume { at: "offer" | "account"; plan?: Plan; trial?: boolean }
 
 const UNREACHED = "Couldn’t reach your account. Check your connection and try again.";
 const para = (text: string) => `<p>${esc(text)}</p>`;
-/** A price goes onto two lines only where its unit starts. */
 /** A text with a rate in it, which moves to the next line whole and breaks after its slash only where the line is too narrow for it. */
 const breaks = (text: string) => esc(text).replace(/(\S+\/)(\S+)/, '<span class="a-rate">$1<wbr>$2</span>');
 const row = (act: Act, id: string, label: string, mark: Icon, press: () => void, sub = "") =>
