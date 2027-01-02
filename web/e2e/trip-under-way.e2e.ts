@@ -229,6 +229,23 @@ test("fits large text and a narrow phone", async ({ page }) => {
   for (const b of await page.locator(".h-trip button").all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 });
 
+test("a trip that the rider never moved is framed again after the page changed size on another screen", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page);
+  const scale = async () => { await page.waitForTimeout(200); return page.locator(".h-map").evaluate((e) => Number(e.dataset.scale)); };
+  const before = await scale();
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await expect(title(page)).not.toHaveText("Balboa Park");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goBack();
+  await expect(title(page)).toHaveText("Balboa Park");
+  const after = await scale();
+  expect(after).toBeLessThan(before);
+  // The button that fits the trip has nothing left to do.
+  await page.evaluate(() => document.getElementById("h-locate")!.click());
+  expect(await scale()).toBeCloseTo(after, 4);
+});
+
 test("a sign-out takes the trip along, in every tab", async ({ page, context }) => {
   await open(page);
   const other = await context.newPage();
