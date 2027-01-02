@@ -282,6 +282,23 @@ describe("sharing a ride", () => {
         expect([...live]).toEqual([KEY]);
       });
 
+      it("ends a link that was asked for before the revoke, but waited for an earlier one's end", async () => {
+        const last = { link: LINK, key: "d".repeat(22), expiresAt: T + 7200, line: "N", stop: "Powell", leg: LEG, over: true };
+        const store = memory({ [RIDES_KEY]: JSON.stringify([last]) }), { live, waiting } = server(), answers = fetch;
+        let heard = () => {};
+        const slow = new Promise<void>((done) => (heard = done));
+        vi.stubGlobal("fetch", vi.fn(answers).mockImplementationOnce(async () => (await slow, Response.json({ ended: true }))));
+        const late = shareRide(N, store, T, LEG);
+        expect(await endLeg(LEG, store, T)).toBe(true);
+        heard();
+        await vi.waitFor(() => expect(waiting).toHaveLength(1));
+        waiting[0]!();
+        expect(await late).toBe("revoked");
+        await settled();
+        expect([...live]).toEqual([]);
+        expect(store.values[RIDES_KEY]).toBe("[]");
+      });
+
       it("ends a link that comes after the ride's was revoked, or after the ride", async () => {
         for (const end of [(s: ReturnType<typeof memory>) => endLeg(LEG, s, T), (s: ReturnType<typeof memory>) => endRides(s, T, (r) => r.leg === LEG)]) {
           const store = memory(), { live, waiting } = server(), late = shareRide(N, store, T, LEG);
