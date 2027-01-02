@@ -55,8 +55,8 @@ struct ListPull: Equatable, Sendable {
   enum Before: Sendable { case rest, glide, finger }
 
   /// How far the list is past its top, in points. It follows the finger about half as far.
-  var past = 0.0
-  /// How far it was when the finger caught it.
+  var past = 0.0 { didSet { caught = min(caught, past) } }
+  /// How far it was when the finger caught it, or less once it has come back since. At its top nothing is left of that.
   private(set) var caught = 0.0
   private(set) var held = false
 

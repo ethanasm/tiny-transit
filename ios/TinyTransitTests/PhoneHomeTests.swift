@@ -383,6 +383,10 @@ struct PhoneHomeTests {
     pull.touch(from: .finger, held: false)
     pull.touch(from: .glide, held: true)
     #expect(!pull.isPull)
+    // Back at its top, the next pull is like any other, whatever was told of the touches between.
+    pull.past = 0
+    pull.past = 30
+    #expect(pull.isPull)
   }
 
   @Test func aListScrollsInItsTallestSheet() {
