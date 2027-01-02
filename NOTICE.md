@@ -24,6 +24,10 @@ datasets and trademarks retain their own terms.
 - Hand-made sample fixtures: `shared/fixtures/static.sample.json` and
   `shared/fixtures/snapshot.sample.json`.
 
+The pictures of downtown behind a shared ride's page (`web/src/ride/*.webp`) are
+the project's own concept art, generated with Google Gemini. They aren't photographs
+or survey data, and details differ from the real city.
+
 BART and Muni are trademarks of the San Francisco Bay Area Rapid Transit
 District and the San Francisco Municipal Transportation Agency. They are
 used here only to say which vehicles are shown. This project is not
