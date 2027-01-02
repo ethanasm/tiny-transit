@@ -945,7 +945,8 @@ struct AllSFView: View {
   }
 
   private func zoom(_ factor: Double) {
-    if phone, atPhoneHome, state.camera.raised.scale != state.camera.scale {
+    let up = state.camera.raised
+    if phone, atPhoneHome, up.scale != state.camera.scale || up.centre != state.camera.centre {
       // The place that the list is about comes to its middle again.
       return state.camera.focus([aimed], in: homeMap, maxScale: state.camera.scale * factor)
     }
