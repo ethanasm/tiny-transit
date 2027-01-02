@@ -71,6 +71,10 @@ struct CityOptionsSheet: View {
         Text(notice).font(.rowDetail).foregroundStyle(Theme.text).padding(.bottom, 10)
           .onAppear { AccessibilityNotification.Announcement(notice).post() }
       }
+      if let after = later {
+        Text("After \(clockAndHalf(after))").font(.rowTitle).foregroundStyle(Theme.ink).padding(.horizontal, 14).padding(.bottom, 10)
+          .accessibilityIdentifier("leave-after")
+      }
       if journey.loading, trips.isEmpty {
         EmptyState(text: "Looking for trips…", busy: true)
       } else if trips.isEmpty {
@@ -91,9 +95,12 @@ struct CityOptionsSheet: View {
     .padding(.horizontal, trips.isEmpty ? 14 : 0)
   }
 
+  /// The commute's time to leave after, while that is still to come. Until then there is nothing to start.
+  private var later: Double? { journey.after.flatMap { $0 > now ? $0 : nil } }
+
   private var empty: String {
     if journey.failed { return "Trip planning isn’t available." }
-    if journey.closed { return "No trains are running there right now." }
+    if journey.closed { return journey.commute == nil ? "No trains are running there right now." : "Nothing is running there right now." }
     return journey.hiddenAgencies.excludedModes.isEmpty ? "No trips found right now." : "No trips found with the services you have on. Turn on more in the map menu."
   }
 
@@ -106,12 +113,14 @@ struct CityOptionsSheet: View {
         .accessibilityAddTraits(open ? [.isButton, .isSelected] : .isButton)
         .accessibilityHint(open ? "" : "Draws this trip on the map")
       if open {
-        Button("Start this trip") {
-          if journey.selected != trip { journey.selected = trip }
-          journey.phase = .active
+        if later == nil {
+          Button("Start this trip") {
+            if journey.selected != trip { journey.selected = trip }
+            journey.phase = .active
+          }
+          .buttonStyle(.action)
+          .accessibilityIdentifier("city-start")
         }
-        .buttonStyle(.action)
-        .accessibilityIdentifier("city-start")
         if let save {
           Button("Save commute") { save() }.buttonStyle(.quiet).accessibilityIdentifier("save-commute")
         }
@@ -151,6 +160,7 @@ struct CityOptionsSheet: View {
   /// When to leave for a trip, or how soon it goes for a rider who is already at its first stop.
   private func headline(_ trip: CityPlanner.Trip) -> (String, TripStage.Tone) {
     guard let ride = trip.rides.first else { return (plural(trip.minutes, "min", "min") + " walk", .plain) }
+    if let at = trip.planned { return ("\(trip.legs.first?.walking == true ? "Leave" : "Leaves") at \(clockTime(at))", .plain) }
     guard ride.tracked, let stage = TripStage.of(trip, TripProgress(), now: now, badge: lines.name) else {
       return ("About \(trip.minutes) min", .plain)
     }
@@ -162,7 +172,7 @@ struct CityOptionsSheet: View {
 
   /// "Be at Church by 8:37, K leaves 8:38, 8:48".
   private func note(_ trip: CityPlanner.Trip) -> String? {
-    guard let ride = trip.rides.first, ride.tracked, let at = ride.startAt, let there = ride.beThereAt else { return nil }
+    guard let ride = trip.rides.first, ride.tracked || trip.planned != nil, let at = ride.startAt, let there = ride.beThereAt else { return nil }
     return "Be at \(ride.from) by \(clockTime(there)), \(lines.name(ride)) leaves \(times(ride, at))"
   }
 

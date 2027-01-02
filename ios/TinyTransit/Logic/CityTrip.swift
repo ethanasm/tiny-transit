@@ -174,6 +174,11 @@ extension CityPlanner {
     var rides: [Leg] { legs.filter { !$0.walking } }
     var vehicleIDs: Set<String> { Set(rides.map(\.vehicleId).filter { !$0.isEmpty }) }
     var firstBoardIsLive: Bool { rides.first.map { !$0.vehicleId.isEmpty } ?? false }
+    /// When to set off for a first ride on the timetable, whose vehicle hasn't been seen yet.
+    var planned: Double? {
+      guard let first = legs.first, let ride = rides.first, !ride.tracked, ride.scheduled == true, let there = ride.beThereAt else { return nil }
+      return first.walking ? first.startAt ?? there - Double(first.minutes * 60) : ride.startAt
+    }
     var boardAfter: Int? {
       guard let ride = rides.first else { return nil }
       return legs.prefix(while: \.walking).reduce(ride.wait) { $0 + $1.minutes }
@@ -406,7 +411,7 @@ struct TripStage: Equatable {
   }
 
   static func certainty(_ ride: CityPlanner.Leg, fresh: Bool) -> String {
-    !fresh ? "Updating…" : ride.live ? "Live" : "Estimated"
+    ride.scheduled == true ? "Scheduled" : !fresh ? "Updating…" : ride.live ? "Live" : "Estimated"
   }
 
   /// "~7 min" as VoiceOver should say it.
@@ -414,7 +419,7 @@ struct TripStage: Equatable {
 
   /// For a whole trip in the list, which is only as sure as its least sure ride.
   static func certainty(_ trip: CityPlanner.Trip, fresh: Bool) -> String {
-    !trip.live ? "Estimated" : !fresh ? "Updating…" : trip.rides.allSatisfy(\.live) ? "Live" : "Estimated"
+    trip.planned != nil ? "Scheduled" : !trip.live ? "Estimated" : !fresh ? "Updating…" : trip.rides.allSatisfy(\.live) ? "Live" : "Estimated"
   }
 
   /// `badge` names a line as its badge does. `fresh` is false while the reports are old.
@@ -450,7 +455,7 @@ struct TripStage: Equatable {
       if last, now > (ride.over ?? end) + TripProgress.grace {
         return TripStage(kind: .arrived, kicker: "", tone: .plain, number: "You’re there", title: ride.to, detail: "", done: "Finish")
       }
-      let done = last ? "Finish" : ["cable", "f"].contains(ride.mode) ? "I’m off the \(badge(ride))" : "I’m off the train"
+      let done = last ? "Finish" : ["cable", "f", "bus"].contains(ride.mode) ? "I’m off the \(badge(ride))" : "I’m off the train"
       guard ride.calls != nil else {
         return TripStage(kind: .ride, kicker: "On the \(badge(ride))", tone: .plain, number: "~\(left(end, now))", title: "Get off at \(ride.to)",
                          detail: "\(plural(ride.stops, "stop")) · a guess, as we can’t see this \(badge(ride))", done: done)
@@ -467,7 +472,7 @@ struct TripStage: Equatable {
       return TripStage(kind: .ride, kicker: "Get off next", tone: .hurry, number: late ? "1 stop" : until(end), title: off, detail: time, done: done)
     }
 
-    guard ride.tracked, let board = ride.startAt else {
+    guard ride.tracked || ride.scheduled == true, let board = ride.startAt else {
       let what = "No \(badge(ride)) in sight yet, so this is a guess"
       if leg.walking {
         return TripStage(kind: .go, kicker: "Leave now", tone: .plain, number: "\(leg.minutes) min", title: "Walk to \(ride.from)",

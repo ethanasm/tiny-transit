@@ -146,6 +146,19 @@ struct CommutesTests {
     #expect(journey.commute == work)
   }
 
+  @Test @MainActor func saysWhenToLeaveAfterUntilThen() async throws {
+    // The clock at 1000 is 4:16 in the afternoon.
+    let work = Commute(id: "1", name: "Work", from: .here, to: ferry, after: 17 * 60)
+    let known = try await knowing(church), journey = CityJourney()
+    let to = try #require(await PhoneCommutes(planner: CityPlanner(), store: UserDefaults.standard).end(of: work))
+    let pair = CityJourney.Pair(from: try #require(known.here), to: to)
+    journey.plan(pair, commute: work)
+    await journey.refresh(stop: nil, vehicles: known.vehicles, now: known.now)
+    #expect(journey.after == 3600)
+    journey.plan(pair)
+    #expect(journey.after == nil)
+  }
+
   @Test @MainActor func leavesOutWhatTheRiderHasHidden() async throws {
     let commutes = try await keeping(Commute(id: "1", name: "Work", from: .here, to: ferry))
     await commutes.refresh(try await knowing(church, hidden: .all))

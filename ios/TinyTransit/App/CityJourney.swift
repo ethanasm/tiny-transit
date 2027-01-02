@@ -28,6 +28,8 @@ final class CityJourney {
   var wantedBy: Commute?
   /// The saved commute that the trips are for. They go by its preferences, and have buses too.
   private(set) var commute: Commute?
+  /// Its time to leave after, as the trips were planned.
+  private(set) var after: Double?
   /// Names the trip in hand, for its Live Activity.
   private(set) var id = UUID().uuidString
   /// Market Street's places on this map, once `locateCorridor` has run.
@@ -139,8 +141,8 @@ final class CityJourney {
                                      arrivals: board.arrivals.filter { !hidden.hidesMode($0.mode) })
     }
     if pair != nil {
-      trips.removeAll { trip in trip.rides.contains { hidden.hidesRailMode($0.mode) } }
-      if let selected, selected.rides.contains(where: { hidden.hidesRailMode($0.mode) }) {
+      trips.removeAll { trip in trip.rides.contains { hidden.hidesMode($0.mode) } }
+      if let selected, selected.rides.contains(where: { hidden.hidesMode($0.mode) }) {
         self.selected = nil
         riding = nil
         phase = .choices
@@ -281,7 +283,7 @@ final class CityJourney {
     guard feed == .lost else { return [] }
     return (trips.isEmpty ? selected.map { [$0] } ?? [] : trips).filter { trip in
       guard let ride = trip.rides.first, ride.tracked, let at = ride.startAt else { return false }
-      return at > now && !trip.rides.contains { hidden.hidesRailMode($0.mode) }
+      return at > now && !trip.rides.contains { hidden.hidesMode($0.mode) }
     }
   }
 
@@ -351,6 +353,7 @@ final class CityJourney {
   /// `riding` is the train to ride, from its next stop.
   func plan(_ next: Pair?, riding: String? = nil, commute: Commute? = nil) {
     self.commute = commute ?? (next != nil && wanted?.city == next?.to ? wantedBy : nil)
+    after = nil
     resetBoard()
     self.riding = riding
     ridingDirection = nil
@@ -444,6 +447,7 @@ final class CityJourney {
           try await planner.trips(from: pair.from, to: pair.to, vehicles: vehicles, now: now, hidden: hidden,
                                   stale: fed ? stale : nil, keeping: previewed)
         }
+        let after: Double? = if let commute { try await planner.leaveAfter(commute, now: now) } else { nil }
         // In place of the same routes, whose known times would become a guess.
         let options = kept.filter { old in !planned.contains { $0.follows(old) } }
           + planned.map { new in kept.first { $0.follows(new) } ?? new }
@@ -456,6 +460,7 @@ final class CityJourney {
           return await refresh(stop: stop, vehicles: vehicles, now: now)
         }
         self.closed = closed
+        self.after = after
         let current = selected.flatMap { previous in
           options.first { $0.vehicleIDs == previous.vehicleIDs && $0.follows(previous) }
             ?? options.first { $0.follows(previous) }
