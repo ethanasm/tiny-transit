@@ -429,7 +429,7 @@
   .h-sheet { display: block; overflow: auto; }
   .h-panel, [data-view="home"] .h-panel { overflow: visible; mask-image: none; }
   /* The credits are where the list will leave them, out of sight below, and not under one line first. */
-  .h-panel:has(.h-finding) { min-height: 100%; }
+  .h-panel:has(.h-finding, .h-stations:empty) { min-height: 100%; }
   [data-view="home"] .h-head { flex-direction: column; align-items: start; gap: 10px; padding-bottom: 14px; }
   .h-head, .h-fresh, .h-stop, .h-credits, .h-later, .h-other { flex-wrap: wrap; }
   #app[data-home] .h-title h1 { font-size: 1.45rem; }
