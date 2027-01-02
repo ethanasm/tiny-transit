@@ -893,7 +893,7 @@ struct AllSFView: View {
 
   private var fresh: PhoneFresh { PhoneFresh(listed, now: store.serverNow, answered: journey.reportedAt, stale: journey.stale) }
   private var homeStops: [PhoneStop] {
-    phoneStops(journey.nearby ?? [], planned: journey.nearbyPlanned, live: journey.nearbyMore, leaves: journey.nearbyLeaves, fresh: fresh).filter { !$0.rows.isEmpty }
+    phoneStops(journey.nearby ?? [], planned: journey.nearbyPlanned, live: journey.nearbyMore, leaves: journey.nearbyLeaves, walks: journey.nearbyWalks, fresh: fresh).filter { !$0.rows.isEmpty }
   }
   private var detailKey: PhoneRow.Key? {
     if case .detail(let key) = flow.screen { return key }

@@ -273,7 +273,7 @@ struct PhoneSheets: View {
       Button { openStop(stop, PhoneOrigin.stop(stop)) } label: { heading(stop) }
         .buttonStyle(PressScale())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(stop.stop.name + walk(stop))
+        .accessibilityLabel(stop.stop.name + stop.spokenWalk)
         .accessibilityHint("Shows both directions")
         .accessibilityAddTraits([.isButton, .isHeader])
         .accessibilityFocused($focus, equals: PhoneOrigin.stop(stop))
@@ -290,9 +290,6 @@ struct PhoneSheets: View {
     }
   }
 
-  /// From where the rider is, and not from a place that they only look at.
-  private func walk(_ stop: PhoneStop) -> String { home.place == nil ? ", \(stop.stop.walk) minute walk" : "" }
-
   private func heading(_ stop: PhoneStop) -> some View {
     SideBySide(spacing: 6, stackedSpacing: 2) {
       HStack(spacing: 6) {
@@ -301,7 +298,7 @@ struct PhoneSheets: View {
       }
       .foregroundStyle(PhoneTheme.stop)
       .frame(maxWidth: .infinity, alignment: .leading)
-      if home.place == nil { PhoneWalk(minutes: stop.stop.walk) }
+      if let walk = stop.walk { PhoneWalk(minutes: walk) }
     }
     .padding(.vertical, typeSize.isAccessibilitySize ? 8 : 0)
     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -431,7 +428,7 @@ struct PhoneSheets: View {
               SideBySide(spacing: 8, stackedSpacing: 2) {
                 Text(stop.stop.name).phoneType(form == .side ? 14.7 : 16, .semibold, tight: 0.02).multilineTextAlignment(.leading)
                   .frame(maxWidth: .infinity, alignment: .leading)
-                if home.place == nil { PhoneWalk(minutes: stop.stop.walk) }
+                if let walk = stop.walk { PhoneWalk(minutes: walk) }
               }
               Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(PhoneTheme.chevron)
             }
@@ -440,7 +437,7 @@ struct PhoneSheets: View {
           }
           .buttonStyle(PressScale())
           .accessibilityElement(children: .ignore)
-          .accessibilityLabel(stop.stop.name + walk(stop))
+          .accessibilityLabel(stop.stop.name + stop.spokenWalk)
           .accessibilityAddTraits(.isButton)
           .accessibilityFocused($focus, equals: PhoneOrigin.other(stop))
           .accessibilityIdentifier("phone-other")
@@ -622,7 +619,7 @@ private struct PhoneWalk: View {
   var body: some View {
     HStack(spacing: 4) {
       Image(systemName: "figure.walk").phoneType(14)
-      Text("\(minutes) min").phoneType(14)
+      Text(walkTime(minutes)).phoneType(14)
     }
     .foregroundStyle(PhoneTheme.sub)
   }

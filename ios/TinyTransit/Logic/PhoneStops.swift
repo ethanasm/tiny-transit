@@ -138,6 +138,13 @@ struct PhoneRow: Sendable, Identifiable, Equatable {
       (minutes, arrival, self.stop) = (line.leave, first, .init(x: stop.x, y: stop.y))
     }
 
+    /// The soonest of `arrivals`, one line's one way, that a rider who is `ready` there in so many minutes still makes.
+    init?(_ arrivals: [CityPlanner.Arrival], ready: Double, at stop: CityPlanner.NearbyStop, now: Double) {
+      let left = { (a: CityPlanner.Arrival) in Int(((a.at - now) / 60 - ready).rounded(.down)) }
+      guard let first = arrivals.sorted(by: { $0.at < $1.at }).first(where: { left($0) >= 0 }), left(first) <= 60 else { return nil }
+      (minutes, arrival, self.stop) = (left(first), first, .init(x: stop.x, y: stop.y))
+    }
+
     func isFor(_ key: Key) -> Bool { arrival.line == key.line && arrival.direction == key.direction && signOf(arrival) == key.sign }
     var text: String { minutes == 0 ? "leave now" : "leave in \(arrival.tone == .estimated ? "~" : "")\(minutes) min" }
     var spoken: String { minutes == 0 ? "leave now" : "leave in \(arrival.tone == .estimated ? "about " : "")\(minutes) \(minutes == 1 ? "minute" : "minutes")" }
@@ -226,14 +233,31 @@ private func signOf(_ a: CityPlanner.Arrival) -> String { shortSign(a.destinatio
 
 func wayID(_ a: CityPlanner.Arrival) -> String { "\(a.line):\(a.direction)" }
 
+/// When to set off for what comes to a stop around another place, from where the rider is. `ready` goes with `arrivals`.
+func phoneLeaves(_ arrivals: [CityPlanner.Arrival], ready: [Double?], at stop: CityPlanner.NearbyStop, now: Double) -> [PhoneRow.Leave] {
+  Dictionary(grouping: zip(arrivals, ready), by: { PhoneRow.Key(line: $0.0.line, sign: signOf($0.0), direction: $0.0.direction) }).values.compactMap { group in
+    group.first?.1.flatMap { PhoneRow.Leave(group.map(\.0), ready: $0, at: stop, now: now) }
+  }
+}
+
 /// A stop in the home's list.
 struct PhoneStop: Sendable, Identifiable, Equatable {
   let stop: CityPlanner.NearbyStop
   let rows: [PhoneRow]
+  /// The rider's minutes on foot, also to a stop around another place. Nil while nobody knows where they are.
+  let walk: Int?
   /// When to set off for its lines, from where the rider is.
   var leaves: [PhoneRow.Leave] = []
   var id: String { stop.id }
+  var spokenWalk: String { walk.map { ", \(walkTime($0, spoken: true)) walk" } ?? "" }
   func leave(_ row: PhoneRow) -> PhoneRow.Leave? { leaves.first { $0.isFor(row.key) } }
+}
+
+/// "12 min", or "1 hr 5 min".
+func walkTime(_ minutes: Int, spoken: Bool = false) -> String {
+  let (hours, rest) = minutes.quotientAndRemainder(dividingBy: 60)
+  let parts = [(hours, spoken ? "hour" : "hr"), (rest, spoken ? "minute" : "min")]
+  return parts.filter { $0.0 > 0 || hours == 0 && $0.1.hasPrefix("min") }.map { "\($0.0) \($0.1)" }.joined(separator: " ")
 }
 
 /// The ways that the timetable has at each stop and that are in no stop's live times, as their nearest stop is one that
@@ -248,16 +272,21 @@ func unlisted(_ stops: [CityPlanner.NearbyStop], planned: [[CityPlanner.Arrival]
 }
 
 /// `planned` has a list for each stop, in the same order, and `live` what is coming there on its `unlisted` ways.
-func phoneStops(_ stops: [CityPlanner.NearbyStop], planned: [[CityPlanner.Arrival]], live: [[CityPlanner.Arrival]] = [], leaves: [PhoneRow.Leave] = [], fresh: PhoneFresh) -> [PhoneStop] {
+/// `walks` has the rider's to each, for a list around another place. While something leaves within the hour, what is only
+/// in the timetable for later is left out: late at night it would push the next buses out of view.
+func phoneStops(_ stops: [CityPlanner.NearbyStop], planned: [[CityPlanner.Arrival]], live: [[CityPlanner.Arrival]] = [], leaves: [PhoneRow.Leave] = [], walks: [Int?]? = nil, fresh: PhoneFresh) -> [PhoneStop] {
   var shown = Set(stops.flatMap { $0.lines.flatMap(\.times) }.map(wayID))
-  return stops.enumerated().map { i, stop in
+  let all = stops.enumerated().map { i, stop in
     let here = planned.indices.contains(i) ? planned[i] : []
     let more = live.indices.contains(i) ? live[i] : []
     let rows = phoneRows(stop.lines.flatMap(\.times) + more, planned: here, fresh: fresh, elsewhere: shown, limit: 2)
     shown.formUnion(here.map(wayID))
     // Only for times that are still shown, and for the walk to this stop.
-    return PhoneStop(stop: stop, rows: rows, leaves: leaves.filter { fresh.isFresh($0.arrival.line) && hypot($0.stop.x - stop.x, $0.stop.y - stop.y) < 10 })
+    return PhoneStop(stop: stop, rows: rows, walk: walks.map { $0.indices.contains(i) ? $0[i] : nil } ?? stop.walk, leaves: leaves.filter { fresh.isFresh($0.arrival.line) && hypot($0.stop.x - stop.x, $0.stop.y - stop.y) < 10 })
   }
+  func isSoon(_ row: PhoneRow) -> Bool { row.times.first.map { $0.at - fresh.now <= 3600 } ?? false }
+  guard all.contains(where: { $0.rows.contains(where: isSoon) }) else { return all }
+  return all.map { PhoneStop(stop: $0.stop, rows: $0.rows.filter { isSoon($0) || $0.times.first?.tone != .scheduled }, walk: $0.walk, leaves: $0.leaves) }
 }
 
 /// Reports too old to list a line take it out of the list, and its stop with it. The timetable still has Muni's buses, so
