@@ -344,6 +344,13 @@ struct PhonePlanSheet: View {
           Text(CityTime.day(chosen, now: now)).phoneType(16, .bold, tight: 0.02).accessibilityHidden(true)
           DatePicker("Travel date", selection: binding, in: CityTime.calendar.startOfDay(for: Date(timeIntervalSince1970: now))..., displayedComponents: .date)
             .labelsHidden().datePickerStyle(.compact).modifier(InTheCity()).fixedSize().accessibilityIdentifier("phone-day")
+            // The picker shortens a date that is wider than today's, to one side. It stays for the presses, under these words.
+            .colorMultiply(.clear)
+            .background {
+              Text(draft.at.formatted(Self.date)).phoneType(16).lineLimit(1).fixedSize()
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(PhoneTheme.well, in: Capsule()).accessibilityHidden(true)
+            }
         }
         .frame(maxWidth: .infinity)
         day("chevron.right", "Next day", 1)
@@ -354,21 +361,28 @@ struct PhonePlanSheet: View {
       .zIndex(1)
       DatePicker("Time", selection: binding, displayedComponents: .hourAndMinute)
         .labelsHidden().datePickerStyle(.wheel).modifier(InTheCity())
-        .frame(maxWidth: .infinity).frame(height: 120).clipped().contentShape(.rect)
+        .frame(maxWidth: .infinity).frame(height: layout.screen.height < 700 ? 92 : 120).clipped().contentShape(.rect)
         .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2), .init(color: .black, location: 0.8), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
         .padding(.vertical, 4)
         .accessibilityIdentifier("phone-clock")
-      Text("San Francisco time").phoneType(14.6, .semibold).foregroundStyle(PhoneTheme.sub).frame(maxWidth: .infinity)
+      if wrong == nil { Text("San Francisco time").phoneType(14.6, .semibold).foregroundStyle(PhoneTheme.sub).frame(maxWidth: .infinity) }
     }
     // In place of the other words, where it is in view without scrolling.
     if let wrong {
-      Text(wrong).phoneType(15.5, .bold).foregroundStyle(PhoneTheme.danger).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
+      Text(wrong).phoneType(15.5, .bold).foregroundStyle(PhoneTheme.danger).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
         .onChange(of: wrong, initial: true) { AccessibilityNotification.Announcement(wrong).post() }
         .accessibilityIdentifier("phone-time-wrong")
     } else {
       Text(about(draft.mode)).phoneType(15.5).foregroundStyle(PhoneTheme.sub).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
     }
   }
+
+  /// The day as the rider writes it, in San Francisco.
+  private static let date: Date.FormatStyle = {
+    var style = Date.FormatStyle(date: .abbreviated, time: .omitted)
+    style.timeZone = CityTime.zone
+    return style
+  }()
 
   private func day(_ symbol: String, _ label: String, _ days: Int) -> some View {
     Button {
