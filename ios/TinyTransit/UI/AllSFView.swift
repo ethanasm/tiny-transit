@@ -300,7 +300,7 @@ struct AllSFView: View {
       }
       .modifier(widgetChanges)
       .sheet(isPresented: $searching, onDismiss: searchDone) { phoneSearch }
-      .sheet(item: Binding(get: { commutesOver ? nil : commutesPage }, set: { commutesPage = $0 }), onDismiss: commutesDone) { phoneCommutes($0) }
+      .sheet(item: commutesSheet, onDismiss: commutesDone) { phoneCommutes($0) }
       .modifier(PhoneTripChanges(
         on: phone, ready: rail != nil, trip: routedTrip, height: tripShown ? tripHeight : 0, page: $tripPage, alert: $asked, journey: journey,
         restore: { journey.restore(now: store.serverNow) }, draw: drawTrip, fit: { if tripShown { fitMap(to: mapRoom) } }, answer: answer, ended: { refused = false }))
@@ -618,7 +618,7 @@ struct AllSFView: View {
       CityActiveTrip(journey: journey, lines: lines, now: store.serverNow, tracking: tracking, part: part,
                      toggleTracking: toggleTracking, close: close)
     default:
-      if part != .footer { CityOptionsSheet(journey: journey, lines: lines, now: store.serverNow, part: part, close: close, start: start, save: phone ? { saveCommute() } : nil) }
+      if part != .footer { CityOptionsSheet(journey: journey, lines: lines, now: store.serverNow, part: part, close: close, start: start, save: commuteSaver) }
     }
   }
 
@@ -1252,6 +1252,15 @@ struct AllSFView: View {
       journey.wanted = SearchPlace(to)
       journey.picker = .from
     }
+  }
+
+  // Typed by themselves, as the compiler gives up on them inside a view.
+  private var commuteSaver: (() -> Void)? {
+    guard phone else { return nil }
+    return { saveCommute() }
+  }
+  private var commutesSheet: Binding<PhoneCommutesPage?> {
+    Binding(get: { commutesOver ? nil : commutesPage }, set: { commutesPage = $0 })
   }
 
   private func saveCommute() {
