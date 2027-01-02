@@ -133,8 +133,14 @@ export function saidOf(service: Service | undefined, { line, from, to, path, des
     const skips = new Set<string>(), way = stops ? undefined : wayBetween(network, { line, path });
     let unsure = false;
     for (const s of trips?.skipping ?? []) {
+      if (s.line !== line || (vehicleId && s.vehicle && s.vehicle !== vehicleId)) continue;
+      if (!stops && way === undefined) {
+        // A bus whose line's stops haven't loaded: it may skip the rider's, so this is no word that it doesn't.
+        unsure = true;
+        continue;
+      }
       // A train's two platforms have one name, so there only its way tells them apart.
-      if (s.line !== line || (vehicleId && s.vehicle && s.vehicle !== vehicleId) || (!stops && s.direction !== null && s.direction !== way)) continue;
+      if (!stops && s.direction !== null && s.direction !== way) continue;
       for (const stop of s.stops) for (const e of ends) {
         const call = stop.index === undefined ? undefined : stops?.[stop.index];
         if (call ? !isAt(call, e.name, e.p) : stop.stop !== e.name) continue;

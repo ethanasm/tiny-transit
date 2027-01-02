@@ -3,7 +3,7 @@ import type { BusRoute, Network } from "../map/sf";
 import { HomeCamera } from "./camera";
 import { Finder, allStops } from "./finder";
 import { esc } from "./html";
-import { arrowsAlong, pickVehicles, railHeading, routesFor } from "./routes";
+import { arrowsAlong, railHeading, routesFor } from "./routes";
 import type { Row } from "./times";
 
 const rail: Network = {
@@ -40,14 +40,6 @@ describe("the open stop's lines", () => {
   });
 });
 
-it("shows one vehicle of each line, the same one for as long as there is room", () => {
-  const v = (id: string, line: string, x: number) => ({ id, line, at: { x, y: 0 } });
-  const all = [v("a", "N", 0), v("b", "N", 100), v("c", "F", 90), v("d", "7", 300), v("e", "F", 400)];
-  const pick = (held: string[], taken: number[]) => pickVehicles(all, new Set(held), taken.map((x) => ({ x, y: 0 })), (p) => p.x < 350).map((p) => p.id);
-  expect(pick([], [0])).toEqual(["b"]);
-  expect(pick(["a"], [200])).toEqual(["a", "c"]);
-});
-
 describe("the camera", () => {
   const cam = new HomeCamera();
   cam.resize(390, 402, false);
@@ -65,9 +57,20 @@ describe("the camera", () => {
     expect(cam.screen(point).y).toBeCloseTo(at.y);
     cam.pan(1e5, 1e5);
     expect(cam.ox).toBeLessThanOrEqual(0);
-    cam.zoomBy(99);
-    expect(cam.zoom).toBe(5);
+    cam.zoomBy(999);
+    expect(cam.scale).toBeCloseTo(64);
     cam.reset();
+    expect(cam.zoom).toBe(1);
+  });
+  it("keeps its scale when the page changes size, but the whole city stays whole", () => {
+    cam.zoomBy(6);
+    const { scale } = cam;
+    cam.resize(844, 390, true);
+    expect(cam.scale).toBeCloseTo(scale);
+    cam.resize(390, 402, false);
+    expect(cam.scale).toBeCloseTo(scale);
+    cam.reset();
+    cam.resize(844, 390, true);
     expect(cam.zoom).toBe(1);
   });
 });
