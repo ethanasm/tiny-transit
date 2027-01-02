@@ -245,7 +245,8 @@ final class PhoneMarksView: UIView {
 
   /// The names of where to board, change and get off, and those on the way where there is room.
   private func layoutTrip(_ trip: PhoneMap.Journey, _ vehicles: [CitySnapshot.Vehicle], _ inside: CGRect, _ taken: inout [CGRect], _ fleet: CityVehicles) {
-    for place in trip.places where !place.way { taken.append(box(camera.screen(place.at.x, place.at.y), 20 * unit)) }
+    let buttons = taken, stops = trip.places.filter { !$0.way }
+    for place in stops { taken.append(box(camera.screen(place.at.x, place.at.y), 20 * unit)) }
     for badge in trip.badges { taken.append(box(camera.screen(badge.at.x, badge.at.y), 34 * unit)) }
     // Closer in, the fleet has it.
     if camera.isOverview, let fix = vehicles.first(where: { $0.key == trip.vehicle }), inside.contains(camera.screen(fix.x, fix.y)) {
@@ -253,13 +254,11 @@ final class PhoneMarksView: UIView {
       // Nothing opens from here.
       hits.removeLast()
     }
-    for place in trip.places where !place.way {
-      let at = camera.screen(place.at.x, place.at.y)
-      guard inside.contains(at) else { continue }
+    let spots = PhoneMarks.tripNames(stops.map { place in
       let size = (place.name as NSString).size(withAttributes: [.font: endFont])
-      let whole = CGSize(width: ceil(size.width) + 18, height: ceil(size.height) + 8 * unit)
-      let offsets = [-27, 27, -46, 46].map { CGPoint(x: 0, y: $0 * unit) }
-      guard let spot = PhoneMarks.place(whole, around: at, offsets: offsets, avoiding: taken, in: inside) else { continue }
+      return (camera.screen(place.at.x, place.at.y), CGSize(width: ceil(size.width) + 18, height: ceil(size.height) + 8 * unit))
+    }, unit: unit, avoiding: taken, buttons: buttons, in: inside)
+    for case let (place, spot?) in zip(stops, spots) {
       ends.append(Label(text: place.name, box: spot))
       taken.append(spot)
     }

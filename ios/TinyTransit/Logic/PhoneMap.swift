@@ -213,4 +213,20 @@ enum PhoneMarks {
       return CGRect(x: x, y: p.y + offset.y - size.height / 2, width: size.width, height: size.height)
     }.first { box in area.contains(box) && !taken.contains { $0.intersects(box) } }
   }
+
+  /// Where the names of a trip's stops go, each next to its own. The last is where the trip ends, which comes first and has
+  /// a name whatever is in the way, but for the map's buttons: without one the trip looks as if it ends at the stop before.
+  static func tripNames(_ stops: [(at: CGPoint, size: CGSize)], unit: Double = 1, avoiding taken: [CGRect], buttons: [CGRect], in area: CGRect) -> [CGRect?] {
+    var out = [CGRect?](repeating: nil, count: stops.count), taken = taken
+    for i in stops.indices.reversed().prefix(1) + stops.indices.dropLast() where area.contains(stops[i].at) {
+      let (at, size) = stops[i], aside = size.width / 2 + 4 * unit, beside = size.width / 2 + 14 * unit
+      let offsets = [(0, -27), (0, 27), (-20, -27), (20, -27), (-aside, -24), (aside, -24), (-beside, 0), (beside, 0), (-aside, 24), (aside, 24)].map { CGPoint(x: $0.0, y: $0.1 * unit) }
+      let spot = place(size, around: at, offsets: offsets, avoiding: taken, in: area)
+        ?? (i == stops.count - 1 ? place(size, around: at, offsets: offsets, avoiding: buttons, in: area) : nil)
+      guard let spot else { continue }
+      out[i] = spot
+      taken.append(spot)
+    }
+    return out
+  }
 }

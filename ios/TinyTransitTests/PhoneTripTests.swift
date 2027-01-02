@@ -189,4 +189,25 @@ struct PhoneTripTests {
       }
     }
   }
+
+  /// As on an iPhone 16: the line's badge is over the last stop, and the sheet right under it.
+  @Test func whereTheTripEndsAlwaysHasItsName() throws {
+    let area = CGRect(x: 6, y: 109, width: 381, height: 208), buttons = [CGRect(x: 327, y: 122, width: 58, height: 104)]
+    let stops = [(at: CGPoint(x: 195, y: 203), size: CGSize(width: 100, height: 24)), (at: CGPoint(x: 237, y: 185), size: CGSize(width: 97, height: 24)),
+                 (at: CGPoint(x: 166, y: 299), size: CGSize(width: 96, height: 24))]
+    func square(_ x: Double, _ y: Double, _ side: Double) -> CGRect { CGRect(x: x - side / 2, y: y - side / 2, width: side, height: side) }
+    let marks = buttons + stops.map { square($0.at.x, $0.at.y, 20) } + [square(217, 199, 34), square(223, 253, 34), square(143, 212, 30)]
+    let boxes = PhoneMarks.tripNames(stops, avoiding: marks, buttons: buttons, in: area).compactMap { $0 }
+    try #require(boxes.count == 3)
+    for (i, box) in boxes.enumerated() {
+      #expect(area.contains(box) && !marks.contains { $0.intersects(box) })
+      #expect(!boxes.enumerated().contains { $0.offset != i && $0.element.intersects(box) })
+      // No other stop of the trip is closer to it.
+      func far(_ p: CGPoint) -> Double { hypot(max(box.minX - p.x, 0, p.x - box.maxX), max(box.minY - p.y, 0, p.y - box.maxY)) }
+      #expect(stops.allSatisfy { far($0.at) >= far(stops[i].at) })
+    }
+    // With no room at all, only the end has one.
+    let full = PhoneMarks.tripNames(stops, avoiding: [area], buttons: buttons, in: area)
+    #expect(full[0] == nil && full[1] == nil && full[2] != nil)
+  }
 }
