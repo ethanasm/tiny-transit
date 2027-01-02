@@ -55,7 +55,7 @@ class Handler(BaseHTTPRequestHandler):
         if path.endswith("/snapshot"):
             if mode == "locked": return self.reply(b'{"error":"subscription"}', 402)
             return self.reply(json.dumps(moved(CORRIDOR, int(time.time()) - int(CORRIDOR["generatedAt"]))).encode())
-        if path.endswith("public/service"): return self.reply(json.dumps(SERVICE).encode())
+        if path.endswith("public/service"): return self.reply(json.dumps(SERVICE | {"generatedAt": int(time.time())}).encode())
         try:
             self.reply(urllib.request.urlopen(urllib.request.Request(BASE + path.lstrip("/"), headers={"User-Agent": "tiny-transit-ci"}), timeout=30).read())
         except urllib.error.HTTPError as e: self.reply(e.read(), e.code if e.code != 402 or mode == "locked" else 503)

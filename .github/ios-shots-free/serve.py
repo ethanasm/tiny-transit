@@ -37,7 +37,8 @@ class Handler(BaseHTTPRequestHandler):
             if mode == "closed": return self.reply(b'{"error":"subscription"}', 402)
             by = int(time.time()) - int(made) - (900 if mode == "quiet" else 0)
             keep = ("id", "line", "mode", "destination", "direction", "x", "y", "angle", "time", "previous", "idle", "service")
-            cars = [{k: v for k, v in moved(c, by).items() if k in keep} for c in TAPE["vehicles"]]
+            # Without the two at Castro, the end of the F, so that the F found has stops ahead.
+            cars = [{k: v for k, v in moved(c, by).items() if k in keep} for c in TAPE["vehicles"] if c["id"] not in ("muni:1051", "muni:1070")]
             return self.reply(json.dumps({"generatedAt": int(time.time()), "vehicles": cars, "stale": {"muni": False, "bart": False}}).encode())
         if path.endswith("sf-vehicles"):
             if mode in ("locked", "closed"): return self.reply(b'{"error":"subscription"}', 402)
@@ -48,7 +49,7 @@ class Handler(BaseHTTPRequestHandler):
         if path.endswith("/snapshot"):
             if mode in ("locked", "closed"): return self.reply(b'{"error":"subscription"}', 402)
             return self.reply(json.dumps(moved(CORRIDOR, int(time.time()) - int(CORRIDOR["generatedAt"]))).encode())
-        if path.endswith("public/service"): return self.reply(json.dumps(SERVICE).encode())
+        if path.endswith("public/service"): return self.reply(json.dumps(SERVICE | {"generatedAt": int(time.time())}).encode())
         try:
             self.reply(urllib.request.urlopen(urllib.request.Request(BASE + path.lstrip("/"), headers={"User-Agent": "tiny-transit-ci"}), timeout=30).read())
         except urllib.error.HTTPError as e: self.reply(e.read(), e.code if e.code != 402 or mode in ("locked", "closed") else 503)
