@@ -27,6 +27,8 @@ interface Host {
   credits(): void;
   layers(): void;
   notices(): void;
+  /** This page is about to go, to sign in or to pay. */
+  leaving(): void;
   /** The device asks for less motion. */
   calm(): boolean;
 }
@@ -85,6 +87,7 @@ export class Access {
     app.addEventListener("click", (e) => {
       if (!(e.target as Element).closest(".a-providers a")) return;
       this.keep(this.pop ? { at: "offer", plan: this.plan, trial: !this.member?.trialUsed } : { at: "account" });
+      this.host.leaving();
     });
     addEventListener("pageshow", (e) => {
       // Back from the payment page, to this one as it was left.
@@ -154,7 +157,13 @@ export class Access {
     const access = !!this.member?.access;
     if (subscribe === "cancelled") note(PAYING_KEY, false);
     this.bought = access ? toThank(this.account) : null;
-    if (this.bought) return this.open("thanks");
+    if (this.bought) {
+      this.open("thanks");
+      // The purchase came through after this page was turned away.
+      if (isClosed()) this.ask = { onDismiss: () => location.reload() };
+      return;
+    }
+    if (access && isClosed() && (signin || subscribe)) return this.passed(() => this.show("account", "h-account"));
     if (subscribe) {
       // The address can say anything, so only the server's answer decides what is said about money.
       if (access) return;
@@ -286,6 +295,7 @@ export class Access {
       // So that this browser thanks them once, whichever page they come back to.
       note(PAYING_KEY, true);
       returnHere();
+      this.host.leaving();
       location.assign(url);
       // The button stays busy while the payment page loads.
       await new Promise((done) => setTimeout(done, 10_000));
@@ -327,12 +337,13 @@ export class Access {
     }, "Couldn’t open the billing page. Please try again.");
   }
 
-  /** They have access: the live times open, or else the reason why not. */
-  private async passed(): Promise<void> {
+  /** They have access: the live times open, or else the reason why not, on what is open or what `refused` opens. */
+  private async passed(refused?: () => void): Promise<void> {
     const { turn } = this;
     const open = await wouldOpen().catch(() => "trouble" as const);
     if (turn !== this.turn) return;
     if (open !== "yes") {
+      refused?.();
       return this.say(open === "no cookie" ? "You have access, but this browser isn’t letting live times open. Allow cookies for this site, then reload the page."
         : "You have access, but live times aren’t available right now. Please reload the page in a few minutes.");
     }

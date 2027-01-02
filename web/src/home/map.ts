@@ -30,6 +30,10 @@ export interface Scene {
   journey?: Journey;
   /** Where the rider is, and the stop that their dot opens. */
   me?: { at: Point; label: string };
+  /** The one vehicle that shows, by its id. With `follow` the map stays on it. */
+  only?: { id: string; follow: boolean };
+  /** The middle of the map is being chosen as a place to start from. */
+  choosing?: boolean;
 }
 interface Target { fix?: Fix; stop?: Stop }
 export const NOTHING: Scene = { routes: [], oneWay: false, vehicles: [] };
@@ -78,7 +82,7 @@ export class HomeMap {
 
   /** `fleet` says where vehicles are; `now` is the server's time. `press` is told of the vehicle or the stop that was pressed. */
   constructor(private readonly root: HTMLElement, private readonly network: Network, private readonly fleet: CityFleet,
-    private fixes: () => readonly Fix[], private now: () => number, private moved: () => void, private readonly press?: { vehicle: (id: string) => void; stop: (stop: Stop) => void }) {
+    private fixes: () => readonly Fix[], private now: () => number, private moved: (panned: boolean) => void, private readonly press?: { vehicle: (id: string) => void; stop: (stop: Stop) => void }) {
     this.canvases = [root.querySelector(".h-art")!, root.querySelector(".h-net")!, root.querySelector(".h-lines")!];
     this.marks = root.querySelector(".h-marks")!;
     this.live = document.createElement("canvas");
@@ -95,9 +99,9 @@ export class HomeMap {
     void this.loadVehicles();
     new ResizeObserver(() => this.fit()).observe(root);
     this.fit();
-    gestures(root, this.camera, () => {
+    gestures(root, this.camera, (panned) => {
       this.free();
-      this.moved();
+      this.moved(panned);
       this.queue();
     }, (p) => {
       const { fix, stop } = this.target(p);
@@ -195,7 +199,24 @@ export class HomeMap {
     });
   }
 
+  /** Where the followed vehicle was when the map last went there. */
+  private centred: Point = { x: 0, y: 0 };
+  /** The followed vehicle has gone far enough to see since. */
+  private ahead() {
+    const { only } = this.scene, p = only?.follow && this.where(only.id);
+    return !!p && Math.hypot(p.x - this.centred.x, p.y - this.centred.y) * this.camera.scale >= 0.5;
+  }
+  /** Where a vehicle is drawn now, in the map's units. */
+  private where(id: string) { return this.fleet.at(id, this.now(), performance.now(), this.still()); }
+  /** Once a second. Following moves the map, and otherwise only the markers move. */
+  tick() {
+    if (this.scene.only?.follow) this.queue();
+    else this.place();
+  }
+
   private draw() {
+    const { only } = this.scene, followed = only?.follow && this.where(only.id);
+    if (followed) this.camera.centre(this.centred = followed);
     const { camera: cam, canvases: [artCanvas, net, lines] } = this, dpr = lines.width / (cam.width || 1);
     if (!cam.width) return;
     Object.assign(this.root.dataset, { scale: cam.scale, ox: cam.ox, oy: cam.oy });
@@ -222,13 +243,13 @@ export class HomeMap {
       return layer;
     }) as [CanvasRenderingContext2D, CanvasRenderingContext2D];
     const { scene, fleet } = this;
-    // A trip has only its own, among the marks.
-    fleet.focus = scene.journey ? new Set() : scene.pin ? new Set(scene.vehicles) : undefined;
-    fleet.hidden = this.rail || scene.pin ? new Set() : RAIL;
+    // A trip has only its own, among the marks, and a place is chosen on a map without any.
+    fleet.focus = scene.journey || scene.choosing ? new Set() : scene.pin ? new Set(scene.vehicles) : undefined;
+    fleet.hidden = this.rail || scene.pin || scene.only ? new Set() : RAIL;
     // Today's map fills the window, and its own rule goes by that.
     fleet.streetRail = streetRailFrom(innerWidth, innerHeight);
     // As one, so that lines on the same track are no stronger than one alone.
-    net.style.opacity = this.scene.pin || this.scene.journey ? "0.25" : "0.95";
+    net.style.opacity = this.scene.routes.length || this.scene.journey ? "0.25" : "0.95";
     this.lines.streetRail = fleet.showsStreetRail(cam.scale);
     if (this.rail) {
       over.save();
@@ -269,12 +290,14 @@ export class HomeMap {
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (cam.scale >= FULL_SPRITES) clipCity(ctx, cam);
-    const { moving, pulsing } = vehicles.draw(ctx, cam, fleet, this.lines.labels, now, ms, this.still());
+    const { moving, pulsing } = vehicles.draw(ctx, cam, fleet, this.lines.labels, now, ms, this.still(), this.scene.only?.id);
     ctx.restore();
     Object.assign(live.dataset, { vehicles: vehicles.shown, scale: cam.scale, shown: fleet.shown });
     if (!moving && !pulsing) return;
     const next = (time: number) => {
-      if (moving || time - ms >= 30) this.drawVehicles();
+      // The map goes along with the one that it follows.
+      if (moving && this.ahead()) this.queue();
+      else if (moving || time - ms >= 30) this.drawVehicles();
       else this.gliding = requestAnimationFrame(next);
     };
     this.gliding = requestAnimationFrame(next);
@@ -291,10 +314,11 @@ export class HomeMap {
   }
 
   private drawNetwork(ctx: CanvasRenderingContext2D) {
-    const { wide } = this;
+    // An open streetcar or cable car has its tracks at any zoom, as it shows at any itself.
+    const { wide } = this, { only } = this.scene, open = only && this.fleet.get(only.id)?.mode;
     const tracks = this.network.routes.flatMap(({ line, mode, paths }) => {
       // BART's four lines share their track here, and both ways of a train line.
-      if ((mode === "bart" && line !== "Yellow") || (isStreetRail(mode) && !this.fleet.showsStreetRail(this.camera.scale))) return [];
+      if ((mode === "bart" && line !== "Yellow") || (isStreetRail(mode) && mode !== open && !this.fleet.showsStreetRail(this.camera.scale))) return [];
       const own = mode === "bart" || mode === "train" ? paths.slice(0, 1) : paths;
       // Side by side on Market Street, as their vehicles are.
       return [{ mode, path: mode === "bart" || mode === "f" ? marketLanes(own, mode, this.camera.scale) as Path[] : own }];
@@ -421,7 +445,15 @@ export class HomeMap {
     else if (me && journey) texts.push(`<span id="h-here" role="img" aria-label="${esc(me.label)}" ${place(cam.screen(me.at))}><i class="h-me"></i></span>`);
     else if (me) button(cam.screen(me.at), "pin", me.label, '<i class="h-me"></i>', true);
 
-    if (pin) {
+    const followed = scene.only?.id ? this.where(scene.only.id) : undefined;
+    // For the names alone, as it is what the vehicles' own layout goes around.
+    const own = followed && cam.screen(followed), kept: Box | undefined = own && [own.x - 30, own.y - 30, own.x + 30, own.y + 30];
+    if (kept) taken.push(kept);
+    if (scene.choosing) {
+      const p = cam.middle;
+      taken.push([p.x - 60, p.y - 16, p.x + 60, p.y + 16]);
+      texts.push(`<span id="h-start" class="h-end" aria-hidden="true" ${place(p)}>+ Start here</span>`);
+    } else if (pin) {
       const longest = (s: string) => s.length * (wide ? 4 : 3.6) + 10;
       if (this.names) for (const end of scene.routes.flatMap((r) => r.ends)) {
         const { x, y } = cam.screen(end), rx = longest(end.name), west = end.x < SF_ART.width / 2;
@@ -435,7 +467,7 @@ export class HomeMap {
       text(cam.screen({ x, y }), name, `h-name ${wide && kind || ""}`, name.length * (wide ? 3.96 : 3.1), 10);
     }
     put(this.marks, texts.join("") + buttons.join(""));
-    this.covered = taken.map(([l, t, r, b]) => ({ x: l, y: t, w: r - l, h: b - t }));
+    this.covered = taken.filter((box) => box !== kept).map(([l, t, r, b]) => ({ x: l, y: t, w: r - l, h: b - t }));
   }
 }
 
@@ -463,4 +495,10 @@ export function titleOf({ id, line }: Pick<Fix, "id" | "line">) {
   if (id.startsWith("bart:")) return `BART ${line} Line`;
   const shape = badgeShape(line);
   return shape === "circle" ? `${line} Muni Metro` : shape === "diamond" ? `${line} streetcar` : line;
+}
+
+/** A line in a list. */
+export function badge({ line, mode }: { line: string; mode: string }) {
+  const { text, bg, fg } = badgeOf(line, mode);
+  return `<span class="h-badge" data-shape="${badgeShape(text)}" style="background:${esc(bg)};color:${esc(fg)}"><b>${esc(text)}</b></span>`;
 }

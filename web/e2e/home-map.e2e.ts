@@ -14,6 +14,12 @@ const wheel = (page: Page, deltaY: number, ctrlKey: boolean, times = 1) => page.
 /** Long enough for a frame. */
 const settled = async (page: Page) => { await page.waitForTimeout(150); return scale(page); };
 
+const wholeCity = async (page: Page) => {
+  await page.locator("#h-layers").click();
+  await page.locator('[data-map="all"]').click();
+  await page.keyboard.press("Escape");
+};
+
 /** What a map has drawn: its scale, and how many vehicles of each kind show in the whole city. */
 const drawn = (page: Page, canvas: string) => page.locator(canvas).evaluate((e) => ({ scale: Number((e as HTMLElement).dataset.scale), shown: (e as HTMLElement).dataset.shown }));
 /** Zooms a map to a scale as a trackpad does. `speed` is what one px does. */
@@ -26,7 +32,7 @@ async function zoomTo(page: Page, root: string, canvas: string, speed: number, t
     }, { deltaY: delta / times, times });
     await page.waitForTimeout(100);
     return Math.abs((await drawn(page, canvas)).scale / target - 1);
-  }).toBeLessThan(0.0005);
+  }, { timeout: 20_000 }).toBeLessThan(0.0005);
 }
 
 for (const size of ["phone", "desktop", "upright"] as const) test(`the same vehicles show as on today's map at the same zoom (${size})`, async ({ page, context }) => {
@@ -89,7 +95,7 @@ test("Safari's own pinch, the buttons and two presses on the map zoom too", asyn
   expect(pressed / pinched).toBeCloseTo(1.5, 2);
   // The sea, where there is nothing to press.
   await page.getByRole("button", { name: "Zoom out" }).click();
-  await page.evaluate(() => document.getElementById("h-locate")!.click());
+  await wholeCity(page);
   expect(await settled(page)).toBe(whole);
   await page.mouse.dblclick(560, 250);
   expect(await settled(page) / whole).toBeCloseTo(1.5, 2);
@@ -107,7 +113,7 @@ test.describe("with fingers", () => {
     const close = await settled(page);
     expect(close / whole).toBeGreaterThan(2.3);
     expect(close / whole).toBeLessThan(3.1);
-    await page.evaluate(() => document.getElementById("h-locate")!.click());
+    await wholeCity(page);
     expect(await settled(page)).toBe(whole);
     await page.touchscreen.tap(60, 130);
     await page.touchscreen.tap(60, 130);

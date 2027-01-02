@@ -203,6 +203,35 @@
 .h-empty { padding: 18px 0; color: var(--sub); font-weight: 560; }
 .h-empty button { display: block; margin-top: 12px; padding: 0 18px; border-radius: 24px; background: var(--ink); color: #fff; font-weight: 660; }
 
+/* ---------- the free map: pages of rows and one main action. ride.css has the rows and a line's badge. ---------- */
+.h-page { padding-bottom: 12px; }
+.h-page .h-fresh { flex-wrap: wrap; font-size: 0.91rem; line-height: 1.27; }
+[data-view="explore"] .h-head { display: block; min-height: 0; padding: 5px 0 8px; }
+[data-view="explore"] .h-fresh { margin-top: 5px; }
+#app[data-home] [data-view="explore"] h1 { font-size: 1.62rem; }
+.h-identity small {
+  display: block; margin-top: 4px; color: var(--sub); font-size: 0.91rem; font-weight: 530; line-height: 1.27; letter-spacing: -0.012em;
+}
+.h-go {
+  display: flex; align-items: center; justify-content: center; width: 100%; min-height: 54px; margin: 14px 0; padding: 14px;
+  border-radius: 18px; background: #005b95; color: #fff; font-size: 1.03rem; font-weight: 690; letter-spacing: -0.02em;
+}
+.h-go.soft { min-height: 52px; margin: 12px 0; background: #eef2f5; color: #005b95; }
+.h-identity b { font-size: 1.19rem; font-weight: 740; letter-spacing: -0.032em; }
+.h-say { display: flex; gap: 11px; padding: 14px; border-radius: 16px; background: #eef2f5; color: var(--sub); line-height: 1.3; font-weight: 530; }
+.h-say b { display: block; margin-bottom: 3px; color: var(--ink); font-weight: 690; }
+.h-part { padding: 10px 0 4px; color: var(--sub); font-size: 0.94rem; font-weight: 690; }
+.h-copyline { padding: 4px 0 8px; color: var(--sub); line-height: 1.38; }
+.h-field { display: block; margin-top: 2px; color: var(--sub); font-size: 0.91rem; font-weight: 650; }
+.h-field input {
+  display: block; width: 100%; min-height: 52px; margin: 7px 0 10px; padding: 14px 15px; border: 1px solid transparent; border-radius: 15px;
+  background: #eef2f5; color: var(--ink); font: inherit; font-size: 1.04rem; appearance: none;
+}
+.h-field input::placeholder { color: var(--sub); opacity: 1; }
+.h-identity .h-badge[data-shape="diamond"] { min-width: 2rem; width: 2rem; height: 2rem; margin: 0.3rem; border-radius: 5px; transform: rotate(45deg); }
+.h-badge b { font-weight: inherit; }
+.h-identity .h-badge[data-shape="diamond"] b { transform: rotate(-45deg); }
+
 /* ---------- dialogs ---------- */
 .h-dialog {
   margin: auto; width: min(355px, 94vw); max-height: 80dvh; padding: 20px; overflow: auto; overscroll-behavior: contain;
@@ -217,15 +246,10 @@
 .h-dialog label { gap: 12px; border: 0; cursor: pointer; }
 .h-dialog .h-link { color: #005b95; }
 .h-dialog [type="checkbox"] { width: 20px; height: 20px; margin: 0; accent-color: #005b95; }
-.h-dialog [type="search"] {
-  width: 100%; min-height: 48px; margin-bottom: 8px; padding: 9px; border: 0; border-radius: 10px;
-  background: #f0f3f4; color: inherit; font: inherit; font-weight: 640;
-}
-.h-dialog button .h-lines { flex: none; max-width: 40%; margin-right: 10px; color: #005b95; }
 
 @media (hover: hover) {
-  #app[data-home] :is(.h-stop, button.h-row, .h-compare, .h-other):hover { background: var(--hover); box-shadow: 0 0 0 5px var(--hover); }
-  :is(.h-nav, .h-controls, .h-scale) button:hover, .h-round:hover, .h-notice:hover { filter: brightness(0.96); }
+  #app[data-home] :is(.h-stop, button.h-row, .h-compare, .h-choice, .h-other):hover { background: var(--hover); box-shadow: 0 0 0 5px var(--hover); }
+  :is(.h-nav, .h-controls, .h-scale) button:hover, .h-round:hover, .h-go:hover, .h-notice:hover { filter: brightness(0.96); }
   .h-marks button:hover .h-vehicle { box-shadow: 0 2px 8px #10203055, 0 0 0 4px #fff9; }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -334,6 +358,7 @@
   .h-panel { padding-bottom: 8px; scrollbar-width: thin; scrollbar-color: #cad5d9 transparent; }
   [data-view="home"] .h-panel { --melt: 16px; }
   [data-view="home"] .h-head { padding: 17px 0 11px; }
+  [data-view="explore"] .h-head { padding: 21px 0 12px; }
   #app[data-home] [data-view="home"] h1 { font-size: 1.77rem; }
   .h-group + .h-group { margin-top: 13px; padding-top: 9px; }
   .h-foot { padding-top: 2px; }

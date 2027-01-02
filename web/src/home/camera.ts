@@ -21,6 +21,15 @@ export class HomeCamera {
   private y = MIDDLE.y;
   /** The list stands beside the map, not below it. */
   private beside = false;
+  private loose = false;
+  /** Any point of the map can come to the middle, to choose one. */
+  set free(free: boolean) {
+    if (free === this.loose) return;
+    this.loose = free;
+    this.bound();
+  }
+  /** The middle of what the list leaves to the map, on the screen. */
+  get middle(): Pt { return this.fit.middle; }
 
   /** Zoomed in, things stay the size that the rider made them. */
   resize(width: number, height: number, beside: boolean) {
@@ -72,6 +81,8 @@ export class HomeCamera {
     this.y -= dy / this.scale;
     this.bound();
   }
+  /** Zooms in to a point, and never out. */
+  close(p: Pt, zoom: number) { this.spot = { zoom: Math.max(zoom, this.zoom), x: p.x, y: p.y }; }
   /** As close as all of these fit, with this much room to leave at each edge. */
   frame(points: readonly Pt[], { top, right, bottom, left }: { top: number; right: number; bottom: number; left: number }) {
     const xs = points.map((p) => p.x), ys = points.map((p) => p.y), west = Math.min(...xs), east = Math.max(...xs), north = Math.min(...ys), south = Math.max(...ys);
@@ -86,7 +97,7 @@ export class HomeCamera {
   private bound() {
     const { least, middle } = this.fit;
     if (!least) return;
-    const slack = 1 - 1 / this.zoom;
+    const slack = 1 - (this.loose ? 0 : 1) / this.zoom;
     const across = middle.x / least * slack;
     this.x = clamp(this.x, MIDDLE.x - across, MIDDLE.x + across);
     this.y = clamp(this.y, MIDDLE.y - Math.min(middle.y / least, MIDDLE.y) * slack, MIDDLE.y + (this.height - middle.y) / least * slack);

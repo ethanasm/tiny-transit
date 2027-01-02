@@ -60,7 +60,7 @@ export const HANDED_OVER = "demo";
 export function getsNewHome(params: URLSearchParams): boolean {
   if (["fixture", "from", "to"].some((key) => params.has(key))) return false;
   const home = params.get("home");
-  if (home === "new") return true;
+  if (home === "new" || home === "free") return true;
   if (home !== null || params.has("demo") || params.has("board")) return false;
   if (["ok", "new"].includes(params.get("signin") ?? "")) return true;
   try {

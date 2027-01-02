@@ -13,8 +13,8 @@ const PINCH = between(0.2, 1);
 /** What one press of a zoom button does. */
 export const STEP = between(1.4, 1.6);
 
-/** `at` says what a press at a point of the map does, if anything is there. A press that moved the map is no press. */
-export function gestures(root: HTMLElement, camera: HomeCamera, moved: () => void, at: (p: Pt) => (() => void) | undefined): void {
+/** `at` says what a press at a point of the map does, if anything is there. A press that moved the map is no press. `panned` is when it moved and didn't zoom. */
+export function gestures(root: HTMLElement, camera: HomeCamera, moved: (panned: boolean) => void, at: (p: Pt) => (() => void) | undefined): void {
   const fingers = new Map<number, Pt>();
   const local = (e: MouseEvent) => {
     const { left, top } = root.getBoundingClientRect();
@@ -30,7 +30,7 @@ export function gestures(root: HTMLElement, camera: HomeCamera, moved: () => voi
     const action = wheelAction(e.deltaX * unit, e.deltaY * unit, e.ctrlKey || e.metaKey);
     if ("zoom" in action) camera.zoomBy(action.zoom ** PINCH, local(e));
     else camera.pan(action.dx, action.dy);
-    moved();
+    moved(!("zoom" in action));
   }, { passive: false });
 
   root.addEventListener("pointerdown", (e) => {
@@ -52,7 +52,7 @@ export function gestures(root: HTMLElement, camera: HomeCamera, moved: () => voi
       camera.zoomBy(far(p) / far(before), { x: (other.x + before.x) / 2, y: (other.y + before.y) / 2 });
       camera.pan((p.x - before.x) / 2, (p.y - before.y) / 2);
     } else camera.pan(p.x - before.x, p.y - before.y);
-    moved();
+    moved(!other);
   });
   const lift = (e: PointerEvent) => fingers.delete(e.pointerId);
   addEventListener("pointerup", lift);
@@ -68,7 +68,7 @@ export function gestures(root: HTMLElement, camera: HomeCamera, moved: () => voi
       if (press) press();
       else if (twice) {
         camera.zoomBy(e.shiftKey || e.altKey ? 1 / STEP : STEP, p);
-        moved();
+        moved(false);
       }
     }
   }, true);
@@ -86,7 +86,7 @@ export function gestures(root: HTMLElement, camera: HomeCamera, moved: () => voi
     if (!(scale > 0)) return;
     if (!fingers.size) {
       camera.zoomBy((scale / last) ** PINCH, local(e as MouseEvent));
-      moved();
+      moved(false);
     }
     last = scale;
   });
