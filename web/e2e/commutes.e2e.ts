@@ -8,8 +8,8 @@ const EMBARCADERO = { name: "Embarcadero", detail: "Station", lat: 37.7929, lon:
 const WORK = { id: "work", name: "Work", from: FILLMORE, to: EMBARCADERO, avoid: [] };
 const KEY = "tiny-transit:commutes";
 
-interface Setup { saved?: unknown[]; here?: { latitude: number; longitude: number }; size?: [number, number] }
-async function open(page: Page, { saved = [WORK], here = { latitude: 37.77145, longitude: -122.434 }, size = [390, 844] }: Setup = {}) {
+interface Setup { at?: number; saved?: unknown[]; here?: { latitude: number; longitude: number }; size?: [number, number] }
+async function open(page: Page, { at, saved = [WORK], here = { latitude: 37.77145, longitude: -122.434 }, size = [390, 844] }: Setup = {}) {
   const feed = { up: true }, began = Date.now();
   await page.setViewportSize({ width: size[0], height: size[1] });
   await page.context().grantPermissions(["geolocation"]);
@@ -17,10 +17,16 @@ async function open(page: Page, { saved = [WORK], here = { latitude: 37.77145, l
   // Only once, as the page's own changes have to outlive a reload.
   await page.addInitScript(([key, list]) => { localStorage.getItem(key!) ?? localStorage.setItem(key!, list!); }, [KEY, JSON.stringify(saved)]);
   await page.route("**/api/account", (r) => r.fulfill({ json: { signedIn: true, access: true, free: true, subscriptions: [] } }));
+  // Move the server clock and reports together. The recorded departures
+  // describe the original morning only.
+  const reports = at === undefined ? frame.changed : frame.changed.map((v: { time: number }) => ({ ...v, time: v.time + at - recording.recordedAt }));
   await page.route("**/api/sf-vehicles?buses=1", (r) => feed.up
-    ? r.fulfill({ json: { vehicles: frame.changed, upcoming: frame.upcoming, stale: { muni: false, bart: false } } }) : r.fulfill({ status: 503, json: {} }));
+    ? r.fulfill({
+      headers: at === undefined ? {} : { date: new Date(at * 1000).toUTCString() },
+      json: { vehicles: reports, upcoming: at === undefined ? frame.upcoming : [], stale: { muni: false, bart: false } },
+    }) : r.fulfill({ status: 503, json: {} }));
   await page.route("**/api/public/service", (r) => {
-    const time = recording.recordedAt + 5 + Math.floor((Date.now() - began) / 1000), none = { time, known: true, items: [] };
+    const time = (at ?? recording.recordedAt + 5) + Math.floor((Date.now() - began) / 1000), none = { time, known: true, items: [] };
     return r.fulfill({ json: { generatedAt: time, notices: { muni: none, bart: none }, elevators: { time, known: true, text: "", stations: [] }, trips: {} } });
   });
   await page.goto("/?home=new");
@@ -232,3 +238,44 @@ test("keeps an open form when another tab changes another commute", async ({ pag
   await expect(title(page)).toHaveText("Saved commutes");
   expect(await stored(page)).toMatchObject([{ name: "Office" }, { name: "Gym" }]);
 });
+
+test("a skipped hour needs a new time before starting, even after reload", async ({ page }) => {
+  const saved = [{ ...WORK, after: 150 }];
+  await open(page, { saved, at: Date.parse("2027-03-14T01:50-08:00") / 1000 });
+  await expect(row(page)).toBeVisible();
+  await expect(row(page)).not.toContainText("Checking times");
+  expect(await stored(page)).toEqual(saved);
+  await page.reload();
+  await expect(row(page)).toBeVisible();
+  await expect(row(page)).not.toContainText("Checking times");
+  expect(await stored(page)).toEqual(saved);
+  await expect.soft(row(page)).toContainText(/(choose|change|pick|invalid|doesn.t exist|skip|unavailable|clock)/i);
+  const start = page.getByRole("button", { name: "Start Work", disabled: false });
+  await expect(start).toBeHidden();
+});
+
+for (const [now, after, label, local] of [
+  ["2027-03-13T01:50-08:00", 150, "2:30 AM", "2027-03-13T02:30-08:00"],
+  ["2027-03-14T00:30-08:00", 1410, "11:30 PM", "2027-03-14T23:30-07:00"],
+  ["2027-11-07T01:50-07:00", 150, "2:30 AM", "2027-11-07T02:30-08:00"],
+] as const) {
+  test("saved departure from " + now + " survives list, selection and Start", async ({ page }) => {
+    const saved = [{ ...WORK, after }], expected = Date.parse(local) / 1000;
+    await open(page, { saved, at: Date.parse(now) / 1000 });
+    await expect(row(page)).toContainText("After " + label);
+    await page.reload();
+    await expect(row(page)).toContainText("After " + label);
+    await list(page);
+    await page.getByRole("button", { name: /^Work/ }).click();
+    await expect(page.locator(".h-by")).toContainText("After " + label);
+    const departure = () => page.evaluate(() => history.state.home.now.view.ask.after);
+    expect.soft(await departure()).toBe(expected);
+    await page.locator(".h-way-to").first().click();
+    await expect(page.locator(".h-leg").first()).toBeVisible();
+    expect.soft(await departure()).toBe(expected);
+    await page.getByRole("button", { name: "Start trip" }).click();
+    await expect(page.locator(".h-sheet")).toHaveAttribute("data-view", "ride");
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("tiny-transit:active-trip") ?? "null")?.ask.after)).toBe(expected);
+    expect(await stored(page)).toEqual(saved);
+  });
+}
