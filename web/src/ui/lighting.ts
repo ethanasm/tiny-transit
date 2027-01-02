@@ -1,7 +1,7 @@
 // The map menu: which map, day or night, which services, zoom buttons, how to read the map and where
 // its data comes from. The lines beside the services are drawn as on the map, so it is the legend too.
 import { type MapFilter, agencies, muniModes } from "../map/agencies";
-import { type Lighting, isNight } from "../map/lighting";
+import { type Lighting, LIGHTING_KEY, LIGHTINGS, isNight, lightingFrom } from "../map/lighting";
 import { strokeTrack, trackStrokes } from "../map/sf-tracks";
 import type { Mode } from "../map/sf";
 import { BottomSheet } from "./bottom-sheet";
@@ -14,7 +14,7 @@ import cityURL from "./maps/city.webp";
 import marketURL from "./maps/market.webp";
 import "./lighting.css";
 
-const LIGHT_KEY = "mapLighting", ZOOM_KEY = "mapZoom";
+const ZOOM_KEY = "mapZoom";
 
 function read(key: string): string | null {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -37,8 +37,7 @@ export interface MapMenuOptions {
 }
 
 export function mapSettings(app: HTMLElement, { controls, hidden, onChange, setNight, show }: MapMenuOptions): void {
-  const saved = read(LIGHT_KEY);
-  let mode: Lighting = saved === "day" || saved === "night" ? saved : "auto";
+  let mode: Lighting = lightingFrom(read(LIGHTING_KEY));
   const opener = controls.menu;
   opener.setAttribute("aria-controls", "map-menu");
   opener.setAttribute("aria-expanded", "false");
@@ -80,10 +79,10 @@ export function mapSettings(app: HTMLElement, { controls, hidden, onChange, setN
   const lights = el("div", "d-segment");
   lights.setAttribute("role", "group");
   lights.setAttribute("aria-label", "Map lighting");
-  for (const option of ["auto", "day", "night"] as const) {
+  for (const option of LIGHTINGS) {
     const b = button(option[0]!.toUpperCase() + option.slice(1), () => {
       mode = option;
-      save(LIGHT_KEY, mode);
+      save(LIGHTING_KEY, mode);
       refresh();
     });
     b.id = `light-${option}`;

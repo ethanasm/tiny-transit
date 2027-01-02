@@ -42,6 +42,8 @@ export const NOTHING: Scene = { routes: [], oneWay: false, vehicles: [] };
 
 /** Edges and rings. */
 const INK = "#193659";
+/** What the lines have at their edges on the night map, as on the iPhone. */
+const NIGHT = "#0e1b2c";
 const TRACK = { metro: "#067865", f: "#bd7305", bart: "#263e69", train: "#c64242", cable: "#7c6146" } as const;
 type Box = [number, number, number, number];
 type Name = [number, number, string, "park"?];
@@ -60,6 +62,7 @@ export class HomeMap {
   /** The services that the rider has switched off. */
   hidden: ReadonlySet<MapFilter> = new Set();
   names = true;
+  night = false;
   private readonly art = new CityArt(() => this.queue());
   private readonly canvases: [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement];
   private readonly marks: HTMLElement;
@@ -253,9 +256,11 @@ export class HomeMap {
     const art = artCanvas.getContext("2d")!;
     art.setTransform(dpr, 0, 0, dpr, 0, 0);
     art.clearRect(0, 0, cam.width, cam.height);
-    this.art.paint(art, cam, dpr, false);
-    art.fillStyle = "rgba(251,247,232,0.13)";
-    art.fillRect(0, 0, cam.width, cam.height);
+    this.art.paint(art, cam, dpr, this.night);
+    if (!this.night) {
+      art.fillStyle = "rgba(251,247,232,0.13)";
+      art.fillRect(0, 0, cam.width, cam.height);
+    }
     art.save();
     clipCity(art, cam);
     this.stations.drawHalls(art, cam);
@@ -283,7 +288,7 @@ export class HomeMap {
     if (!this.lines.busesHidden) {
       over.save();
       over.setTransform(dpr, 0, 0, dpr, 0, 0);
-      this.lines.draw(over, cam, false);
+      this.lines.draw(over, cam, this.night);
       over.restore();
     }
     this.drawNetwork(over);
@@ -302,7 +307,7 @@ export class HomeMap {
     lines.controls = [...covered, { x: 0, y: this.floor, w: cam.width, h: cam.height }];
     lines.names = this.names;
     lines.signs = this.stations.drawExits(ctx, cam);
-    if (this.showsStops) lines.drawStops(ctx, cam, false, vehicles?.reserved(cam, fleet, this.still(), now) ?? []);
+    if (this.showsStops) lines.drawStops(ctx, cam, this.night, vehicles?.reserved(cam, fleet, this.still(), now) ?? []);
     else lines.labels = [...lines.controls, ...lines.signs];
     stops.dataset.names = lines.labels.flatMap((l) => l.stop?.name ?? []).join("|");
     this.nextLayout = ms + 250;
@@ -352,7 +357,7 @@ export class HomeMap {
       // Side by side on Market Street, as their vehicles are.
       return [{ mode, path: mode === "bart" || mode === "f" ? marketLanes(own, mode, this.camera.scale) as Path[] : own }];
     });
-    for (const { mode, path } of tracks) this.stroke(ctx, path, "#fffefa", mode === "cable" ? (wide ? 4.4 : 3.6) : mode === "metro" ? (wide ? 6.5 : 5.1) : wide ? 7.6 : 5.8);
+    for (const { mode, path } of tracks) this.stroke(ctx, path, this.night ? NIGHT : "#fffefa", mode === "cable" ? (wide ? 4.4 : 3.6) : mode === "metro" ? (wide ? 6.5 : 5.1) : wide ? 7.6 : 5.8);
     for (const { mode, path } of tracks) {
       this.stroke(ctx, path, TRACK[mode], mode === "cable" ? (wide ? 2.2 : 1.8) : mode === "metro" ? (wide ? 3.6 : 2.8) : wide ? 4.6 : 3.6);
       if (mode !== "metro" && mode !== "cable") this.stroke(ctx, path, "#fff", 1.1, mode === "f" ? [] : [4, 3]);

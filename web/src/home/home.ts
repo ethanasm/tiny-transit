@@ -33,7 +33,7 @@ import { keepRecent } from "./recents";
 import { type RideViews, rideScreen } from "./ride-screen";
 import { busCalls, railHeading, routesFor } from "./routes";
 import type { Named, Page, RowId, Screen, Screens, View } from "./screens";
-import { Services, keyRow, settings, wire } from "./settings";
+import { Light, Services, keyRow, settings, wire } from "./settings";
 import type { ShareViews } from "./share";
 import { type Service, type Summary, busDue, changesAt, countOf, current, linesAt, saidOf, summaryText, withoutTimes } from "./service";
 import { summaryAt } from "./service-screen";
@@ -234,6 +234,11 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   }, { vehicle: pressVehicle, stop: pressStop });
 
   map.hidden = services.hidden;
+  const light: Light = new Light(store, () => {
+    map.night = light.night;
+    map.queue();
+  });
+  map.night = light.night;
   const layers = find("#h-layers");
   const filtered = () => {
     layers.toggleAttribute("data-filtered", services.hidden.size > 0);
@@ -849,9 +854,9 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     dialog.querySelector(":scope > div")!.append(...creditList(true));
   }
   function showLayers() {
-    pop("Map menu", `<button type="button" data-plan>${icon("route", 21)}Plan a trip</button><button type="button" data-commutes>${icon("save", 21)}Saved commutes</button>${settings(services.hidden)}
+    pop("Map menu", `<button type="button" data-plan>${icon("route", 21)}Plan a trip</button><button type="button" data-commutes>${icon("save", 21)}Saved commutes</button>${settings(services.hidden, light.mode)}
       <label class="h-switch"><span>Place names</span><input type="checkbox" role="switch" id="h-names"${map.names ? " checked" : ""}></label>${keyRow}<button type="button" data-map="in">Zoom in</button><button type="button" data-map="out">Zoom out</button><button type="button" data-map="all">Whole city</button>`);
-    wire(dialog, services, () => {
+    wire(dialog, services, light, () => {
       filtered();
       update();
     });

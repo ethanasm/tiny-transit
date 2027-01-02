@@ -87,3 +87,69 @@ test("Market Street opens its own map, whose menu leads back here", async ({ pag
   await page.locator(".menu-map", { hasText: "All of San Francisco" }).click();
   await expect(page.locator(".h-panel h1")).toContainText("Nearby stops");
 });
+
+const navy = "rgb(16, 27, 51)", cream = "rgb(255, 254, 250)";
+/** How light the middle of the map's art is, from 0 to 255. */
+const brightness = (page: Page) => page.locator(".h-art").evaluate((e) => {
+  const c = e as HTMLCanvasElement, { data } = c.getContext("2d")!.getImageData(c.width * 0.3, c.height * 0.5, 80, 80);
+  let sum = 0;
+  for (let i = 0; i < data.length; i += 4) sum += (data[i]! + data[i + 1]! + data[i + 2]!) / 3;
+  return sum / (data.length / 4);
+});
+
+test("Auto turns the map and the list dark after sunset, and a choice stays", async ({ page }) => {
+  // The recording's clock stands by the server's own, so only the sun's moves.
+  await page.clock.setFixedTime(new Date("2026-12-14T22:00:00Z"));
+  await open(page);
+  const sheet = page.locator(".h-sheet");
+  await expect(sheet).toHaveCSS("background-color", cream);
+  await expect.poll(() => brightness(page)).toBeGreaterThan(110);
+  await page.clock.setFixedTime(new Date("2026-12-15T04:00:00Z"));
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(sheet).toHaveCSS("background-color", navy);
+  await expect.poll(() => brightness(page)).toBeLessThan(100);
+  const dialog = await menu(page);
+  await expect(dialog).toHaveCSS("background-color", navy);
+  await expect(dialog.getByRole("button", { name: "Auto" })).toHaveAttribute("aria-pressed", "true");
+  await dialog.getByRole("button", { name: "Day", exact: true }).click();
+  await expect(sheet).toHaveCSS("background-color", cream);
+  await expect.poll(() => brightness(page)).toBeGreaterThan(110);
+  await open(page);
+  await expect(sheet).toHaveCSS("background-color", cream);
+  await expect((await menu(page)).getByRole("button", { name: "Day", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("every text on the night page can be read", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mapLighting", "night"));
+  await open(page, { notices: [{ id: "n", header: "Stop moved", description: "Half a block west.", about: [{ line: "7" }] }] });
+  /** Texts with less than 4.5 to 1 against the nearest ground behind them. */
+  const faint = () => page.evaluate(() => {
+    const rgba = (s: string) => (s.match(/[\d.]+/g) ?? []).map(Number), lum = (c: number[]) => {
+      const [r, g, b] = c.slice(0, 3).map((v) => v / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4) as [number, number, number];
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const out: string[] = [], root = document.querySelector("dialog[open]") ?? document.querySelector(".h-dock")!;
+    for (const e of root.querySelectorAll<HTMLElement>("*")) {
+      if (!e.offsetWidth || ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim())) continue;
+      let at: Element | null = e;
+      while (at && !((rgba(getComputedStyle(at).backgroundColor)[3] ?? 1) > 0)) at = at.parentElement;
+      const [a, b] = [lum(rgba(getComputedStyle(e).color)), lum(rgba(getComputedStyle(at!).backgroundColor))].sort((x, y) => y - x) as [number, number];
+      if ((a + 0.05) / (b + 0.05) < 4.5) out.push(`${e.className} ${e.textContent!.trim().slice(0, 30)}`);
+    }
+    return out;
+  });
+  expect(await faint()).toEqual([]);
+  await page.locator(".h-stop").first().click();
+  await expect(page.locator(".h-compare").first()).toBeVisible();
+  expect(await faint()).toEqual([]);
+  await page.locator(".h-main .h-notice").click();
+  expect(await faint()).toEqual([]);
+  await page.goBack();
+  const dialog = await menu(page);
+  await dialog.getByRole("button", { name: "How to read the map" }).click();
+  expect(await faint()).toEqual([]);
+  await dialog.getByRole("button", { name: "Plan a trip" }).click();
+  expect(await faint()).toEqual([]);
+  await page.locator("#h-account").click();
+  expect(await faint()).toEqual([]);
+});
