@@ -28,6 +28,12 @@ export interface Departure {
   /** BART's codes, such as EMBR. */
   station: string;
   destination: string;
+  /** The destination's name in BART's words. */
+  sign: string;
+  /** As the map names it, such as Yellow. */
+  line: string;
+  /** 0 to the East Bay, 1 from it, as in rail.json. Null when BART doesn't say. */
+  direction: 0 | 1 | null;
   platform: string;
   /** Unix seconds, to the minute. */
   time: number;
@@ -55,8 +61,13 @@ export interface BartTrains {
   known: boolean;
   /** By the live feed's trip id. A train that can't be told from another is left out. */
   trains: Record<string, { cars?: number; delay?: number }>;
-  cancelled: Omit<Departure, "cars" | "delay" | "cancelled">[];
+  cancelled: CancelledTrain[];
+  /** The platform at each station in the city, by the live feed's trip id. It comes with the trip itself, so it needs no match. */
+  platforms: Record<string, Record<string, string>>;
 }
+export type CancelledTrain = Omit<Departure, "cars" | "delay" | "cancelled">;
+/** For everyone, as a notice. With `known` false, others may be cancelled too. */
+export interface CancelledTrains { time: number | null; known: boolean; cancelled: CancelledTrain[] }
 
 type Json = Record<string, unknown>;
 const list = (value: unknown): Json[] => (Array.isArray(value) ? value : value ? [value] : []).filter((v) => typeof v === "object");
@@ -81,6 +92,26 @@ function root(body: string): { json: Json; time: number } {
   return { json, time };
 }
 
+const lineOf = (color: string) => color.slice(0, 1) + color.slice(1).toLowerCase();
+
+/** What to say of those that won't run. */
+export const cancelledOf = (items: readonly Departure[]): CancelledTrain[] =>
+  items.filter((d) => d.cancelled).map(({ station, destination, sign, line, direction, platform, time }) => ({ station, destination, sign, line, direction, platform, time }));
+
+/** The stations that the map has. */
+const CITY = new Set(["BALB", "GLEN", "24TH", "16TH", "CIVC", "POWL", "MONT", "EMBR"]);
+export function platformsOf(feed: RtFeed, index: TripIndex): BartTrains["platforms"] {
+  const out: BartTrains["platforms"] = {};
+  for (const { tripUpdate } of feed.entities) {
+    if (!tripUpdate?.trip.tripId || tripUpdate.trip.scheduleRelationship === 3) continue;
+    for (const { stopId, scheduleRelationship } of tripUpdate.stopTimeUpdates) {
+      const station = index.bart.platforms[stopId], platform = /-(\d)$/.exec(stopId)?.[1];
+      if (station && platform && CITY.has(station) && scheduleRelationship !== 1) (out[tripUpdate.trip.tripId] ??= {})[station] = platform;
+    }
+  }
+  return out;
+}
+
 export function departuresOf(body: string): { time: number; items: Departure[] } {
   const { json, time } = root(body);
   if (!("station" in json)) throw new Error("no stations");
@@ -89,7 +120,8 @@ export function departuresOf(body: string): { time: number; items: Departure[] }
     if (minutes === null) return [];
     const cars = Number(t.length);
     return [{
-      station: text(s.abbr), destination: text(e.abbreviation), platform: text(t.platform), time: time + minutes * 60,
+      station: text(s.abbr), destination: text(e.abbreviation), sign: text(e.destination), line: lineOf(text(t.color)),
+      direction: t.direction === "North" ? 0 : t.direction === "South" ? 1 : null, platform: text(t.platform), time: time + minutes * 60,
       cars: Number.isInteger(cars) && cars >= FEWEST_CARS && cars <= MOST_CARS ? cars : null,
       delay: /^\d+$/.test(text(t.delay)) ? Number(t.delay) : null, cancelled: t.cancelflag === "1",
     }];

@@ -125,6 +125,17 @@ test("a connection changes only when the rider takes the next train", async ({ p
   await expect(page.locator(".h-name", { hasText: "Richmond" })).toBeVisible();
 });
 
+test("a trip started in another tab takes the question about the old one away", async ({ page, context }) => {
+  await open(page);
+  await press(page, "Stop trip");
+  await expect(page.getByRole("dialog")).toContainText("Stop tracking?");
+  const other = await context.newPage();
+  await open(other, { trip: { ...recorded, id: "another" }, view: "home" });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(fact(page)).toBeVisible();
+  expect(JSON.parse((await kept(page))!).id).toBe("another");
+});
+
 test("stopping asks first, and another tab's end is the end here", async ({ page, context }) => {
   await open(page);
   await press(page, "Stop trip");
