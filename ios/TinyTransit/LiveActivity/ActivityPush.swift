@@ -201,7 +201,11 @@ final class TripUpdates {
       } catch {
         failed = true
         // The Worker may have the trip, with only its answer lost on the way.
-        if activity == self.activity, since == nil, let code = (error as? URLError)?.code, code != .notConnectedToInternet { since = at }
+        let unheard = (error as? HTTPError)?.status == 429 || (error as? URLError)?.code == .notConnectedToInternet
+        if !unheard, activity == self.activity, since == nil {
+          since = at
+          if key == self.key { keep(activity) }
+        }
       }
       // No signal, or the Worker is busy.
       if failed, key == self.key { await wait() }
