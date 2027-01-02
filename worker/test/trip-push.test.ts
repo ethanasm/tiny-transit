@@ -111,7 +111,7 @@ describe("the address", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ expiresAt: T + TRIP_SECONDS });
     const kept = [...rows.values()].join();
-    for (const secret of ["Secret", "doctor", "123", KEY, id, "example.com"]) expect(kept).not.toContain(secret);
+    for (const secret of ["Secret", "doctor", '"x"', KEY, id, "example.com"]) expect(kept).not.toContain(secret);
     expect(lines.join()).not.toMatch(/abab|Church|muni:1|kkkk/);
     expect((await send("DELETE", { "trip-key": KEY })).status).toBe(200);
     expect(rows.size).toBe(0);
