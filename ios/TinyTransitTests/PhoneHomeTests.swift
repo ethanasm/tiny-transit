@@ -275,31 +275,44 @@ struct PhoneHomeTests {
 
   @Test func aLoweredSheetGivesTheMapItsRoom() {
     for size in [size, CGSize(width: 375, height: 667), CGSize(width: 430, height: 932), CGSize(width: 820, height: 1180)] {
-      let layout = PhoneLayout(screen: size, safeTop: size.height < 700 ? 20 : 59), low = layout.lowered(layout.map, over: 110), end = size.height - 110
-      #expect(low != layout.map && low.isSame(as: layout.map))
-      if size.width <= 500 { #expect(!low.isSame(as: layout.tripMap(over: 400))) }
-      // At the whole city, where it opens without a rider, a little closer, and around a rider, the sheet goes down and up
-      // and the map is where it was. In between it only moves to keep its end at the sheet.
-      for scale in [0, -1, 0.6, 3] {
-        var camera = CityCamera()
-        camera.resize(size)
-        camera.open(layout.map, at: nil, in: layout.uncovered(over: layout.home))
-        if scale == 0 { camera.fit() } else if scale > 0 { camera.zoom(scale / camera.scale) }
-        let was = camera.screen(743, 540)
-        camera.keepCover(low)
-        let lowered = camera.screen(743, 540)
-        if size.width < 400, size.height > 700 || scale != 0.6 { #expect(abs(lowered.y - was.y) < 0.01) }
-        camera.keepCover(layout.map)
-        let back = camera.screen(743, 540)
-        #expect(abs(lowered.x - was.x) < 0.01 && lowered.y > was.y - 0.01 && abs(back.x - was.x) < 0.01 && abs(back.y - was.y) < 0.01, "\(size) \(scale)")
+      let layout = PhoneLayout(screen: size, safeTop: size.height < 700 ? 20 : 59), end = size.height - 110
+      for fills in [true, false] {
+        let low = layout.lowered(layout.map, over: 110, fills: fills)
+        #expect(low != layout.map && low.isSame(as: layout.map) && layout.map.isSame(as: low))
+        if size.width <= 500 { #expect(!low.isSame(as: layout.tripMap(over: 400))) }
+        // At the whole city, where it opens without a rider, a little closer, and around a rider, the sheet goes down and up
+        // and the map is where it was.
+        for scale in [0, -1, 0.6, 3] {
+          var camera = CityCamera()
+          camera.resize(size)
+          camera.open(layout.map, at: nil, in: layout.uncovered(over: layout.home))
+          if scale == 0 { camera.fit() } else if scale > 0 { camera.zoom(scale / camera.scale) }
+          let was = camera.screen(743, 540), before = camera.scale
+          camera.keepCover(low)
+          // A trip's stays as far out. Home's and a stop's come no closer than it takes to fill the room.
+          if fills {
+            #expect(camera.screen(0, CityCamera.extent.height).y > end - 1 && camera.screen(0, 0).y < low.area.minY + 1)
+            #expect(camera.scale == before || abs(CityCamera.extent.height * camera.scale - (end - low.area.minY)) < 1)
+          } else {
+            #expect(camera.scale == before && abs(camera.screen(743, 540).x - was.x) < 0.01 && camera.screen(743, 540).y > was.y - 0.01)
+          }
+          // The strip's height is measured again.
+          camera.keepCover(layout.lowered(layout.map, over: 118, fills: fills))
+          camera.keepCover(layout.map)
+          let back = camera.screen(743, 540)
+          #expect(camera.scale == before && abs(back.x - was.x) < 0.01 && abs(back.y - was.y) < 0.01, "\(size) \(scale)")
+        }
+        // Closer in, the art's end stays at the strip or under it.
+        var near = CityCamera()
+        near.resize(size)
+        near.open(layout.map, at: .init(x: 743, y: 540), in: layout.uncovered(over: layout.home))
+        near.keepCover(low)
+        near.pan(CGPoint(x: 0, y: -10000))
+        #expect(abs(near.screen(743, CityCamera.extent.height).y - end) < 1)
+        // The rider can still zoom out to the whole city, which then starts at the top.
+        near.zoom(0.001)
+        #expect(near.isWhole && abs(near.screen(0, 0).y - low.area.minY) < 1)
       }
-      // Closer in, the art's end stays at the strip or under it.
-      var near = CityCamera()
-      near.resize(size)
-      near.open(layout.map, at: .init(x: 743, y: 540), in: layout.uncovered(over: layout.home))
-      near.keepCover(low)
-      near.pan(CGPoint(x: 0, y: -10000))
-      #expect(abs(near.screen(743, CityCamera.extent.height).y - end) < 1)
     }
   }
 

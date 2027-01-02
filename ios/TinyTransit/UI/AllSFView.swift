@@ -982,9 +982,9 @@ struct AllSFView: View {
   /// A trip's map has its own, as its sheet has another height than the home's.
   private var phoneCover: CityCover {
     let map = tripShown || planShown ? phoneLayout.tripMap(over: tallSheetHeight) : phoneLayout.map
-    return phoneLow ? phoneLayout.lowered(map, over: phoneSheetHeight) : map
+    return phoneLow ? phoneLayout.lowered(map, over: phoneSheetHeight, fills: !tripShown && !planShown) : map
   }
-  private var homeCover: CityCover { homeLow && phoneLayout.form != .side ? phoneLayout.lowered(phoneLayout.map, over: max(phoneStrip, 80)) : phoneLayout.map }
+  private var homeCover: CityCover { homeLow && phoneLayout.form != .side ? phoneLayout.lowered(phoneLayout.map, over: max(phoneStrip, 80), fills: true) : phoneLayout.map }
   /// Under the other buttons. Beside a page it has a corner of its own.
   private var phoneZooms: Bool { phoneLayout.zoom == nil && (showsZoom || voiceOver || switchControl) }
   private var phoneControls: CGRect {
