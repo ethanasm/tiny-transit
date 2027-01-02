@@ -170,8 +170,9 @@ extension RideShare {
     self.init(server: Server(
       isOn: {
         switch await api.rideStatus() {
-        case nil, .some(500...): nil
-        case let status: status == 400
+        case 400: true
+        case 404: false
+        default: nil
         }
       },
       make: { ride in try await access.asSubscriber { try await api.shareRide(ride, $0) } },

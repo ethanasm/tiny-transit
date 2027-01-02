@@ -159,12 +159,18 @@ final class Access: PassSource {
 
   /// Asks for something that the server keeps by who asked, which a pass doesn't say.
   func asSubscriber<T>(_ ask: (AccountAPI.Credential) async throws -> T) async throws -> T {
+    var refused: HTTPError?
     if let token = vault.token {
       do { return try await ask(.session(token)) } catch let error as HTTPError where error.status == 402 || error.status == 401 {
         // This iPhone may still have its own subscription.
+        refused = error
       }
     }
-    guard let record = await record() else { throw SubscriptionNeeded() }
+    guard let record = await record() else {
+      // A session that has run out says nothing about a subscription.
+      if let refused, refused.status == 401 { throw refused }
+      throw SubscriptionNeeded()
+    }
     return try await ask(.record(record))
   }
 

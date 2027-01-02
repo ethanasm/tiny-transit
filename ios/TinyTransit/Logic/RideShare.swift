@@ -73,6 +73,8 @@ final class RideShare {
   private static let key = "sharedRides"
   /// Seconds until the server is asked again whether sharing is on, when it didn't say.
   private static let again = 60.0
+  /// The same once it has said that sharing is off.
+  private static let later = 3600.0
 
   init(server: Server, site: URL, defaults: UserDefaults = .standard) {
     (self.server, self.site, self.defaults) = (server, site, defaults)
@@ -94,7 +96,7 @@ final class RideShare {
     guard !isOn, now >= askAt else { return }
     askAt = now + Self.again
     guard let answer = await server.isOn() else { return }
-    (isOn, askAt) = (answer, .infinity)
+    (isOn, askAt) = (answer, now + Self.later)
   }
 
   func opened() { said = "" }
@@ -109,13 +111,12 @@ final class RideShare {
     end { $0.ride != next }
   }
 
-  /// The rider has signed out, and nobody could end the links once their keys are gone.
+  /// The rider has signed out. Only what ends the links is kept, until the server has heard.
   func forget() {
     round += 1
     (busy, said, ended) = (nil, "", nil)
-    let keys = kept.map(\.made.key), server = server
-    kept = []
-    for key in keys { Task { try? await server.end(key) } }
+    kept = kept.map { Kept(made: $0.made, stop: "", ride: "", over: true) }
+    Task { await retry() }
   }
 
   /// The links go from the sheet at once, and for good when the server has heard.
@@ -129,8 +130,9 @@ final class RideShare {
     Task { await retry() }
   }
 
-  /// Tells the server of what it has yet to hear, as after a time without a signal.
-  func retry() async {
+  /// Tells the server of what it has yet to hear, as after a time without a signal. A link whose time is up has ended by itself.
+  func retry(at now: Double? = nil) async {
+    if let now, kept.contains(where: { $0.made.expiresAt <= now }) { kept.removeAll { $0.made.expiresAt <= now } }
     guard !telling else { return }
     telling = true
     defer { telling = false }
