@@ -16,6 +16,10 @@ struct CityRail: Decodable, Sendable {
     var major: Bool? = nil
     /// BART's code for it.
     var bart: String? = nil
+    /// For a line whose trains stop here only one way, which.
+    var oneWay: [String: Int]? = nil
+    /// For a line that passes here, the ways in which only a few trains stop.
+    var rarely: [String: [Int]]? = nil
 
     func labelScale(modes: [String: String]) -> Double {
       if major == true || lines.contains(where: { ["bart", "train"].contains(modes[$0]) }) { return 0 }

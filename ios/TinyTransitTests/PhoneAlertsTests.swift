@@ -87,6 +87,23 @@ struct PhoneAlertsTests {
     #expect(try told(skip(pierce.name, 9)) == ["7 · 9:48 AM bus skips this stop", "Muni notices unavailable"])
   }
 
+  /// The web's "finds a cancelled bus at a stop off its line's usual way".
+  @Test func findsOneOffTheLinesUsualWay() throws {
+    let mine = calls + [CityBus.Stop(name: "Branch & 1st", x: 20, y: 9, direction: 0, variant: true)]
+    let places = ServicePlaces(rail: CityRail(routes: [], stops: [], labels: []), bus: CityBus(routes: [.init(line: "7", name: "", paths: [], stops: mine)]))
+    let stop = CityRail.Stop(name: "Branch & 1st", x: 20, y: 9, lines: ["7"]), key = ServicePlaces.key(mine)
+    func found(_ more: String) throws -> (at: [Double], told: Bool) {
+      let s = try service(trips: "\"known\":true,\"cancelled\":[" + run("a", "7", 0, more) + "]")
+      return (places.changes(s, at: stop, now: now).map(\.at), places.toldAll(s, .muni, lines: ["7"]))
+    }
+    let branch = ",\"branch\":[{\"index\":6,\"at\":\(now + 9 * m)}]"
+    #expect(try found(branch) == ([now + 9 * m], true))
+    #expect(try found(",\"due\":[\(key),0,\(now)]" + branch) == ([now + 9 * m], true))
+    // Packed for another list, or for a place that isn't off the usual way here.
+    #expect(try found(",\"due\":[1,0,\(now)]" + branch) == ([], false))
+    #expect(try found(",\"branch\":[{\"index\":1,\"at\":\(now + 9 * m)}]") == ([], false))
+  }
+
   @Test func aLineThatHasGoneFromTheBoardKeepsItsWay() throws {
     let gone = PhoneRow(gone: .init(line: "Yellow", sign: "Antioch", direction: 0), mode: places.modes["Yellow"])
     let s = try service(trains: "\"time\":\(now - 14),\"known\":true,\"cancelled\":[{\"station\":\"POWL\",\"sign\":\"Antioch\",\"line\":\"Yellow\",\"direction\":0,\"time\":\(now + 15 * m)}]")

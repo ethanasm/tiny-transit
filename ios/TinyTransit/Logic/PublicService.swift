@@ -38,6 +38,12 @@ struct PublicService: Decodable, Sendable, Equatable {
       /// When a train was due at each stop, by the stop's name. A bus has `due`, packed: see shared/src/city-bus-times.ts.
       var stops: [String: Double]? = nil
       var due: [Double?]? = nil
+      /// Those off a bus line's usual way, which aren't packed with the rest.
+      var branch: [Call]? = nil
+      struct Call: Decodable, Sendable, Equatable {
+        let index: Int
+        let at: Double
+      }
     }
     struct Skipping: Decodable, Sendable, Equatable {
       struct Stop: Decodable, Sendable, Equatable {
@@ -90,7 +96,7 @@ struct PublicService: Decodable, Sendable, Equatable {
   func toldAll(_ feed: TransitFeed, lines: Set<String>) -> Bool {
     switch feed {
     case .muni:
-      notices.muni.known && trips?.known != false && !(trips?.cancelled ?? []).contains { lines.contains($0.line) && $0.stops == nil && $0.due == nil }
+      notices.muni.known && trips?.known != false && !(trips?.cancelled ?? []).contains { lines.contains($0.line) && $0.stops == nil && $0.due == nil && $0.branch == nil }
     case .bart: notices.bart.known && trains?.known != false
     // Nothing tells us of the others'.
     case .caltrain, .regional: false
@@ -219,7 +225,7 @@ struct ServicePlaces: Sendable {
   func toldAll(_ service: PublicService, _ feed: TransitFeed, lines: Set<String>) -> Bool {
     guard service.toldAll(feed, lines: lines) else { return false }
     guard feed == .muni, let trips = service.trips else { return true }
-    return !(trips.cancelled ?? []).contains { trip in lines.contains(trip.line) && trip.stops == nil && trip.due.flatMap { unpack($0, line: trip.line) } == nil }
+    return !(trips.cancelled ?? []).contains { trip in lines.contains(trip.line) && trip.stops == nil && dueAt(trip) == nil }
       && !(trips.skipping ?? []).contains { trip in lines.contains(trip.line) && trip.stops.contains { !isNamed($0, on: trip.line) } }
   }
 
@@ -240,6 +246,17 @@ struct ServicePlaces: Sendable {
       out.append((Int(first) + i + 1, at))
     }
     return out
+  }
+
+  /// When a cancelled bus was due at each of its stops, by their places in the line's list. Nil when nothing says.
+  private func dueAt(_ trip: PublicService.Trips.Cancelled) -> [(index: Int, at: Double)]? {
+    guard let stops = buses[trip.line]?.stops else { return nil }
+    let main = trip.due.map { unpack($0, line: trip.line) }
+    // Those off the usual way go by the same list, so they count only when it is ours.
+    if case .some(nil) = main { return nil }
+    let branch = (trip.branch ?? []).filter { stops.indices.contains($0.index) && stops[$0.index].variant == true }.map { ($0.index, $0.at) }
+    let all = (main.flatMap { $0 } ?? []) + branch
+    return all.isEmpty ? nil : all.stableSorted { $0.at < $1.at }
   }
 
   /// BART's code for a stop on the map.
@@ -272,7 +289,7 @@ struct ServicePlaces: Sendable {
       out.append(.init(id: id, feed: feed, line: line, direction: direction, at: at, skips: skips, toward: toward, time: time, stop: stop.name))
     }
     for trip in service.trips?.cancelled ?? [] {
-      if let placed = trip.due.flatMap({ unpack($0, line: trip.line) }), let calls = buses[trip.line]?.stops {
+      if let placed = dueAt(trip), let calls = buses[trip.line]?.stops {
         guard let at = placed.first(where: { self.calls(trip.line, $0.index, at: stop) })?.at else { continue }
         let last = placed.last.flatMap { calls.indices.contains($0.index) ? calls[$0.index].name : nil }
         add("\(trip.tripId):\(trip.serviceDay)", .muni, trip.line, trip.direction, at, skips: false, toward: last, time: service.trips?.time)

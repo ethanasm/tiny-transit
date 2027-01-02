@@ -3,9 +3,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { type Leg, type Vehicle, follow, setBuses } from "@tms/shared/city-planner";
 import { packTimes, stopsKey, unpackTimes } from "@tms/shared/city-bus-times";
 import type { Network } from "../map/sf";
-import { type Active, type Known, aboard, accept, advance, heardOnly, keepUp, offAt, readActive } from "./ride";
+import { type Active, type Known, aboard, accept, advance, heardOnly, keepUp, offAt, readActive, skipsExit } from "./ride";
 import { wayBetween } from "./routes";
-import { type Said, type Service, saidOf } from "./service";
+import { type Said, type Service, busDue, changesAt, saidOf } from "./service";
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const recording = read("../../public/demo/sf.json"), buses = read("../../public/sf/bus.json").routes, network: Network = read("../../public/sf/rail.json");
@@ -25,7 +25,7 @@ const service = (cancelled: Cancelled, more: Partial<Service> = {}): Service => 
 };
 const known = (s: Service | undefined, more: Partial<Known> = {}): Known => {
   const now = more.now ?? T;
-  return { vehicles, now, fresh: () => true, said: (leg) => saidOf(s, leg, network, buses, now), ...more };
+  return { vehicles, now, fresh: () => true, said: (leg) => saidOf(s, leg, network, buses, now), due: (leg) => busDue(leg, more.vehicles ?? vehicles, buses), ...more };
 };
 
 beforeAll(() => setBuses(buses));
@@ -59,7 +59,7 @@ describe("what an agency says of a ride", () => {
     const cancelled = muni({ cancelled: [trip(bus.startAt!)] });
     expect(said(cancelled, planned)).toBe("off");
     expect(said(cancelled, { ...planned, startAt: bus.startAt! + 240 })).toBe("runs");
-    expect(said(cancelled, bus)).toBeUndefined();
+    expect(said(cancelled, bus)).toBe("runs");
     // The other way, from the other side of the street.
     expect(said(muni({ cancelled: [trip(bus.startAt!, { stops: { [bus.to]: bus.startAt! - 600, [bus.from]: bus.startAt! } })] }), planned)).toBe("runs");
     // By the stops' places on the line, as the Worker sends them.
@@ -73,8 +73,92 @@ describe("what an agency says of a ride", () => {
     const line = elsewhere.find((b: { line: string }) => b.line === "22").stops;
     const due = packTimes(stopsKey(line), unpackTimes(stopsKey(stops as never), own.due!)!);
     expect(saidOf(muni({ cancelled: [trip(0, { stops: undefined, due })] }), planned, network, elsewhere, T)).toBe("runs");
-    const skipping = muni({ skipping: [{ ...trip(0), stops: [{ stop: bus.from, at: bus.startAt! }] }] });
-    expect(said(skipping, bus)).toBeUndefined();
+  });
+  const stops = buses.find((b: { line: string }) => b.line === "22").stops as { name: string; x: number; y: number }[];
+  /** Where a stop is in the line's list: the one of its name nearest to the rider's. */
+  const place = (name: string, p = name === bus.from ? bus.path[0]! : bus.path.at(-1)!) => stops.map((s, index) => ({ index, far: s.name === name ? Math.hypot(s.x - p.x, s.y - p.y) : Infinity })).sort((a, b) => a.far - b.far)[0]!.index;
+  const skips = (stop: string, more: object = {}, vehicle: string | undefined = bus.vehicleId) =>
+    muni({ skipping: [{ tripId: "1", serviceDay: "20261230", line: "22", direction: 0, vehicle, stops: [{ stop, index: place(stop), at: (stop === bus.from ? bus.startAt! : bus.endAt!) - 400, ...more }] }] });
+  it("tells of a live bus that skips where the rider gets on or off, by the bus itself", () => {
+    expect(said(skips(bus.from), bus)).toEqual({ skips: [bus.from] });
+    expect(said(skips(bus.to), bus)).toEqual({ skips: [bus.to] });
+    expect(said(skips(bus.from, {}, "muni:1"), bus)).toBe("runs");
+    // The trip that the same bus makes after this one, or this one very late. And the stop across the street.
+    expect(said(skips(bus.from, { at: bus.startAt! + 3600 }), bus)).toBeUndefined();
+    const across = stops.findIndex((s, i) => s.name === bus.from && i !== place(bus.from));
+    expect(across).toBeGreaterThan(-1);
+    expect(said(skips(bus.from, { index: across }), bus)).toBe("runs");
+    expect(said(skips(bus.from, { at: bus.startAt! + 3600 }, undefined), { ...bus, vehicleId: "", scheduled: true })).toBe("runs");
+    expect(said(muni({ skipping: [{ ...skips(bus.from).trips!.skipping![0]!, vehicle: undefined }] }), bus)).toBeUndefined();
+    expect(said(muni({ skipping: [{ ...skips(bus.from, { at: bus.startAt! + 7200 }).trips!.skipping![0]!, vehicle: undefined }] }), bus)).toBe("runs");
+    // Without a time or a place it can't be told whether that is theirs.
+    for (const more of [{ at: undefined }, { index: undefined }]) expect(said(skips(bus.from, more), bus)).toBeUndefined();
+  });
+  it("tells a train's platforms apart by its way", () => {
+    const ride: Leg = { ...bus, line: "N", mode: "metro", from: "Duboce Park", to: "Civic Center", vehicleId: "muni:2124", path: [{ x: 745, y: 535 }, { x: 901, y: 463 }] };
+    const way = wayBetween(network, ride)!, skip = (direction: number | null) => muni({ skipping: [{ tripId: "1", serviceDay: "20261230", line: "N", direction, vehicle: ride.vehicleId, stops: [{ stop: ride.from, at: ride.startAt! + 60 }] }] });
+    expect(said(skip(way), ride)).toEqual({ skips: [ride.from] });
+    expect(said(skip(1 - way), ride)).toBe("runs");
+    expect(said(skip(null), ride)).toBeUndefined();
+  });
+  it("tells of a ride from the timetable that skips it, by its time there", () => {
+    expect(said(skips(bus.from, { at: bus.startAt }, undefined), planned)).toEqual({ skips: [bus.from] });
+    expect(said(skips(bus.from, { at: bus.startAt! - 400 }, undefined), planned)).toBe("runs");
+  });
+  it("keeps a live bus that skips the rider's stop, offers another, and has it back once Muni says so", () => {
+    const { active, changes } = keepUp(at(0), known(skips(bus.from)), follow);
+    expect(active.trip.legs[1]!.vehicleId).toBe(bus.vehicleId);
+    expect(active.off).toEqual([{ step: 1, vehicleId: bus.vehicleId, at: bus.startAt, skips: bus.from }]);
+    expect(changes.own).toMatchObject({ step: 1, why: "off" });
+    expect(changes.own!.trip!.legs[1]!.vehicleId).not.toBe(bus.vehicleId);
+    expect(keepUp(active, known(undefined), follow).active.off).toHaveLength(1);
+    expect(keepUp(active, known(muni({})), follow).active.off).toBeUndefined();
+    expect(keepUp(active, known(muni({}), { vehicles: without(bus.vehicleId) }), follow).active.off).toHaveLength(1);
+    // Reports from before or after it has that stop again, whatever time the trip had for it.
+    const late = vehicles.map((v) => v.id === bus.vehicleId ? { ...v, due: v.due!.map((n, i) => i === 2 ? n! + 400 : n) } : v), past = vehicles.map((v) => v.id === bus.vehicleId ? { ...v, due: packTimes(v.due![0]!, [{ index: place(bus.to), at: bus.endAt! }]) } : v);
+    const now = bus.startAt! + 60, then = (vehicles: Vehicle[]) => keepUp(active, known(service([], { generatedAt: now }), { now, vehicles }), follow).active.off;
+    expect(then(late)).toBeUndefined();
+    expect(then(past)).toHaveLength(1);
+    // Still on the trip before the rider's.
+    const before = vehicles.map((v) => v.id === bus.vehicleId ? { ...v, due: packTimes(v.due![0]!, [{ index: place(bus.to), at: T + 60 }]), later: { direction: 0, due: v.due! } } : v);
+    expect(busDue(bus, before, buses)).toBe(bus.startAt);
+  });
+  it("keeps a rider on the bus that skips where they get off, whether they said so or the clock did", () => {
+    const now = bus.startAt! + 120, past = known(skips(bus.to), { now, vehicles: vehicles.map((v) => v.id === bus.vehicleId ? { ...v, time: now - 20 } : v) });
+    for (const on of [true, false]) {
+      const { active, changes } = keepUp(at(1, on), past, follow);
+      expect(aboard(active, now)).toBe(true);
+      expect(skipsExit(active, now)).toBe(bus.to);
+      expect(changes.own).toBeUndefined();
+      // Kept with the trip, while nothing recent says otherwise.
+      const store = { getItem: () => JSON.stringify(active) } as never;
+      const again = heardOnly(readActive(store, now)!, { ...past, said: () => undefined }, {}).active;
+      expect(skipsExit(again, now)).toBe(bus.to);
+      expect(skipsExit(heardOnly(again, { ...past, said: () => "runs" }, {}).active, now)).toBeUndefined();
+      expect(advance(active, "exit", now)).toMatchObject({ step: 2 });
+    }
+    // Heard with no reports yet, on a page that still has them on the walk to it.
+    const opened = heardOnly(at(0), past, {}).active;
+    expect(offAt(opened, 1)).toBeUndefined();
+    expect(skipsExit(keepUp(opened, past, follow).active, now)).toBe(bus.to);
+    // Told before it came, so they weren't taken along by the clock, until they say that they got on.
+    const told = keepUp(at(1), known(skips(bus.to)), follow).active;
+    expect(offAt(told, 1)?.skips).toBe(bus.to);
+    expect(aboard(keepUp(told, past, follow).active, now)).toBe(false);
+    expect(skipsExit(keepUp({ ...told, on: true }, past, follow).active, now)).toBe(bus.to);
+  });
+  it("tells of a cancelled bus at a stop off its line's usual way", () => {
+    // The 5's last stops at night, which its list has after all the others.
+    const five = buses.find((b: { line: string }) => b.line === "5"), list = five.stops as { name: string; x: number; y: number; variant?: boolean }[], i = list.findIndex((s) => s.variant);
+    const [from, to] = [list[i]!, list[i + 1]!], leg: Leg = { ...planned, line: "5", from: from.name, to: to.name, path: [from, to] };
+    const run = { tripId: "1", serviceDay: "20261230", line: "5", direction: 0 }, branch = [{ index: i, at: bus.startAt! }, { index: i + 1, at: bus.startAt! + 60 }];
+    const due = packTimes(stopsKey(list as never), [{ index: 3, at: bus.startAt! - 900 }]);
+    expect(said(muni({ cancelled: [{ ...run, due, branch }] }), leg)).toBe("off");
+    expect(said(muni({ cancelled: [{ ...run, branch }] }), leg)).toBe("off");
+    expect(said(muni({ cancelled: [{ ...run, due, branch }] }), { ...leg, startAt: bus.startAt! + 600 })).toBe("runs");
+    // Packed for another list, whose places aren't ours.
+    expect(said(muni({ cancelled: [{ ...run, due: [1, 3, bus.startAt!], branch }] }), leg)).toBeUndefined();
+    expect(changesAt(muni({ cancelled: [{ ...run, due, branch }] }), from, network, buses, T)).toMatchObject([{ line: "5", at: bus.startAt, skips: false }]);
   });
   it("keeps a bus from the timetable that is called off, and offers the live one near its time", () => {
     const first: Active = { ...at(0), trip: { ...recorded.trip, legs: recorded.trip.legs.map((l, i) => i === 1 ? planned : l) } };
