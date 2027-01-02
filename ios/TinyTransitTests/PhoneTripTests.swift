@@ -93,7 +93,7 @@ struct PhoneTripTests {
     journey.ask(.init(from: home, to: castro))
     #expect(journey.replacing?.pair.to == castro && journey.replacements == 1 && journey.id == id)
     // The first was never answered, as on the other map.
-    journey.ask(.init(from: castro, to: home), commute: commute)
+    journey.replace(by: try #require(journey.selected), .init(from: castro, to: home), for: commute)
     #expect(journey.replacing?.pair.to == home && journey.replacing?.commute == commute && journey.replacements == 2 && journey.id == id)
   }
 

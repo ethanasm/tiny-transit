@@ -21,11 +21,7 @@ final class CityJourney {
   /// The end the search is open for, on either map.
   var picker: PickerStep?
   /// Where a trip should go that still needs a start, for the search to open with.
-  var wanted: SearchPlace? {
-    didSet { wantedBy = nil }
-  }
-  /// The saved commute that `wanted` is the end of.
-  var wantedBy: Commute?
+  var wanted: SearchPlace?
   /// The saved commute that the trips are for. They go by its preferences, and have buses too.
   private(set) var commute: Commute?
   /// Its time to leave after, as the trips were planned.
@@ -134,9 +130,9 @@ final class CityJourney {
   }
 
   /// Another trip takes the place of the one under way only once the rider has said so.
-  func ask(_ pair: Pair, riding: String? = nil, commute: Commute? = nil) {
-    guard asks, phase == .active else { return plan(pair, riding: riding, commute: commute) }
-    replacing = (pair, riding, commute ?? (wanted?.city == pair.to ? wantedBy : nil), nil)
+  func ask(_ pair: Pair, riding: String? = nil) {
+    guard asks, phase == .active else { return plan(pair, riding: riding) }
+    replacing = (pair, riding, nil, nil)
     replacements += 1
   }
 
@@ -146,14 +142,14 @@ final class CityJourney {
   }
 
   /// A planned trip takes its place the same way.
-  func replace(by trip: Trip, _ pair: Pair) {
-    replacing = (pair, nil, nil, trip)
+  func replace(by trip: Trip, _ pair: Pair, for commute: Commute? = nil) {
+    replacing = (pair, nil, commute, trip)
     replacements += 1
   }
 
   /// A planned trip begins, in place of the one in hand.
-  func begin(_ trip: Trip, _ pair: Pair, now: Double) {
-    take(trip, on: pair)
+  func begin(_ trip: Trip, _ pair: Pair, for commute: Commute? = nil, now: Double) {
+    take(trip, on: pair, for: commute)
     estimatedAt = now
     phase = .active
   }
@@ -611,7 +607,7 @@ final class CityJourney {
 
   /// `riding` is the train to ride, from its next stop.
   func plan(_ next: Pair?, riding: String? = nil, commute: Commute? = nil) {
-    self.commute = commute ?? (next != nil && wanted?.city == next?.to ? wantedBy : nil)
+    self.commute = commute
     after = nil
     resetBoard()
     self.riding = riding
@@ -624,7 +620,7 @@ final class CityJourney {
     progress = TripProgress()
     (off, aside, changes, calledOff, restoredAt, wasLost) = (false, false, [:], [], nil, false)
     KeptTrip.forget(defaults)
-    // A commute, or a trip from elsewhere, takes the place of the one being planned.
+    // A trip from elsewhere takes the place of the one being planned.
     if next != nil { planning.close() }
     pair = next
     phase = next == nil ? .browse : .choices

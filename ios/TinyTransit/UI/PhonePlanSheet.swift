@@ -50,6 +50,8 @@ struct PhonePlanSheet: View {
   private var height: Double { layout.trip(content: content + pinned) }
   private var page: PhonePlanning.Page { planning.page ?? .plan }
   private var ask: PhonePlanning.Ask { planning.ask }
+  /// A commute's time to leave after, while that is still to come.
+  private var later: Double? { ask.later(than: now) }
 
   var body: some View {
     PhoneSheet(form: form, onTop: !covered, top: safe.top, height: height, range: nil, dragged: { _ in }, lowers: true, scrolled: page) {
@@ -145,8 +147,9 @@ struct PhonePlanSheet: View {
 
   @ViewBuilder private var under: some View {
     switch page {
-    case .plan, .time: EmptyView()
-    case .trips: words(timed ? "From \(from)" : "Leave now · From \(from)")
+    case .plan: if let later, !timed { words("Leave after \(riderClock(later))") }
+    case .time: EmptyView()
+    case .trips: words(timed ? "From \(from)" : "\(later.map { "Leave after \(riderClock($0))" } ?? "Leave now") · From \(from)")
     case .trip:
       if let open = planning.open {
         let rides = open.trip.rides, what = rides.count > 1 ? "1 transfer" : rides.isEmpty ? "On foot" : "No transfers"
@@ -177,14 +180,14 @@ struct PhonePlanSheet: View {
     } else if page == .trip, let open = planning.open, !open.gone {
       if planning.canStart(open, now: now), let pair = planning.pair(here: here) {
         PhoneAction("Start trip", symbol: "arrow.right", id: "phone-start") { start(open.trip, pair) }
-      } else if let time = ask.time, !(open.trip.live && planning.isOld(open, now: now)) {
-        PhoneAction("Check before starting", id: "phone-check") { told = check(open.trip, time) }
+      } else if ask.time != nil || later != nil, !(open.trip.live && planning.isOld(open, now: now)) {
+        PhoneAction("Check before starting", id: "phone-check") { told = check(open.trip) }
       }
     }
   }
 
   /// Nothing follows a trip until the rider starts it.
-  private func check(_ trip: CityPlanner.Trip, _ time: TripTime) -> Told {
+  private func check(_ trip: CityPlanner.Trip) -> Told {
     let day = CityTime.day(trip.sets, now: now), when = day.hasPrefix("To") ? day.lowercased() : day
     return Told(title: trip.live ? "Planned trip" : "Scheduled trip",
                 text: "Leave \(when) at \(riderClock(trip.sets)), San Francisco time. Check again when you’re ready to go.\n\nTracking hasn’t started.", later: true)
@@ -268,7 +271,8 @@ struct PhonePlanSheet: View {
 
   /// What the trip is set to, which opens the editor.
   private var timeControl: some View {
-    let day = ask.time.map { "\(CityTime.day($0.at, now: now)) · San Francisco time" }, said = ask.time?.said ?? TripTimeDraft.Mode.now.name
+    let day = (ask.time?.at ?? later).map { "\(CityTime.day($0, now: now)) · San Francisco time" }
+    let said = ask.time?.said ?? later.map { "Leave after \(riderClock($0))" } ?? TripTimeDraft.Mode.now.name
     return Button { planning.openTime(from: "time", now: now) } label: {
       HStack(spacing: 8) {
         Image(systemName: "clock").phoneType(18, .semibold)
