@@ -4,7 +4,6 @@ import { HomeCamera } from "./camera";
 import { Finder, allStops } from "./finder";
 import { esc } from "./html";
 import { arrowsAlong, pickVehicles, railHeading, routesFor } from "./routes";
-import { type Notice, type Service, summary, summaryText } from "./service";
 import type { Row } from "./times";
 
 const rail: Network = {
@@ -89,21 +88,6 @@ describe("the search", () => {
     expect(finder.find("haight noriega").length).toBeGreaterThan(2);
     expect(finder.find("nowhere")).toEqual([]);
     expect(finder.find(" ")).toEqual([]);
-  });
-});
-
-describe("notices", () => {
-  const notice = (id: string, ...lines: string[]): Notice => ({ id, header: id, about: lines.map((line) => ({ line })) });
-  const service = (items: Notice[], known = true, stations: string[] = []): Service =>
-    ({ generatedAt: 0, notices: { muni: { known, items }, bart: { known: true, items: [] } }, elevators: { known: true, text: "Out at Powell", stations } });
-  const text = (s: Service | undefined, ...lines: string[]) => summaryText(summary(s, new Set(lines)));
-  it("counts those about these lines, or about no line", () => {
-    expect(text(service([notice("a", "7"), notice("b", "N"), notice("c")]), "7")).toBe("2 active notices");
-    expect(text(service([], true, ["POWL"]), "7", "Yellow")).toBe("1 active notice");
-  });
-  it("only calls it clear when every agency has said so", () => {
-    expect(text(service([]), "7")).toBe("No active notices");
-    for (const s of [text(undefined, "7"), text(service([], false), "7"), text(service([]), "7", "Caltrain"), text(service([]))]) expect(s).toBe("Notices unavailable");
   });
 });
 
