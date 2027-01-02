@@ -244,7 +244,9 @@ export async function look(link: string, before: Watching): Promise<Watching> {
     const { state, line, stop, stale, expiresAt, generatedAt, vehicle, way } = await res.json();
     const now = seconds(), slow = now - asked > PROMPT;
     // It can't be told how long ago the server wrote a slow one, so neither that its time is up. The next answer says.
-    const until = (slow ? now : asked) + expiresAt - generatedAt;
+    const latest = (slow ? now : asked) + expiresAt - generatedAt;
+    // What an answer in time has said before is surer.
+    const until = slow && "known" in before && before.known ? Math.min(latest, before.known.until) : latest;
     if (!Number.isFinite(until)) throw new Error("ride: no end");
     const known = { line, stop, stale, heard: asked, until };
     const seen: Watching = state === "live" && vehicle ? { state, known: { ...known, vehicle: { ...vehicle, time: vehicle.time + asked - generatedAt }, ...(way && { way }) } } : { state: state === "coming" ? state : "unavailable", known };
@@ -259,12 +261,17 @@ const EVERY = 15;
 
 /**
  * Watches until the ride ends or `stop` is called, telling `show` of each look. It rests while the page is hidden,
- * and looks at once when it is shown again or `again` is called.
+ * and looks at once when it is shown again or `again` is called. When the link's time is up, it ends by the clock, and
+ * doesn't wait for a look or listen to one that is under way.
  */
 export function watchRide(link: string, show: (watching: Watching) => void, page: Pick<Document, "hidden" | "addEventListener" | "removeEventListener"> = document): { stop: () => void; again: () => void } {
   let last: Watching = { state: "waiting" }, timer: ReturnType<typeof setTimeout> | undefined, looking = false, hurried = false, stopped = false;
+  const expire = () => {
+    if ("known" in last && last.known && seconds() >= last.known.until) tell({ state: "ended", why: "expired" });
+  };
   const next = async () => {
     clearTimeout(timer);
+    expire();
     if (stopped || page.hidden) return;
     // What was live before a long rest isn't any more, and the answer can take a while.
     // Told only if it changes something, or it would look like the answer.
@@ -296,9 +303,12 @@ export function watchRide(link: string, show: (watching: Watching) => void, page
   const stop = () => {
     stopped = true;
     clearTimeout(timer);
+    clearInterval(clock);
     page.removeEventListener("visibilitychange", next);
   };
   page.addEventListener("visibilitychange", next);
+  // Not one long timer, which stands still while the device sleeps.
+  const clock = setInterval(expire, 1000);
   void next();
   return { stop, again: () => void next() };
 }
