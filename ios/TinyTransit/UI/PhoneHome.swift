@@ -107,13 +107,13 @@ struct PhoneSheets: View {
   // MARK: - Home
 
   private var homeSheet: some View {
-    PhoneSheet(form: form, top: safe.top, height: expanded ? layout.tallest : layout.home, range: layout.home...layout.tallest,
+    PhoneSheet(form: form, onTop: flow.isHome, top: safe.top, height: expanded ? layout.tallest : layout.home, range: layout.home...layout.tallest,
                dragged: { up in expanded = up }) {
       SideBySide(spacing: 8, stackedSpacing: 2) {
         homeTitle
-        .accessibilityFocused($focus, equals: target("title", flow.isHome))
-        .accessibilityIdentifier("phone-nearby")
-        Spacer(minLength: 0)
+          .accessibilityFocused($focus, equals: target("title", flow.isHome))
+          .accessibilityIdentifier("phone-nearby")
+          .frame(maxWidth: .infinity, alignment: .leading)
         if let status = home.status { PhoneStatus(status: status) }
       }
       .padding(.top, form == .tall ? 10 : 2)
@@ -209,10 +209,11 @@ struct PhoneSheets: View {
         Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(PhoneTheme.chevron)
       }
       .foregroundStyle(PhoneTheme.stop)
-      Spacer(minLength: 0)
+      .frame(maxWidth: .infinity, alignment: .leading)
       PhoneWalk(minutes: stop.stop.walk)
     }
-    .frame(maxWidth: .infinity, minHeight: 44)
+    .padding(.vertical, typeSize.isAccessibilitySize ? 8 : 0)
+    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
     .contentShape(.rect)
   }
 
@@ -226,7 +227,7 @@ struct PhoneSheets: View {
     // Back to another stop, or closed to the home.
     let other = flow.before == .otherStop
     let back = other ? PhoneRound(symbol: "chevron.left", label: "Back to the last stop", action: back) : nil
-    return stopSheet(stop, height: $bothHeight) {
+    return stopSheet(stop, shown: !inDetail, height: $bothHeight) {
       title(stop, shown: !inDetail, leading: back) { if !other { PhoneRound(symbol: "xmark", label: "Close stop", action: self.back) } }
     } rows: {
       if stop.rows.isEmpty { empty(stop) }
@@ -251,7 +252,7 @@ struct PhoneSheets: View {
     case .home: "Back to nearby stops"
     case .otherStop: "Back to the last stop"
     }
-    return stopSheet(stop, height: $detailHeight) {
+    return stopSheet(stop, shown: true, height: $detailHeight) {
       title(stop, shown: true, leading: PhoneRound(symbol: "chevron.left", label: label, action: back)) { EmptyView() }
     } rows: {
       PhoneNext(row: row, badge: badge(row), way: stop.way(key), form: form)
@@ -263,10 +264,10 @@ struct PhoneSheets: View {
   }
 
   /// A stop's departures, with the other stops under them or beside them where there is room.
-  private func stopSheet(_ stop: PhoneStopContent, height: Binding<Double>, @ViewBuilder header: () -> some View,
+  private func stopSheet(_ stop: PhoneStopContent, shown: Bool, height: Binding<Double>, @ViewBuilder header: () -> some View,
                          @ViewBuilder rows: () -> some View) -> some View {
     let (header, rows) = (header(), rows()), columns = columns
-    return PhoneSheet(form: form, top: safe.top, height: layout.stop(content: height.wrappedValue), range: nil, dragged: { if !$0 { back() } }) {
+    return PhoneSheet(form: form, onTop: shown, top: safe.top, height: layout.stop(content: height.wrappedValue), range: nil, dragged: { if !$0 { back() } }) {
       if !columns { header }
     } content: {
       if columns {
@@ -352,8 +353,6 @@ struct PhoneSheets: View {
       trailing()
     }
     .frame(minHeight: PhoneSheetMetrics.stopHeader)
-    // Also here: hiding the sheet under another one leaves its pinned header to VoiceOver.
-    .accessibilityHidden(!shown)
   }
 
   @ViewBuilder private func empty(_ stop: PhoneStopContent) -> some View {
@@ -389,9 +388,25 @@ enum PhoneSheetMetrics {
   static let stopHeader = 80.0
 }
 
+/// What a sheet pins above or below its list. Under another sheet only its room is left, as hiding the sheet leaves these to VoiceOver.
+private struct Pinned<Content: View>: View {
+  let onTop: Bool
+  @ViewBuilder let content: () -> Content
+  @State private var height = 0.0
+
+  var body: some View {
+    if onTop {
+      content().onGeometryChange(for: Double.self) { $0.size.height } action: { height = $0 }
+    } else {
+      Color.clear.frame(height: height)
+    }
+  }
+}
+
 /// Paper on the bottom edge, or beside the map. Its header and what is under its list stay in view, but for the largest text, when all of it scrolls.
 private struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
   let form: PhoneLayout.Form
+  let onTop: Bool
   /// The window's safe area over a page.
   let top: Double
   let height: Double
@@ -425,7 +440,7 @@ private struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
             .frame(maxWidth: .infinity)
             .accessibilityHidden(true)
         }
-        if pinned { header().padding(.horizontal, edge) }
+        if pinned { Pinned(onTop: onTop, content: header).padding(.horizontal, edge) }
       }
       .contentShape(.rect)
       .gesture(drag, isEnabled: !side)
@@ -440,7 +455,7 @@ private struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
       }
       .scrollIndicators(.hidden)
       .scrollBounceBehavior(.basedOnSize)
-      if pinned { footer().padding(.horizontal, edge) }
+      if pinned { Pinned(onTop: onTop, content: footer).padding(.horizontal, edge) }
     }
     .frame(height: side ? height : shown, alignment: .top)
     .background(PhoneTheme.paper)
@@ -495,6 +510,7 @@ private struct PhoneHomeRow: View {
   let badge: CityBadge
   let form: PhoneLayout.Form
 
+  @Environment(\.dynamicTypeSize) private var typeSize
   private var large: Bool { form != .phone }
 
   var body: some View {
@@ -510,6 +526,7 @@ private struct PhoneHomeRow: View {
         if let first = row.first { PhoneTime(time: first, size: large ? 29.6 : 25.8, clock: large ? 19.7 : 18, unit: 15) }
       }
     }
+    .padding(.vertical, typeSize.isAccessibilitySize ? 8 : 0)
     .frame(maxWidth: .infinity, minHeight: form == .phone ? 50 : form == .tall ? 60 : 54)
     .contentShape(.rect)
   }

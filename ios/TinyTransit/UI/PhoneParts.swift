@@ -166,7 +166,7 @@ struct PhoneCredits: View {
       Link(destination: Credits.cornerURL) { Text(Credits.cornerText).frame(minHeight: 44).contentShape(.rect) }
       Text("·").accessibilityHidden(true)
       Link(destination: Credits.mapURL) { Text(Credits.mapText).frame(minHeight: 44).contentShape(.rect) }
-      Spacer(minLength: 4)
+        .padding(.trailing, 4).frame(maxWidth: .infinity, alignment: .leading)
       Button(action: all) { Text("Credits").fontWeight(.bold).underline().frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(.rect) }
     }
     .phoneType(12.4, .medium, as: .caption)
