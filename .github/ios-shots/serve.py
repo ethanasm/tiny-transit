@@ -23,7 +23,10 @@ def shifted(tape):
     if not by: return tape
     def one(v):
         if v["id"] != "muni:2124": return v
-        v = dict(v); v["stops"] = {k: t + by for k, t in v["stops"].items()}
+        v = dict(v)
+        # One that has left is past the stop on the map too, or it would count as a slow one that is still coming.
+        if mode == "gone": v |= {"x": 861, "y": 494, "angle": 54}
+        v["stops"] = {k: t + by for k, t in v["stops"].items()}
         return v
     return tape | {"vehicles": [one(v) for v in tape["vehicles"]]}
 

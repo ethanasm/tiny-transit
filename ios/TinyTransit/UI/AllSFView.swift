@@ -281,8 +281,8 @@ struct AllSFView: View {
       .sheet(isPresented: $showNotices) { PhoneNotices(summary: summary(flow.isHome ? homeStops.flatMap(\.rows) : stopRows)) }
       .sheet(isPresented: $searching, onDismiss: searchDone) { phoneSearch }
       .modifier(PhoneTripChanges(
-        on: phone, ready: rail != nil, trip: routedTrip, page: $tripPage, alert: $asked, journey: journey,
-        restore: { journey.restore(now: store.serverNow) }, draw: drawTrip, answer: answer, ended: { refused = false }))
+        on: phone, ready: rail != nil, trip: routedTrip, height: tripShown ? tripHeight : 0, page: $tripPage, alert: $asked, journey: journey,
+        restore: { journey.restore(now: store.serverNow) }, draw: drawTrip, fit: { if tripShown { fitMap(to: mapRoom) } }, answer: answer, ended: { refused = false }))
   }
 
   // Apart from what follows the map: the compiler gives up on one expression for all of it.
@@ -326,13 +326,7 @@ struct AllSFView: View {
       if let rail { stations = rail.stations(hidden: hiddenAgencies) }
     }
     .onChange(of: SheetContent(kind: kind, id: contentID)) { _, _ in openSnap = .half }
-    .onChange(of: MapRoom(open: openMap, cover: phone ? phoneCover : nil), initial: true) { _, room in
-      let open = room.open, moved = framed.map { state.camera != $0 } ?? false
-      if let cover = room.cover { state.camera.keepCover(cover) }
-      // A rider who moved the map keeps their view of it when the sheet changes height.
-      if phoneShown, !flow.isHome { return keepStopOpen() }
-      if focused, moved { state.camera.keepOpen(open) } else { frameSelection() }
-    }
+    .onChange(of: mapRoom, initial: true) { _, room in fitMap(to: room) }
     .task(id: NearbyRequest(place: journey.location.place, current: journey.location.current, looking: journey.look.place, revision: revision, hidden: journey.hiddenAgencies,
                             on: nearbyOn)) {
       guard nearbyOn else { return }
@@ -726,6 +720,16 @@ struct AllSFView: View {
   private func close() {
     journey.plan(nil)
     state.clearSelection()
+  }
+
+  private var mapRoom: MapRoom { MapRoom(open: openMap, cover: phone ? phoneCover : nil) }
+
+  private func fitMap(to room: MapRoom) {
+    let moved = framed.map { state.camera != $0 } ?? false
+    if let cover = room.cover { state.camera.keepCover(cover) }
+    // A rider who moved the map keeps their view of it when the sheet changes height.
+    if phoneShown, !flow.isHome { return keepStopOpen() }
+    if focused, moved { state.camera.keepOpen(room.open) } else { frameSelection() }
   }
 
   private func frameSelection() {

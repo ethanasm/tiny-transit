@@ -145,7 +145,8 @@ final class Shots: XCTestCase {
     field.tap()
     let old = (field.value as? String ?? "").count
     field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: min(old, 40)) + to)
-    let found = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", to)).firstMatch
+    // Not a row of the nearby list behind it, which can begin with the same name.
+    let found = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT label CONTAINS 'Arrives' AND NOT label CONTAINS 'min'", to)).firstMatch
     if found.waitForExistence(timeout: 10) { found.tap() } else { say("MISSING match \(to)"); shot("missing-match") }
     sleep(6)
   }

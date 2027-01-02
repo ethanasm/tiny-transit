@@ -415,11 +415,14 @@ struct PhoneTripChanges: ViewModifier {
   /// The map is there.
   let ready: Bool
   let trip: PhoneTripRoute?
+  /// The sheet's, and 0 without it.
+  let height: Double
   @Binding var page: PhoneTripPage
   @Binding var alert: PhoneTripAlert?
   let journey: CityJourney
   let restore: () -> Void
   let draw: () -> Void
+  let fit: () -> Void
   let answer: (PhoneTripAlert, Bool) -> Void
   let ended: () -> Void
 
@@ -432,6 +435,11 @@ struct PhoneTripChanges: ViewModifier {
       }
       .onChange(of: on && ready, initial: true) { _, ready in if ready { restore() } }
       .onChange(of: trip, initial: true) { _, _ in draw() }
+      // A sheet that opens is measured twice in one frame, and SwiftUI tells of only the first. This has the last.
+      .task(id: height) {
+        guard height > 0, (try? await Task.sleep(for: .milliseconds(50))) != nil else { return }
+        fit()
+      }
       .onChange(of: journey.replacing != nil) { _, asks in if asks { alert = .replace } }
       .onChange(of: journey.phase) { _, phase in
         guard phase != .active else { return }
