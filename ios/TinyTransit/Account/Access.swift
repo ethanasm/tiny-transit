@@ -168,6 +168,15 @@ final class Access: PassSource {
     try await ask(.record(record))
   }
 
+  /// Asks for something that only an account has. Where the server has ended the session, the account goes too.
+  func asAccount<Answer: Sendable>(_ ask: (String) async throws -> Answer) async throws -> Answer {
+    guard let token = vault.token else { throw HTTPError(status: 401) }
+    do { return try await ask(token) } catch let error as HTTPError where error.status == 401 {
+      await loadAccount()
+      throw error
+    }
+  }
+
   /// When the app comes to the front. Behind the paywall, they may have paid on the website, or the
   /// server may have stopped asking.
   func recheck() async {

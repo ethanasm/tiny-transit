@@ -41,6 +41,7 @@ struct AccountView: View {
         if billing {
           subscription
           if access.signedIn { account } else { signIn }
+          if access.account?.board == true { displays }
           restore
         }
         about
@@ -190,6 +191,16 @@ struct AccountView: View {
       }
       Button("Sign out") { run { try await access.signOut() } }
       Button("Delete account", role: .destructive) { deleting = true }
+    }
+  }
+
+  private var displays: some View {
+    Section {
+      NavigationLink("Pair a display") { PairDisplayView(access: access) }
+    } header: {
+      Text("Metro Board")
+    } footer: {
+      Text("Show nearby departures on a TV, a tablet or a computer.")
     }
   }
 

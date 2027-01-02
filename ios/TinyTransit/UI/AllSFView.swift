@@ -1124,7 +1124,12 @@ struct AllSFView: View {
       choosing: $choosingWidget, ready: rail != nil, taps: state.widgetTaps, selected: state.selected, boarded: boardedWidget,
       // Where the stops of its widgets are now.
       settle: { if let rail, !widgets.stops.isEmpty { widgets.settle(rail.aligningStops().stops + corners) } },
-      makeWay: { (searching, showNotices, planning) = (false, false, false) },
+      makeWay: {
+        (searching, showNotices, planning) = (false, false, false)
+        // A trip that is over is out of the way too, and the account's pages.
+        tripPage = .ride
+        desk.close(forMap: true)
+      },
       // Another stop is open, or none.
       moved: { stop in
         if state.requested == nil, let widget = state.requestedWidget, stop.map(widget.isAt) != true { state.requestedWidget = nil }
