@@ -271,7 +271,7 @@ struct AllSFView: View {
       }
       .sheet(isPresented: $showNotices) { PhoneNotices(summary: summary(flow.isHome ? homeStops.flatMap(\.rows) : stopRows)) }
       .sheet(isPresented: $searching, onDismiss: searchDone) { phoneSearch }
-      .sheet(item: $commutesPage, onDismiss: commutesDone) { phoneCommutes($0) }
+      .sheet(item: Binding(get: { commutesOver ? nil : commutesPage }, set: { commutesPage = $0 }), onDismiss: commutesDone) { phoneCommutes($0) }
   }
 
   // Apart from what follows the map: the compiler gives up on one expression for all of it.
@@ -287,10 +287,11 @@ struct AllSFView: View {
       // Often enough for the age of a vehicle's last report.
       TimelineView(.periodic(from: .now, by: 5)) { _ in
         ZStack(alignment: .topLeading) {
-          if phone { phoneSheets.modifier(Shown(shown: phoneShown)) }
-          if !phoneShown { sheet }
+          if phone { phoneSheets.modifier(Shown(shown: phoneShown && !commutesOver)) }
+          if !phoneShown { sheet.modifier(Shown(shown: !commutesOver)) }
         }
       }
+      if commutesOver, let commutesPage { phoneCommutes(commutesPage).id(commutesPage.id).modifier(commutesLeave) }
     }
     .frame(width: screen.width, height: screen.height)
     .onChange(of: mapSize, initial: true) { _, size in
@@ -824,7 +825,7 @@ struct AllSFView: View {
 
   private var phoneSheets: some View {
     PhoneSheets(
-      flow: flow, layout: phoneLayout, safe: safe, home: phoneHomeContent, stop: phoneStopContent,
+      flow: flow, covered: commutesOver, layout: phoneLayout, safe: safe, home: phoneHomeContent, stop: phoneStopContent,
       others: phoneLayout.form == .phone ? [] : Array(homeStops.filter { platform($0) != flow.stop }.prefix(4)), badge: phoneBadge,
       expanded: $phoneExpanded, settled: { phoneHeight = $0 }, locate: { journey.location.request(center: false) }, openCommute: openCommute,
       openStop: { openPhone($0, from: $1) }, openHomeRow: { openPhone($0, row: $1, from: PhoneOrigin.row($0, $1)) },
@@ -1017,13 +1018,23 @@ struct AllSFView: View {
   }
 
   private func phoneCommutes(_ page: PhoneCommutesPage) -> some View {
-    PhoneCommutesView(commutes: journey.commutes, first: page.first, use: { commute in
-      afterCommutes = { use(commute) }
-      commutesPage = nil
-    }, plan: {
-      afterCommutes = { search() }
-      commutesPage = nil
-    })
+    PhoneCommutesView(commutes: journey.commutes, first: page.first, layout: phoneLayout, safe: safe, use: { commute in closeCommutes { use(commute) } },
+                      plan: { closeCommutes { search() } }, credits: credits, close: { closeCommutes() })
+  }
+
+  /// On an iPad they are in the place of the home's sheet, and not in one of their own.
+  private var commutesOver: Bool { commutesPage != nil && phoneLayout.form != .phone }
+
+  private func closeCommutes(then next: (() -> Void)? = nil) {
+    let over = commutesOver
+    afterCommutes = next
+    commutesPage = nil
+    if over { commutesDone() }
+  }
+
+  /// A stop or a vehicle that the rider pressed on the map, or found, takes their place.
+  private var commutesLeave: CommutesLeave {
+    CommutesLeave(screen: flow.screen, stop: flow.stop, vehicle: state.vehicleID) { closeCommutes() }
   }
 
   private func commutesDone() {
@@ -1151,6 +1162,20 @@ private struct Shown: ViewModifier {
 
   func body(content: Content) -> some View {
     content.opacity(shown ? 1 : 0).allowsHitTesting(shown).accessibilityHidden(!shown)
+  }
+}
+
+private struct CommutesLeave: ViewModifier {
+  let screen: PhoneFlow.Screen
+  let stop: CityRail.Stop?
+  let vehicle: String?
+  let leave: () -> Void
+
+  func body(content: Content) -> some View {
+    content
+      .onChange(of: screen) { _, _ in leave() }
+      .onChange(of: stop) { _, _ in leave() }
+      .onChange(of: vehicle) { _, _ in leave() }
   }
 }
 

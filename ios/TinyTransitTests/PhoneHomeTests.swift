@@ -232,6 +232,7 @@ struct PhoneHomeTests {
     #expect(tall.controls == CGRect(x: 760, y: 24, width: 50, height: 100))
     #expect(abs(tall.map.area.minY - 37) < 1)
     let side = PhoneLayout(screen: CGSize(width: 1194, height: 834), safeTop: 24)
+    #expect(tall.commutes.rounded() == 552 && side.commutes == 834)
     #expect(side.form == .side && side.page == 338 && side.home == 834)
     #expect(side.controls.minX == 782 && side.zoom?.maxY == 810)
     #expect(abs(side.map.area.minY - 127) < 1)

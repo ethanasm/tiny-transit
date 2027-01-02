@@ -49,51 +49,83 @@ struct PhoneCommutesPage: Identifiable {
   var first: Commute?
 }
 
-/// Every saved commute, and the form that saves or changes one.
+/// Every saved commute, and the form that saves or changes one. A sheet of its own on the phone, and in place of the home's on an iPad.
 struct PhoneCommutesView: View {
   let commutes: PhoneCommutes
   /// A new one to save, to begin with.
   let first: Commute?
   let use: (Commute) -> Void
   let plan: () -> Void
+  let layout: PhoneLayout
+  let safe: EdgeInsets
+  let credits: () -> Void
+  let close: () -> Void
 
   @State private var editing: Commute?
-  @Environment(\.dismiss) private var dismiss
 
-  init(commutes: PhoneCommutes, first: Commute? = nil, use: @escaping (Commute) -> Void, plan: @escaping () -> Void) {
-    (self.commutes, self.first, self.use, self.plan) = (commutes, first, use, plan)
+  init(commutes: PhoneCommutes, first: Commute? = nil, layout: PhoneLayout, safe: EdgeInsets, use: @escaping (Commute) -> Void,
+       plan: @escaping () -> Void, credits: @escaping () -> Void, close: @escaping () -> Void) {
+    (self.commutes, self.first, self.layout, self.safe) = (commutes, first, layout, safe)
+    (self.use, self.plan, self.credits, self.close) = (use, plan, credits, close)
     _editing = State(initialValue: first)
   }
 
   var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 0) {
-        if let editing {
-          PhoneCommuteForm(commutes: commutes, commute: editing, isNew: !commutes.list.contains { $0.id == editing.id }, leave: leave) { self.editing = nil }
-            .id(editing.id)
-        } else {
-          every
-        }
+    if layout.form == .phone { own } else { page }
+  }
+
+  private var own: some View {
+    ScrollView { words.padding(.horizontal, 20).padding(.vertical, 18) }
+      .scrollBounceBehavior(.basedOnSize)
+      .background(PhoneTheme.paper)
+      .foregroundStyle(PhoneTheme.ink)
+      .presentationDragIndicator(.visible)
+      .presentationCornerRadius(30)
+  }
+
+  private var page: some View {
+    let side = layout.form == .side
+    return PhoneSheet(form: layout.form, onTop: true, top: safe.top, height: layout.commutes, range: nil, dragged: { if !$0 { close() } }) {
+      EmptyView()
+    } content: {
+      words.padding(.top, side ? 4 : 10).padding(.bottom, 14)
+    } footer: {
+      VStack(spacing: 0) {
+        PhoneTheme.rule.frame(height: 1)
+        PhoneCredits(all: credits)
       }
-      .frame(maxWidth: 620, alignment: .leading)
-      .frame(maxWidth: .infinity)
-      .padding(.horizontal, 20)
-      .padding(.vertical, 18)
+      .padding(.bottom, max(8, safe.bottom - 10))
     }
-    .scrollBounceBehavior(.basedOnSize)
-    .background(PhoneTheme.paper)
+    // The list and the form each start at their top.
+    .id(editing?.id)
+    .frame(width: side ? layout.page : layout.screen.width, height: layout.screen.height, alignment: .bottom)
     .foregroundStyle(PhoneTheme.ink)
-    .presentationDragIndicator(.visible)
-    .presentationCornerRadius(30)
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("phone-commutes")
+    .accessibilityAction(.escape) { if editing == nil { close() } else { leave() } }
+  }
+
+  /// No wider than it reads well.
+  private var words: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      if let editing {
+        PhoneCommuteForm(commutes: commutes, commute: editing, isNew: !commutes.list.contains { $0.id == editing.id }, leave: leave) { self.editing = nil }
+          .id(editing.id)
+      } else {
+        every
+      }
+    }
+    .frame(maxWidth: 620, alignment: .leading)
+    .frame(maxWidth: .infinity)
   }
 
   /// From a trip's own "Save commute" there is no list to go back to.
   private func leave() {
-    if editing?.id == first?.id { dismiss() } else { editing = nil }
+    if editing?.id == first?.id { close() } else { editing = nil }
   }
 
   @ViewBuilder private var every: some View {
-    PhonePageTitle(title: "Saved commutes", under: "On this device", label: "Close", symbol: "xmark") { dismiss() }
+    PhonePageTitle(title: "Saved commutes", under: "On this device", label: "Close", symbol: "xmark", leave: close)
     if commutes.list.isEmpty { Text("Save a trip to see it on Home.").phoneType(16.5).foregroundStyle(PhoneTheme.sub).padding(.vertical, 12) }
     ForEach(commutes.list) { commute in
       PhoneMoreRow(symbol: "bookmark", title: commute.name, under: "\(commute.from.name) → \(commute.to.name)",
@@ -213,7 +245,7 @@ private struct PhoneCommuteForm: View {
     case .same: "It starts and ends at the same place."
     case .full: "You have \(Commute.most) saved commutes. Delete one to save another."
     case .changed: "This commute has changed since you opened it. Go back and open it again."
-    case .storage: "This iPhone didn’t keep it. Try again."
+    case .storage: "This device didn’t keep it. Try again."
     }
   }
 }

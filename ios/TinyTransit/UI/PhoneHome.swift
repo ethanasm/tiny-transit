@@ -33,6 +33,8 @@ struct PhoneStopContent {
 /// Home, a stop both ways and one way from it. Those the rider came through stay as they were under the top one.
 struct PhoneSheets: View {
   let flow: PhoneFlow
+  /// Another screen's sheet is over all of these.
+  var covered = false
   let layout: PhoneLayout
   let safe: EdgeInsets
   let home: PhoneHomeContent
@@ -69,8 +71,8 @@ struct PhoneSheets: View {
     return false
   }
   @ScaledMetric(relativeTo: .body) private var commuteHeight = 78.0
-  /// A saved commute doesn't take its room from the stops.
-  private var homeLeast: Double { home.commute == nil ? layout.home : min(layout.tallest, layout.home + commuteHeight) }
+  /// A saved commute doesn't take its room from the stops, of which an iPad shows more.
+  private var homeLeast: Double { home.commute == nil || form != .phone ? layout.home : min(layout.tallest, layout.home + commuteHeight) }
   private var homeHeight: Double { expanded ? layout.tallest : homeLeast }
   private var height: Double {
     switch flow.screen {
@@ -114,7 +116,7 @@ struct PhoneSheets: View {
   // MARK: - Home
 
   private var homeSheet: some View {
-    PhoneSheet(form: form, onTop: flow.isHome, top: safe.top, height: homeHeight, range: homeLeast...layout.tallest,
+    PhoneSheet(form: form, onTop: flow.isHome && !covered, top: safe.top, height: homeHeight, range: homeLeast...layout.tallest,
                dragged: { up in expanded = up }) {
       if let line = home.commute { PhoneCommuteRow(line: line, open: { openCommute(line) }, start: nil) }
       SideBySide(spacing: 8, stackedSpacing: 2) {
