@@ -244,6 +244,8 @@ final class CityJourney {
   /// What is coming at each of them on lines that only its timetable had.
   private(set) var nearbyMore: [[CityPlanner.Arrival]] = []
   private(set) var boardPlanned: [CityPlanner.Arrival] = []
+  /// When to set off for the lines of `nearby`. None for a place that the rider only looks at.
+  private(set) var nearbyLeaves: [PhoneRow.Leave] = []
 
   func useTimetable() async {
     try? await planner.setTimetable()
@@ -357,8 +359,10 @@ final class CityJourney {
       let board = ways.isEmpty ? nil : try? await planner.board(here, vehicles: vehicles, now: now, hidden: hidden)
       more.append(board?.arrivals.filter { ways.contains(wayID($0)) && !endsHere($0.destination, stop: stop.name) } ?? [])
     }
+    let leaves = !departures || looking != nil ? [] : (try? await planner.nearby(here, vehicles: vehicles, now: now, hidden: hidden)) ?? []
     guard !Task.isCancelled, hidden == hiddenAgencies, looking == look.place else { return }
     nearby = next ?? []
+    nearbyLeaves = leaves.flatMap { stop in stop.lines.compactMap { PhoneRow.Leave($0, at: stop) } }
     nearbyDepartures = departures
     nearbyFrom = from
     nearbyPlanned = planned
@@ -371,6 +375,7 @@ final class CityJourney {
     nearby = nil
     nearbyPlanned = []
     nearbyMore = []
+    nearbyLeaves = []
     look = CityLook()
   }
 
@@ -474,9 +479,10 @@ final class CityJourney {
       phase = .preview
       return
     }
-    progress.back(in: selected)
-    // Not off the last ride after all, and what was asked about the step is out of date.
-    (off, changes) = (false, [:])
+    // Not off the last ride after all: they are still on it.
+    if off { off = false } else { progress.back(in: selected) }
+    // What was asked about the step is out of date.
+    changes = [:]
     keep()
   }
 
@@ -814,6 +820,8 @@ final class CityLocation: NSObject, @preconcurrency CLLocationManagerDelegate {
     guard active else { return }
     switch manager.authorizationStatus {
     case .authorizedAlways, .authorizedWhenInUse:
+      // What was said while location was off is over.
+      if fix == nil, !unfound { message = nil }
       manager.startUpdatingLocation()
     case .notDetermined: forgetFailure()
     default:

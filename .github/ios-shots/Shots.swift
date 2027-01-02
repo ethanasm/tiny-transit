@@ -7,9 +7,9 @@ final class Shots: XCTestCase {
 
   override func setUp() { continueAfterFailure = true }
 
-  func start(_ args: [String] = ["-home", "phone"], night: Bool = false, size: String = "", wait: UInt32 = 9) {
+  func start(_ args: [String] = ["-home", "phone"], night: Bool = false, size: String = "", timed: Bool = true, wait: UInt32 = 9) {
     app.launchArguments = (size.isEmpty ? [] : ["-UIPreferredContentSizeCategoryName", size])
-      + ["-baseURL", "http://localhost:8787", "-mapLighting", night ? "night" : "day", "-fixture", "", "-allSF", "1", "-zoomButtons", "0"] + args
+      + ["-baseURL", "http://localhost:8787", "-mapLighting", night ? "night" : "day", "-fixture", "", "-allSF", "1", "-zoomButtons", "0", "-tripTimes", timed ? "1" : "0"] + args
     app.launch()
     sleep(wait)
     if args.contains("phone"), !args.contains("-phoneTrip"), !one("phone-nearby").waitForExistence(timeout: 15) { say("MISSING phone home"); shot("no-home") }
@@ -177,7 +177,7 @@ final class Shots: XCTestCase {
   }
   /// To a place and back, leaving now, with the trip on the map, and started.
   func testC1Plan() {
-    start(); planning(nil); shot("plan-empty"); audit("plan-empty")
+    start(timed: false); planning(nil); shot("plan-empty"); audit("plan-empty")
     tap("phone-find"); shot("plan-hint")
     planned("Ferry Building")
     shot("plan"); tap("phone-find"); found("trips"); audit("trips")

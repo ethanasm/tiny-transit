@@ -143,6 +143,20 @@ struct TripOffTests {
     #expect(journey.press(.exit, now: now + 700) && journey.offWords == nil && journey.warning == nil && journey.off(0) == nil)
   }
 
+  /// "Getting off" pressed too early on the last ride.
+  @Test @MainActor func undoPutsTheRiderBackOnTheLastRide() throws {
+    let defaults = try #require(UserDefaults(suiteName: "undo \(UUID().uuidString)")), journey = CityJourney(defaults: defaults)
+    journey.asks = true
+    KeptTrip(id: "a", from: .init(name: "Pierce", detail: "", x: 40, y: 5), to: .init(name: "Ocean Beach", detail: "", x: 1, y: 5),
+             trip: Trip(legs: [bus()], minutes: 10, walking: 0, live: true), step: 0, aboard: false, sure: false, off: false).save(defaults)
+    journey.restore(now: now)
+    #expect(journey.press(.board, now: now + 600) && journey.press(.exit, now: now + 700) && journey.off)
+    journey.stepBack()
+    #expect(!journey.off && journey.progress.aboard)
+    journey.stepBack()
+    #expect(!journey.progress.aboard && journey.phase == .active)
+  }
+
   @Test func aboardOneThatSkipsTheirExit() {
     let trip = Trip(legs: [bus(at: -120)], minutes: 10, walking: 0, live: true), on = TripProgress(step: 0, aboard: true, sure: false)
     let off = marked(trip, on, .skips(["Ocean Beach"]))

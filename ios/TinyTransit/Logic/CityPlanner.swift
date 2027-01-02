@@ -170,11 +170,11 @@ actor CityPlanner {
     let ahead: [String]
 
     /// The card's line. `opened` is the vehicle whose card was opened first. `next` is where its vehicle still stops, and
-    /// `beside` the same for those closest to it.
+    /// `beside` the same for the others.
     func line(of vehicle: CitySnapshot.Vehicle, in vehicles: [CitySnapshot.Vehicle], opened: String?, next: [NextStop] = [],
               beside: [String: [NextStop]] = [:], now: Double) -> LineAlong {
       let names = stops.map(\.name), bart = BadgeShape.bartLabels[vehicle.line] != nil
-      let times = (direction < 0 ? [:] : LineAlong.places(next, in: names)).mapValues { stop -> LineAlong.Time in
+      let times = (direction < 0 ? [:] : LineAlong.places(next, in: stops)).mapValues { stop -> LineAlong.Time in
         let about = (stop.predicted && !bart) || stop.scheduled == true ? "" : "~"
         return LineAlong.Time(minutes: stop.minutes == 0 ? "now" : "\(about)\(stop.minutes) min", clock: about + clockTime(stop.at))
       }
@@ -189,7 +189,9 @@ actor CityPlanner {
             let side = front ? "ahead" : "behind"
             return gap.minutes == 0 ? "Just \(side)" : "\(gap.about ? "~" : "")\(abs(gap.minutes)) min \(side)"
           }
-          let after = i.flatMap { i in here.map { front ? max(i, $0) : min(i, $0 - 1) } }
+          // By its own times where it has them, as the gap is: it can have passed the stop that its last report is next to.
+          let due = beside[id].flatMap { LineAlong.places($0, in: stops).keys.min() }.map { $0 - 1 } ?? i
+          let after = due.flatMap { i in here.map { front ? max(i, $0 - 1) : min(i, $0 - 1) } }
           return .init(id: id, title: fix.destination ?? fix.heading, stop: i.map { stops[$0].name }, gap: gap, after: after)
         }
       }
@@ -257,6 +259,41 @@ actor CityPlanner {
     route.stops?.map { stop -> [String: Any] in
       ["name": stop.name, "x": stop.x, "y": stop.y, "direction": stop.direction, "variant": stop.variant ?? false]
     }
+  }
+
+  /// A line that calls at a stop whatever is running now. `direction` is as an arrival has it. See shared/src/stop-lines.ts.
+  struct Calling: Decodable, Sendable, Equatable {
+    let line, mode, destination: String
+    let direction: Int
+  }
+
+  /// Each line each way from a stop, with the streetcar over a station.
+  func calling(at stop: CityRail.Stop, rail: CityRail) throws -> [Calling] {
+    func ask(_ stop: CityRail.Stop) throws -> [Calling] { try call("calling", [["name": stop.name, "x": stop.x, "y": stop.y]]) }
+    var found = try ask(stop)
+    guard found.contains(where: { $0.mode == "metro" || $0.mode == "bart" }), !found.contains(where: { $0.line == "F" }) else { return found }
+    // Map units, about 120 m.
+    for over in rail.stops where over.lines.contains("F") && hypot(over.x - stop.x, over.y - stop.y) <= 10 {
+      for more in try ask(over) where more.line == "F" && !found.contains(where: { $0.line == "F" && $0.direction == more.direction }) { found.append(more) }
+    }
+    return found
+  }
+
+  /// The vehicles that have yet to reach the stop on each of its rows, by the row's way, the nearest first.
+  func coming(to stop: CityRail.Stop, rows: [PhoneRow], vehicles: [CitySnapshot.Vehicle], bus: CityBus, now: Double) throws -> [String: [String]] {
+    var out: [String: [String]] = [:]
+    for row in rows {
+      var found: [(id: String, at: Double)] = []
+      for vehicle in vehicles where FreeMap.goes(vehicle, as: row) && FreeMap.isRecent(vehicle, now: now) {
+        // Another stop is open by now.
+        try Task.checkCancellation()
+        // One that isn't on a known run is left out.
+        let next = (try? nextStops(of: vehicle, bus: bus, now: now)) ?? []
+        if let call = next.first(where: { $0.name == stop.name && hypot($0.x - stop.x, $0.y - stop.y) < 30 }) { found.append((vehicle.key, call.at)) }
+      }
+      out[row.key.way] = found.sorted { $0.at < $1.at }.map(\.id)
+    }
+    return out
   }
 
   /// The web and iPhone maps use the same directed route projections. Send

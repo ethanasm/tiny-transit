@@ -18,20 +18,24 @@ struct MapMenu: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 18) {
         SheetHeader(title: "Map", closeLabel: "Close map menu", closeID: "map-menu-close", close: { dismiss() }) {}
-        maps
+        // Market Street's map is all about times.
+        if !model.guest { maps }
         light
         services
         VStack(spacing: 0) {
           Toggle("Zoom buttons", isOn: $zoomButtons).modifier(SwitchRow())
           Hairline()
           // A phone on its side, Market Street and recorded data have one home only.
-          if allSF, model.fixture == nil, height != .compact {
+          if allSF, !model.guest, model.fixture == nil, height != .compact {
             Toggle("New home screen", isOn: Binding(get: { !oldHome }, set: { oldHome = !$0 })).modifier(SwitchRow())
               .accessibilityIdentifier("new-home")
             Hairline()
           }
-          link("Widget & Live Activities", widget).accessibilityIdentifier("map-menu-widget")
-          Hairline()
+          // Both are all about times.
+          if !model.guest {
+            link("Widget & Live Activities", widget).accessibilityIdentifier("map-menu-widget")
+            Hairline()
+          }
           link("Map and data credits", credits)
         }
       }

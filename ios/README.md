@@ -94,8 +94,10 @@ and report age. BART train length is illustrative. Vehicles move between reports
 along available route shapes unless Reduce Motion is enabled. The fit button shows the whole network. Switching back
 restores the trip, camera and planner.
 
-The phone's home has a search for stops and lines. Its **Plan a trip** opens the trip's own search, which is **Where to?**
-on Market Street, on a phone on its side and with "New home screen" off in the map menu: San Francisco stations, landmarks,
+The phone's home has a search for stops and lines. Its **Plan a trip** asks where from and
+to, lists the ways to go and shows one of them step by step before it starts. The time to leave by or to arrive at, and the
+choice of routes, are switched off until they are checked; `-tripTimes 1` shows them. Each end opens the trip's own search,
+which is **Where to?** on Market Street, on a phone on its side and with "New home screen" off in the map menu: San Francisco stations, landmarks,
 street addresses and intersections, with one list of recent places. On **Market Street** its own
 places come first, in order along it, with the ride from your start, and a trip between two of them
 is planned there. Any other trip opens on **All SF**. **Departures** beside a station opens its
@@ -149,6 +151,13 @@ the app, so it keeps working offline.
   Its domain has to name the app in `web/public/.well-known/apple-app-site-association`.
 - `-paywall welcome` shows the first screen with sample prices in the simulator, and `map` its demo. `failed` and
   `failed-web` show it after a failed payment; `plans`, `account`, `paid` and `thanks` open the screens after it.
+
+### Free map
+
+Without a subscription the app asks the server once, as it opens, for `/api/public/sf-vehicles`. While the Worker's
+`PUBLIC_MAP` is off the answer is 402 and the paywall shows. Once it is on, the same app shows the new home's free map
+(`UI/PhoneFree.swift`), and keeps that answer for the next launch. **Switching `PUBLIC_MAP` on therefore opens the map in every installed
+app that has this code.** Switched off again, each of those shows the map for a moment at its next launch.
 
 ### Departures widget
 
@@ -258,6 +267,7 @@ Release. Pass launch arguments in the scheme or with `simctl launch`.
 |:--|:--|
 | `-allSF 1` or `-allSF 0` | Start on All SF or Market Street explicitly |
 | `-home phone`, `-home old` | All SF's first screen: the new one, with a stop and one way from it, or the one before it. Without either, the new one shows unless "New home screen" is off in the map menu. Recorded data always has the old one |
+| `-home free` | The new home as someone without a subscription has it: lines, stops and vehicles, and no times. Needs a server with its free map switched on, or the home with times shows for a subscriber and the paywall for anyone else |
 | `-tripUpdatesShown 1` | On the new home, ask about trip updates as a trip starts. Sends nothing, as updates themselves stay off |
 | `-phoneTrip "<hex>"` | On the new home, take up this kept trip (`KeptTrip` as JSON, in hex between angle brackets), as after closing the app on the way |
 | `-fixture recorded` | Replay the recorded corridor snapshot on Market Street (like the page's `?fixture=1`) |

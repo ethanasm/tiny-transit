@@ -39,6 +39,25 @@ struct PhoneHomeTests {
     #expect(row.times.first?.id == "7-7")
   }
 
+  @Test func theHomeSaysWhenToLeave() throws {
+    func row(_ a: CityPlanner.Arrival...) throws -> PhoneRow { try #require(phoneRows(a, planned: [], fresh: try fresh(), limit: 2).first) }
+    func leave(_ minutes: Int, _ a: CityPlanner.Arrival, x: Double = 0) -> PhoneRow.Leave? {
+      .init(.init(leave: minutes, times: [a]), at: .init(name: "A", x: x, y: 0, walk: 5, lines: []))
+    }
+    let first = arrival("7", 7), next = arrival("7", 34), third = arrival("7", 50)
+    #expect(try row(first, next).note(leave(2, first)) == "Leave in 2 min · then 34 min")
+    #expect(try row(first).note(leave(0, first)) == "Leave now")
+    #expect(try row(first, next).note(leave(29, next)) == "Then 34 min · leave in 29 min")
+    #expect(try row(first, next, third).note(leave(45, third)) == "Then 34 min, 50 min · leave in 45 min")
+    #expect(try row(first, next).spokenTimes(leave(2, first)) == "7 minutes, then 34 minutes, leave in 2 minutes for the one in 7 minutes")
+    // Nothing for a walk that is too late for all of them, or a trip that is hours off.
+    #expect(try row(first, next).note(nil) == "Then 34 min")
+    #expect(leave(90, next) == nil)
+    let stops = phoneStops([.init(name: "A", x: 0, y: 0, walk: 5, lines: [.init(leave: 7, times: [first, next])])], planned: [], leaves: [try #require(leave(9, first, x: 50)), try #require(leave(2, first))], fresh: try fresh())
+    let stop = try #require(stops.first), shown = try #require(stop.rows.first)
+    #expect(stop.leave(shown)?.minutes == 2)
+  }
+
   @Test func aScheduledTimeIsAClockNeverMinutes() throws {
     let rows = phoneRows([arrival("7", 19)], planned: [arrival("7", 34, scheduled: true)], fresh: try fresh())
     #expect(rows.first?.note == "\(clockTime(now + 34 * 60)) scheduled")
@@ -249,6 +268,12 @@ struct PhoneHomeTests {
     camera.resize(screen)
     camera.open(layout.map, at: nil, in: layout.uncovered(over: layout.home))
     #expect(!camera.isWhole)
+  }
+
+  @Test func theWholeCityHasAButtonWhereThereIsRoom() {
+    let room = { (width: Double, height: Double, top: Double) in PhoneLayout(screen: CGSize(width: width, height: height), safeTop: top).hasRoomForWhole }
+    #expect(room(390, 844, 47) && room(393, 852, 59) && room(440, 956, 62))
+    #expect(!room(375, 667, 20))
   }
 
   @Test func theWholeCityCoversTheScreenWithoutEdges() {

@@ -86,7 +86,7 @@ struct LineDetails: View {
   }
 
   private func route(_ badge: CityBadge, _ here: Int) -> some View {
-    let first = showsPassed ? 0 : max(0, here - 1), others = line.ahead + line.behind
+    let first = showsPassed ? 0 : max(0, here - 1)
     return LazyVStack(spacing: 0) {
       if here > 1 {
         Button { showsPassed.toggle() } label: {
@@ -98,9 +98,15 @@ struct LineDetails: View {
         .accessibilityIdentifier("line-passed")
       }
       ForEach(first..<line.stops.count, id: \.self) { i in
-        if i == here { thisOne(badge) }
+        // Those waiting at the line's start.
+        if i == 0 { ForEach(line.behind.filter { $0.after == -1 }.reversed()) { passing($0, badge) } }
+        if i == here {
+          thisOne(badge)
+          // In front of this one, with the same stop next.
+          ForEach(line.ahead.filter { $0.after == here - 1 }) { passing($0, badge) }
+        }
         call(i, badge, passed: i < here)
-        ForEach(others.filter { $0.after == i }) { passing($0, badge) }
+        ForEach(line.behind.filter { $0.after == i }.reversed() + line.ahead.filter { $0.after == i && i >= here }) { passing($0, badge) }
       }
     }
   }

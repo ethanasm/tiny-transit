@@ -71,13 +71,19 @@ enum AppConfig {
   /// Set by the map menu for a rider who wants the home from before.
   static let oldHomeKey = "oldHome"
   /// All SF's first screen, with a stop and one way from it. `-home old` or `-home phone` picks one whatever the map menu says.
+  /// `-home free` shows the new one as someone without a subscription has it, to a subscriber too.
   static func phoneHome(old: Bool, launch: String? = fixtureValue("home")) -> Bool {
     switch launch {
     case "old": false
-    case "phone": true
+    case "phone", "free": true
     default: !old
     }
   }
+  static var freeMap: Bool { fixtureValue("home") == "free" }
+
+  /// Leave by, Arrive at and the choice of routes wait for the release checks of the trip planner, as on the website.
+  /// `-tripTimes 1` shows them.
+  static var tripTimes: Bool { fixtureValue("tripTimes") == "1" }
 
   /// `-paywall map` shows the screen for someone without a subscription, with sample prices. `plans`,
   /// `account`, `paid` and `thanks` open what comes after it. `failed` and `failed-web` have a payment to fix.

@@ -1,5 +1,6 @@
 // The card's line on either map: its stops, and the vehicles either side of the card's own.
 // Same design as CardLine in web/src/ui/vehicle-card.ts.
+import Foundation
 
 struct LineAlong: Sendable, Equatable {
   struct Near: Sendable, Equatable, Identifiable {
@@ -9,7 +10,7 @@ struct LineAlong: Sendable, Equatable {
     let stop: String?
     /// "8 min behind", from when each of the two comes to a stop that both still have ahead.
     var gap: String? = nil
-    /// The place in `stops` of the one that it is listed after.
+    /// The place in `stops` of the one that it is listed after. -1 is before them all.
     var after: Int? = nil
     /// "To Ocean Beach", or the way that it heads when it says no more.
     var toward: String { title.lowercased().hasSuffix("bound") || title.hasPrefix("Heading") ? title : "To " + title }
@@ -46,7 +47,9 @@ struct LineAlong: Sendable, Equatable {
   /// How far apart two vehicles are at the first stop that both still come to. Nil without one.
   /// From the minutes that are on screen, so that the two never disagree.
   static func gap(_ next: [CityPlanner.NextStop], _ other: [CityPlanner.NextStop], estimated: Bool) -> (minutes: Int, about: Bool)? {
-    for stop in next {
+    // A stop that either still passes twice doesn't say which time is meant.
+    let twice = { (stops: [CityPlanner.NextStop], id: String) in stops.count { $0.id == id } > 1 }
+    for stop in next where !twice(next, stop.id) && !twice(other, stop.id) {
       guard let theirs = other.first(where: { $0.id == stop.id }) else { continue }
       let sure = { (s: CityPlanner.NextStop) in s.predicted || s.scheduled == true }
       return (theirs.minutes - stop.minutes, estimated || !sure(stop) || !sure(theirs))
@@ -54,11 +57,13 @@ struct LineAlong: Sendable, Equatable {
     return nil
   }
 
-  /// Where each of `next` is in `stops`, from the far end, as a line can call at two stops of one name.
-  static func places(_ next: [CityPlanner.NextStop], in stops: [String]) -> [Int: CityPlanner.NextStop] {
+  /// Where each of `next` is in `stops`, from the far end, as a line can call at two stops of one name,
+  /// or twice at the same one.
+  static func places(_ next: [CityPlanner.NextStop], in stops: [CityPlanner.Followers.Stop]) -> [Int: CityPlanner.NextStop] {
     var found: [Int: CityPlanner.NextStop] = [:], end = stops.count
     for stop in next.reversed() {
-      guard let i = stops[..<end].lastIndex(of: stop.name) else { continue }
+      let left = stops[..<end]
+      guard let i = left.lastIndex(where: { $0.name == stop.name && hypot($0.x - stop.x, $0.y - stop.y) < 1 }) ?? left.lastIndex(where: { $0.name == stop.name }) else { continue }
       found[i] = stop
       end = i
     }

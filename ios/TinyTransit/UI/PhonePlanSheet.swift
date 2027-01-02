@@ -3,6 +3,8 @@ import SwiftUI
 /// Planning a trip on the phone's new home: where from and to, when, the ways to go, and one of them step by step.
 struct PhonePlanSheet: View {
   let planning: PhonePlanning
+  /// The rider can pick a time to leave by or to be there by, and which routes.
+  let timed: Bool
   let lines: CityLines
   let fresh: PhoneFresh
   let now: Double
@@ -144,7 +146,7 @@ struct PhonePlanSheet: View {
   @ViewBuilder private var under: some View {
     switch page {
     case .plan, .time: EmptyView()
-    case .trips: words("From \(from)")
+    case .trips: words(timed ? "From \(from)" : "Leave now · From \(from)")
     case .trip:
       if let open = planning.open {
         let rides = open.trip.rides, what = rides.count > 1 ? "1 transfer" : rides.isEmpty ? "On foot" : "No transfers"
@@ -203,11 +205,13 @@ struct PhonePlanSheet: View {
       }
       .padding(.leading, 14).padding(.trailing, 8)
       .background(PhoneTheme.well, in: RoundedRectangle(cornerRadius: 18))
-      SideBySide(spacing: 6, stackedSpacing: 0) {
-        timeControl.frame(maxWidth: .infinity, alignment: .leading)
-        filter
+      if timed {
+        SideBySide(spacing: 6, stackedSpacing: 0) {
+          timeControl.frame(maxWidth: .infinity, alignment: .leading)
+          filter
+        }
+        .padding(.top, 10)
       }
-      .padding(.top, 10)
       if !planning.hint.isEmpty {
         Text(planning.hint).phoneType(15, .semibold).foregroundStyle(PhoneTheme.sub).fixedSize(horizontal: false, vertical: true).padding(.vertical, 6)
           .accessibilityIdentifier("phone-plan-hint")
@@ -252,10 +256,10 @@ struct PhonePlanSheet: View {
     .accessibilityIdentifier("phone-\(step.rawValue)")
   }
 
-  private func turn(_ id: String, action: @escaping () -> Void) -> some View {
+  private func turn(_ id: String, on ground: Color = PhoneTheme.paper, action: @escaping () -> Void) -> some View {
     Button(action: action) {
       Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .semibold)).foregroundStyle(PhoneTheme.action)
-        .frame(width: 46, height: 46).background(PhoneTheme.paper, in: Circle()).contentShape(.circle)
+        .frame(width: 46, height: 46).background(ground, in: Circle()).contentShape(.circle)
     }
     .buttonStyle(PressScale())
     .accessibilityLabel("Reverse trip")
@@ -383,12 +387,14 @@ struct PhonePlanSheet: View {
 
   @ViewBuilder private var choices: some View {
     let found = planning.trips(now: now), trips = found?.trips ?? []
-    HStack(spacing: 8) {
-      timeControl.frame(maxWidth: .infinity, alignment: .leading)
-      turn("phone-turn") { planning.swap() }
+    if timed {
+      HStack(spacing: 8) {
+        timeControl.frame(maxWidth: .infinity, alignment: .leading)
+        turn("phone-turn") { planning.swap() }
+      }
+      .padding(.horizontal, 6).padding(.vertical, 5)
+      .background(PhoneTheme.well, in: RoundedRectangle(cornerRadius: 18))
     }
-    .padding(.horizontal, 6).padding(.vertical, 5)
-    .background(PhoneTheme.well, in: RoundedRectangle(cornerRadius: 18))
     SideBySide(spacing: 6, stackedSpacing: 0) {
       Group {
         if trips.isEmpty { words("Trip options") } else if ask.time != nil, !trips.contains(where: \.live) { words("Scheduled · Door to door") } else {
@@ -396,7 +402,7 @@ struct PhonePlanSheet: View {
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      filter
+      if timed { filter } else { turn("phone-turn", on: PhoneTheme.well) { planning.swap() } }
     }
     .padding(.vertical, 2)
     if trips.isEmpty { empty } else {
