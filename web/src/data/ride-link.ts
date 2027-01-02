@@ -32,8 +32,9 @@ export interface Shared {
   over?: true;
 }
 
-/** Why there is no link. `passed`: that vehicle isn't on its way there, or has been. `unsure`: it can't be known whether one was made. */
-export type RideProblem = "signed out" | "no subscription" | "passed" | "too many" | "unavailable" | "unsure";
+/** Why there is no link. `passed`: that vehicle isn't on its way there, or has been. `unsure`: it can't be known whether one was made.
+ * `no room`: this browser can't keep it, so nobody could end it from another tab. `revoked`: another tab ended it meanwhile. */
+export type RideProblem = "signed out" | "no subscription" | "passed" | "too many" | "unavailable" | "unsure" | "no room" | "revoked";
 
 /** The vehicle as the free map has it. */
 export interface Watched {
@@ -87,26 +88,79 @@ export const linkIn = (hash: string): string | null => (LINK.test(hash.slice(1))
 
 const problems: Record<number, RideProblem> = { 401: "signed out", 402: "no subscription", 409: "passed", 429: "too many" };
 
-export async function shareRide(ride: Ride, store: KeyValue | null, now: number, leg = ""): Promise<Shared | RideProblem> {
-  const mark = hold(store, now), known = valueOf(store, ACCOUNT_KEY), forgotten = valueOf(store, FORGOTTEN_KEY);
-  try {
-    const made = await ask(ride);
-    if (typeof made === "string") return made;
-    const shared = { ...made, line: ride.line, stop: ride.stop, leg };
-    // Made for someone who has left since. Whoever is here now can't be shown it, and nobody else could end it.
-    // The stamp tells it too when there was no room for a mark.
-    if (isAway() || (mark && !holds(store, mark)) || (known && !valueOf(store, ACCOUNT_KEY)) || valueOf(store, FORGOTTEN_KEY) !== forgotten) {
-      void endRide(made.key, null, now);
-      return "signed out";
-    }
-    // One that can't be kept still works, and ends by itself. The screen has its key for as long as it is open.
-    // Without a mark it can't be told who is here by now, though there may be room again.
-    if (mark) keep(store, [...read(store), shared]);
-    return shared;
-  } finally {
-    if (mark && holds(store, mark)) keep(store, read(store).filter((r) => !("mark" in r && r.mark === mark)));
-  }
+/** Seconds to wait for another tab to finish with the rider's links. One that a phone has put to sleep may never do. */
+const PATIENCE = 25;
+
+/**
+ * Milliseconds for which a tab keeps its turn once it is done. What it stored takes a moment to reach the others, as
+ * each may run in a process of its own. One that had its turn at once would miss the new link, and store over it.
+ */
+const SETTLE = 500;
+
+/** Runs `work` once no other tab is making or ending a link. Not one turn per ride, as all are stored in one list. */
+function alone<T>(work: () => Promise<T>): Promise<T> {
+  // Not in an old browser. Then, as when the wait is over, what `shareRide` checks at its end has to do.
+  if (!globalThis.navigator?.locks) return work();
+  const signal = AbortSignal.timeout(PATIENCE * 1000);
+  return new Promise((done) => {
+    let begun = false;
+    navigator.locks.request("tiny-transit:shared-rides", { signal }, async () => {
+      begun = true;
+      const working = work();
+      done(working);
+      await working.catch(() => {});
+      await new Promise((settled) => setTimeout(settled, SETTLE));
+    }).catch(() => {
+      if (!begun) done(work());
+    });
+  });
 }
+
+/**
+ * The link to a ride: the one there is, in whichever tab it was made, or else a new one. `leg` tells the ride from
+ * any other. There is never a second, as ending the one that a tab knows of would leave the other open.
+ */
+export async function shareRide(ride: Ride, store: KeyValue | null, now: number, leg: string): Promise<Shared | RideProblem> {
+  const known = valueOf(store, ACCOUNT_KEY), forgotten = valueOf(store, FORGOTTEN_KEY);
+  // The stamp tells it too when the rider's links were cleared and there are new ones.
+  const left = () => isAway() || (known && !valueOf(store, ACCOUNT_KEY)) || valueOf(store, FORGOTTEN_KEY) !== forgotten;
+  const open = () => sharedRides(store, now).find((r) => r.leg === leg);
+  return alone(async () => {
+    if (left()) return "signed out";
+    const before = open();
+    if (before) return before;
+    // One that the server has yet to hear the end of could still be followed.
+    // Another tab that is making one goes on, if this one couldn't wait for it.
+    if (!(await endNow(store, now, (r) => "key" in r && r.leg === leg))) return "unsure";
+    const mark = hold(store, now, leg);
+    if (!mark) return "no room";
+    const made = await ask(ride);
+    const marked = holds(store, mark);
+    if (marked) keep(store, read(store).filter((r) => isLink(r) || r.mark !== mark));
+    if (typeof made === "string") return made;
+    // Nobody has seen it yet, so that one which isn't given can't be followed, even if the server doesn't hear of this.
+    const never = <T>(instead: T): T => {
+      void endRide(made.key, null, now);
+      return instead;
+    };
+    // Made for someone who has left since. Whoever is here now can't be shown it, and nobody else could end it.
+    if (left()) return never("signed out");
+    // Another tab didn't wait any longer.
+    const other = open();
+    if (other) return never(other);
+    if (!marked) return never("revoked");
+    const shared: Shared = { ...made, line: ride.line, stop: ride.stop, leg };
+    keep(store, [...read(store), shared]);
+    return open() ? shared : never("no room");
+  });
+}
+
+/** Ends every link to a ride, also one that a tab is still making. False while any of them could still be followed. */
+export const endLeg = (leg: string, store: KeyValue | null, now: number): Promise<boolean> => alone(async () => {
+  keep(store, read(store).filter((r) => isLink(r) || r.leg !== leg));
+  const links = read(store).filter(isLink).filter((r) => r.leg === leg && r.expiresAt > now);
+  return (await Promise.all(links.map((r) => endRide(r.key, store, now)))).every(Boolean);
+});
 
 async function ask({ vehicle, line, stop, direction, stopIndex }: Ride): Promise<Pick<Shared, "link" | "key" | "expiresAt"> | RideProblem> {
   try {
@@ -121,13 +175,16 @@ async function ask({ vehicle, line, stop, direction, stopIndex }: Ride): Promise
 }
 
 /**
- * Stands among the rider's links while one is being made. Everything kept for a rider goes when they sign out or
- * change, in this tab or another, so a mark that is gone means that the link isn't for whoever is here by now.
+ * Stands among the rider's links while one is being made. It goes when the ride is over, when its links are revoked
+ * and when the rider signs out, in this tab or another, and then the link isn't to be had any more.
  */
 interface Mark {
   mark: string;
   at: number;
+  leg: string;
 }
+type Kept = Shared | Mark;
+const isLink = (r: Kept): r is Shared => !("mark" in r);
 
 function valueOf(store: KeyValue | null, key: string): string | null {
   try {
@@ -138,24 +195,24 @@ function valueOf(store: KeyValue | null, key: string): string | null {
 }
 
 /** Null in a browser that keeps nothing, or has no room. */
-function hold(store: KeyValue | null, now: number): string | null {
+function hold(store: KeyValue | null, now: number, leg: string): string | null {
   const mark = crypto.randomUUID();
   // A page that is closed while it asks leaves its mark. A phone can sleep for long while it asks, though.
-  keep(store, [...read(store).filter((r) => ("mark" in r ? now - r.at < 3600 : r.expiresAt > now)), { mark, at: now }]);
+  keep(store, [...read(store).filter((r) => (isLink(r) ? r.expiresAt > now : now - r.at < 3600)), { mark, at: now, leg }]);
   return holds(store, mark) ? mark : null;
 }
 
-const holds = (store: KeyValue | null, mark: string) => read(store).some((r) => "mark" in r && r.mark === mark);
+const holds = (store: KeyValue | null, mark: string) => read(store).some((r) => !isLink(r) && r.mark === mark);
 
 /** The links made here whose time isn't up, oldest first. They may have ended sooner, by arriving. */
-export const sharedRides = (store: KeyValue | null, now: number): Shared[] => read(store).filter((r): r is Shared => !("mark" in r) && !r.over && r.expiresAt > now);
+export const sharedRides = (store: KeyValue | null, now: number): Shared[] => read(store).filter(isLink).filter((r) => !r.over && r.expiresAt > now);
 
-function read(store: KeyValue | null): (Shared | Mark)[] {
+function read(store: KeyValue | null): Kept[] {
   try {
     const kept: unknown = JSON.parse(store?.getItem(RIDES_KEY) ?? "[]");
-    return (Array.isArray(kept) ? kept : []).filter((r): r is Shared | Mark => {
+    return (Array.isArray(kept) ? kept : []).filter((r): r is Kept => {
       const { link, key, expiresAt, line, stop, leg, mark, at } = Object(r) as Partial<Record<keyof Shared | keyof Mark, unknown>>;
-      if (typeof mark === "string" && typeof at === "number") return true;
+      if (typeof mark === "string") return typeof at === "number" && typeof leg === "string";
       return [link, key].every((x) => typeof x === "string" && LINK.test(x)) && typeof expiresAt === "number" && [line, stop, leg].every((x) => typeof x === "string");
     });
   } catch {
@@ -163,7 +220,7 @@ function read(store: KeyValue | null): (Shared | Mark)[] {
   }
 }
 
-function keep(store: KeyValue | null, rides: (Shared | Mark)[]): void {
+function keep(store: KeyValue | null, rides: readonly Kept[]): void {
   // A page that is on its way out would leave the last rider's for the next.
   if (isAway()) return;
   try {
@@ -174,17 +231,22 @@ function keep(store: KeyValue | null, rides: (Shared | Mark)[]): void {
 }
 
 /** False when the server couldn't be told, so people with the link can still see the vehicle. */
-export async function endRide(key: string, store: KeyValue | null, now: number): Promise<boolean> {
+export async function endRide(key: string, store: KeyValue | null, now: number, told = tell(key)): Promise<boolean> {
+  if (!(await told)) return false;
+  const left = read(store).filter((r) => !isLink(r) || (r.key !== key && r.expiresAt > now));
+  if (left.length < read(store).length) keep(store, left);
+  return true;
+}
+
+/** Whether the server has heard that the link is over. */
+async function tell(key: string): Promise<boolean> {
   try {
     const res = await fetch(PATH, { method: "DELETE", headers: { "ride-key": key }, keepalive: true, signal: AbortSignal.timeout(TIMEOUT) });
     // 410: it had ended already.
-    if (!res.ok && res.status !== 410) return false;
+    return res.ok || res.status === 410;
   } catch {
     return false;
   }
-  const left = read(store).filter((r) => "mark" in r || (r.key !== key && r.expiresAt > now));
-  if (left.length < read(store).length) keep(store, left);
-  return true;
 }
 
 /** Whether the server makes ride links. While that is switched off, the address doesn't exist. Undefined when it doesn't say. */
@@ -199,15 +261,23 @@ export async function sharingIsOn(): Promise<boolean | undefined> {
 }
 
 /**
- * Ends the links kept here that `which` picks, or all of them. One that the server couldn't be told of stays, marked
- * as over, so that it isn't offered any more and `endOver` can tell of it later.
+ * Ends the links kept here that `which` picks, or all of them, and those that are still being made. One that the
+ * server couldn't be told of stays, marked as over, so that it isn't offered any more and `endOver` can tell of it later.
+ * It doesn't wait its turn, which is for when the page is about to go.
  */
-export async function endRides(store: KeyValue | null, now: number, which: (ride: Shared) => boolean = () => true): Promise<boolean> {
-  const mine = read(store).filter((r): r is Shared => !("mark" in r) && r.expiresAt > now && which(r));
+export async function endNow(store: KeyValue | null, now: number, which: (ride: Partial<Shared>) => boolean = () => true, told?: Map<string, Promise<boolean>>): Promise<boolean> {
+  const mine = read(store).filter((r) => which(r)), links = mine.filter(isLink).filter((r) => r.expiresAt > now);
+  if (mine.some((r) => !isLink(r) || !r.over)) keep(store, read(store).flatMap((r) => !which(r) ? r : isLink(r) ? { ...r, over: true as const } : []));
+  return (await Promise.all(links.map((r) => endRide(r.key, store, now, told?.get(r.key))))).every(Boolean);
+}
+
+/** The same, but what is stored changes once no other tab is making or ending a link. The server is told at once. */
+export async function endRides(store: KeyValue | null, now: number, which: (ride: Partial<Shared>) => boolean = () => true): Promise<boolean> {
+  const mine = read(store).filter((r) => which(r));
+  // Mostly there is nothing to end, and nobody has to wait for that.
   if (!mine.length) return true;
-  const keys = new Set(mine.map((r) => r.key));
-  if (!mine.every((r) => r.over)) keep(store, read(store).map((r) => ("mark" in r || !keys.has(r.key) ? r : { ...r, over: true })));
-  return (await Promise.all(mine.map((r) => endRide(r.key, store, now)))).every(Boolean);
+  const told = new Map(mine.filter(isLink).filter((r) => r.expiresAt > now).map((r) => [r.key, tell(r.key)]));
+  return alone(() => endNow(store, now, which, told));
 }
 export const endOver = (store: KeyValue | null, now: number): Promise<boolean> => endRides(store, now, (r) => !!r.over);
 

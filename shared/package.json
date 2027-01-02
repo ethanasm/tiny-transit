@@ -4,8 +4,10 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./city-bus-times": "./src/city-bus-times.ts",
     "./city-planner": "./src/city-planner.ts",
     "./city-progress": "./src/city-progress.ts",
+    "./city-weather": "./src/city-weather.ts",
     "./fixtures/*": "./fixtures/*",
     "./data/*": "./data/*"
   }

@@ -5,6 +5,7 @@
 import type { CityPlanner } from "../data/city";
 import type { BusRoute, Fix, Network } from "../map/sf";
 import type { Place, Point } from "@tms/shared/city-planner";
+import type { PageId } from "./account/access";
 import type { Scene } from "./map";
 import type { RideViews } from "./ride-screen";
 import type { ShareViews } from "./share";
@@ -21,6 +22,12 @@ export interface Views extends RideViews, ShareViews {
   both: { stop: Named };
   /** One way from it. */
   detail: { stop: Named; row: RowId };
+  /** Everything that the agencies say about these lines, at a stop or at those near the rider. */
+  service: { stop?: Named; nearby: Named[]; lines: string[] };
+  /** Late, close and widely spaced vehicles of a Muni line. */
+  spacing: { stop: Named; line: string };
+  /** The account, signing in and the settings. */
+  account: { page: PageId };
 }
 export type ViewName = keyof Views;
 export type View<K extends ViewName = ViewName> = { [N in K]: { is: N } & Views[N] }[K];
@@ -28,6 +35,8 @@ export type View<K extends ViewName = ViewName> = { [N in K]: { is: N } & Views[
 /** Something that a screen asks the server for. */
 export interface Ask<V = View, T = unknown> {
   ask(view: V): Promise<T>;
+  /** Whether this view needs it. Without this, each does. */
+  when?(view: V): boolean;
   /** Milliseconds from one answer to the next request. */
   every: number;
   /** Keeps the answer, or undefined when there was none. Only for the view that is still open. Call `page.update()` to show it. */
@@ -68,8 +77,14 @@ export interface Page {
   head(title: string, under: string): string;
   /** Draws it all again, after something that a screen knows has changed. */
   update(): void;
-  /** Opens a dialog, and returns it for what its buttons do. */
+  /** Opens a dialog, and returns what holds `body`, for what its buttons do. It is gone once another opens. */
   pop(title: string, body: string): HTMLElement;
+  /** Works out an open stop's rows, for a screen's refresh. */
+  list(stop: Named): readonly Row[];
+  /** The map for an open stop: all that `list` found, or one line of it. */
+  sceneAt(stop: Named, line?: string): Scene;
+  /** The home's map. */
+  home(): Scene;
   /** Fetches live data, with the rider's pass. */
   live<T>(url: string): Promise<T>;
   /** The server's time, in Unix seconds. */
