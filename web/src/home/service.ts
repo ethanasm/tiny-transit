@@ -1,35 +1,124 @@
-// What the agencies say about service. The answer is PublicService in worker/src/public-data.ts.
-import { feedOf } from "./times";
+// What the agencies say about service: notices, trips that won't run, elevators. The answer is PublicService in
+// worker/src/public-data.ts. All of it is public, so the free map can use it too.
+import { type BusTimes, stopsKey, unpackTimes } from "@tms/shared/city-bus-times";
+import type { Point } from "@tms/shared/city-planner";
+import type { BusRoute, Network } from "../map/sf";
+import { busCalls } from "./routes";
+import { HERE, feedOf } from "./times";
 
 export interface Notice {
   id: string;
   header: string;
   description?: string;
   url?: string;
-  about: { line?: string }[];
+  about: { line?: string; direction?: number; stopId?: string; stop?: string }[];
 }
-interface Notices { known: boolean; items: Notice[] }
+interface Notices { time?: number | null; known: boolean; items: Notice[] }
+interface Run { tripId: string; line: string; direction: number | null; serviceDay: string }
+export interface Elevators { time?: number | null; known: boolean; text: string; stations: string[] }
 export interface Service {
   generatedAt: number;
   notices: { muni: Notices; bart: Notices };
-  elevators: { known: boolean; text: string; stations: string[] };
+  elevators: Elevators;
+  /** Muni's. With `known` false there may be others, and even with it true Muni leaves some trips out without a word. */
+  trips?: {
+    time?: number | null; known?: boolean;
+    cancelled?: (Run & { stops?: Record<string, number>; due?: BusTimes })[];
+    skipping?: (Run & { stops: { stop?: string; index?: number; at?: number }[] })[];
+  };
+  trains?: { time: number | null; known: boolean; cancelled: { station: string; sign: string; line: string; direction: 0 | 1 | null; time: number }[] };
 }
+type Named = Point & { name: string };
+
+// ---------- trips that won't come ----------
+/** A departure from a stop that an agency has called off. */
+export interface Change {
+  id: string;
+  agency: "Muni" | "BART";
+  line: string;
+  /** The route's: see routeDirection. */
+  direction: number | null;
+  /** When it was due here, in Unix seconds. */
+  at: number;
+  /** It runs, but not to this stop. */
+  skips: boolean;
+  /** Where it goes, if that is known. */
+  toward?: string;
+  /** When the agency said so. */
+  time?: number;
+}
+/** Seconds past its time that a trip is still told of, and seconds ahead from which it is. */
+const PAST = 120, AHEAD = 3600;
+const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) <= HERE;
+
+/** BART's code for a stop on the map. */
+export const stationOf = (network: Network, stop: Named): string | undefined =>
+  network.stops.find((s) => s.bart && s.name === stop.name && near(s, stop))?.bart;
+
+/** What is called off at a stop in the next hour, soonest first. */
+export function changesAt(service: Service | undefined, stop: Named, network: Network, buses: readonly BusRoute[], now: number): Change[] {
+  const { trips, trains } = service ?? {}, code = stationOf(network, stop), out: Change[] = [];
+  const told = (time: number | null | undefined) => (time ? { time } : {});
+  const routes = new Map(buses.map((b) => [b.line, b]));
+  const calls = (line: string, index: number | undefined) => {
+    const call = index === undefined ? undefined : routes.get(line)?.stops?.[index];
+    return call?.name === stop.name && near(call, stop);
+  };
+  for (const { tripId, serviceDay, line, direction, stops, due } of trips?.cancelled ?? []) {
+    const own = routes.get(line)?.stops, placed = due && own && unpackTimes(stopsKey(own), due);
+    const at = placed ? placed.find((p) => calls(line, p.index))?.at : stops && Object.hasOwn(stops, stop.name) ? stops[stop.name] : undefined;
+    const toward = placed ? own![placed.at(-1)!.index]?.name : stops && Object.entries(stops).reduce((a, b) => (b[1] > a[1] ? b : a), ["", 0])[0];
+    if (at !== undefined) out.push({ id: `${tripId}:${serviceDay}`, agency: "Muni", line, direction, at, skips: false, ...(toward && toward !== stop.name && { toward }), ...told(trips!.time) });
+  }
+  for (const { tripId, serviceDay, line, direction, stops } of trips?.skipping ?? []) {
+    const here = stops.find((s) => s.at !== undefined && (s.index === undefined ? s.stop === stop.name : calls(line, s.index)));
+    const last = direction === null ? undefined : busCalls(routes.get(line), direction).at(-1)?.name;
+    // At the end of the line there is nothing that it goes on to.
+    if (here) out.push({ id: `${tripId}:${serviceDay}:skips`, agency: "Muni", line, direction, at: here.at!, skips: true, ...(last && last !== stop.name && { toward: last }), ...told(trips!.time) });
+  }
+  for (const { station, sign, line, direction, time } of trains?.cancelled ?? []) {
+    if (code && station === code) out.push({ id: `bart:${line}:${sign}:${time}`, agency: "BART", line, direction, at: time, skips: false, ...(sign && { toward: sign }), ...told(trains!.time) });
+  }
+  return out.filter((c) => c.at > now - PAST && c.at < now + AHEAD).sort((a, b) => a.at - b.at);
+}
+
+// ---------- elevators ----------
+/** `last` is when BART last said that it was out. "Clear" is only ever BART's word, never a guess. */
+export type Lift = { is: "out"; where: string } | { is: "clear" } | { is: "unknown"; last?: number; silent: boolean };
+/**
+ * A station's elevators. BART sends one text for all of them, such as "There is 1 elevator out of service at this
+ * time: MCAR: Station - Richmond/Bay Point". A station that it doesn't name is clear only if all that it counts were read.
+ */
+export function liftAt({ known, text, stations, time }: Elevators, code: string): Lift {
+  const named = [...text.matchAll(/\b([A-Z0-9]{4}):\s*([^;\n]+)/g)];
+  const own = stations.includes(code) ? named.filter((m) => m[1] === code).map((m) => m[2]!.trim()) : undefined;
+  if (own) return known ? { is: "out", where: own.join(", ") } : { is: "unknown", silent: true, ...(time && { last: time }) };
+  const count = /\b(\d+) elevators?\b/i.exec(text)?.[1];
+  const sure = named.length ? Number(count) === named.length : /(^|[.:] *)all elevators are (in service|working|operational)/i.test(text);
+  return known && sure ? { is: "clear" } : { is: "unknown", silent: !known };
+}
+
+// ---------- all of it ----------
 export interface Summary {
   notices: Notice[];
-  /** BART's words about the elevators that are out. */
-  elevators?: string;
-  /** Without it, no notices doesn't mean that all is well. */
+  /** By BART's code. */
+  lifts: Map<string, Lift>;
+  changes: readonly Change[];
+  /** Without it, nothing here doesn't mean that all is well. */
   known: boolean;
 }
 
 /** Without a line it is about a kind of service or a place, so it may be about these too. */
 const concerns = ({ about }: Notice, lines: ReadonlySet<string>) =>
   !about.length || about.some(({ line }) => line === undefined || lines.has(line));
+/** Whether it is about this line this way here, and not only about another stop of it. */
+export const aboutRow = ({ about }: Notice, line: string, direction: number, stop: string) =>
+  about.some((a) => a.line === line && (a.direction === undefined || a.direction === direction) && (a.stopId === undefined || a.stop === stop));
 
-/** What is known for these lines. It is only clear when every agency that they belong to has said so. */
-export function summary(service: Service | undefined, lines: ReadonlySet<string>): Summary {
+/** What is known for these lines and BART stations. It is only clear when every agency that they belong to has said so. */
+export function summary(service: Service | undefined, lines: ReadonlySet<string>, stations: readonly string[] = [], changes: readonly Change[] = []): Summary {
   const feeds = new Set([...lines].map(feedOf));
-  if (!service || !feeds.size) return { notices: [], known: false };
+  if (!service || !feeds.size) return { notices: [], lifts: new Map(), changes, known: false };
   const { notices: { muni, bart }, elevators } = service;
   // Nothing tells us of Caltrain's.
   let known = !feeds.has("caltrain");
@@ -38,12 +127,15 @@ export function summary(service: Service | undefined, lines: ReadonlySet<string>
     notices.push(...muni.items.filter((n) => concerns(n, lines)));
     known &&= muni.known;
   }
-  if (!feeds.has("bart")) return { notices, known };
-  return { notices: [...notices, ...bart.items], known: known && bart.known && elevators.known,
-    ...(elevators.stations.length ? { elevators: elevators.text } : {}) };
+  if (feeds.has("bart")) {
+    notices.push(...bart.items);
+    known &&= bart.known;
+  }
+  const lifts = new Map(stations.map((code) => [code, liftAt(elevators, code)]));
+  return { notices, lifts, changes, known: known && [...lifts.values()].every((l) => l.is !== "unknown") };
 }
 
-export const countOf = (s: Summary) => s.notices.length + (s.elevators ? 1 : 0);
+export const countOf = (s: Summary) => s.notices.length + s.changes.length + [...s.lifts.values()].filter((l) => l.is === "out").length;
 export function summaryText(s: Summary): string {
   const count = countOf(s);
   if (count) return `${count} active notice${count === 1 ? "" : "s"}`;

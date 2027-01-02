@@ -149,6 +149,10 @@ describe("one feed", () => {
     expect(see(service(T, { 4: { late: 8, vehicleId: "v5" } })).bunches).toEqual([]);
   });
 
+  it("lists a trip once that is in the feed under both directions", () => {
+    const trips = service(T, { 4: { late: 8 } }), twin = trips.map((t) => ({ ...t, trip: { ...t.trip, directionId: 1 } }));
+    expect(see([...trips, ...twin])).toEqual(see(trips));
+  });
   it("measures a loop by the call it is at", () => {
     const loop = line(10), run = loop.lines["9"]!.runs[0]!;
     // It calls at b again in place of g.
@@ -310,6 +314,11 @@ describe("news of some vehicles and not of others", () => {
     expect(brief(most, T + 300)).toEqual([[[240, 840]], [[240, 840]], [[240, 840]]]);
     // What is known of two is out of date once there is news of one and the other can't be judged.
     expect(brief(after([[T + 300, { ...all(T + 300), v4: T + 100 }, fine]], sure), T + 300)).toEqual([[[240, 840]], [], []]);
+    // Older news of either of two says nothing of them, neither that they are close nor that they aren't.
+    for (const v of ["v4", "v5"]) {
+      const shown = (changes?: Record<number, Change | null>) => observe(unchanged(T + 300, { ...all(T + 300), [v]: T + 100 }, changes), T + 300, schedule, sure.heard)!.bunches;
+      expect([shown(), shown(fine)], v).toEqual([[], []]);
+    }
     const over = after([[T + 480, all(T + 480), fine]], sure);
     expect(brief(after([[T + 500, { ...all(T + 500), v4: T + 100 }], [T + 520, { ...all(T + 520), v4: T + 240 }]], over), T + 520)).toEqual(NOTHING);
   });

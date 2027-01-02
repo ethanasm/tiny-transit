@@ -22,6 +22,10 @@ const paths = {
   check: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7.6 12l3.1 3.2 5.8-6.2",
   walk: "M15.6 3.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0M5 13l1.5-4 5.7-2 3.2 4.5 3.6.9M12.2 7l-2 7 4 3 1.5 5M9 17l-3 5",
   signal: "M5 5A10 10 0 0 0 5 19M19 5a10 10 0 0 1 0 14M8 8a5.8 5.8 0 0 0 0 8M16 8a5.8 5.8 0 0 1 0 8M13 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0",
+  warn: "M12 3L22 20H2ZM12 9V13M12 16.7v.1",
+  lift: "M4 3H20V21H4ZM8.5 16V8M6 10.5L8.5 8L11 10.5M15.5 8V16M13 13.5L15.5 16L18 13.5",
+  train: "M5 17V5Q5 2.5 12 2.5T19 5V17H5ZM5 11H19M12 4V11M8 14H8.1M16 14H16.1M8 17L5 21M16 17L19 21",
+  clock: "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M12 7V12L16 14",
 } as const;
 export type Icon = keyof typeof paths;
 export const icon = (name: Icon, size = 22, width = 2) =>

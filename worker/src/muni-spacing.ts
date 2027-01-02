@@ -138,7 +138,7 @@ function liveTrip(t: RtTripUpdate, made: number, schedule: MuniSchedule, had: nu
 
 /** What one feed shows, by itself, leaving out what is older than the times in `had`. Null when too little of the service is in it. */
 export function observe(feed: RtFeed, made: number, schedule: MuniSchedule, had: Record<string, number> = {}): { heard: Map<string, number>; late: Found<Late>[]; bunches: Found<Spacing>[]; gaps: Found<Spacing>[] } | null {
-  const ways = new Map<string, { line: string; direction: 0 | 1; live: Live[]; cancelled: Cancelled[] }>();
+  const ways = new Map<string, { line: string; direction: 0 | 1; live: Live[]; cancelled: Cancelled[] }>(), listed = new Set<string>();
   for (const { tripUpdate: t } of feed.entities) {
     const direction = t?.trip.directionId;
     if (!t?.trip.tripId || (direction !== 0 && direction !== 1)) continue;
@@ -146,9 +146,12 @@ export function observe(feed: RtFeed, made: number, schedule: MuniSchedule, had:
     let way = ways.get(key);
     if (!way) ways.set(key, (way = { line: t.trip.routeId, direction, live: [], cancelled: [] }));
     if (t.trip.scheduleRelationship === 3) way.cancelled.push({ tripId: t.trip.tripId, date: t.trip.startDate });
-    else if (t.vehicleId) {
+    // One that is in the feed twice, even under both directions, counts once.
+    else if (t.vehicleId && !listed.has(t.trip.tripId)) {
       const live = liveTrip(t, made, schedule, had[t.trip.tripId] ?? 0);
-      if (live && !way.live.some((l) => l.who.tripId === live.who.tripId)) way.live.push(live);
+      if (!live) continue;
+      listed.add(t.trip.tripId);
+      way.live.push(live);
     }
   }
 
