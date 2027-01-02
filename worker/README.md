@@ -53,7 +53,7 @@ Muni's notices come from 511 every 20 minutes and BART's from BART every 2, and 
 
 ### Ride links
 
-[`worker/src/share.ts`](src/share.ts) makes a link that lets anyone watch one Muni vehicle or BART train until it gets to the rider's stop. No screen uses it yet, and it is off until `RIDE_LINKS` is `"on"` in [`wrangler.jsonc`](wrangler.jsonc), which needs the maintainer's yes, migration 0008 in the live database, and the privacy policy to say what is kept.
+[`worker/src/share.ts`](src/share.ts) makes a link that lets anyone watch one Muni vehicle or BART train until it gets to the rider's stop. The trip under way on the website's new home (`/?home=new`) makes them. `RIDE_LINKS` in [`wrangler.jsonc`](wrangler.jsonc) switches it on, with migration 0008 in the live database and [the privacy policy](../web/public/privacy.html) saying what is kept.
 
 | Request to `/api/ride` | Answer |
 | --- | --- |

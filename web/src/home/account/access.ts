@@ -6,6 +6,7 @@ import {
   type Account, APPLE_SUBSCRIPTIONS, FIX_PAYMENT, forget, LOGO, type Member, NAME, note, PAYING_KEY, type Provider,
   readAccount, type Said, send, SIGN_IN_RESULT, signedInWith, type Subscription, subscriptionText, thanksText, toThank, unsoldText,
 } from "../../ui/account-api";
+import { sharedRides } from "../../data/ride-link";
 import { ACCOUNT_KEY, MOTION_KEY, RECENTS_KEY } from "../../ui/account-key";
 import { type Outcome, returnHere } from "../../ui/session";
 import { type Icon, esc, icon, put } from "../html";
@@ -43,6 +44,10 @@ interface Resume { at: "offer" | "account"; plan?: Plan; trial?: boolean }
 
 const UNREACHED = "Couldn’t reach your account. Check your connection and try again.";
 const para = (text: string) => `<p>${esc(text)}</p>`;
+/** Said only while this browser has one open, so never while sharing is switched off. */
+const linksEnd = () => {
+  try { return sharedRides(localStorage, Date.now() / 1000).length ? " Active ride links will end." : ""; } catch { return ""; }
+};
 /** A text with a rate in it, which moves to the next line whole and breaks after its slash only where the line is too narrow for it. */
 const breaks = (text: string) => esc(text).replace(/(\S+\/)(\S+)/, '<span class="a-rate">$1<wbr>$2</span>');
 const row = (act: Act, id: string, label: string, mark: Icon, press: () => void, sub = "") =>
@@ -573,10 +578,10 @@ export class Access {
       }) + close("Back to map");
       case "thanks": return para(thanksText(this.bought!)) + para("One subscription covers the website and the iPhone app. You can see or cancel it any time under Account.") + this.button(act, "a-dismiss", "Done", () => this.dialog.close());
       case "out":
-      case "switch": return para("Clears this device’s recent places, saved commutes and trip.") + this.button(act, "a-sure", "Continue", () => this.leave(pop)) + close("Keep account");
+      case "switch": return para(`Clears this device’s recent places, saved commutes and trip.${linksEnd()}`) + this.button(act, "a-sure", "Continue", () => this.leave(pop)) + close("Keep account");
       case "delete": {
         const active = (store: Subscription["store"]) => member?.subscriptions.some((s) => s.store === store && (s.willRenew || s.expiresAt > Date.now() / 1000));
-        return para("Clears this device’s recent places, saved commutes and trip. This permanently deletes the account.")
+        return para(`Clears this device’s recent places, saved commutes and trip.${linksEnd()} This permanently deletes the account.`)
           + (active("stripe") ? saidBox({ text: "Your web subscription is canceled at once, and you lose the time you have left.", error: true }) : "")
           + (active("app_store") ? `${saidBox({ text: "Apple keeps charging for your iPhone subscription until you cancel it with Apple. Do that first.", error: true })}<a class="a-soft" href="${APPLE_SUBSCRIPTIONS}" target="_blank" rel="noopener">Cancel with Apple</a>` : "")
           + this.button(act, "a-sure", "Delete permanently", () => this.remove(), "a-main a-danger") + close("Keep account");
