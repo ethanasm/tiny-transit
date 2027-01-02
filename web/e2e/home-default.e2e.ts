@@ -42,14 +42,25 @@ for (const [who, url, pass, signedIn, slow] of [
   ["a session that has run out with a slow account check", "/", 401, false, true],
   ["a browser that refuses the cookie", "/?signin=ok", 200, true],
 ] as const) test(`${who} ends at the demo, once, at the plain address`, async ({ page }) => {
-  if (url === "/") await page.addInitScript(() => { if (!sessionStorage.getItem("begun")) localStorage.setItem("tt-account", "1"); sessionStorage.setItem("begun", "1"); });
+  if (url === "/") await page.addInitScript(() => {
+    if (sessionStorage.getItem("begun")) return;
+    sessionStorage.setItem("begun", "1");
+    localStorage.setItem("tt-account", "1");
+    localStorage.setItem("tiny-transit:recent-places", "[]");
+  });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  let loads = 0;
-  page.on("load", () => loads++);
+  const documents: string[] = [];
+  page.on("request", (r) => {
+    if (r.isNavigationRequest() && r.frame() === page.mainFrame()) documents.push(new URL(r.url()).pathname);
+  });
+  let release!: () => void;
+  const assets = new Promise<void>((done) => { release = done; });
   let reply: Promise<void> | undefined;
   await page.route("**/api/**", async (r) => {
     const path = new URL(r.request().url()).pathname;
+    // A stalled map must never postpone clearing the previous rider’s places.
+    if (slow && path === "/api/static") await assets;
     if (slow && path === "/api/account") {
       // Keep the account unknown past the old three-second redirect, including any retries.
       reply ??= new Promise<void>((done) => setTimeout(done, 4000));
@@ -59,12 +70,19 @@ for (const [who, url, pass, signedIn, slow] of [
       : r.fulfill({ status: path === "/api/pass" ? pass : 402, json: {} });
   });
   await page.goto(url);
-  if (!signedIn) await page.waitForFunction(() => localStorage.getItem("tt-account") === null);
+  try {
+    if (!signedIn) await page.waitForFunction(() =>
+      localStorage.getItem("tt-account") === null && localStorage.getItem("tiny-transit:recent-places") === null,
+      undefined, { timeout: 15000 });
+  } finally {
+    release();
+  }
   await expect(page.locator(".demo-label")).toBeVisible({ timeout: 10000 });
   await expect(page).toHaveURL(/\/$/);
   await page.waitForTimeout(1000);
   await expect(page.locator(".sf-map")).toBeVisible();
-  expect(loads).toBeLessThanOrEqual(2);
+  if (pass === 402) expect(documents).toEqual(["/"]);
+  else expect(documents.length).toBeLessThanOrEqual(2);
   // The map draws behind the demo's label too.
   expect(errors).toEqual([]);
 });

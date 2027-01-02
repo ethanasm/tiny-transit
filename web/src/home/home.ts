@@ -8,7 +8,7 @@ import { tripSearch } from "../data/trip-search";
 import { clock, serverNow } from "../data/clock";
 import type { BusNetwork, BusRoute, Fix, Network } from "../map/sf";
 import { CityFleet, POLL_MS } from "../map/sf-fleet";
-import { readAccount } from "../ui/account-api";
+import { openingAccount } from "../ui/account-api";
 import { isAway } from "../ui/account-key";
 import { endsAt } from "../ui/city-board";
 import { keysBelongElsewhere } from "../ui/keys";
@@ -132,11 +132,12 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
   const leavePage = async () => {
     if (leaving) return;
     leaving = true;
-    // At startup the old map can still open in this document. Let it check the account
-    // so a slow sign-out doesn't cause a second navigation after the demo appears.
+    // Clear an expired session even if the demo's map files never arrive. At startup
+    // the demo can open here and share the check without another navigation.
+    const checked = openingAccount(outcome).catch(() => {});
     if (!started) return;
     // Someone whose session is over goes to the plain page from here, and not by way of the older one, which would find out again.
-    await Promise.race([readAccount(outcome).catch(() => {}), new Promise((done) => setTimeout(done, 3000))]);
+    await Promise.race([checked, new Promise((done) => setTimeout(done, 3000))]);
     if (isAway()) return;
     const url = new URL(location.href);
     url.searchParams.set("home", HANDED_OVER);
@@ -195,7 +196,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
     }),
     cityPlanner().then((p) => { planner = p; }),
   ]);
-  if (leaving) return { forgotten };
+  if (leaving) return isAway() ? undefined : { forgotten };
   started = true;
   planner!.setCancelled(cancelled ?? null);
   const city = planner!;
