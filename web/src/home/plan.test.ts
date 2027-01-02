@@ -13,7 +13,7 @@ const ride = (line: string, from: string, to: string, start: number, more: Parti
   startAt: T + start, endAt: T + start + 300, ...more,
 });
 const trip = (...legs: Leg[]): Trip => ({ legs, minutes: 20, walking: 0, live: true });
-const two = trip(ride("J", "Church", "Van Ness", 600, { later: [{ line: "J", vehicleId: "b", startAt: T + 1200, endAt: T + 1500, predicted: true }] }), ride("N", "Van Ness", "Embarcadero", 1300, { margin: 240 }));
+const two = trip(ride("J", "Church", "Van Ness", 600, { later: [{ line: "J", vehicleId: "b", startAt: T + 1200, endAt: T + 1500, destination: "End", path: [], stops: 3, minutes: 5, metres: 900, calls: [], predicted: true }] }), ride("N", "Van Ness", "Embarcadero", 1300, { margin: 240 }));
 /** The same lines, changing somewhere else. */
 const elsewhere = trip(ride("J", "Church", "Powell", 600), ride("N", "Powell", "Embarcadero", 1300, { margin: 240 }));
 
