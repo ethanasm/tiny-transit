@@ -152,3 +152,39 @@ test("once zoomed the map stays put through new times, a new size and going back
   await expect(page.locator(".h-panel h1")).toContainText("Nearby stops");
   expect(await settled(page)).toBeCloseTo(closer, 4);
 });
+
+test("going back after the page changed size keeps the scale, and a stop that was moved away stays away", async ({ page }) => {
+  await resize(page, "desktop");
+  await open(page);
+  await wheel(page, -20, true, 8);
+  const close = await settled(page);
+  await page.locator(".h-stop").first().click();
+  await resize(page, "compact");
+  expect(await settled(page)).toBeCloseTo(close, 4);
+  await page.goBack();
+  expect(await settled(page)).toBeCloseTo(close, 4);
+
+  await page.locator(".h-stop").first().click();
+  await page.locator(".h-compare").first().click();
+  await wheel(page, 250, false, 12);
+  await settled(page);
+  const there = await where(page);
+  await expect(page.locator("#h-pin")).toHaveCount(0);
+  await page.goBack();
+  await expect(page.locator(".h-compare").first()).toBeVisible();
+  await settled(page);
+  expect(await where(page)).toEqual(there);
+});
+
+test("planning a trip, which gives the map another size, and going back keep the scale", async ({ page }) => {
+  await resize(page, "short");
+  await open(page);
+  await wheel(page, -20, true, 8);
+  const close = await settled(page);
+  await page.getByRole("button", { name: "Map menu and layers" }).click();
+  await page.getByRole("button", { name: "Plan a trip" }).click();
+  await settled(page);
+  await page.goBack();
+  await expect(page.locator(".h-panel h1")).toContainText("Nearby stops");
+  expect(await settled(page)).toBeCloseTo(close, 4);
+});

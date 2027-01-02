@@ -7,6 +7,7 @@ import { BOARD_KEY, type Board, type BoardState, startBoard } from "../data/boar
 import { type CityPlanner, cityPlanner } from "../data/city";
 import { clock, serverNow } from "../data/clock";
 import { Finder, type Stop, allStops } from "../home/finder";
+import { STEP } from "../home/gestures";
 import { type Icon, esc, icon, put } from "../home/html";
 import { HomeMap, NOTHING, badgeOf } from "../home/map";
 import { Fresh, type Row, rowsFor } from "../home/times";
@@ -595,7 +596,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
   };
   app.addEventListener("click", (e) => {
     const id = (e.target as Element).closest("button")?.id ?? "";
-    if (id === "b-in" || id === "b-out") return zoom(id === "b-in" ? 1.4 : 1 / 1.4);
+    if (id === "b-in" || id === "b-out") return zoom(id === "b-in" ? STEP : 1 / STEP);
     if (id.startsWith("b-")) presses.get(id.slice(2))?.();
   });
   app.addEventListener("submit", (e) => {

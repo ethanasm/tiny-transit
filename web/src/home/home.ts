@@ -49,7 +49,7 @@ const TIMED: Record<keyof RideViews | keyof ShareViews | "spacing" | "plan" | "t
 const MOVED = 1;
 
 /** A view as it was left, and what was pressed there, which gets the focus back. */
-interface Step { view: View; spot: Spot; touches: number; scroll: [number, number]; expanded: boolean; origin: string }
+interface Step { view: View; spot: Spot; scale: number; touches: number; scroll: [number, number]; expanded: boolean; origin: string }
 /** What the browser's history has for each view. `forgotten` is when it was last cleared of a rider's places. */
 interface Saved { forgotten: string; home?: { now: Step; steps: Step[] } }
 
@@ -660,7 +660,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   }
 
   // ---------- going from view to view ----------
-  const stepNow = (origin: string): Step => ({ view: kept(view), spot: map.camera.spot, touches: map.touches, scroll: [panel.scrollTop, sheet.scrollTop], expanded, origin });
+  const stepNow = (origin: string): Step => ({ view: kept(view), spot: map.camera.spot, scale: map.camera.scale, touches: map.touches, scroll: [panel.scrollTop, sheet.scrollTop], expanded, origin });
   const saved = (now: Step): Saved => ({ forgotten, home: { now, steps } });
   function go(next: View, origin: string) {
     const now = stepNow(origin);
@@ -700,17 +700,20 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     access.dismiss();
     ({ expanded } = now);
     steps = before;
-    // One that the rider moved since stays as they have it.
-    if (now.touches === map.touches) map.camera.spot = now.spot;
     // Another version of the page may have left a view that this one doesn't have.
     // A trip under way goes by live times, so the free map has none.
     const gone = !Object.hasOwn(screens, now.view.is) || (guest && Object.hasOwn(TIMED, now.view.is)), last: View = gone ? { is: "home" } : now.view;
     if (gone) steps = [];
     // A station lists lines without times, which is only for the free map.
     open(last.is === "station" && !guest ? { is: "both", stop: last.stop } : last);
+    // This view may leave the map another size. One that the rider moved since stays as they have it.
+    map.fit();
     // The view that is gone may have left the map close to it.
     if (gone) whole();
-    map.reveal();
+    else if (now.touches === map.touches) {
+      map.camera.put(now.spot, now.scale);
+      map.reveal();
+    }
     [panel.scrollTop, sheet.scrollTop] = now.scroll;
     replan();
   }
