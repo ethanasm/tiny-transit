@@ -1,6 +1,6 @@
 import type { Leg, Place, Trip } from "@tms/shared/city-planner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { type Host, type PlanView, planning } from "./plan";
+import { type Host, type PlanView, laterFrom, planning, untimed } from "./plan";
 import type { Screen } from "./screens";
 
 vi.mock("./map", () => ({ NOTHING: {}, badgeOf: (line: string) => ({ text: line, bg: "#000", fg: "#fff" }) }));
@@ -18,6 +18,7 @@ const two = trip(ride("J", "Church", "Van Ness", 600, { later: [{ line: "J", veh
 const elsewhere = trip(ride("J", "Church", "Powell", 600), ride("N", "Powell", "Embarcadero", 1300, { margin: 240 }));
 
 let feed = true, ridden: { trip: Trip | null; next: string | null; direction: number | null }, rode: unknown[], vehicles: { id: string }[] = [];
+let timed = true;
 let now: number, me: Place | undefined, lost: string | undefined, view: PlanView;
 let asks: { args: unknown[]; answer: (trips: Trip[]) => void; fail: () => void }[];
 let presses: Map<string, () => void>, dialog = "";
@@ -29,14 +30,14 @@ function host(): Host {
     now: () => now, vehicles: () => vehicles as never, stale: () => undefined, off: () => [], answers: () => feed, me: () => me, lost: () => lost, locate() {},
     act: (id, press) => { presses.set(id, press); return `id="${id}"`; },
     view: () => view, go: (v) => { view = v; }, back() {}, chosen() {}, before: () => "trips", pop: (_title, body) => { dialog = body; return { querySelector: () => ({ addEventListener() {} }) } as never; }, update() {}, remember() {},
-    status: () => "STATUS", notices: () => "", timed: true, hooks: { start() {} },
+    status: () => "STATUS", notices: () => "", timed, hooks: { start() {} },
   };
 }
 const shown = (plans: ReturnType<typeof planning>) => (plans.screens[view.is] as Screen<PlanView>).html(view);
 const settle = () => new Promise((done) => setTimeout(done));
 beforeEach(() => {
   now = T;
-  feed = true;
+  feed = timed = true;
   vehicles = [];
   me = lost = undefined;
   asks = [];
@@ -55,7 +56,49 @@ async function opened(from: Place | "here" = home) {
   return plans;
 }
 
+it("offers the next half hour that is a quarter of an hour away", () => {
+  expect([0, 300, 301].map((s) => laterFrom(T + s) - T)).toEqual([1200, 1200, 3000]);
+});
+
+describe("without the choice of a time", () => {
+  beforeEach(() => { timed = false; });
+
+  it("asks for now or the next half hour, and has no way to the editor", async () => {
+    view = { is: "plan", ask: { from: home, to: work } };
+    const plans = planning(host());
+    expect(shown(plans)).toMatch(/Leave now · 9:40 AM.*h-p-swap.*h-p-later.*10:00 AM/s);
+    presses.get("h-p-later")!();
+    expect(shown(plans)).toContain("Leave after 10:00 AM");
+    presses.get("h-p-find")!();
+    expect(view).toEqual({ is: "trips", ask: { from: home, to: work, after: T + 1200 } });
+    await settle();
+    asks[0]!.answer([two]);
+    await settle();
+    expect(shown(plans)).toMatch(/After 10:00 AM · From Haight.*h-p-turn.*h-p-edit/s);
+    expect([...presses.keys()].filter((id) => /h-p-when|h-p-kind|h-p-retime/.test(id))).toEqual([]);
+  });
+
+  it("drops a time and routes that were kept", () => {
+    const ask = { from: home, to: work, when: { mode: "leave", at: T }, kind: "direct" };
+    expect(untimed({ is: "trip", ask, rides: [], starts: T })).toEqual({ is: "trip", ask: { from: home, to: work }, rides: [] });
+    expect(untimed({ is: "home" })).toEqual({ is: "home" });
+  });
+});
+
 describe("an open trip", () => {
+  it("says that a trip by the timetable is out of date too, when it is for now", async () => {
+    view = { is: "trips", ask: { from: home, to: work } };
+    const plans = planning(host());
+    void plans.refresh();
+    await settle();
+    asks[0]!.answer([{ ...two, live: false }]);
+    await settle();
+    shown(plans);
+    presses.get("h-p-t-J-N")!();
+    now += 120;
+    expect(shown(plans)).toContain("These times may be out of date. The trip search is offline.");
+  });
+
   it("is live while it is asked for again, and no longer once the search has failed for a while", async () => {
     const plans = await opened();
     expect(shown(plans)).toMatch(/STATUS.*4 min to spare.*h-p-start/s);

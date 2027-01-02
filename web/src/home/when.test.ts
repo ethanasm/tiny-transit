@@ -1,3 +1,4 @@
+import { ridersClock } from "./times";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Choice, addDays, choiceOf, clock, dayName, problem, whenOf } from "./when";
 
@@ -34,15 +35,18 @@ describe("a chosen time", () => {
   });
   it("reads each minute of the day back from the rider's own clock", () => {
     const { resolvedOptions } = Intl.DateTimeFormat.prototype;
+    ridersClock(true);
     for (const hour12 of [true, false]) {
       vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockImplementation(function (this: Intl.DateTimeFormat) { return { ...resolvedOptions.call(this), hour12 }; });
       for (let m = 0; m < 1440; m++) {
         const { hour, minute, half } = clock.of(m);
+        expect(half === undefined).toBe(!hour12);
         expect(clock.hours().map(([v]) => v)).toContain(hour);
         expect(clock.at(hour, minute, half)).toBe(m);
       }
       vi.restoreAllMocks();
     }
+    ridersClock(false);
   });
 });
 

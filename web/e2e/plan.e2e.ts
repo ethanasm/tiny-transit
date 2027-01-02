@@ -24,7 +24,7 @@ const minutes = (clock: string) => {
 for (const size of ["phone", "desktop"] as const) {
   test(`goes from a place to one trip and back (${size})`, async ({ page }) => {
     await resize(page, size);
-    await open(page);
+    await home(page);
     await plan(page);
     await expect(page.getByLabel("From")).toHaveValue("My location");
     await to(page, "embarcadero");
@@ -32,7 +32,7 @@ for (const size of ["phone", "desktop"] as const) {
     await find(page);
     await expect(title(page)).toHaveText("Embarcadero");
     await expect(title(page)).toBeFocused();
-    await expect(page.locator(".h-by")).toHaveText("From your location");
+    await expect(page.locator(".h-by")).toHaveText("Leave now · From your location");
     await expect(ways(page).first()).toContainText(/\d+:\d\d – \d+:\d\d AM/);
 
     const way = ways(page).filter({ hasText: "1 transfer" }).first(), stop = (await way.locator("small").innerText()).replace("1 transfer · ", "");
@@ -64,7 +64,7 @@ for (const size of ["phone", "desktop"] as const) {
 }
 
 test("a safe change and a tight one have colours of their own", async ({ page }) => {
-  await open(page);
+  await home(page);
   await plan(page);
   await to(page, "embarcadero");
   await find(page);
@@ -77,7 +77,7 @@ test("a safe change and a tight one have colours of their own", async ({ page })
 });
 
 test("starts the trip that is open, and Back returns to it", async ({ page }) => {
-  await open(page);
+  await home(page);
   await plan(page);
   await to(page, "embarcadero");
   await find(page);
@@ -109,6 +109,30 @@ test("without the switch for it, offers now and the next half hour", async ({ pa
   await expect(title(page)).toHaveText("My location");
   await expect(page.locator(".h-by")).toHaveText("After 9:00 AM · From Embarcadero");
   await expect(ways(page).first()).toBeVisible();
+});
+
+test("puts a time away that was kept in the tab", async ({ page }) => {
+  await open(page);
+  // The address has no word of it from here on.
+  await page.goto("/?home=new");
+  await expect(page.locator(".h-row").first()).toBeVisible();
+  await plan(page);
+  await page.getByRole("button", { name: /^Trip time/ }).click();
+  await expect(title(page)).toHaveText("Trip time");
+  await page.goto("/?home=new&times=0");
+  await expect(page.locator(".h-row").first()).toBeVisible();
+  await page.goBack();
+  await expect(page.locator(".h-row").first()).toBeVisible();
+  await expect(title(page)).not.toHaveText("Trip time");
+});
+
+test.describe("without the switch, on a clock with 24 hours", () => {
+  test.use({ locale: "de-DE" });
+  test("times have AM and PM as everywhere else", async ({ page }) => {
+    await home(page);
+    await plan(page);
+    await expect(page.locator(".h-by")).toHaveText(/^Leave now · \d+:\d\d AM$/);
+  });
 });
 
 /** Opens the editor, and sets a time on the day after the recording. */
@@ -183,7 +207,7 @@ test("a trip for tomorrow has its steps, survives a reload and can't be started"
 });
 
 test("names an elevator that is out at a station on the trip, and Back returns to it", async ({ page }) => {
-  await open(page, { service: { elevators: { time: recording.recordedAt, known: true, text: "There is 1 elevator out of service at this time: GLEN: Street", stations: ["GLEN"] } } });
+  await home(page, { service: { elevators: { time: recording.recordedAt, known: true, text: "There is 1 elevator out of service at this time: GLEN: Street", stations: ["GLEN"] } } });
   await plan(page);
   await to(page, "glen park");
   await find(page);
@@ -276,7 +300,7 @@ test.describe("elsewhere, on a clock with 24 hours", () => {
 });
 
 test("says what is missing, without a search", async ({ page }) => {
-  await open(page, { located: false, rows: false });
+  await home(page, { located: false, rows: false });
   await plan(page);
   const hint = page.locator(".h-hint");
   await find(page);
@@ -299,7 +323,7 @@ test("says what is missing, without a search", async ({ page }) => {
 });
 
 test("says that the search is offline, and tries again", async ({ page }) => {
-  await open(page);
+  await home(page);
   await page.route("**/trip-worker*", (r) => r.abort());
   await plan(page);
   await to(page, "embarcadero");
@@ -311,11 +335,11 @@ test("says that the search is offline, and tries again", async ({ page }) => {
 });
 
 test("without live times, trips are the timetable's and their changes unconfirmed", async ({ page }) => {
-  await open(page, { feed: false, rows: false });
+  await home(page, { feed: false, rows: false });
   await plan(page);
   await to(page, "geneva & mission");
   await find(page);
-  await expect(page.locator(".h-meta .h-fresh")).toContainText("Live times unavailable");
+  await expect(page.locator(".h-head .h-fresh")).toContainText("Live times unavailable");
   await expect(ways(page).first()).toBeVisible();
   await expect(ways(page).filter({ hasText: /\d min to spare|under 1 min/ })).toHaveCount(0);
   await ways(page).filter({ hasText: "1 transfer" }).first().click();
@@ -324,7 +348,7 @@ test("without live times, trips are the timetable's and their changes unconfirme
 });
 
 test("an open trip that can't be made any more says so, and stays", async ({ page }) => {
-  await open(page);
+  await home(page);
   await plan(page);
   await to(page, "embarcadero");
   await find(page);
@@ -337,7 +361,7 @@ test("an open trip that can't be made any more says so, and stays", async ({ pag
 });
 
 test("a new size of page fits the trip again, unless the rider has zoomed", async ({ page }) => {
-  await open(page);
+  await home(page);
   await plan(page);
   await to(page, "embarcadero");
   await find(page);
@@ -391,3 +415,18 @@ for (const size of Object.keys(SIZES) as (keyof typeof SIZES)[]) for (const text
     await fits(page);
   });
 }
+
+for (const size of ["phone", "narrow", "desktop"] as const) test(`fits and can be pressed without the switch: ${size}, text at 200%`, async ({ page }) => {
+  await resize(page, size);
+  await home(page);
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  await plan(page);
+  await to(page, "embarcadero");
+  await fits(page);
+  await find(page);
+  await expect(ways(page).first()).toBeVisible();
+  await fits(page);
+  await ways(page).filter({ hasText: "1 transfer" }).first().click();
+  await expect(page.locator(".h-change")).toBeVisible();
+  await fits(page);
+});
