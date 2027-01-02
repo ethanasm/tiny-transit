@@ -82,7 +82,7 @@ enum AppConfig {
   static var freeMap: Bool { fixtureValue("home") == "free" }
 
   /// Leave by, Arrive at and the choice of routes wait for the release checks of the trip planner, as on the website.
-  /// `-tripTimes 1` shows them.
+  /// `-tripTimes 1` shows them in debug and simulator builds.
   static var tripTimes: Bool { fixtureValue("tripTimes") == "1" }
 
   /// `-paywall map` shows the screen for someone without a subscription, with sample prices. `plans`,

@@ -96,7 +96,8 @@ restores the trip, camera and planner.
 
 The phone's home has a search for stops and lines. Its **Plan a trip** asks where from and
 to, lists the ways to go and shows one of them step by step before it starts. The time to leave by or to arrive at, and the
-choice of routes, are switched off until they are checked; `-tripTimes 1` shows them. Each end opens the trip's own search,
+choice of routes, are switched off until they are checked; `-tripTimes 1` shows them in debug and
+simulator builds. Each end opens the trip's own search,
 which is **Where to?** on Market Street, on a phone on its side and with "New home screen" off in the map menu: San Francisco stations, landmarks,
 street addresses and intersections, with one list of recent places. On **Market Street** its own
 places come first, in order along it, with the ride from your start, and a trip between two of them

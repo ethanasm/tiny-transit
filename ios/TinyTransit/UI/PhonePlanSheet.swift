@@ -216,7 +216,7 @@ struct PhonePlanSheet: View {
         Text(planning.hint).phoneType(15, .semibold).foregroundStyle(PhoneTheme.sub).fixedSize(horizontal: false, vertical: true).padding(.vertical, 6)
           .accessibilityIdentifier("phone-plan-hint")
       }
-      PhoneAction("Find trips", symbol: "arrow.right", id: "phone-find", action: find).accessibilityFocused($focus, equals: "find")
+      PhoneAction("Find trips", symbol: "arrow.right", id: "phone-find", action: find).padding(.top, timed ? 0 : 8).accessibilityFocused($focus, equals: "find")
       PhoneMoreRow(symbol: "bookmark", title: "Saved commutes") {
         // On a phone these have a sheet of their own, which gives the focus back.
         if form != .phone { pressed = "saved" }

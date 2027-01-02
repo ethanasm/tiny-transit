@@ -1644,7 +1644,7 @@ struct AllSFView: View {
 
   private func planLeft() {
     planNotices = false
-    if phoneShown, flow.isHome { returnHome(after: .home) }
+    if !guest, phoneShown, flow.isHome { returnHome(after: .home) }
   }
 
   private func phoneCommutes(_ page: PhoneCommutesPage) -> some View {
@@ -2072,7 +2072,7 @@ struct AllSFView: View {
   /// The subscription is over, maybe since before this map was here: the paywall can have been in between, and the trip, the
   /// stop and the camera outlive it. The open stop or vehicle stays, without its times.
   private func freeOpens() {
-    let stop = flow.stop ?? state.selected, trip = journey.pair != nil
+    let stop = flow.stop ?? state.selected, trip = journey.pair != nil, planned = journey.planning.page != nil
     let vehicle = vehicles.first { $0.key == state.vehicleID }
     (searching, pairing, choosingWidget, over, asked) = (false, false, false, nil, nil)
     (afterSearch, tripPage, journey.aside) = (nil, .ride, false)
@@ -2088,7 +2088,7 @@ struct AllSFView: View {
     free = FreeFlow(keeping: stop, vehicle: vehicle, home: home)
     freeTurned()
     findFreeStops()
-    if free.isHome, trip { openHome() }
+    if free.isHome, trip || planned { openHome() }
   }
 
   /// They have subscribed. What they were looking at stays, with its times.
