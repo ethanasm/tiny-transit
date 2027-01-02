@@ -186,7 +186,7 @@ final class Shots: XCTestCase {
     if tap("phone-leg") { shot("leg-told"); app.alerts.buttons["OK"].firstMatch.tap() }
     app.buttons["Back"].firstMatch.tap(); sleep(1); shot("trips-back")
     choose("No transfers"); shot("trip-direct")
-    if tap("phone-save-commute") { shot("save-commute"); app.buttons["Save commute"].firstMatch.tap(); sleep(2); shot("commute-saved") }
+    if tap("phone-save-commute") { shot("save-commute"); app.buttons.matching(NSPredicate(format: "label == %@", "Save commute")).allElementsBoundByIndex.last { $0.isHittable }?.tap(); sleep(2); shot("commute-saved") }
     if app.buttons["Close"].firstMatch.exists { app.buttons["Close"].firstMatch.tap(); sleep(1); shot("trip-after-saving") }
     if tap("phone-start") { sleep(3); shot("started") }
     tap("phone-back"); shot("home-after")

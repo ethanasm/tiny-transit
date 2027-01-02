@@ -343,23 +343,30 @@ struct PhonePlanSheet: View {
         VStack(spacing: 2) {
           Text(CityTime.day(chosen, now: now)).phoneType(16, .bold, tight: 0.02).accessibilityHidden(true)
           DatePicker("Travel date", selection: binding, in: CityTime.calendar.startOfDay(for: Date(timeIntervalSince1970: now))..., displayedComponents: .date)
-            .labelsHidden().datePickerStyle(.compact).modifier(InTheCity()).accessibilityIdentifier("phone-day")
+            .labelsHidden().datePickerStyle(.compact).modifier(InTheCity()).fixedSize().accessibilityIdentifier("phone-day")
         }
         .frame(maxWidth: .infinity)
         day("chevron.right", "Next day", 1)
       }
       .padding(.top, 10)
+      // The wheel is taller than what shows of it, and would take the presses on the row above.
+      .background(PhoneTheme.paper)
+      .zIndex(1)
       DatePicker("Time", selection: binding, displayedComponents: .hourAndMinute)
         .labelsHidden().datePickerStyle(.wheel).modifier(InTheCity())
-        .frame(maxWidth: .infinity).frame(height: 128).clipped()
+        .frame(maxWidth: .infinity).frame(height: 120).clipped().contentShape(.rect)
+        .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2), .init(color: .black, location: 0.8), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
+        .padding(.vertical, 4)
         .accessibilityIdentifier("phone-clock")
       Text("San Francisco time").phoneType(14.6, .semibold).foregroundStyle(PhoneTheme.sub).frame(maxWidth: .infinity)
     }
-    Text(about(draft.mode)).phoneType(15.5).foregroundStyle(PhoneTheme.sub).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
+    // In place of the other words, where it is in view without scrolling.
     if let wrong {
       Text(wrong).phoneType(15.5, .bold).foregroundStyle(PhoneTheme.danger).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
         .onAppear { AccessibilityNotification.Announcement(wrong).post() }
         .accessibilityIdentifier("phone-time-wrong")
+    } else {
+      Text(about(draft.mode)).phoneType(15.5).foregroundStyle(PhoneTheme.sub).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
     }
   }
 
