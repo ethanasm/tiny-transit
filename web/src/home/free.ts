@@ -4,7 +4,6 @@ import type { NextStop, Point } from "@tms/shared/city-planner";
 import type { Mode } from "../map/sf";
 import { cityCard, stopAt, stopKey } from "../ui/city-card";
 import { shortSign } from "../ui/departures";
-import { clockTime } from "../ui/format";
 import { type Group, ahead, choice, groupsOf, isRecent, lineName, linesAt, linesNote, main, modeName, nearestOf, say, sheetOf, soft, under, vehicleWay } from "./explore";
 import type { Stop } from "./finder";
 import { esc, icon } from "./html";
@@ -12,7 +11,7 @@ import { type Other, alongLine, beside, gapText } from "./line";
 import { NOTHING, badge, badgeOf } from "./map";
 import { recentPlaces } from "./recents";
 import type { Page, Screen, View } from "./screens";
-import { type Row, ago, bound, byName, clockAndHalf, keptStop } from "./times";
+import { type Row, ago, bound, byName, clockAndHalf, clockTime, keptStop } from "./times";
 
 /** How far in the map comes to a vehicle. */
 export const BESIDE = 1.85;
