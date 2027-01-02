@@ -562,6 +562,8 @@ struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
   @State private var heading = 0.0
   /// A finger is on the list, rather than the list running on after it.
   @State private var held = false
+  /// The list is pulled down past its top.
+  @State private var pulled = false
   @Environment(\.phoneLow) private var low
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -608,10 +610,12 @@ struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
         } else {
           handle
         }
-        if pinned { Pinned(onTop: onTop, content: header).onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { heading = $0 }.padding(.horizontal, edge) }
+        if pinned { Pinned(onTop: onTop, content: header).onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { heading = $0 }.padding(.horizontal, edge)
+          .contentShape(.rect)
+          // Not on the handle too, whose own press this would undo.
+          .onTapGesture { if isLow { go(to: .half) } } }
       }
       .contentShape(.rect)
-      .onTapGesture { if isLow { go(to: .half) } }
       .gesture(drag, isEnabled: !side)
       list(edge: edge)
         .opacity(pinned ? inside : 1)
@@ -647,9 +651,13 @@ struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
     .scrollBounceBehavior(side || !pulls ? .basedOnSize : .always)
     .onScrollPhaseChange { _, phase in held = phase == .interacting }
     // Pulled down from its top, the list hands the drag on to the sheet.
-    .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < -40 } action: { _, pulled in
-      if pulled, pulls, held, !side, !isLow { go(to: snap.previous(in: snaps)) }
+    .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < -24 } action: { pulled = $1 }
+    // Either can be told first.
+    .onChange(of: held && pulled) { _, now in
+      if now, pulls, !side, !isLow { go(to: snap.previous(in: snaps)) }
     }
+    // With the largest text a low sheet has a new list, which starts afresh.
+    .onChange(of: isLow) { _, _ in (held, pulled) = (false, false) }
     .highPriorityGesture(drag, including: grows ? .all : .subviews)
     .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.contentOffset.y - $0.containerSize.height > 8 } action: { more = $1 }
     .overlay(alignment: .bottom) {
@@ -667,7 +675,7 @@ struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
   @ViewBuilder private var handle: some View {
     let bar = Capsule().fill(PhoneTheme.grabber).frame(width: 38, height: 5).padding(.top, 9).frame(height: PhoneSheetMetrics.top, alignment: .top)
       .frame(maxWidth: .infinity)
-    if lowers, low != nil {
+    if lowers, low != nil, onTop {
       let tallest = snaps.height(snap) >= snaps.full - 1
       Button { go(to: tallest ? .peek : snap.next(in: snaps)) } label: { bar.contentShape(Rectangle().inset(by: -8)) }
         .buttonStyle(.plain)
