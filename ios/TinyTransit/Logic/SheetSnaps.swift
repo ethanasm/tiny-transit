@@ -26,6 +26,9 @@ struct SheetSnaps: Sendable, Hashable {
     case .full: full
     }
   }
+
+  /// A drag on the list makes the sheet taller first. At its tallest, which can be its usual height too, the list scrolls.
+  func grows(at s: Snap) -> Bool { height(s) < full - 1 }
 }
 
 /// The snap to settle at after a drag: the nearest, or the next one in the direction of a quick

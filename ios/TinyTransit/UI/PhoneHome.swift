@@ -378,12 +378,13 @@ struct PhoneSheets: View {
     let (header, rows) = (header(), rows()), columns = columns
     let notice = PhoneNotice(summary: stop.service, card: true, open: notices).accessibilityFocused($focus, equals: target("notices", shown))
     return PhoneSheet(form: form, onTop: shown && !covered, top: safe.top, height: layout.stop(content: height.wrappedValue), range: nil, dragged: { _ in }, lowers: true) {
-      if !columns { header }
+      // Pulled down, the heading is all that there is.
+      if !columns || isLow { header }
     } content: {
       if columns {
         HStack(alignment: .top, spacing: 0) {
           VStack(alignment: .leading, spacing: 0) {
-            header.padding(.top, 6)
+            if !isLow { header.padding(.top, 6) }
             rows
             notice.padding(.vertical, 14)
           }
@@ -546,6 +547,8 @@ struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
   let dragged: (Bool) -> Void
   /// Pulled down it makes way for the map, and only its heading stays. Another one is closed by that.
   var lowers = false
+  /// The list can be pulled down too. Not over what the rider is filling in, which closing would lose.
+  var pulls = true
   /// What is in it. Something else starts at its top.
   var scrolled: PhonePlanning.Page? = nil
   /// Shows when there is more under the edge.
@@ -567,7 +570,7 @@ struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
 
   private var pinned: Bool { !typeSize.isAccessibilitySize }
   /// With the largest text the heading is in the list, whose top shows.
-  private var strip: Double { PhoneSheetMetrics.top + (pinned ? heading : 96) + max(8, low?.under ?? 0) }
+  private var strip: Double { PhoneSheetMetrics.top + (pinned ? (heading > 0 ? heading : 64) : 96) + max(8, low?.under ?? 0) }
   private var isLow: Bool { lowers && form != .side && low?.on.wrappedValue == true }
   private var snap: Snap { isLow ? .peek : range.map { height > $0.lowerBound + 1 } == true ? .full : .half }
   private var snaps: SheetSnaps {
@@ -626,7 +629,7 @@ struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
   private func list(edge: Double) -> some View {
     let side = form == .side
     // A drag on the list first makes the sheet as tall as it goes, and then the list scrolls. VoiceOver and Switch Control scroll it at any height.
-    let grows = !side && (isLow || (range != nil && snap != .full)) && !voiceOver && !switchControl
+    let grows = !side && snaps.grows(at: snap) && !voiceOver && !switchControl
     return ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         if !pinned { header() }
@@ -641,11 +644,11 @@ struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
     .scrollIndicators(.hidden)
     .scrollDisabled(grows)
     .scrollDismissesKeyboard(.immediately)
-    .scrollBounceBehavior(side ? .basedOnSize : .always)
+    .scrollBounceBehavior(side || !pulls ? .basedOnSize : .always)
     .onScrollPhaseChange { _, phase in held = phase == .interacting }
     // Pulled down from its top, the list hands the drag on to the sheet.
     .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < -40 } action: { _, pulled in
-      if pulled, held, !side, !isLow { go(to: snap.previous(in: snaps)) }
+      if pulled, pulls, held, !side, !isLow { go(to: snap.previous(in: snaps)) }
     }
     .highPriorityGesture(drag, including: grows ? .all : .subviews)
     .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.contentOffset.y - $0.containerSize.height > 8 } action: { more = $1 }

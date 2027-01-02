@@ -93,7 +93,7 @@ struct PhoneCommutesView: View {
 
   private var over: some View {
     let side = layout.form == .side
-    return PhoneSheet(form: layout.form, onTop: true, top: safe.top, height: layout.commutes, range: nil, dragged: { if !$0 { close() } }) {
+    return PhoneSheet(form: layout.form, onTop: true, top: safe.top, height: layout.commutes, range: nil, dragged: { if !$0 { close() } }, pulls: page.draft == nil) {
       EmptyView()
     } content: {
       words.padding(.top, side ? 4 : 10).padding(.bottom, 14)

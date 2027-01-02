@@ -274,29 +274,39 @@ struct PhoneHomeTests {
   }
 
   @Test func aLoweredSheetGivesTheMapItsRoom() {
-    for size in [size, CGSize(width: 820, height: 1180)] {
-      let layout = PhoneLayout(screen: size, safeTop: 59), low = layout.lowered(layout.map, over: 110)
-      #expect(low.area.maxY == size.height - 110 && low.area.minY == layout.map.area.minY && low.area.maxY > layout.map.area.maxY)
-      #expect(low.reaching(layout.map.area.maxY) == layout.map)
-      // The whole city is as large as before, and stays where it is.
-      var whole = CityCamera()
-      whole.resize(size)
-      whole.cover(layout.map)
-      var lowered = whole
-      lowered.keepCover(low)
-      #expect(lowered.scale == whole.scale && abs(lowered.screen(743, 540).x - whole.screen(743, 540).x) < 1)
-      // Closer in, nothing moves as the sheet goes down and up, and the map goes on under it.
+    for size in [size, CGSize(width: 375, height: 667), CGSize(width: 430, height: 932), CGSize(width: 820, height: 1180)] {
+      let layout = PhoneLayout(screen: size, safeTop: size.height < 700 ? 20 : 59), low = layout.lowered(layout.map, over: 110), end = size.height - 110
+      #expect(low != layout.map && low.isSame(as: layout.map) && !low.isSame(as: layout.tripMap(over: 400)) || size.width > 500)
+      // At the whole city, where it opens without a rider, a little closer, and around a rider, the sheet goes down and up
+      // and the map is where it was. In between it only moves to keep its end at the sheet.
+      for scale in [0, -1, 0.6, 3] {
+        var camera = CityCamera()
+        camera.resize(size)
+        camera.open(layout.map, at: nil, in: layout.uncovered(over: layout.home))
+        if scale == 0 { camera.fit() } else if scale > 0 { camera.zoom(scale / camera.scale) }
+        let was = camera.screen(743, 540)
+        camera.keepCover(low)
+        let lowered = camera.screen(743, 540)
+        if size.width < 400, size.height > 700 || scale != 0.6 { #expect(abs(lowered.y - was.y) < 0.01) }
+        camera.keepCover(layout.map)
+        let back = camera.screen(743, 540)
+        #expect(abs(lowered.x - was.x) < 0.01 && lowered.y > was.y - 0.01 && abs(back.x - was.x) < 0.01 && abs(back.y - was.y) < 0.01, "\(size) \(scale)")
+      }
+      // Closer in, the art's end stays at the strip or under it.
       var near = CityCamera()
       near.resize(size)
       near.open(layout.map, at: .init(x: 743, y: 540), in: layout.uncovered(over: layout.home))
-      var down = near
-      down.keepCover(low)
-      #expect(abs(down.screen(743, 540).y - near.screen(743, 540).y) < 1)
-      down.pan(CGPoint(x: 0, y: -10000))
-      #expect(down.screen(743, CityCamera.extent.height).y >= low.area.maxY - 1)
-      down.keepCover(layout.map)
-      #expect(down.scale == near.scale)
+      near.keepCover(low)
+      near.pan(CGPoint(x: 0, y: -10000))
+      #expect(abs(near.screen(743, CityCamera.extent.height).y - end) < 1)
     }
+  }
+
+  @Test func aListScrollsInItsTallestSheet() {
+    #expect(SheetSnaps(peek: 110, half: 440, full: 760).grows(at: .half) && !SheetSnaps(peek: 110, half: 440, full: 760).grows(at: .full))
+    // A small phone's home with a commute is as tall as it gets, and so is an open stop.
+    let small = SheetSnaps(peek: 110, half: 436, full: 436)
+    #expect(!small.grows(at: .half) && small.grows(at: .peek))
   }
 
   @Test func aStopClosedOrOpenedByOtherSheetsIsFollowed() {

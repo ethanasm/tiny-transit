@@ -465,7 +465,7 @@ struct AllSFView: View {
       if let rail { stations = rail.stations(hidden: hiddenAgencies) }
     }
     .onChange(of: SheetContent(kind: kind, id: contentID)) { _, _ in openSnap = .half }
-    .onChange(of: mapRoom, initial: true) { _, room in fitMap(to: room) }
+    .onChange(of: mapRoom, initial: true) { old, room in fitMap(to: room, from: old) }
     .task(id: NearbyRequest(place: journey.location.place, current: journey.location.current, looking: journey.look.place, revision: revision, hidden: journey.hiddenAgencies,
                             on: nearbyOn, departures: phone)) {
       guard nearbyOn else { return }
@@ -899,12 +899,17 @@ struct AllSFView: View {
 
   private var mapRoom: MapRoom { MapRoom(open: openMap, cover: phone ? phoneCover : nil) }
 
-  private func fitMap(to room: MapRoom) {
+  private func fitMap(to room: MapRoom, from old: MapRoom? = nil) {
     let moved = framed.map { state.camera != $0 } ?? false
     if room.cover != nil { coverPhone() }
     // A rider who moved the map keeps their view of it when the sheet changes height.
     if guest { return keepFreeOpen() }
     if phoneShown, !flow.isHome { return keepStopOpen() }
+    // Pulled down or up, a trip's sheet leaves its map alone.
+    if tripShown || plannedTrip != nil, let was = old?.cover, let now = room.cover, was != now, was.isSame(as: now) {
+      if !moved { framed = state.camera }
+      return
+    }
     if focused || plannedTrip != nil, moved { state.camera.keepOpen(room.open) } else { frameSelection() }
   }
 
@@ -1363,7 +1368,7 @@ struct AllSFView: View {
     state.camera.keepCover(phoneCover)
     // Pulling the home's sheet down or up is no reason to go back to where its map opens.
     if untouched, state.homeOpened != nil, atPhoneHome, onPhone, let old = before.cover, let now = state.camera.cover, before.size == state.camera.size,
-       old != now, old.reaching(now.area.maxY) == now {
+       old != now, old.isSame(as: now) {
       state.homeOpened = state.camera
       if !guest { phoneCamera = state.camera }
       return
