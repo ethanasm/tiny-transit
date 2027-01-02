@@ -59,6 +59,9 @@ export const half = (t: number) => Number(pacificHour.format(new Date(t * 1000))
 /** "9:48 AM", in San Francisco. */
 export const clockAndHalf = (t: number) => `${clockTime(t)} ${half(t)}`;
 
+/** How long ago, in words. */
+export const ago = (seconds: number) => seconds < 60 ? `${Math.max(0, Math.floor(seconds))}s ago` : `${Math.floor(seconds / 60)} min ago`;
+
 /** The large time on a row: minutes, or the clock for a timetable's. */
 export function large(a: Arrival): { number: string; unit: string; clock: boolean } {
   if (a.scheduled) return { number: clockTime(a.at), unit: half(a.at), clock: true };
@@ -146,6 +149,7 @@ export function listStops(stops: readonly NearbyStop[], planned: readonly Arriva
 }
 
 export type Way = "north" | "east" | "south" | "west";
+export const bound = (way: Way) => `${way[0]!.toUpperCase()}${way.slice(1)}bound`;
 /** Degrees clockwise from up, to the nearest of four. */
 export const wayFor = (angle: number): Way => (["north", "east", "south", "west"] as const)[Math.round((((angle % 360) + 360) % 360) / 90) % 4]!;
 
