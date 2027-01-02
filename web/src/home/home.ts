@@ -648,6 +648,9 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   function picture() {
     map.scene = screen().scene(view);
     map.camera.free = !!map.scene.choosing;
+    // As on today's map, those before and behind an open vehicle on its line stay in sight.
+    const { only } = map.scene;
+    fleet.select(only?.id ? fleet.get(only.id)?.fix : undefined, serverNow());
   }
   /** While the feed is asked again, only a view that wasn't there before is worked out. */
   function update(anew = !checking) {
@@ -808,7 +811,6 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   function pressVehicle(id: string) {
     if (screen().pressVehicle?.(view, id, `h-v-${id}`)) return;
     const fix = fixes.find((f) => f.id === id);
-    // The open one is the only one on the map.
     if (fix && !(view.is === "vehicle" && view.id === id)) go({ is: "vehicle", id, line: fix.line }, `h-v-${id}`);
   }
   const zoom = (by: number) => {
@@ -834,6 +836,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       if (Object.hasOwn(TIMED, view.is) && (!me || byHand)) return watch();
       // From a place chosen by hand it leads to the real one.
       if (!me || byHand) return view.is === "permit" ? undefined : go({ is: "permit" }, "h-locate");
+      map.free();
       map.camera.close(me, NEAR);
       map.queue();
     },

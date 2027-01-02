@@ -89,7 +89,8 @@ test("a station lists its lines, and one leads to a vehicle that can be followed
   const before = await camera(page);
   await button(page, "Follow vehicle").click();
   await expect(button(page, "Stop following")).toBeFocused();
-  await expect.poll(() => shown(page)).toBe(1);
+  // With the streetcars before and behind it, as on today's map, though streetcars don't show from this far otherwise.
+  await expect.poll(() => page.locator(".h-live").getAttribute("data-shown")).toMatch(/^f [2-9]$/);
   expect(await camera(page)).not.toBe(before);
   await button(page, "Stop following").click();
   await expect(button(page, "Follow vehicle")).toBeFocused();
@@ -513,4 +514,24 @@ test("a trip from before the subscription ended stays out of the free map", asyn
   state.pass = true;
   await page.reload();
   await expect(title(page)).toHaveText("Balboa Park");
+});
+
+test("going back leaves the map where the location button took it", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation(HERE);
+  await free(page);
+  const scale = () => page.locator(".h-map").evaluate((e) => Number((e as HTMLElement).dataset.scale));
+  await expect(page.locator(".h-part")).toHaveText("Near you");
+  await page.locator("#h-layers").click();
+  await page.locator('[data-map="all"]').click();
+  await page.keyboard.press("Escape");
+  const whole = await scale();
+  await page.locator(".h-choice").first().click();
+  await page.locator("#h-locate").click();
+  await expect.poll(scale).toBeGreaterThan(whole * 1.5);
+  const close = await scale();
+  await page.goBack();
+  await expect(page.locator(".h-part")).toHaveText("Near you");
+  await page.waitForTimeout(300);
+  expect(await scale()).toBeCloseTo(close, 4);
 });

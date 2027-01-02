@@ -167,6 +167,13 @@ export class HomeMap {
     });
   }
 
+  /** Where the followed vehicle was when the map last went there. */
+  private centred: Point = { x: 0, y: 0 };
+  /** The followed vehicle has gone far enough to see since. */
+  private ahead() {
+    const { only } = this.scene, p = only?.follow && this.where(only.id);
+    return !!p && Math.hypot(p.x - this.centred.x, p.y - this.centred.y) * this.camera.scale >= 0.5;
+  }
   /** Where a vehicle is drawn now, in the map's units. */
   private where(id: string) { return this.fleet.at(id, this.now(), performance.now(), this.still()); }
   /** Once a second. Following moves the map, and otherwise only the markers move. */
@@ -177,7 +184,7 @@ export class HomeMap {
 
   private draw() {
     const { only } = this.scene, followed = only?.follow && this.where(only.id);
-    if (followed) this.camera.centre(followed);
+    if (followed) this.camera.centre(this.centred = followed);
     const { camera: cam, canvases: [artCanvas, net, lines] } = this, dpr = lines.width / (cam.width || 1);
     if (!cam.width) return;
     Object.assign(this.root.dataset, { scale: cam.scale, ox: cam.ox, oy: cam.oy });
@@ -230,7 +237,7 @@ export class HomeMap {
     if (!moving && !pulsing) return;
     const next = (time: number) => {
       // The map goes along with the one that it follows.
-      if (moving && this.scene.only?.follow) this.queue();
+      if (moving && this.ahead()) this.queue();
       else if (moving || time - ms >= 30) this.drawVehicles();
       else this.gliding = requestAnimationFrame(next);
     };
