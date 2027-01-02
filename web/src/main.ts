@@ -77,8 +77,13 @@ interface State {
 
 async function start(): Promise<void> {
   const app = document.getElementById("app")!;
-  // It hands over to this page without a subscription.
-  if (getsNewHome(params)) return (await import("./home/home")).start(app, outcome);
+  // When both feeds deny access at startup, open the demo here using the same session.
+  let demo: { forgotten: string } | void = undefined;
+  if (getsNewHome(params)) {
+    demo = await (await import("./home/home")).start(app, outcome);
+    if (!demo) return;
+    params.set("home", HANDED_OVER);
+  }
   // Metro Board, which goes on to this page while the server has it switched off.
   if (params.has("board") && await (await import("./board/board")).start(app, outcome)) return;
   // What the map is, read in one go so its parts belong together: from the server, or from the
@@ -114,7 +119,7 @@ async function start(): Promise<void> {
       return null;
     }
   })();
-  const forgotten = openSession(store, outcome);
+  const forgotten = demo?.forgotten ?? openSession(store, outcome);
   // A trip on Market Street is in the address, where Back or a tab that sleeps finds it again. A link that
   // someone was sent has no mark on it yet.
   const address = new URL(location.href);
@@ -1190,7 +1195,7 @@ async function start(): Promise<void> {
       keepClear(app.querySelector(".demo-label")!);
     });
   });
-  leaveWhenForgotten(store, forgotten);
+  if (!demo) leaveWhenForgotten(store, forgotten);
   offerAccount(app, store, outcome);
 }
 

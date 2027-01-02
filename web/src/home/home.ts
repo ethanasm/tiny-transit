@@ -114,7 +114,7 @@ const walking = (minutes: number) => `${Math.max(1, Math.round(minutes))} minute
 const times = (row: Row, none: string) => row.times.length ? row.times.slice(0, 2).map(spoken).join(", then ") : none;
 const link = ({ text, href }: { text: string; href: string }) => `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(text)}</a>`;
 
-export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
+export async function start(app: HTMLElement, outcome: Outcome): Promise<void | { forgotten: string }> {
   const store = (() => {
     try {
       return localStorage;
@@ -132,6 +132,9 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   const leavePage = async () => {
     if (leaving) return;
     leaving = true;
+    // At startup the old map can still open in this document. Let it check the account
+    // so a slow sign-out doesn't cause a second navigation after the demo appears.
+    if (!started) return;
     // Someone whose session is over goes to the plain page from here, and not by way of the older one, which would find out again.
     await Promise.race([readAccount(outcome).catch(() => {}), new Promise((done) => setTimeout(done, 3000))]);
     if (isAway()) return;
@@ -192,7 +195,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     }),
     cityPlanner().then((p) => { planner = p; }),
   ]);
-  if (leaving) return;
+  if (leaving) return { forgotten };
   started = true;
   planner!.setCancelled(cancelled ?? null);
   const city = planner!;

@@ -35,21 +35,35 @@ test("the demo and everyone who hasn't signed in get the older page", async ({ p
   await expect(page.locator(NEW)).toHaveCount(0);
 });
 
-for (const [who, url, pass, signedIn] of [["a subscription that is over", "/", 402, true], ["a pass that has run out", "/", 401, true], ["a session that has run out", "/", 401, false], ["a browser that refuses the cookie", "/?signin=ok", 200, true]] as const) test(`${who} ends at the demo, once, at the plain address`, async ({ page }) => {
+for (const [who, url, pass, signedIn, slow] of [
+  ["a subscription that is over", "/", 402, true],
+  ["a pass that has run out", "/", 401, true],
+  ["a session that has run out", "/", 401, false],
+  ["a session that has run out with a slow account check", "/", 401, false, true],
+  ["a browser that refuses the cookie", "/?signin=ok", 200, true],
+] as const) test(`${who} ends at the demo, once, at the plain address`, async ({ page }) => {
   if (url === "/") await page.addInitScript(() => { if (!sessionStorage.getItem("begun")) localStorage.setItem("tt-account", "1"); sessionStorage.setItem("begun", "1"); });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   let loads = 0;
   page.on("load", () => loads++);
-  await page.route("**/api/**", (r) => {
+  let reply: Promise<void> | undefined;
+  await page.route("**/api/**", async (r) => {
     const path = new URL(r.request().url()).pathname;
+    if (slow && path === "/api/account") {
+      // Keep the account unknown past the old three-second redirect, including any retries.
+      reply ??= new Promise<void>((done) => setTimeout(done, 4000));
+      await reply;
+    }
     return path === "/api/account" ? r.fulfill({ json: { signedIn, access: pass === 200, providers: ["google"], currency: "usd", identities: [], free: false, trialUsed: true, canSubscribe: true, subscriptions: [] } })
       : r.fulfill({ status: path === "/api/pass" ? pass : 402, json: {} });
   });
   await page.goto(url);
-  await expect(page.locator(".demo-label")).toBeVisible();
+  if (!signedIn) await page.waitForFunction(() => localStorage.getItem("tt-account") === null);
+  await expect(page.locator(".demo-label")).toBeVisible({ timeout: 10000 });
   await expect(page).toHaveURL(/\/$/);
   await page.waitForTimeout(1000);
+  await expect(page.locator(".sf-map")).toBeVisible();
   expect(loads).toBeLessThanOrEqual(2);
   // The map draws behind the demo's label too.
   expect(errors).toEqual([]);
