@@ -321,7 +321,7 @@ struct PhoneTripTests {
   @Test(arguments: [CGSize(width: 834, height: 1194), CGSize(width: 1194, height: 834), CGSize(width: 1024, height: 1366), CGSize(width: 1133, height: 744)])
   func aTripIsWholeOnAnIPadsMap(_ size: CGSize) {
     let layout = PhoneLayout(screen: size, safeTop: 24), sheet = layout.trip(content: 900), open = layout.open(over: sheet)
-    #expect(layout.form == (size.width > size.height ? .side : .tall) && sheet == layout.home)
+    #expect(layout.form == (size.width > size.height ? .side : .tall) && (layout.form == .tall ? sheet >= layout.home : sheet == layout.home) && layout.trip(content: 300) == layout.home)
     var camera = CityCamera()
     camera.resize(CGSize(width: size.width - layout.page, height: size.height))
     camera.keepCover(layout.tripMap(over: sheet))

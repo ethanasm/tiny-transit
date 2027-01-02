@@ -1174,7 +1174,10 @@ struct AllSFView: View {
     guard phone else { return nil }
     let here = journey.location.place?.point
     let large = phoneLayout.form != .phone, covered = phoneShown || tripShown ? phoneLayout.covered : []
-    if tripShown { return PhoneMap(routes: tripRoutes?.routes ?? [], here: here, large: large, trip: tripRoutes?.journey ?? .init(), covered: covered) }
+    // Once the trip is over the map is the city's again, with the vehicles that its scale has.
+    if tripShown, journey.selected != nil {
+      return PhoneMap(routes: tripRoutes?.routes ?? [], here: here, large: large, trip: tripRoutes?.journey ?? .init(), covered: covered)
+    }
     guard phoneShown, !flow.isHome, let stop = flow.stop else {
       return PhoneMap(here: here, nearest: journey.nearby?.first?.name, large: large, covered: covered)
     }

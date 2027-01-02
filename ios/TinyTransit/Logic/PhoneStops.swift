@@ -482,10 +482,10 @@ struct PhoneLayout: Equatable, Sendable {
     return CityCover(area: CGRect(x: 0, y: edge, width: screen.width, height: max(1, screen.height - home - edge)), span: CityCamera.extent.width, middle: 750,
                      window: screen)
   }
-  /// The sheet of a trip under way. It leaves the map the room that the design gives it.
+  /// The sheet of a trip under way. It leaves the map the room that the design gives it, but for what its last button needs.
   func trip(content: Double) -> Double {
-    guard form == .phone else { return home }
-    let most = screen.height - max(205, min(screen.height * 0.4, screen.height - 535))
+    guard form == .phone else { return form == .tall ? min(max(home, screen.height * 0.47), max(home, content)) : home }
+    let most = screen.height - max(205, min(screen.height * 0.4, screen.height - 560))
     return min(most, max(340, content))
   }
   /// The map over that sheet: as far out as it goes without an edge of the art in view, and free to come up from under the sheet.

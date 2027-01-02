@@ -48,12 +48,13 @@ struct PhoneTripSheet: View {
   private enum Tried { case no, waiting, failed }
   @State private var tried = Tried.no
   @State private var content = 0.0
+  @State private var head = PhoneSheetMetrics.stopHeader
   @State private var presses = PhonePress()
   @AccessibilityFocusState private var focus: String?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var form: PhoneLayout.Form { layout.form }
-  private var height: Double { layout.trip(content: content) }
+  private var height: Double { layout.trip(content: content + head) }
   /// An iPad has no Island.
   private var card: String { UIDevice.current.userInterfaceIdiom == .pad ? "Lock Screen" : "Lock Screen & Island" }
   private var name: String { journey.pair?.to.name ?? "" }
@@ -63,6 +64,7 @@ struct PhoneTripSheet: View {
   var body: some View {
     PhoneSheet(form: form, onTop: !covered, top: safe.top, height: height, range: nil, dragged: { if !$0 { back() } }) {
       header.modifier(OneColumn(on: form == .tall))
+        .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { head = $0 }
     } content: {
       VStack(alignment: .leading, spacing: 0) {
         switch page {
@@ -74,7 +76,7 @@ struct PhoneTripSheet: View {
       }
       .padding(.bottom, 12)
       .modifier(OneColumn(on: form == .tall))
-      .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { content = $0 + PhoneSheetMetrics.top + PhoneSheetMetrics.stopHeader + 45 + max(8, safe.bottom - 10) }
+      .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { content = $0 + PhoneSheetMetrics.top + 45 + max(8, safe.bottom - 10) }
     } footer: {
       VStack(spacing: 0) {
         PhoneTheme.rule.frame(height: 1)
