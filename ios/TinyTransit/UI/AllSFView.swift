@@ -1096,8 +1096,7 @@ struct AllSFView: View {
   private func freeVehicles(_ shown: [CitySnapshot.Vehicle]) -> [CitySnapshot.Vehicle] {
     if case .vehicle(_, let id) = free.page { return shown.filter { $0.key == id } }
     guard free.stop != nil else { return shown }
-    let coming = freeShown.map { freeComing[$0.key.way] ?? [] }
-    let ids = Set(coming.flatMap { state.camera.isOverview ? Array($0.prefix(1)) : $0 })
+    let ids = Set(freeShown.flatMap { freeComing[$0.key.way] ?? [] })
     return shown.filter { ids.contains($0.key) }
   }
 
