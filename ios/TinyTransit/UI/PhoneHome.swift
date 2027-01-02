@@ -532,7 +532,7 @@ struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
       .overlay(alignment: .bottom) {
         if hints, more {
           Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold)).foregroundStyle(PhoneTheme.sub)
-            .frame(maxWidth: .infinity).frame(height: 24, alignment: .bottom).padding(.bottom, 2)
+            .frame(maxWidth: .infinity).frame(height: 24, alignment: .bottom).padding(.bottom, pinned ? 2 : 24)
             .background(LinearGradient(colors: [PhoneTheme.paper.opacity(0), PhoneTheme.paper], startPoint: .top, endPoint: .bottom))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
