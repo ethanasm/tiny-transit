@@ -25,7 +25,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         global mode
         path = self.path.split("?")[0].removeprefix("/api")
-        if path in ("/down", "/up", "/locked", "/stale"):
+        if path in ("/down", "/up", "/open", "/locked", "/stale"):
             mode = path[1:]
             return self.reply(b"")
         if mode == "down":  # As with no signal: the connection just drops.
@@ -34,11 +34,11 @@ class Handler(BaseHTTPRequestHandler):
             if mode == "locked": return self.reply(b'{"error":"subscription"}', 402)
             # The reports stay as old as they were, however slow the simulator is.
             return self.reply(json.dumps(moved(TAPE, int(time.time()) - int(made)) | ({"stale": {"muni": True, "bart": False}} if mode == "stale" else {})).encode())
-        # Payment is switched off here, as on a Worker without billing. Locked, the live site's own answer.
-        if path.endswith("/account") and mode != "locked": return self.reply(b'{"error":"not found"}', 404)
+        # After "open" payment is switched off, which unlocks the app again. Otherwise it is the live site's own answer.
+        if path.endswith("/account") and mode == "open": return self.reply(b'{"error":"not found"}', 404)
         if path.endswith("/snapshot"):
             if mode == "locked": return self.reply(b'{"error":"subscription"}', 402)
-            return self.reply(json.dumps(CORRIDOR).encode())
+            return self.reply(json.dumps(moved(CORRIDOR, int(time.time()) - int(CORRIDOR["generatedAt"]))).encode())
         if path.endswith("public/service"): return self.reply(json.dumps(SERVICE).encode())
         try:
             self.reply(urllib.request.urlopen(urllib.request.Request(BASE + path.lstrip("/"), headers={"User-Agent": "tiny-transit-ci"}), timeout=30).read())

@@ -116,16 +116,17 @@ struct PhoneSheets: View {
         Spacer(minLength: 0)
         if let status = home.status { PhoneStatus(status: status) }
       }
-      .padding(.top, 2)
+      .padding(.top, form == .tall ? 10 : 2)
     } content: {
       homeList
     } footer: {
       VStack(spacing: 0) {
         PhoneTheme.rule.frame(height: 1)
         if columns {
-          HStack(spacing: 44) {
-            PhoneNotice(summary: home.service, card: false, open: notices)
-            PhoneCredits(all: credits)
+          HStack(spacing: 16) {
+            PhoneNotice(summary: home.service, card: false, open: notices).fixedSize()
+            Spacer(minLength: 0)
+            PhoneCredits(all: credits).fixedSize()
           }
         } else {
           PhoneNotice(summary: home.service, card: false, open: notices)
@@ -271,14 +272,18 @@ struct PhoneSheets: View {
       if columns {
         HStack(alignment: .top, spacing: 0) {
           VStack(alignment: .leading, spacing: 0) {
-            header
+            header.padding(.top, 6)
             rows
             PhoneNotice(summary: stop.service, card: true, open: notices).padding(.vertical, 14)
           }
           .padding(.trailing, 43)
           .frame(maxWidth: .infinity)
           PhoneTheme.rule.frame(width: 1)
-          alternatives.padding(.leading, 24).frame(maxWidth: .infinity, alignment: .top)
+          VStack(spacing: 0) {
+            alternatives
+            Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+          }
+          .padding(.leading, 24)
         }
       } else {
         VStack(alignment: .leading, spacing: 0) {
@@ -297,7 +302,7 @@ struct PhoneSheets: View {
       if form != .phone {
         VStack(spacing: 0) {
           PhoneTheme.rule.frame(height: 1)
-          PhoneCredits(all: credits).frame(maxWidth: columns ? 330 : .infinity).frame(maxWidth: .infinity, alignment: .trailing)
+          if columns { PhoneCredits(all: credits).fixedSize().frame(maxWidth: .infinity, alignment: .trailing) } else { PhoneCredits(all: credits) }
         }
         .padding(.bottom, max(8, safe.bottom - 10))
       }
@@ -347,6 +352,8 @@ struct PhoneSheets: View {
       trailing()
     }
     .frame(minHeight: PhoneSheetMetrics.stopHeader)
+    // Also here: hiding the sheet under another one leaves its pinned header to VoiceOver.
+    .accessibilityHidden(!shown)
   }
 
   @ViewBuilder private func empty(_ stop: PhoneStopContent) -> some View {
@@ -423,7 +430,7 @@ private struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
       .contentShape(.rect)
       .gesture(drag, isEnabled: !side)
       ScrollView {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
           if !pinned { header() }
           content()
           if !pinned { footer() }

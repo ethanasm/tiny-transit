@@ -151,7 +151,7 @@ final class Shots: XCTestCase {
     server("locked")
     start()
     shot("locked"); say("locked: phone home \(one("phone-nearby").exists)")
-    server("up")
+    server("open"); start(); server("up")
   }
 
   /// Simulator numbers, for comparing with the screen that is there now.
