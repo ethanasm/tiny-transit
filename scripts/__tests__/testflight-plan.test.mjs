@@ -174,3 +174,13 @@ describe("testflight.yml: choosing the version", () => {
     expect(ship()).toBe("0.10.1");
   });
 });
+
+describe("the App Group", () => {
+  const ios = (path) => readFileSync(new URL(`../../ios/${path}`, import.meta.url), "utf8");
+  const group = ios("Shared/WidgetStore.swift").match(/static let group = "([^"]+)"/)[1];
+
+  it.each(["TinyTransit", "TinyTransitWidgets"])("is the one in %s's entitlements, which Xcode signs it with", (target) => {
+    expect(ios(`${target}.entitlements`)).toContain(`<string>${group}</string>`);
+    expect(ios("TinyTransit.xcodeproj/project.pbxproj").match(new RegExp(`CODE_SIGN_ENTITLEMENTS = ${target}\\.entitlements;`, "g"))).toHaveLength(2);
+  });
+});

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ACCOUNT_KEY, PLACE_KEYS, RIDES_KEY } from "../ui/account-key";
+import { ACCOUNT_KEY, FORGOTTEN_KEY, PLACE_KEYS, RIDES_KEY } from "../ui/account-key";
 import { endRide, linkIn, look, offline, rideAddress, sharedRides, shareRide, type Watching, watchRide } from "./ride-link";
 
 const LINK = "a".repeat(22), KEY = "b".repeat(22), T = 1_800_000_000;
@@ -92,6 +92,7 @@ describe("sharing a ride", () => {
     /** As signing out does, in this tab or in another. */
     const leave = (store: ReturnType<typeof memory>) => {
       for (const key of [...PLACE_KEYS, ACCOUNT_KEY]) delete store.values[key];
+      store.values[FORGOTTEN_KEY] = String(T * 1000);
     };
     const slow = async (meanwhile: (store: ReturnType<typeof memory>) => void | Promise<void>) => {
       const store = memory();
@@ -117,16 +118,29 @@ describe("sharing a ride", () => {
       }
     });
 
-    it("keeps nothing when there was no room to tell whose it is", async () => {
-      const store = memory(), set = store.setItem;
+    it("tells it without room for a mark, and leaves the next one's own ride alone", async () => {
+      const store = memory(), set = store.setItem, key = "c".repeat(22);
       store.setItem = () => { throw new Error("quota"); };
-      answer = () => {
+      answer = async () => {
         leave(store);
         store.values[ACCOUNT_KEY] = "1";
         store.setItem = set;
+        answer = () => made(key);
+        await shareRide(N, store, T);
+        gives(200, { ended: true });
         return made();
       };
-      expect(await shareRide(N, store, T)).toMatchObject({ key: KEY });
+      expect(await shareRide(N, store, T)).toBe("signed out");
+      expect(sharedRides(store, T).map((r) => r.key)).toEqual([key]);
+      expect(calls.at(-1)![1]).toMatchObject({ method: "DELETE", headers: { "ride-key": KEY } });
+    });
+
+    it("gives the same rider a link that there is no room to keep", async () => {
+      const store = memory({ [ACCOUNT_KEY]: "1", [FORGOTTEN_KEY]: "1" });
+      store.setItem = () => { throw new Error("quota"); };
+      answer = () => made();
+      expect(await shareRide(N, store, T)).toMatchObject({ link: LINK, key: KEY });
+      expect(calls).toHaveLength(1);
       expect(sharedRides(store, T)).toEqual([]);
     });
 

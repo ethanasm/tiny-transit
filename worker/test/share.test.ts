@@ -35,7 +35,7 @@ const [CHURCH, VAN_NESS, CIVIC, POWELL, MONTGOMERY] = ["16998", "16996", "16997"
 const CALLS: [string, number][] = [[CHURCH, 120], [VAN_NESS, 240], [CIVIC, 360], [POWELL, 480], [MONTGOMERY, 600]];
 const stopsAt = (calls: [string, number][], from = T): Stop[] => calls.map(([stopId, s]) => ({ stopId, arrival: from + s }));
 
-let now: number, trip: string, stops: Stop[], extra: EncTripUpdate[], down: boolean, calls511: number, lines: string[], bart: Uint8Array;
+let now: number, trip: string, stops: Stop[], extra: EncTripUpdate[], down: boolean | string, calls511: number, lines: string[], bart: Uint8Array;
 let env: ServeEnv;
 let d1: ReturnType<typeof testD1>;
 let poller: Poller;
@@ -71,7 +71,7 @@ beforeEach(async () => {
     fetch: async (url) => {
       const { hostname, pathname, searchParams } = new URL(url);
       if (hostname === "api.511.org") calls511++;
-      if (down) return new Response("no", { status: 503 });
+      if (down === true || (down && pathname.toLowerCase().endsWith(down))) return new Response("no", { status: 503 });
       if (hostname === "api.bart.gov") return new Response(new Uint8Array([...bart, ...encodeFeed(now, {})]));
       if (searchParams.get("agency") === "RG") return new Response(encodeFeed(now, {}).slice());
       return new Response((pathname.endsWith("tripupdates")
@@ -431,14 +431,16 @@ describe("the end of a link", () => {
     expect((await create()).status).toBe(409);
   });
 
-  it("waits longer for a vehicle that drops its trip for a while", async () => {
+  it("waits for a vehicle that drops its trip, and shows it only on that trip", async () => {
     const { link } = await made();
     report = { stopId: VAN_NESS, sequence: 2, status: 2 };
     now = T + 241;
     stops = [];
     expect((await seen(link)).state).toBe("live");
     unnamed = true;
-    now = T + 480 + 899;
+    now += 91;
+    expect(await seen(link)).toMatchObject({ state: "unavailable", vehicle: null });
+    now = T + 480 + 3600;
     expect((await seen(link)).state).toBe("unavailable");
     // It takes the trip up again, late.
     unnamed = false;
@@ -446,7 +448,37 @@ describe("the end of a link", () => {
     expect((await seen(link)).state).toBe("live");
     unnamed = true;
     now += 91;
+    expect((await seen(link)).state).toBe("unavailable");
+    unnamed = false;
+    report = { stopId: POWELL, sequence: 4, status: 1 };
+    now += 91;
     expect((await watch(link)).status).toBe(410);
+  });
+
+  it("comes when a vehicle that had dropped its trip is on another, and otherwise when the time is up", async () => {
+    const { link } = await made(), { link: other } = await made();
+    stops = [];
+    unnamed = true;
+    now = T + 480 + 901;
+    expect((await seen(link)).state).toBe("unavailable");
+    [unnamed, trip] = [false, "n2"];
+    now += 91;
+    expect((await watch(link)).status).toBe(410);
+    unnamed = true;
+    now = T + 7199;
+    expect((await seen(other)).state).toBe("unavailable");
+    now = T + 7200;
+    expect((await watch(other)).status).toBe(410);
+  });
+
+  it("doesn't come from the positions failing while a vehicle has dropped its trip", async () => {
+    const { link } = await made();
+    stops = [];
+    unnamed = true;
+    now = T + 241;
+    expect((await seen(link)).state).toBe("unavailable");
+    down = "vehiclepositions";
+    for (now of [T + 600, T + 1_000, T + 1_900]) expect(await seen(link)).toMatchObject({ state: "unavailable", vehicle: null });
   });
 
   it("goes by the predictions when the vehicle says what the schedule doesn't have", async () => {

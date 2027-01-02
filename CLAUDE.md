@@ -163,7 +163,8 @@ internal testers get it automatically. Run it by hand from the Actions tab
   every archive. A manual run with `list_certificates` lists the team's
   certificates; `dry_run` signs without uploading, bumping or tagging. An
   unsigned archive has no entitlements, so a step after it signs the app ad hoc
-  with `ios/TinyTransit.entitlements`, and the export keeps those. After adding
+  with `ios/TinyTransit.entitlements` and the widget with
+  `ios/TinyTransitWidgets.entitlements`, and the export keeps those. After adding
   a capability, check the exported entitlements with a `dry_run` before relying
   on a release.
 - `main` has a ruleset that requires a PR, so the release job pushes the bump
