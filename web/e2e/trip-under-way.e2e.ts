@@ -212,5 +212,6 @@ test("shares the ride while sharing is on, and ends the link with the trip", asy
   await press(page, "Stop trip");
   await page.getByRole("dialog").getByRole("button", { name: "Stop trip" }).click();
   await expect.poll(() => asked).toContain(`end ${KEY}`);
-  expect(await page.evaluate(() => localStorage.getItem("tiny-transit:shared-rides"))).toBe("[]");
+  // Once the server has answered.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("tiny-transit:shared-rides"))).toBe("[]");
 });
