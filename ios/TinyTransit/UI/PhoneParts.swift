@@ -129,15 +129,13 @@ struct PhoneStatus: View {
       var live = AttributedString("Live")
       live.foregroundColor = PhoneTheme.live
       live.inlinePresentationIntent = .stronglyEmphasized
-      return live + AttributedString(" · \(Self.ago(age))")
-    case .estimated(let age): return AttributedString("Estimated · \(Self.ago(age))")
-    case .quiet(let checked): return AttributedString("No live predictions · Checked \(Self.ago(checked))")
+      return live + AttributedString(" · \(agoText(age))")
+    case .estimated(let age): return AttributedString("Estimated · \(agoText(age))")
+    case .quiet(let checked): return AttributedString("No live predictions · Checked \(agoText(checked))")
     case .old(let last):
       return AttributedString("Live times unavailable" + (last.map { " · Last update \(clockAndHalf($0))" } ?? ""))
     }
   }
-
-  private static func ago(_ age: Double) -> String { age < 60 ? "\(Int(age))s ago" : "\(Int(age / 60)) min ago" }
 }
 
 /// "Service & accessibility", with a check only when every agency has said that there is nothing.

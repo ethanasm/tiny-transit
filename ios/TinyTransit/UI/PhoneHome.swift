@@ -30,6 +30,15 @@ struct PhoneStopContent {
   let status: PhoneFresh.Status
   let service: ServiceSummary
   let way: (PhoneRow.Key) -> PhoneWay?
+  /// What a line runs on.
+  let mode: (String) -> String?
+  /// The cards under each row, and under all of them.
+  let facts: ([PhoneRow]) -> [PhoneRow.Key?: [PhoneFact]]
+  /// A BART row's train.
+  let train: (PhoneRow) -> PhoneTrain?
+  let platform: (PhoneRow) -> String?
+  /// What a line without a prediction says, when its agency's feed works.
+  let unpredicted: (PhoneRow) -> PhoneFact?
   /// Turns hidden services back on, when that could be why nothing is listed.
   let showHidden: (() -> Void)?
 }
@@ -43,6 +52,8 @@ struct PhoneSheets: View {
   let safe: EdgeInsets
   let home: PhoneHomeContent
   let stop: PhoneStopContent?
+  /// On top of either.
+  let over: PhoneOver?
   /// Listed beside an open stop on an iPad.
   let others: [PhoneStop]
   let badge: (PhoneRow) -> CityBadge
@@ -58,10 +69,14 @@ struct PhoneSheets: View {
   let openRow: (PhoneRow) -> Void
   let back: () -> Void
   let notices: () -> Void
+  /// A Muni line's.
+  let spacing: (PhoneRow.Key) -> Void
   let credits: () -> Void
 
   @State private var bothHeight = 0.0
   @State private var detailHeight = 0.0
+  @State private var overHeight = 0.0
+  @State private var words: PhoneWords?
   @AccessibilityFocusState private var focus: String?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -74,7 +89,8 @@ struct PhoneSheets: View {
     return false
   }
   private var height: Double {
-    switch flow.screen {
+    if over != nil { return layout.stop(content: overHeight) }
+    return switch flow.screen {
     case .home: expanded ? layout.tallest : layout.home
     case .both: layout.stop(content: bothHeight)
     case .detail: layout.stop(content: detailHeight)
@@ -83,16 +99,21 @@ struct PhoneSheets: View {
 
   var body: some View {
     ZStack(alignment: .bottom) {
-      homeSheet.modifier(OnTop(shown: flow.isHome))
+      homeSheet.modifier(OnTop(shown: flow.isHome && over == nil))
       if let stop {
-        if !inDetail || flow.before == .both { both(stop).modifier(OnTop(shown: !inDetail)) }
-        if case .detail(let key) = flow.screen { detail(stop, key).transition(arrival) }
+        if !inDetail || flow.before == .both { both(stop).modifier(OnTop(shown: !inDetail && over == nil)) }
+        if case .detail(let key) = flow.screen { detail(stop, key).modifier(OnTop(shown: over == nil)).transition(arrival) }
+      }
+      if let over {
+        PhoneFactsSheet(over: over, covered: covered, layout: layout, safe: safe, height: $overHeight, open: { words = $0 }, credits: credits).transition(arrival)
       }
     }
     .frame(width: form == .side ? layout.page : layout.screen.width, height: layout.screen.height, alignment: .bottom)
     .foregroundStyle(PhoneTheme.ink)
     .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: flow.screen)
     .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.9), value: expanded)
+    .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: over == nil)
+    .sheet(item: $words) { PhoneWordsSheet(words: $0) }
     .onChange(of: height, initial: true) { _, height in settled(height) }
     .onChange(of: flow.screen) { _, _ in
       // Back where the rider was, or to the title of something new. A moment later, when it is on screen.
@@ -102,9 +123,17 @@ struct PhoneSheets: View {
         focus = target
       }
     }
+    .onChange(of: over?.facts.title) { old, title in
+      guard title == nil, let old else { return }
+      let target = old == PhoneFacts.spacing ? "spacing" : "notices"
+      Task {
+        try? await Task.sleep(for: .milliseconds(200))
+        focus = target
+      }
+    }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("phone-sheet")
-    .accessibilityAction(.escape) { if !flow.isHome { back() } }
+    .accessibilityAction(.escape) { if let over { over.back() } else if !flow.isHome { back() } }
   }
 
   private var arrival: AnyTransition { reduceMotion ? .identity : .opacity }
@@ -115,7 +144,7 @@ struct PhoneSheets: View {
   // MARK: - Home
 
   private var homeSheet: some View {
-    PhoneSheet(form: form, onTop: flow.isHome && !covered, top: safe.top, height: expanded ? layout.tallest : layout.home, range: layout.home...layout.tallest,
+    PhoneSheet(form: form, onTop: flow.isHome && over == nil && !covered, top: safe.top, height: expanded ? layout.tallest : layout.home, range: layout.home...layout.tallest,
                dragged: { up in expanded = up }) {
       SideBySide(spacing: 8, stackedSpacing: 2) {
         homeTitle
@@ -132,18 +161,22 @@ struct PhoneSheets: View {
         PhoneTheme.rule.frame(height: 1)
         if columns {
           HStack(spacing: 16) {
-            PhoneNotice(summary: home.service, card: false, open: notices).fixedSize()
+            homeNotice.fixedSize()
             Spacer(minLength: 0)
             PhoneCredits(all: credits).fixedSize()
           }
         } else {
-          PhoneNotice(summary: home.service, card: false, open: notices)
+          homeNotice
           PhoneCredits(all: credits)
         }
       }
       // On the phone as high as the rule over the third stop, so that there aren't two.
       .padding(.bottom, max(8, form == .phone ? safe.bottom : safe.bottom - 10))
     }
+  }
+
+  private var homeNotice: some View {
+    PhoneNotice(summary: home.service, card: false, open: notices).accessibilityFocused($focus, equals: target("notices", flow.isHome))
   }
 
   @ViewBuilder private var homeTitle: some View {
@@ -239,38 +272,54 @@ struct PhoneSheets: View {
     // Back to another stop, or closed to the home.
     let other = flow.before == .otherStop
     let back = other ? PhoneRound(symbol: "chevron.left", label: "Back to the last stop", action: back) : nil
-    return stopSheet(stop, shown: !inDetail, height: $bothHeight) {
+    let facts = stop.facts(stop.rows)
+    return stopSheet(stop, shown: !inDetail && over == nil, height: $bothHeight) {
       title(stop, shown: !inDetail, leading: back) { if !other { PhoneRound(symbol: "xmark", label: "Close stop", action: self.back) } }
     } rows: {
       if stop.rows.isEmpty { empty(stop) }
       ForEach(stop.rows) { row in
         if row.id != stop.rows.first?.id { PhoneTheme.rule.frame(height: 1) }
-        Button { openRow(row) } label: { PhoneStopRow(row: row, badge: badge(row), way: stop.way(row.key), form: form) }
+        Button { openRow(row) } label: { PhoneStopRow(row: row, badge: badge(row), way: stop.way(row.key), platform: stop.platform(row), form: form) }
           .buttonStyle(PressScale())
           .accessibilityElement(children: .ignore)
-          .accessibilityLabel(spoken(row, stop.way(row.key)))
+          .accessibilityLabel(spoken(row, stop.way(row.key)) + (stop.platform(row).map { ", platform \($0)" } ?? ""))
           .accessibilityAddTraits(.isButton)
           .accessibilityFocused($focus, equals: PhoneOrigin.way(row.key))
           .accessibilityIdentifier("phone-way")
+        cards(facts[row.key])
       }
+      cards(facts[nil])
     }
   }
 
+  private func cards(_ facts: [PhoneFact]?) -> some View { PhoneCards(facts: facts ?? [], form: form) { words = $0 } }
+
   private func detail(_ stop: PhoneStopContent, _ key: PhoneRow.Key) -> some View {
     // A line that has stopped running keeps its place, with nothing to say.
-    let row = stop.rows.first { $0.key == key } ?? PhoneRow(key: key, mode: "", times: [])
+    let row = stop.rows.first { $0.key == key } ?? PhoneRow(gone: key, mode: stop.mode(key.line))
     let label = switch flow.before {
     case .both: "Back to both directions"
     case .home: "Back to nearby stops"
     case .otherStop: "Back to the last stop"
     }
-    return stopSheet(stop, shown: true, height: $detailHeight) {
+    let train = stop.train(row), unpredicted = stop.unpredicted(row)
+    return stopSheet(stop, shown: over == nil, height: $detailHeight) {
       title(stop, shown: true, leading: PhoneRound(symbol: "chevron.left", label: label, action: back)) { EmptyView() }
     } rows: {
-      PhoneNext(row: row, badge: badge(row), way: stop.way(key), form: form)
+      PhoneNext(row: row, badge: badge(row), way: stop.way(key), under: train?.under, silent: unpredicted != nil, form: form)
+      cards(unpredicted.map { [$0] })
+      if let train { PhoneTrainStats(train: train, color: Color(hex: badge(row).color), form: form) { words = $0 } }
+      cards(stop.facts([row])[key])
       ForEach(row.listed.dropFirst()) { time in
         PhoneTheme.rule.frame(height: 1)
         PhoneLater(time: time)
+      }
+      if let train {
+        if let next = train.next, let calls = train.calls { PhoneMore(symbol: "tram", text: next, form: form) { words = calls } }
+      } else if TransitFeed(line: key.line) == .muni {
+        PhoneMore(symbol: "dot.radiowaves.left.and.right", text: PhoneFacts.spacing, form: form) { spacing(key) }
+          .accessibilityFocused($focus, equals: "spacing")
+          .accessibilityIdentifier("phone-spacing")
       }
     }
   }
@@ -279,6 +328,7 @@ struct PhoneSheets: View {
   private func stopSheet(_ stop: PhoneStopContent, shown: Bool, height: Binding<Double>, @ViewBuilder header: () -> some View,
                          @ViewBuilder rows: () -> some View) -> some View {
     let (header, rows) = (header(), rows()), columns = columns
+    let notice = PhoneNotice(summary: stop.service, card: true, open: notices).accessibilityFocused($focus, equals: target("notices", shown))
     return PhoneSheet(form: form, onTop: shown && !covered, top: safe.top, height: layout.stop(content: height.wrappedValue), range: nil, dragged: { if !$0 { back() } }) {
       if !columns { header }
     } content: {
@@ -287,7 +337,7 @@ struct PhoneSheets: View {
           VStack(alignment: .leading, spacing: 0) {
             header.padding(.top, 6)
             rows
-            PhoneNotice(summary: stop.service, card: true, open: notices).padding(.vertical, 14)
+            notice.padding(.vertical, 14)
           }
           .padding(.trailing, 43)
           .frame(maxWidth: .infinity)
@@ -301,7 +351,7 @@ struct PhoneSheets: View {
       } else {
         VStack(alignment: .leading, spacing: 0) {
           rows
-          PhoneNotice(summary: stop.service, card: true, open: notices).padding(.top, 14)
+          notice.padding(.top, 14)
           if form == .phone {
             PhoneCredits(all: credits).padding(.top, 5).padding(.bottom, max(8, safe.bottom))
           } else if !others.isEmpty {
@@ -548,6 +598,8 @@ private struct PhoneStopRow: View {
   let row: PhoneRow
   let badge: CityBadge
   let way: PhoneWay?
+  /// In place of the way, as a station's signs have it.
+  let platform: String?
   let form: PhoneLayout.Form
 
   var body: some View {
@@ -570,8 +622,8 @@ private struct PhoneStopRow: View {
 
   private var follow: some View {
     HStack(alignment: .firstTextBaseline, spacing: 4) {
-      if let way { Image(systemName: way.symbol).phoneType(13.5, .semibold) }
-      Text([way?.title, row.note.isEmpty ? nil : row.note].compactMap { $0 }.joined(separator: " · ")).phoneType(14.75, tight: 0.02)
+      if platform == nil, let way { Image(systemName: way.symbol).phoneType(13.5, .semibold) }
+      Text([platform.map { "Platform \($0)" } ?? way?.title, row.note.isEmpty ? nil : row.note].compactMap { $0 }.joined(separator: " · ")).phoneType(14.75, tight: 0.02)
         .multilineTextAlignment(.leading)
     }
     .foregroundStyle(PhoneTheme.sub)
@@ -583,6 +635,10 @@ private struct PhoneNext: View {
   let row: PhoneRow
   let badge: CityBadge
   let way: PhoneWay?
+  /// Where a BART train goes, in place of the way.
+  let under: String?
+  /// Something else says that nothing is predicted.
+  let silent: Bool
   let form: PhoneLayout.Form
 
   var body: some View {
@@ -592,7 +648,9 @@ private struct PhoneNext: View {
         SideBySide(spacing: 8, stackedSpacing: 6) {
           VStack(alignment: .leading, spacing: 3) {
             Text(row.key.sign).phoneType(form == .side ? 17.9 : 20.6, .bold, tight: 0.03).accessibilityAddTraits(.isHeader)
-            if let way {
+            if let under {
+              Text(under).phoneType(15.4, tight: 0.012).foregroundStyle(PhoneTheme.sub)
+            } else if let way {
               HStack(spacing: 5) {
                 Image(systemName: way.symbol).phoneType(13.5, .semibold).accessibilityHidden(true)
                 Text(way.title).phoneType(15.4, tight: 0.012)
@@ -604,7 +662,7 @@ private struct PhoneNext: View {
           if let first = row.first, let time = row.times.first { next(first, time) }
         }
       }
-      if row.times.isEmpty { Text("No prediction available").phoneType(16).foregroundStyle(PhoneTheme.sub) }
+      if row.times.isEmpty, !silent { Text("No prediction available").phoneType(16).foregroundStyle(PhoneTheme.sub) }
     }
     .padding(.vertical, 12)
     .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
@@ -638,41 +696,6 @@ private struct PhoneLater: View {
 }
 
 // MARK: - What opens over them
-
-/// The agencies' own words. How an alert looks on the screens themselves has yet to be designed.
-struct PhoneNotices: View {
-  let summary: ServiceSummary
-  @Environment(\.dismiss) private var dismiss
-
-  var body: some View {
-    NavigationStack {
-      List {
-        if summary.count == 0 {
-          Text(summary.known ? "No active service or accessibility notices for these lines."
-               : "Notices aren’t available right now, so there may be some that aren’t shown here.")
-        }
-        if let elevators = summary.elevators {
-          VStack(alignment: .leading, spacing: 4) {
-            Text("BART elevators").font(.headline)
-            Text(elevators).foregroundStyle(Theme.muted)
-          }
-        }
-        ForEach(summary.notices) { notice in
-          VStack(alignment: .leading, spacing: 4) {
-            Text(notice.header).font(.headline)
-            if let description = notice.description, description != notice.header { Text(description).foregroundStyle(Theme.muted) }
-            if let url = notice.url.flatMap(URL.init(string:)), url.scheme == "https" { Link("More about this", destination: url) }
-          }
-        }
-        if summary.count > 0, !summary.known { Text("There may be others that aren’t available right now.").foregroundStyle(Theme.muted) }
-      }
-      .navigationTitle("Service & accessibility")
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-    }
-    .presentationDetents([.medium, .large])
-  }
-}
 
 /// Finds a stop or a line's stops. Its look has yet to be designed.
 struct PhoneSearch: View {

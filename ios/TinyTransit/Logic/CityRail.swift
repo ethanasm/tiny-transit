@@ -14,6 +14,8 @@ struct CityRail: Decodable, Sendable {
     let x, y: Double
     let lines: [String]
     var major: Bool? = nil
+    /// BART's code for it.
+    var bart: String? = nil
     /// For a line whose trains stop here only one way, which.
     var oneWay: [String: Int]? = nil
     /// For a line that passes here, the ways in which only a few trains stop.
@@ -84,7 +86,7 @@ struct CityRail: Decodable, Sendable {
         }
       }
       guard let nearest else { return stop }
-      return Stop(name: stop.name, x: nearest.e, y: -nearest.n, lines: stop.lines, major: stop.major)
+      return Stop(name: stop.name, x: nearest.e, y: -nearest.n, lines: stop.lines, major: stop.major, bart: stop.bart)
     }
     return CityRail(routes: routes, stops: aligned, labels: labels)
   }

@@ -105,9 +105,10 @@ struct AllSFView: View {
   @State private var phoneRoutes: [PhoneMap.Route] = []
   /// The map as the rider had it before a card or a trip took it.
   @State private var phoneCamera: CityCamera?
-  @State private var service: PublicService?
-  @State private var serviceAt = Date.distantPast
-  @State private var showNotices = false
+  @State private var news = PhoneNews()
+  @State private var places: ServicePlaces?
+  /// A screen about service, over the home or the open stop.
+  @State private var over: PhoneOverKind?
   @State private var searching = false
   @State private var planning = false
   /// The sheets of a trip under way.
@@ -276,16 +277,23 @@ struct AllSFView: View {
         let rows = zip(key.keys, key.modes).map { PhoneRow(key: $0, mode: $1, times: []) }
         phoneRoutes = TinyTransit.phoneRoutes(rows, rail: rail, bus: bus) { CityBadge(line: $0, styles: styles).color }
       }
-      .task(id: phone && phase == .active) { await loadService() }
+      .task(id: phone && phase == .active) {
+        if phone, phase == .active, let source = store.source as? LiveSource { await news.followService(source) }
+      }
+      .task(id: phone && phase == .active ? need : .none) {
+        if phone, phase == .active, let source = store.source as? LiveSource { await news.follow(need, source) { store.serverNow } }
+      }
+      .onChange(of: flow.screen) { _, _ in over = nil }
+      .onChange(of: flow.stop) { _, _ in over = nil }
       .task(id: AppConfig.phoneHome && rail != nil) {
         guard AppConfig.phoneHome, let rail else { return }
         let names = styles.mapValues { [$0.name] }.merging(bus.routes.map { ($0.line, [$0.name]) }) { $0 + $1 }
+        places = ServicePlaces(rail: rail, bus: bus)
         let stops = rail.aligningStops().stops + corners
         platforms = Dictionary(grouping: stops, by: \.name)
         finder = await Task.detached(priority: .utility) { PhoneFinder(stops, lineNames: names) }.value
       }
       .modifier(widgetChanges)
-      .sheet(isPresented: $showNotices) { PhoneNotices(summary: summary(flow.isHome ? homeStops.flatMap(\.rows) : stopRows)) }
       .sheet(isPresented: $searching, onDismiss: searchDone) { phoneSearch }
       .modifier(PhoneTripChanges(
         on: phone, ready: rail != nil, trip: routedTrip, height: tripShown ? tripHeight : 0, page: $tripPage, alert: $asked, journey: journey,
@@ -948,18 +956,71 @@ struct AllSFView: View {
     return PhoneHomeContent(list: list, status: nearbyListed ? fresh.status(rows) : nil, service: summary(rows), trip: tripRow)
   }
 
-  private func summary(_ rows: [PhoneRow]) -> ServiceSummary { service?.summary(lines: Set(rows.map(\.key.line))) ?? .unknown }
+  private var service: PublicService? { news.service?.current(at: store.serverNow) }
+  /// Where the agencies' answers are about: the open stop, or those in the home's list.
+  private var servicePlaces: [CityRail.Stop] { flow.isHome ? homeStops.compactMap(platform) : flow.stop.map { [$0] } ?? [] }
+  /// At a stop, a line that has nothing coming can have a notice too.
+  private func serviceLines(_ rows: [PhoneRow]) -> Set<String> {
+    let shown = Set(rows.map(\.key.line))
+    guard let places else { return shown }
+    if flow.isHome { return shown.union(servicePlaces.flatMap { places.changes(service, at: $0, now: store.serverNow) }.map(\.line)) }
+    return detailKey == nil ? shown.union(servicePlaces.flatMap(places.lines)) : shown
+  }
+  private var shownRows: [PhoneRow] {
+    if flow.isHome { return homeStops.flatMap(\.rows) }
+    guard let key = detailKey else { return stopRows }
+    return [stopRows.first { $0.key == key } ?? PhoneRow(gone: key, mode: places?.modes[key.line])]
+  }
+  private func summary(_ rows: [PhoneRow]) -> ServiceSummary {
+    places?.summary(service, stops: servicePlaces, lines: serviceLines(rows), now: store.serverNow) ?? .unknown
+  }
+
+  private var need: PhoneNews.Need {
+    // Not under a vehicle's card or a trip.
+    guard phoneShown else { return .none }
+    if case .spacing = over { return .spacing }
+    guard let stop = flow.stop, places?.station(stop) != nil, detailKey.map({ TransitFeed(line: $0.line) == .bart }) ?? true else { return .none }
+    return .trains
+  }
+
+  private func train(_ row: PhoneRow, at stop: CityRail.Stop, _ fresh: PhoneFresh) -> PhoneTrain? {
+    guard let places, TransitFeed(line: row.key.line) == .bart else { return nil }
+    return PhoneTrain(row, at: stop, answer: news.trains, got: news.trainsAt, failed: news.trainsFailed && journey.feed != .waiting,
+                      fresh: fresh.isFresh(row.key.line) || journey.feed == .waiting, places: places,
+                      now: store.serverNow)
+  }
+  private func trainPlatform(_ row: PhoneRow, at stop: CityRail.Stop) -> String? {
+    guard TransitFeed(line: row.key.line) == .bart, store.serverNow - news.trainsAt < BartTrains.lasts else { return nil }
+    return news.trains?.train(row.vehicle, at: places?.station(stop)).platform
+  }
+
+  private var phoneOver: PhoneOver? {
+    guard let over, let places else { return nil }
+    let now = store.serverNow, stop = flow.stop
+    let facts = switch over {
+    case .service:
+      serviceFacts(service, summary(shownRows), lines: serviceLines(shownRows), rows: shownRows, stop: stop?.name, places: places, now: now)
+    case .spacing(let line):
+      spacingFacts(news.spacing, failed: news.spacingFailed, line: line, word: vehicleWord(places.modes[line]), now: now) { id in
+        vehicles.first { $0.key == id }?.destination
+      }
+    }
+    return PhoneOver(facts: facts, backLabel: stop == nil ? "Back to nearby stops" : "Back to \(stop?.name ?? "")") { self.over = nil }
+  }
 
   private var phoneStopContent: PhoneStopContent? {
     guard !flow.isHome, let stop = flow.stop, let rail else { return nil }
-    let rows = stopRows
+    let rows = stopRows, fresh = fresh, service = service, now = store.serverNow, modes = places?.modes ?? [:]
+    let changes = places?.changes(service, at: stop, now: now) ?? []
     return PhoneStopContent(
       name: stop.name, rows: rows, state: journey.failed ? .failed : journey.board == nil ? .loading : .ready, status: fresh.status(rows),
-      service: summary(rows), way: way, showHidden: hiddenAgencies.isEmpty ? nil : { showServices(stop, rail) })
+      service: summary(shownRows), way: way, mode: { modes[$0] },
+      facts: { rowFacts($0, changes: changes, service: service, modes: modes, stop: stop.name, now: now) }, train: { train($0, at: stop, fresh) }, platform: { trainPlatform($0, at: stop) },
+      unpredicted: { unpredictedFact($0, fresh: fresh, modes: modes) }, showHidden: hiddenAgencies.isEmpty ? nil : { showServices(stop, rail) })
   }
 
   private var phoneAccount: some View {
-    PhoneAccount(desk: desk, layout: phoneLayout, safe: safe, clearRecents: clearRecents, menu: menu, notices: { showNotices = true }, credits: credits, left: { onAccount = true })
+    PhoneAccount(desk: desk, layout: phoneLayout, safe: safe, clearRecents: clearRecents, menu: menu, notices: openNotices, credits: credits, left: { onAccount = true })
       // A stop or a vehicle that the rider pressed on the map, or found.
       .onChange(of: flow.screen) { _, _ in desk.close(forMap: true) }
       .onChange(of: flow.stop) { _, _ in desk.close(forMap: true) }
@@ -967,14 +1028,21 @@ struct AllSFView: View {
       .task { if AppConfig.phoneOffer { desk.openOffer() } }
   }
 
+  /// From the account, whose pages make way for them.
+  private func openNotices() {
+    desk.close(forMap: true)
+    if tripShown { (journey.aside, tripPage) = (true, .ride) }
+    over = .service
+  }
+
   private var phoneSheets: some View {
     PhoneSheets(
-      flow: flow, covered: desk.page != nil, layout: phoneLayout, safe: safe, home: phoneHomeContent, stop: phoneStopContent,
+      flow: flow, covered: desk.page != nil, layout: phoneLayout, safe: safe, home: phoneHomeContent, stop: phoneStopContent, over: phoneOver,
       others: phoneLayout.form == .phone ? [] : Array(homeStops.filter { platform($0) != flow.stop }.prefix(4)), badge: phoneBadge,
       expanded: $phoneExpanded, settled: { phoneHeight = $0 }, locate: { journey.location.request(center: false) },
       openStop: { openPhone($0, from: $1) }, openHomeRow: { openPhone($0, row: $1, from: PhoneOrigin.row($0, $1)) },
       openRow: { flow.openDetail($0.key, from: PhoneOrigin.way($0.key), camera: state.camera) },
-      back: phoneBack, notices: { showNotices = true }, credits: credits)
+      back: phoneBack, notices: { over = .service }, spacing: { over = .spacing($0.line) }, credits: credits)
   }
 
   private func openPhone(_ stop: PhoneStop, row: PhoneRow? = nil, from origin: String) {
@@ -1082,6 +1150,7 @@ struct AllSFView: View {
       guard let stop = homeStops.first, let platform = platform(stop) else { return }
       flow.openBoth(platform, from: "map", camera: state.camera)
       select(platform)
+    case .pin where over != nil: over = nil
     case .pin:
       guard detailKey != nil, let stop = flow.stop else { return }
       if flow.before == .both { phoneBack() } else { flow.openBoth(stop, from: "map", camera: state.camera) }
@@ -1125,7 +1194,7 @@ struct AllSFView: View {
       // Where the stops of its widgets are now.
       settle: { if let rail, !widgets.stops.isEmpty { widgets.settle(rail.aligningStops().stops + corners) } },
       makeWay: {
-        (searching, showNotices, planning) = (false, false, false)
+        (searching, over, planning) = (false, nil, false)
         // A trip that is over is out of the way too, and the account's pages.
         tripPage = .ride
         desk.close(forMap: true)
@@ -1186,18 +1255,6 @@ struct AllSFView: View {
     state.requestedWidget = nil
     guard let row = widget.row(of: stopRows) else { return }
     flow.openDetail(row.key, from: PhoneOrigin.way(row.key), camera: state.camera)
-  }
-
-  private func loadService() async {
-    guard phone, phase == .active, let source = store.source as? LiveSource else { return }
-    while !Task.isCancelled {
-      if let next = try? await source.loadService() {
-        (service, serviceAt) = (next, .now)
-      } else if Date.now.timeIntervalSince(serviceAt) > 900 {
-        service = nil
-      }
-      try? await Task.sleep(for: .seconds(300))
-    }
   }
 
   private var phoneChanges: PhoneChanges {
@@ -1267,6 +1324,9 @@ struct AllSFView: View {
     state.camera.focus([point], in: openMap, maxScale: max(6, state.camera.scale))
   }
 }
+
+/// What is open over the home or a stop.
+private enum PhoneOverKind: Equatable { case service, spacing(String) }
 
 /// What the phone's home has to know of the rest of the screen. On its own, as the compiler gives up on a longer chain.
 private struct PhoneChanges: ViewModifier {
