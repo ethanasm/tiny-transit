@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { type Leg, type Vehicle, follow, setBuses } from "@tms/shared/city-planner";
+import { stopsKey, unpackTimes } from "@tms/shared/city-bus-times";
 import type { Network } from "../map/sf";
 import { type Active, type Known, aboard, accept, advance, heardOnly, keepUp, offAt, readActive } from "./ride";
 import { wayBetween } from "./routes";
@@ -32,14 +33,12 @@ beforeAll(() => setBuses(buses));
 describe("what an agency says of a ride", () => {
   const said = (s: Service | undefined, leg: Leg = train, now = T): Said => saidOf(s, leg, network, buses, now);
   it("tells which way a ride goes", () => {
-    expect(wayBetween(network, buses, train)).toBe(1);
-    expect(wayBetween(network, buses, { ...train, from: train.to, to: train.from, path: [...train.path].reverse() })).toBe(0);
-    const way = wayBetween(network, buses, bus)!;
-    expect(vehicles.find((v) => v.id === bus.vehicleId)!.direction).toBe(way);
+    expect(wayBetween(network, train)).toBe(1);
+    expect(wayBetween(network, { ...train, path: [...train.path].reverse() })).toBe(0);
   });
   it("is about that train only", () => {
-    expect(said(service([gone()]))).toEqual({ skips: false });
-    expect(said(service([gone({ time: train.startAt! + 80, direction: null })]))).toEqual({ skips: false });
+    expect(said(service([gone()]))).toEqual("off");
+    expect(said(service([gone({ time: train.startAt! + 80, direction: null })]))).toEqual("off");
     for (const other of [{ time: train.startAt! + 600 }, { direction: 0, sign: "Berryessa" }, { direction: null, sign: "Berryessa" }, { line: "Blue" }, { station: "24TH" }]) expect(said(service([gone(other)]))).toBe("runs");
   });
   it("is nothing when the answer is old, failed or not whole, but what is called off in it still is", () => {
@@ -48,17 +47,44 @@ describe("what an agency says of a ride", () => {
     expect(said(service([], { trains }))).toBeUndefined();
     expect(said(service([], { generatedAt: T - 301 }))).toBeUndefined();
     expect(said(service([], { trains: undefined }))).toBeUndefined();
-    expect(said(service([gone()], { generatedAt: -Infinity }))).toEqual({ skips: false });
+    expect(said(service([gone()], { generatedAt: -Infinity }))).toEqual("off");
   });
-  it("takes a Muni trip that is called off for the rider's only where no bus is known to run it", () => {
-    const way = wayBetween(network, buses, bus)!, trip = { tripId: "1", serviceDay: "20261230", line: "22", direction: way };
-    const cancelled = service([], { trips: { time: T, known: true, cancelled: [{ ...trip, stops: { [bus.from]: bus.startAt! } }] } });
-    // A trip given by stop names has no times by the stops of the route, so those come from there.
-    expect(said(cancelled)).toBe("runs");
-    expect(said(cancelled, bus)).toBe("runs");
-    expect(said(cancelled, { ...bus, vehicleId: "", scheduled: true })).toEqual({ skips: false });
-    const index = buses.find((b: { line: string }) => b.line === "22").stops.findIndex((s: { name: string; direction: number }) => s.name === bus.from && s.direction === way);
-    expect(said(service([], { trips: { time: T, known: true, skipping: [{ ...trip, stops: [{ index, at: bus.startAt! }] }] } }), bus)).toEqual({ skips: true });
+  it("is nothing for a ride whose time is a guess", () => {
+    expect(said(service([gone()]), { ...train, vehicleId: "" })).toBeUndefined();
+  });
+  const trip = (at: number, more: object = {}) => ({ tripId: "1", serviceDay: "20261230", line: "22", direction: null, stops: { [bus.from]: at, [bus.to]: at + 600 }, ...more });
+  const muni = (trips: object) => service([], { trips: { time: T, known: true, ...trips } });
+  const planned: Leg = { ...bus, vehicleId: "", scheduled: true, predicted: false };
+  it("tells of a Muni trip for a ride from the timetable alone, as it doesn't say which bus it was for", () => {
+    const cancelled = muni({ cancelled: [trip(bus.startAt!)] });
+    expect(said(cancelled, planned)).toBe("off");
+    expect(said(cancelled, { ...planned, startAt: bus.startAt! + 240 })).toBe("runs");
+    expect(said(cancelled, bus)).toBeUndefined();
+    // The other way, from the other side of the street.
+    expect(said(muni({ cancelled: [trip(bus.startAt!, { stops: { [bus.to]: bus.startAt! - 600, [bus.from]: bus.startAt! } })] }), planned)).toBe("runs");
+    // By the stops' places on the line, as the Worker sends them.
+    const stops = buses.find((b: { line: string }) => b.line === "22").stops as { name: string }[];
+    const index = (name: string) => stops.findIndex((s, i) => s.name === name && packed(i) !== undefined), own = vehicles.find((v) => v.id === bus.vehicleId)!;
+    function packed(i: number) { return unpackTimes(stopsKey(stops as never), own.due!)?.find((p) => p.index === i)?.at; }
+    expect(packed(index(bus.from))).toBe(bus.startAt);
+    expect(said(muni({ cancelled: [trip(0, { stops: undefined, due: own.due })] }), planned)).toBe("off");
+    const skipping = muni({ skipping: [{ ...trip(0), stops: [{ stop: bus.from, at: bus.startAt! }] }] });
+    expect(said(skipping, bus)).toBeUndefined();
+  });
+  it("keeps a bus from the timetable that is called off, and offers the live one near its time", () => {
+    const first: Active = { ...at(0), trip: { ...recorded.trip, legs: recorded.trip.legs.map((l, i) => i === 1 ? planned : l) } };
+    let active = first;
+    for (let i = 0; i < 3; i++) {
+      const latest = keepUp(active, known(muni({ cancelled: [trip(bus.startAt!)] })), follow);
+      expect(latest.active.trip.legs[1]).toMatchObject({ vehicleId: "", startAt: bus.startAt });
+      expect(latest.changes.own).toMatchObject({ step: 1, why: "off" });
+      expect(latest.changes.own!.trip!.legs[1]!.vehicleId).not.toBe("");
+      active = latest.active;
+    }
+    // Long after it was due, and no longer listed.
+    const then = bus.startAt! + 400, late = keepUp(active, known(service([], { generatedAt: then }), { now: then, vehicles: [] }), follow);
+    expect(late.changes.own?.why).toBe("off");
+    expect(aboard(late.active, then)).toBe(false);
   });
 });
 
@@ -67,7 +93,7 @@ describe("a connection that is called off", () => {
   it("is told of, and stays the rider's until they take another", () => {
     const { active, changes: { own, connection } } = off();
     expect(own).toBeUndefined();
-    expect(connection).toMatchObject({ step: 3, why: "off", skips: false });
+    expect(connection).toMatchObject({ step: 3, why: "off" });
     expect(active.trip.legs[3]).toMatchObject({ vehicleId: train.vehicleId, startAt: train.startAt });
     const next = connection!.trip!.legs[3]!;
     expect(next.vehicleId).not.toBe(train.vehicleId);
@@ -121,6 +147,9 @@ describe("a connection that is called off", () => {
     expect(changes.connection).toBeUndefined();
     expect(active.off).toBeUndefined();
     expect(active.trip.legs[3]!.vehicleId).toBe(train.vehicleId);
+    // Running, but not to this station.
+    const short = vehicles.map((v) => v.id === train.vehicleId ? { ...v, stops: { Embarcadero: train.startAt! } } : v);
+    expect(keepUp(off().active, known(service([]), { vehicles: short }), follow).changes.connection?.why).toBe("off");
   });
   it("is kept with the trip", () => {
     const { active } = off(), read = (kept: object) => readActive({ getItem: () => JSON.stringify(kept), setItem() {} }, T)!;
@@ -155,11 +184,11 @@ describe("the ride that the rider waits for, called off", () => {
     expect(offAt(active, 3)).toBeUndefined();
     expect(changes.own).toBeUndefined();
   });
-  it("is the same for the first ride of a trip", () => {
-    const skips = (leg: Leg): Said => leg.vehicleId === bus.vehicleId ? { skips: true } : "runs";
-    const { active, changes: { own } } = keepUp(at(0), known(undefined, { said: skips }), follow);
-    expect(active.trip.legs[1]!.vehicleId).toBe(bus.vehicleId);
-    expect(own).toMatchObject({ step: 1, why: "off", skips: true });
-    expect(own!.trip!.legs[1]!.vehicleId).not.toBe(bus.vehicleId);
+  it("becomes theirs without reports too, once they get to it", () => {
+    const k = known(service([gone()])), first = keepUp(at(1, true), k, follow);
+    expect(first.changes.connection?.why).toBe("off");
+    const { changes } = heardOnly({ ...first.active, step: 3, on: false }, k, first.changes);
+    expect(changes.connection).toBeUndefined();
+    expect(changes.own).toMatchObject({ step: 3, why: "off", trip: first.changes.connection!.trip });
   });
 });

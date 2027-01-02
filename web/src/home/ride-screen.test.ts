@@ -364,7 +364,7 @@ it("says how asking for live times again went, and asks once at a time", () => {
 });
 
 describe("a ride that an agency has called off", () => {
-  const train = recorded.trip.legs[3]!, other = (id: string) => (leg: { vehicleId: string }) => leg.vehicleId === id ? { skips: false } : "runs" as const;
+  const train = recorded.trip.legs[3]!, other = (id: string) => (leg: { vehicleId: string }) => leg.vehicleId === id ? "off" as const : "runs" as const;
   const gone = { vehicles: feed.filter((v) => v.id !== train.vehicleId), said: other(train.vehicleId) };
   const change = (tab: ReturnType<ReturnType<typeof browser>["open"]>, of: "own" | "connection", next = false) => tab.ride.screens.change.html({ is: "change", of, next });
   it("warns of the connection, promises no arrival and asks before it changes", () => {

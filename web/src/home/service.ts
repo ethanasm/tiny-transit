@@ -94,20 +94,33 @@ export function changesAt(service: Service | undefined, stop: Named, network: Ne
 
 /** Seconds between a train's time in BART's two feeds, one of which has whole minutes. The worker's APART. */
 const SAME_TRAIN = 90;
-/** Seconds between a Muni trip's time in the timetable or the predictions and in what is called off. */
+/** Seconds between two times of one trip that are both from Muni's timetable. */
 const SAME_TRIP = 60;
-/** What an agency says of one ride: that it won't come for the rider, or by a recent and whole answer nothing of the kind. */
-export type Said = { skips: boolean } | "runs" | undefined;
-export function saidOf(service: Service | undefined, ride: Leg, network: Network, buses: readonly BusRoute[], now: number): Said {
-  const [at] = ride.path, { startAt, line, mode } = ride, feed = feedOf(line);
-  if (!service || !at || startAt === undefined || feed === "caltrain") return;
-  const way = wayBetween(network, buses, ride), within = feed === "bart" ? SAME_TRAIN : SAME_TRIP;
-  const own = changesAt(service, { name: ride.from, x: at.x, y: at.y }, network, buses, now).find((c) => c.line === line && Math.abs(c.at - startAt) <= within &&
-    // A Muni bus that is on the map runs, whatever trip with about its time doesn't.
-    (c.direction === null ? c.toward === ride.destination : c.direction === way) && (c.agency === "BART" || c.skips || !ride.vehicleId));
-  if (own) return { skips: own.skips };
-  const { trips, trains } = service, all = mode === "bart" ? trains?.known : trips?.known && !trips.cancelled?.some((c) => c.line === line && !c.stops && !c.due);
-  return all && now - service.generatedAt < LASTS ? "runs" : undefined;
+/** What an agency says of one ride: that it won't run, or by a recent and whole answer nothing of the kind. */
+export type Said = "off" | "runs" | undefined;
+/**
+ * Muni says which trips it has called off but not which vehicle each was for. So this can tell of a ride that is from
+ * the timetable, by its time, and not of one on a bus that is on the map, which runs whatever else doesn't.
+ */
+export function saidOf(service: Service | undefined, { line, from, to, path, destination, startAt, vehicleId, scheduled }: Leg, network: Network, buses: readonly BusRoute[], now: number): Said {
+  const feed = feedOf(line), { trips, trains } = service ?? {}, at = path[0];
+  if (!service || !at || startAt === undefined) return;
+  let off: boolean | undefined, all: boolean | undefined;
+  if (feed === "bart" && vehicleId) {
+    const way = wayBetween(network, { line, path });
+    off = changesAt(service, { name: from, x: at.x, y: at.y }, network, buses, now).some((c) => c.line === line && Math.abs(c.at - startAt) <= SAME_TRAIN &&
+      (c.direction === null ? c.toward === destination : c.direction === way));
+    all = trains?.known;
+  } else if (feed === "muni" && scheduled && !vehicleId) {
+    const own = trips?.cancelled?.filter((c) => c.line === line) ?? [], stops = buses.find((b) => b.line === line)?.stops;
+    off = own.some((c) => {
+      // Where it was to call and when tell it from the other way's.
+      const calls: [string, number][] = c.due && stops ? (unpackTimes(stopsKey(stops), c.due) ?? []).map((p) => [stops[p.index]!.name, p.at]) : Object.entries(c.stops ?? {});
+      return calls.some(([name, time]) => name === from && Math.abs(time - startAt) <= SAME_TRIP && calls.some(([last, end]) => last === to && end > time));
+    });
+    all = trips?.known && !own.some((c) => !c.stops && !c.due);
+  }
+  return off ? "off" : all && now - service.generatedAt < LASTS ? "runs" : undefined;
 }
 
 // ---------- elevators ----------

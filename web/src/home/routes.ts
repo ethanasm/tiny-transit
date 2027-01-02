@@ -25,17 +25,15 @@ export const busCalls = (bus: BusRoute | undefined, way: number): Call[] => bus?
 /** The first shape each way is the main service. The others are branches and ways to the yard. */
 const mainPath = (shape: Network["routes"][number] | undefined, way: number) => shape?.paths.find((p, i) => p.length > 1 && shape.directions?.[i] === way);
 
-/** Which way a ride goes on its line, as the feeds number them. */
-export function wayBetween(rail: Network, buses: readonly BusRoute[], { line, mode, from, to, path }: Pick<Leg, "line" | "mode" | "from" | "to" | "path">): number | undefined {
-  const bus = mode === "bus" ? buses.find((b) => b.line === line) : undefined, shape = rail.routes.find((r) => r.line === line);
-  const a = path[0]!, b = path.at(-1)!;
+/** Which way a ride on a train goes on its line, as the feeds number them. */
+export function wayBetween(rail: Network, { line, path }: Pick<Leg, "line" | "path">): number | undefined {
+  const shape = rail.routes.find((r) => r.line === line);
   return [0, 1].find((way) => {
-    if (mode === "bus") {
-      const names = busCalls(bus, way).map((c) => c.name), start = names.indexOf(from);
-      return start >= 0 && names.indexOf(to, start + 1) > start;
-    }
-    const marks = mainPath(shape, way) ?? [], far = (p: Point) => marks.map(([x, y]) => Math.hypot(x - p.x, y - p.y)), nearest = (all: number[]) => all.indexOf(Math.min(...all));
-    return marks.length > 0 && nearest(far(a)) < nearest(far(b));
+    const marks = mainPath(shape, way) ?? [], nearest = (p: Point) => {
+      const far = marks.map(([x, y]) => Math.hypot(x - p.x, y - p.y));
+      return far.indexOf(Math.min(...far));
+    };
+    return nearest(path[0]!) < nearest(path.at(-1)!);
   });
 }
 
