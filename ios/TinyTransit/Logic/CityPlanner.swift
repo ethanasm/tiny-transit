@@ -163,7 +163,7 @@ actor CityPlanner {
     func line(of vehicle: CitySnapshot.Vehicle, in vehicles: [CitySnapshot.Vehicle], opened: String?, next: [NextStop] = [],
               beside: [String: [NextStop]] = [:], now: Double) -> LineAlong {
       let names = stops.map(\.name), bart = BadgeShape.bartLabels[vehicle.line] != nil
-      let times = (direction < 0 ? [:] : LineAlong.places(next, in: names)).mapValues { stop -> LineAlong.Time in
+      let times = (direction < 0 ? [:] : LineAlong.places(next, in: stops)).mapValues { stop -> LineAlong.Time in
         let about = (stop.predicted && !bart) || stop.scheduled == true ? "" : "~"
         return LineAlong.Time(minutes: stop.minutes == 0 ? "now" : "\(about)\(stop.minutes) min", clock: about + clockTime(stop.at))
       }

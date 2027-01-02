@@ -578,7 +578,7 @@ struct AllSFView: View {
     if phoneShown || tripShown {
       PhoneSearchBar(edge: phoneLayout.edge, billing: billing, search: { searching = true }, account: desk.openAccount, onAccount: $onAccount)
         .frame(width: phoneLayout.searchWidth).offset(x: mapStart, y: phoneLayout.top)
-      PhoneControls(size: phoneLayout.control, hidden: hiddenAgencies, menu: menu, locate: locatePhone, zoom: phoneZooms ? zoomButtons : nil, whole: phoneWhole)
+      PhoneControls(size: phoneLayout.control, hidden: hiddenAgencies, menu: menu, locate: locatePhone, zoom: phoneZooms ? zoomButtons : nil, whole: phoneLayout.hasRoomForWhole)
         .offset(x: mapStart + phoneControls.minX, y: phoneControls.minY)
       if let corner = phoneLayout.zoom { PhoneZoom(size: corner.width, zoom: zoomButtons).offset(x: mapStart + corner.minX, y: corner.minY) }
     } else if kind.showsControls {
@@ -881,10 +881,8 @@ struct AllSFView: View {
   private var phoneZooms: Bool { phoneLayout.zoom == nil && (showsZoom || voiceOver || switchControl) }
   private var phoneControls: CGRect {
     let box = phoneLayout.controls
-    return phoneZooms ? CGRect(x: box.minX, y: box.minY, width: box.width, height: box.height * (phoneWhole ? 2.5 : 2) + 8) : box
+    return phoneZooms ? CGRect(x: box.minX, y: box.minY, width: box.width, height: box.height * (phoneLayout.hasRoomForWhole ? 2.5 : 2) + 8) : box
   }
-  /// With a button for the whole city, unless it would be under the home sheet.
-  private var phoneWhole: Bool { phoneLayout.controls.minY + phoneLayout.controls.height * 2.5 + 8 <= homeMap.maxY }
   private var uncovered: CGRect {
     phoneShown || tripShown ? phoneLayout.uncovered(over: tripShown ? tripHeight : phoneHeight) : open(over: sheetHeight, gap: 0)
   }

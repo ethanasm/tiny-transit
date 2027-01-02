@@ -251,6 +251,12 @@ struct PhoneHomeTests {
     #expect(!camera.isWhole)
   }
 
+  @Test func theWholeCityHasAButtonWhereThereIsRoom() {
+    let room = { (width: Double, height: Double, top: Double) in PhoneLayout(screen: CGSize(width: width, height: height), safeTop: top).hasRoomForWhole }
+    #expect(room(390, 844, 47) && room(393, 852, 59) && room(440, 956, 62))
+    #expect(!room(375, 667, 20))
+  }
+
   @Test func theWholeCityCoversTheScreenWithoutEdges() {
     let layout = PhoneLayout(screen: size, safeTop: 59)
     var camera = CityCamera()

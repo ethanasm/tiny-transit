@@ -448,6 +448,8 @@ struct PhoneLayout: Equatable, Sendable {
     guard form == .phone else { return CGRect(x: mapWidth - edge - control, y: top, width: control, height: control * 2) }
     return CGRect(x: screen.width - 14 - control, y: top + (low ? 57 : 69), width: control, height: control * 2)
   }
+  /// Whether a third zoom button, for the whole city, is clear of the home's sheet under the other controls.
+  var hasRoomForWhole: Bool { form == .phone && controls.minY + controls.height * 2.5 + 8 <= uncovered(over: home).maxY + 2 }
   /// Zoom has its own corner beside the page, and is always there.
   var zoom: CGRect? {
     form == .side ? CGRect(x: mapWidth - edge - control, y: screen.height - edge - control * 2, width: control, height: control * 2) : nil

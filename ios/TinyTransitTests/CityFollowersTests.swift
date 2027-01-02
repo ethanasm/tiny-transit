@@ -171,8 +171,13 @@ struct CityFollowersTests {
     func stop(_ name: String, _ x: Double, _ at: Double, sure: Bool = true) -> CityPlanner.NextStop {
       .init(name: name, x: x, y: 0, minutes: Int(at / 60), at: at, predicted: sure)
     }
-    let names = ["Loop", "A", "B", "Loop"], next = [stop("B", 20, 120), stop("Loop", 0, 300)]
-    #expect(LineAlong.places(next, in: names).mapValues(\.at) == [2: 120, 3: 300])
+    let stops = [("Loop", 0.0), ("A", 10), ("B", 20), ("Loop", 0)].map { CityPlanner.Followers.Stop(name: $0.0, x: $0.1, y: 0) }
+    let next = [stop("B", 20, 120), stop("Loop", 0, 300)]
+    #expect(LineAlong.places(next, in: stops).mapValues(\.at) == [2: 120, 3: 300])
+    #expect(LineAlong.places([stop("Loop", 0, 60), stop("A", 10, 90)] + next, in: stops).mapValues(\.at) == [0: 60, 1: 90, 2: 120, 3: 300])
+    // One that ends before it comes by again, past a corner whose two stops share a name.
+    let corner = [("Corner", 0.0), ("A", 10), ("Corner", 5)].map { CityPlanner.Followers.Stop(name: $0.0, x: $0.1, y: 0) }
+    #expect(LineAlong.places([stop("Corner", 0, 60)], in: corner).mapValues(\.at) == [0: 60])
     // Ahead by what it is earlier at the first stop that both still have, and nothing without one.
     let front = LineAlong.gap(next, [stop("Loop", 0, 60)], estimated: false)
     #expect(front?.minutes == -4)
@@ -181,6 +186,8 @@ struct CityFollowersTests {
     #expect(back?.minutes == 8)
     #expect(back?.about == true)
     #expect(LineAlong.gap(next, [stop("A", 10, 300)], estimated: false) == nil)
+    // The other still passes the loop twice, so the first of those isn't the one to compare.
+    #expect(LineAlong.gap([stop("Loop", 0, 300)], [stop("Loop", 0, 600), stop("A", 10, 660), stop("Loop", 0, 1200)], estimated: false) == nil)
   }
 
   @Test func theLineHasThisVehicleAndThoseAroundItInTheirPlaces() {

@@ -458,9 +458,10 @@ final class CityJourney {
       phase = .preview
       return
     }
-    progress.back(in: selected)
-    // Not off the last ride after all, and what was asked about the step is out of date.
-    (off, changes) = (false, [:])
+    // Not off the last ride after all: they are still on it.
+    if off { off = false } else { progress.back(in: selected) }
+    // What was asked about the step is out of date.
+    changes = [:]
     keep()
   }
 
