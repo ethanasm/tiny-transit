@@ -136,6 +136,8 @@ struct PhoneTripSheet: View {
     } else if let trip = journey.selected, let ride = PhoneTrip.ride(trip, journey.progress), !journey.off {
       if journey.feed == .waiting, tried == .no {
         words("Checking live times…")
+      } else if ride.scheduled == true {
+        words("From the timetable · \(updates == .on ? "Updates on" : "Local guidance")")
       } else {
         PhoneStatus(status: fresh.status(ride), before: journey.saysRestored(at: now) ? "Trip restored" : nil, after: updates == .on ? "Updates on" : "Local guidance")
       }

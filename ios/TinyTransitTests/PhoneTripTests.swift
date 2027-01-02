@@ -158,6 +158,55 @@ struct PhoneTripTests {
     #expect(same.trip == trip && same.change == nil)
   }
 
+  /// A bus that is on the timetable only, and the ones after it.
+  private func planned(_ at: Double, later: [Double] = []) -> Leg {
+    var leg = ride("14", "Mission", "24th", id: "", at: at, minutes: 10, later: later.map { ("", $0) })
+    (leg.mode, leg.scheduled) = ("bus", true)
+    return leg
+  }
+
+  @Test func aBusFromTheTimetableIsTheirsToo() async throws {
+    let mine = planned(start + 600, later: [start + 1140])
+    var live = mine, next = mine
+    (live.vehicleId, live.scheduled, live.startAt) = ("b1", nil, start + 780)
+    next.startAt = start + 1140
+    next.endAt = start + 1740
+    let later = next
+    #expect(TripChange.keeps(mine, mine) && TripChange.keeps(mine, live) && !TripChange.keeps(mine, next))
+    // Nearer to the one after it, so that is the one it is.
+    live.startAt = start + 890
+    #expect(!TripChange.keeps(mine, live))
+
+    let before = Trip(legs: [walk("My location", "Mission", 3, at: start), mine], minutes: 20, walking: 3, live: false)
+    // Muni doesn't show it, and the planner has gone over to the next.
+    let latest = Trip(legs: [before.legs[0], next], minutes: 29, walking: 3, live: false)
+    let (kept, change) = await TripChange.keepingOwn(before, latest: latest, step: 0, now: start + 60, seen: { _ in false }, alone: { _ in later })
+    #expect(kept.legs[1] == mine)
+    let it = try #require(change)
+    #expect(it.step == 1 && !it.missed && it.trip == latest)
+    // As the connection after a train.
+    let after = Trip(legs: [trip.legs[1], mine], minutes: 20, walking: 0, live: true), other = Trip(legs: [trip.legs[1], next], minutes: 29, walking: 0, live: true)
+    let connection = await TripChange.keepingOwn(after, latest: other, step: 0, now: start + 60, seen: { _ in false }, alone: { _ in nil })
+    #expect(connection.trip.legs[1] == mine && connection.change?.trip == other)
+    // It has turned up, a little late.
+    live.startAt = start + 700
+    let found = await TripChange.keepingOwn(before, latest: Trip(legs: [before.legs[0], live], minutes: 20, walking: 3, live: true), step: 0, now: start + 60, seen: { _ in true }, alone: { _ in nil })
+    #expect(found.trip.legs[1].vehicleId == "b1" && found.trip.legs[1].scheduled == nil && found.change == nil)
+  }
+
+  /// It goes by the clock, as a live one does, and can have gone without them.
+  @Test func leavesWithTheirBusFromTheTimetable() throws {
+    let before = Trip(legs: [planned(start, later: [start + 540])], minutes: 10, walking: 0, live: false)
+    #expect(says(before, TripProgress()).small == "Depart \(clockAndHalf(start))")
+    var progress = TripProgress()
+    _ = progress.advance(before, now: start + 120, here: nil, asks: true)
+    #expect(progress.aboard && !progress.sure && progress.canMiss(in: before, now: start + 120))
+    let (next, _) = try #require(progress.afterMissing(before, now: start + 120))
+    #expect(next.legs[0].startAt == start + 540 && next.legs[0].scheduled == true)
+    _ = progress.board(in: before, now: start + 130)
+    #expect(progress.sure)
+  }
+
   @Test func aChangeIsOnOfferUntilItIsOfNoUse() {
     let change = TripChange(step: 2, missed: true, trip: trip)
     #expect(change.isOpen(TripProgress(step: 1, aboard: true, sure: true), now: start))

@@ -80,7 +80,7 @@ final class CityJourney {
 
   /// The reports that the trip is followed by are too old to go by.
   func isLost(_ fresh: PhoneFresh) -> Bool {
-    guard feed != .waiting, !off, let selected, let ride = PhoneTrip.ride(selected, progress) else { return false }
+    guard feed != .waiting, !off, let selected, let ride = PhoneTrip.ride(selected, progress), ride.scheduled != true else { return false }
     return !fresh.isFresh(ride.line)
   }
 

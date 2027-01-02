@@ -28,7 +28,7 @@ struct CityActivity {
       let ride = leg.walking ? (trip.legs.indices.contains(step + 1) ? trip.legs[step + 1] : nil) : leg
       let badge = CityBadge(line: ride?.line ?? "", styles: styles)
       var (sign, first, second): (String?, String?, String?)
-      if let ride, ride.tracked, let board = ride.startAt, let end = ride.endAt {
+      if let ride, ride.timed, let board = ride.startAt, let end = ride.endAt {
         let verb = trip.legs.prefix(step).contains { !$0.walking } ? "Transfer at" : "Board at"
         sign = ride.destination
         first = aboard ? "On board · \(ride.destination)" : "\(verb) \(ride.from) · \(clockTime(board))"

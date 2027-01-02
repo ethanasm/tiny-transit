@@ -137,7 +137,7 @@ extension CityPlanner {
       var leg = self
       leg.vehicleId = ""
       (leg.startAt, leg.endAt, leg.calls, leg.later, leg.predicted) = (nil, nil, nil, nil, nil)
-      leg.train = nil
+      (leg.train, leg.scheduled) = (nil, nil)
       return leg
     }
 
@@ -158,6 +158,8 @@ extension CityPlanner {
       leg.metres = next.metres ?? metres
       leg.predicted = next.predicted ?? predicted
       leg.vehicleId = next.vehicleId
+      // The planner leaves out which are from the timetable: the buses without a vehicle.
+      leg.scheduled = next.scheduled ?? (next.vehicleId.isEmpty && mode == "bus" ? true : nil)
       leg.train = next.train
       leg.startAt = next.startAt
       leg.endAt = next.endAt
@@ -249,7 +251,7 @@ struct TripProgress: Equatable {
       self.held = nil
     }
     if locating, trip.legs.indices.contains(step), trip.legs[step].walking { return trip }
-    if noneInSight, trip.legs.dropFirst(step).first(where: { !$0.walking })?.tracked == true {
+    if noneInSight, trip.legs.dropFirst(step).first(where: { !$0.walking })?.timed == true {
       noneInSight = false
       notice = nil
     }
@@ -271,7 +273,7 @@ struct TripProgress: Equatable {
         }
         guard !last else { break }
         let ride = trip.legs[step + 1]
-        guard ride.tracked, let at = ride.startAt, now > at + Self.grace else { break }
+        guard ride.timed, let at = ride.startAt, now > at + Self.grace else { break }
         // Well short of the station as it left, or still so now and not along the line from it:
         // it went without them.
         func short(_ w: (minutes: Int, at: Double)?) -> Bool { (w?.minutes ?? 0) >= 2 }
@@ -299,7 +301,7 @@ struct TripProgress: Equatable {
         continue
       }
       if !aboard {
-        guard leg.tracked, let at = leg.startAt, now > at + Self.grace else { break }
+        guard leg.timed, let at = leg.startAt, now > at + Self.grace else { break }
         aboard = true
         continue
       }
@@ -329,7 +331,7 @@ struct TripProgress: Equatable {
     if !leg.walking, !aboard {
       aboard = true
       sure = true
-      if !leg.tracked {
+      if !leg.timed {
         trip.legs[step].startAt = now
         trip.legs[step].endAt = now + Double(leg.minutes * 60)
       }

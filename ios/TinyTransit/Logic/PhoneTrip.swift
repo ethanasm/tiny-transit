@@ -56,7 +56,7 @@ struct PhoneTrip: Equatable {
 
   /// BART's times and those worked out from where a vehicle is are estimates.
   private static func time(_ at: Double, _ ride: CityPlanner.Leg?) -> String {
-    ride?.live == false ? "about \(clockAndHalf(at))" : clockAndHalf(at)
+    ride?.live == false && ride?.scheduled != true ? "about \(clockAndHalf(at))" : clockAndHalf(at)
   }
 
   /// "train", "bus" or what the city calls it.
@@ -92,6 +92,19 @@ struct TripChange: Equatable, Sendable {
     return at > now
   }
 
+  /// Seconds between the timetable and the live bus that it turns out to be, as the planner has it.
+  private static let same = 300.0
+  /// Whether a ride is still on the vehicle that the rider agreed to. One that nobody knew has none to keep to.
+  static func keeps(_ was: CityPlanner.Leg, _ now: CityPlanner.Leg) -> Bool {
+    if !was.vehicleId.isEmpty { return now.vehicleId == was.vehicleId }
+    guard was.scheduled == true, let due = was.startAt else { return true }
+    guard now.line == was.line, let at = now.startAt else { return false }
+    let off = abs(at - due)
+    if now.vehicleId.isEmpty { return off <= 1 }
+    // On a frequent line the next one is as close as a live bus that runs late, so that has to be nearest to theirs.
+    return off <= same && was.later?.contains { ($0.line ?? was.line) == was.line && abs(at - $0.startAt) < off } != true
+  }
+
   /// The planner takes another vehicle as soon as a connection can't be made. Here the rider keeps the one they agreed
   /// to, with its own latest times from `alone`, and hears of the other.
   static func keepingOwn(_ before: CityPlanner.Trip, latest: CityPlanner.Trip, step: Int, now: Double, seen: @Sendable (CityPlanner.Leg) -> Bool,
@@ -99,7 +112,7 @@ struct TripChange: Equatable, Sendable {
     guard before.legs.count == latest.legs.count,
           let current = before.legs.indices.first(where: { $0 >= step && !before.legs[$0].walking }),
           let at = latest.legs.indices.first(where: { i in
-            i >= current && !latest.legs[i].walking && !before.legs[i].vehicleId.isEmpty && before.legs[i].vehicleId != latest.legs[i].vehicleId
+            i >= current && !latest.legs[i].walking && !keeps(before.legs[i], latest.legs[i])
           }) else { return (latest, nil) }
     var legs = Array(latest.legs[..<at])
     let arrive = legs.last?.endAt ?? now
@@ -109,9 +122,11 @@ struct TripChange: Equatable, Sendable {
         let start = legs.last?.endAt ?? now
         (walk.startAt, walk.endAt) = (start, start + (leg.endAt ?? 0) - (leg.startAt ?? 0))
         legs.append(walk)
-      } else if !leg.vehicleId.isEmpty, let own = await alone(leg), own.vehicleId == leg.vehicleId {
+      } else if !leg.vehicleId.isEmpty || leg.scheduled == true, let own = await alone(leg), keeps(leg, own) {
         var next = leg
         (next.startAt, next.endAt, next.predicted, next.calls, next.later, next.train) = (own.startAt, own.endAt, own.predicted, own.calls, own.later, own.train)
+        // A bus from the timetable has turned up.
+        (next.vehicleId, next.scheduled, next.destination) = (own.vehicleId, own.scheduled, own.destination)
         legs.append(next)
       } else {
         legs.append(leg)
@@ -120,7 +135,7 @@ struct TripChange: Equatable, Sendable {
     let end = legs.last?.endAt ?? now
     let trip = CityPlanner.Trip(legs: legs, minutes: max(0, Int(((end - now) / 60).rounded())), walking: latest.walking, live: latest.live)
     guard let board = legs[at].startAt else { return (trip, nil) }
-    let other = latest.legs[at], known = other.tracked
+    let other = latest.legs[at], known = other.timed
     // A sooner one than theirs is no reason to change, and nor is one that is at the rider's stop just now.
     if (at == step && board <= now) || (known && other.startAt ?? 0 <= board) { return (trip, nil) }
     return (trip, TripChange(step: at, arrive: arrive, missed: seen(legs[at]) && board < arrive, trip: known ? latest : nil))
