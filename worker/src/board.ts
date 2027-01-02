@@ -14,10 +14,12 @@ import { Billing } from "./billing/access";
 import { type BillingEnv, billingConfig } from "./billing/config";
 import { type BillingDeps, defaults } from "./billing/routes";
 import type { CityFeed } from "./poller";
+import type { CityContext } from "../../shared/src/city-weather";
 import { isDailyRun } from "./upkeep";
 
 export interface BoardData {
   sfVehicles: (buses: boolean, patient?: boolean) => Promise<CityFeed>;
+  cityContext?: () => Promise<CityContext>;
 }
 
 const PATH = "/api/board";
@@ -59,7 +61,7 @@ const KEY = /^[\w-]{43}$/;
 const ID = /^[0-9a-f-]{36}$/;
 const ROUTES = new Set(["GET /api/board", "DELETE /api/board", "POST /api/board/pair", "POST /api/board/session", "POST /api/board/find", "POST /api/board/confirm", "GET /api/board/displays", "POST /api/board/remove"]);
 
-const on = (env: BillingEnv) => env.METRO_BOARD === "on";
+export const on = (env: BillingEnv) => env.METRO_BOARD === "on";
 const usage = (limit: string, used: number, cap: number) => ({ limit, used, cap, pct: Math.round(used / cap * 100), window: "open now", scope: "app" });
 const warnAt = (cap: number) => cap * WARN_AT;
 
@@ -226,10 +228,12 @@ async function read(request: Request, boards: Boards, access: (userId: string) =
     }
     await boards.seen(hash, now, Math.min(until, now + CHECK_SECONDS));
   }
-  const city = await data.sfVehicles(true, true);
+  // Every neighborhood's, so that the screen doesn't say where it is. It asks every 15 minutes, while it shows the forecast.
+  const wanted = new URL(request.url).searchParams.has("weather");
+  const [city, weather] = await Promise.all([data.sfVehicles(true, true), wanted ? data.cityContext?.().catch(() => undefined) : undefined]);
   // It may have been removed while the agencies were asked.
   if (!(await boards.display(hash, now))) return json({ error: "not paired" }, 401);
-  return json({ generatedAt: now, refresh: REFRESH_SECONDS, city });
+  return json({ generatedAt: now, refresh: REFRESH_SECONDS, city, ...(weather && { weather }) });
 }
 
 /** Once an hour: deletes what has run out, and logs how many screens there are, but for the run that writes the day's line: one run can't log both (billing/jobs.ts). */

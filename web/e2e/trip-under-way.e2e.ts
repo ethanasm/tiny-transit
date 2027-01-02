@@ -5,19 +5,20 @@ import { type Page, expect, test } from "@playwright/test";
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const recording = read("../public/demo/sf.json"), [frame] = recording.frames, recorded = read("./active-trip.json");
-const [, bus] = recorded.trip.legs;
+const [, bus, , train] = recorded.trip.legs;
 
 /** `late` holds the rider's own 22 up by that many seconds. `feed` can be changed while the page is open. */
 async function open(page: Page, { trip = recorded as object | null, late = 0, view = "trip" }: { trip?: object | null; late?: number; view?: "trip" | "home" } = {}) {
-  const feed = { up: true, late }, began = Date.now(), now = () => recording.recordedAt + 5 + Math.floor((Date.now() - began) / 1000);
+  const feed = { up: true, late, canceled: false, told: true }, began = Date.now(), now = () => recording.recordedAt + 5 + Math.floor((Date.now() - began) / 1000);
   const since = () => now() - recording.recordedAt - 5;
   await page.route("**/api/account", (r) => r.fulfill({ json: { signedIn: true, access: true, free: true, subscriptions: [] } }));
   await page.route("**/api/sf-vehicles?buses=1", (r) => feed.up ? r.fulfill({ headers: { date: new Date(now() * 1000).toUTCString() }, json: {
     vehicles: frame.changed.map((v: { id: string; time: number; due?: number[] }) => ({ ...v, time: v.time + since(), ...(v.id === bus.vehicleId && { due: v.due!.map((n, i) => i === 2 ? n + feed.late : n) }) })),
-    upcoming: frame.upcoming, stale: { muni: false, bart: false },
+    upcoming: frame.upcoming.filter((v: { id: string }) => !feed.canceled || v.id !== train.vehicleId), stale: { muni: false, bart: false },
   } }) : r.abort());
-  await page.route("**/api/public/service", (r) => feed.up ? r.fulfill({ json: {
+  await page.route("**/api/public/service", (r) => feed.up && feed.told ? r.fulfill({ json: {
     generatedAt: now(), notices: { muni: { time: now(), known: true, items: [] }, bart: { time: now(), known: true, items: [] } }, elevators: { time: now(), known: true, text: "", stations: [] }, trips: {},
+    trains: { time: now(), known: true, cancelled: feed.canceled ? [{ station: "16TH", sign: "Daly City", line: "Green", direction: 1, time: train.startAt }] : [] },
   } }) : r.abort());
   await page.addInitScript((trip) => {
     if (sessionStorage.getItem("put")) return;
@@ -125,6 +126,42 @@ test("a connection changes only when the rider takes the next train", async ({ p
   await expect(page.locator(".h-name", { hasText: "Richmond" })).toBeVisible();
 });
 
+for (const [name, width, height] of [["phone", 390, 844], ["desktop", 1280, 720]] as const) {
+  test(`a connection that is called off is warned of, and changes only when the rider says so (${name})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const feed = await open(page, { trip: { ...recorded, step: 1, on: true } });
+    await expect(fact(page)).toContainText(/Arrive about 8:59 AM/);
+    const connection = async () => JSON.parse((await kept(page))!).trip.legs[3].vehicleId;
+    feed.canceled = true;
+    await page.reload();
+    await expect(fact(page)).toContainText(/Get off at 16th St & Mission St\s*Connecting 8:52 AM train canceled\s*Arrival depends on your connection/);
+    await expect(fact(page)).not.toContainText("Arrive about");
+    await page.getByRole("button", { name: /Check my connection/ }).click();
+    await expect(page.locator(".h-change")).toContainText("This train won’t run.");
+    await page.getByRole("button", { name: /See next train/ }).click();
+    await expect(page.locator(".h-arrival")).toContainText(/Arrive at Balboa Park\s*\d+:\d\d AM/);
+    expect(await connection()).toBe(train.vehicleId);
+    await page.goBack();
+    await page.goBack();
+    // Without an answer from the agencies it stays.
+    feed.told = false;
+    await page.reload();
+    await expect(fact(page)).toContainText("Connecting 8:52 AM train canceled");
+    feed.told = true;
+    feed.canceled = false;
+    await page.reload();
+    await expect(fact(page)).toContainText(/Arrive about 8:59 AM/);
+    await expect(page.locator("#h-change")).toHaveCount(0);
+    feed.canceled = true;
+    await page.reload();
+    await page.getByRole("button", { name: /Check my connection/ }).click();
+    await page.getByRole("button", { name: /See next train/ }).click();
+    await page.getByRole("button", { name: /Use the \d+:\d\d AM train/ }).click();
+    await expect(fact(page)).toContainText(/Arrive about \d+:\d\d AM/);
+    expect(await connection()).not.toBe(train.vehicleId);
+  });
+}
+
 test("a trip started in another tab takes the question about the old one away", async ({ page, context }) => {
   await open(page);
   await press(page, "Stop trip");
@@ -179,6 +216,47 @@ test("a sign-out takes the trip along, in every tab", async ({ page, context }) 
   expect(await kept(other)).toBeNull();
 });
 
+test("a link made after another tab stops the trip is revoked, even across reload", async ({ page, context }) => {
+  const key = "k".repeat(22), ended: string[] = [];
+  let finish!: () => void;
+  const reply = new Promise<void>((resolve) => { finish = resolve; });
+  await context.route("**/api/ride", async (route) => {
+    const request = route.request();
+    if (request.method() === "POST") {
+      await reply;
+      return route.fulfill({ status: 201, json: { link: "a".repeat(22), key, expiresAt: recording.recordedAt + 7200 } });
+    }
+    if (request.method() === "DELETE") {
+      ended.push(request.headers()["ride-key"]!);
+      return route.fulfill({ json: { ended: true } });
+    }
+    return route.fulfill({ status: 400 });
+  });
+
+  await open(page);
+  const other = await context.newPage();
+  await open(other, { trip: null });
+  await press(page, "Watch My Train");
+  try {
+    await Promise.all([
+      page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/ride"),
+      press(page, "Create ride link"),
+    ]);
+    await press(other, "Stop trip");
+    await other.getByRole("dialog").getByRole("button", { name: "Stop trip" }).click();
+    // The sharing tab must have observed Stop before the late answer arrives.
+    await expect(page.locator(".s-share")).toContainText("Start a trip before creating a link.");
+  } finally {
+    finish();
+  }
+  await expect.poll(() => ended).toContain(key);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("tiny-transit:shared-rides"))).toBe("[]");
+  await page.reload();
+  await expect(page.locator(".h-panel h1")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy existing link" })).toHaveCount(0);
+  expect(await kept(page)).toBeNull();
+});
+
 test("shares the ride while sharing is on, and ends the link with the trip", async ({ page, context }) => {
   const LINK = "a".repeat(22), KEY = "b".repeat(22), asked: string[] = [];
   const server = { on: false, ended: false };
@@ -226,3 +304,55 @@ test("shares the ride while sharing is on, and ends the link with the trip", asy
   // Once the server has answered.
   await expect.poll(() => page.evaluate(() => localStorage.getItem("tiny-transit:shared-rides"))).toBe("[]");
 });
+
+for (const [name, width, height] of [["phone", 390, 844], ["desktop", 1280, 720]] as const) {
+  // `pressed`: the second tab ends the link as soon as it sees it, while it still waits to be given it.
+  for (const pressed of [false, true]) test(`two tabs share the one link, and revoking it ${pressed ? "at once" : "in either"} ends it in both (${name})`, async ({ page, context }) => {
+    const other = await context.newPage(), tabs = [page, other], live = new Set<string>();
+    let made = 0, down = false, answer = () => {};
+    const held = new Promise<void>((done) => (answer = done));
+    await context.route("**/api/ride", async (r) => {
+      const method = r.request().method(), key = r.request().headers()["ride-key"]!;
+      if (method === "GET") return r.fulfill({ status: r.request().headers()["ride-token"] ? 503 : 400 });
+      if (method === "DELETE") return down ? r.abort() : (live.delete(key), r.fulfill({ json: { ended: true } }));
+      const id = "abc"[made++]!.repeat(22);
+      await held;
+      live.add(id);
+      return r.fulfill({ status: 201, json: { link: id, key: id, expiresAt: recording.recordedAt + 7200 } });
+    });
+    for (const tab of tabs) {
+      await tab.setViewportSize({ width, height });
+      await open(tab);
+      await tab.getByRole("button", { name: "Watch My Train" }).click();
+      await press(tab, "Create ride link");
+    }
+    await expect(other.getByText("Creating…")).toBeVisible();
+    answer();
+    if (pressed) {
+      // Redrawn as when the rider turns to it.
+      await other.waitForFunction(() => localStorage.getItem("tiny-transit:shared-rides")?.includes('"link"'), null, { polling: 20 });
+      await other.evaluate(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        document.getElementById("h-revoke")!.click();
+      });
+      await expect(other.getByRole("dialog")).toContainText("Recipients can no longer follow this trip.");
+      expect([made, [...live]]).toEqual([1, []]);
+      await expect(page.getByRole("button", { name: "Create ride link" })).toBeVisible();
+      return;
+    }
+    for (const tab of tabs) await expect(tab.locator("#h-recipient")).toHaveAttribute("href", new RegExp(`#${"a".repeat(22)}$`));
+    expect([made, [...live]]).toEqual([1, ["a".repeat(22)]]);
+
+    down = true;
+    await press(other, "Revoke link");
+    await expect(other.getByRole("status")).toContainText("We couldn’t revoke the link.");
+    await expect(other.getByRole("button", { name: "Create ride link" })).toHaveCount(0);
+    down = false;
+    await press(other, "Revoke link");
+    await expect(other.getByRole("dialog")).toContainText("Recipients can no longer follow this trip.");
+    expect([...live]).toEqual([]);
+    await expect(page.getByRole("button", { name: "Create ride link" })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Create ride link" })).toBeVisible();
+  });
+}
