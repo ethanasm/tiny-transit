@@ -528,7 +528,7 @@ export class Access {
   private button(act: Act, id: string, label: string, press: () => void, look = "a-main"): string {
     const busy = this.busy === id;
     // It keeps the focus while it is busy, which a disabled button would lose.
-    return `<button class="${look}" ${act(id, press)}${busy ? ' aria-busy="true"' : ""}${this.busy && id !== "a-dismiss" ? ' aria-disabled="true"' : ""}>${breaks(label)}</button>`;
+    return `<button class="${look}" ${act(id, press)}${busy ? ' aria-busy="true"' : ""}${this.busy && id !== "a-dismiss" ? ' aria-disabled="true"' : ""}><span>${breaks(label)}</span></button>`;
   }
 
   private providers(): string {

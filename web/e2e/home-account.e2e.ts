@@ -398,13 +398,17 @@ for (const [width, size] of [[390, 100], [320, 100], [390, 200], [320, 200]] as 
     await press(page, "Commuter Pro");
     for (const plan of ["Monthly", "Yearly"]) {
       await press(dialog(page), plan);
-      // Two in the plans, one in the heading and one on the button, each on a single line.
-      const lines = await dialog(page).locator(".a-rate").evaluateAll((rates) => rates.map((rate) => {
-        const range = document.createRange();
-        range.selectNodeContents(rate);
-        return new Set([...range.getClientRects()].filter((r) => r.width).map((r) => Math.round(r.top))).size;
+      // The heading, both plans and the button. One may break only where the whole line is too narrow for it.
+      const rates = await dialog(page).locator(".a-rate").evaluateAll((all) => (all as HTMLElement[]).map((rate) => {
+        const height = rate.offsetHeight, text = rate.textContent;
+        rate.style.cssText = "white-space: nowrap; max-width: none";
+        const broken = height > rate.offsetHeight * 1.5, line = rate.parentElement!.closest("h3, button")!, style = getComputedStyle(line);
+        const fits = rate.offsetWidth <= line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        rate.style.cssText = "";
+        return { text, wrong: broken && fits, broken };
       }));
-      expect(lines).toEqual([1, 1, 1, 1]);
+      expect(rates).toHaveLength(4);
+      expect(rates.filter((rate) => rate.wrong || (size === 100 && rate.broken))).toEqual([]);
     }
   });
 }
