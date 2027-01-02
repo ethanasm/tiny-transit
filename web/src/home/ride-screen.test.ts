@@ -1,0 +1,251 @@
+import { readFileSync } from "node:fs";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { type Vehicle, follow, setBuses } from "@tms/shared/city-planner";
+import type { Fix, Network } from "../map/sf";
+import { ACTIVE_TRIP_KEY } from "../ui/account-key";
+import type { Active } from "./ride";
+import { type Host, rideScreen } from "./ride-screen";
+import { Fresh } from "./times";
+
+vi.mock("./map", () => ({ NOTHING: { routes: [], oneWay: false, vehicles: [] } }));
+const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+const recording = read("../../public/demo/sf.json"), buses = read("../../public/sf/bus.json").routes, network: Network = read("../../public/sf/rail.json");
+const recorded: Active = read("../../e2e/active-trip.json");
+const T = recording.recordedAt + 5;
+const [frame] = recording.frames, bus = recorded.trip.legs[1]!;
+const feed: Vehicle[] = [...frame.changed, ...frame.upcoming.map((t: object) => ({ ...t, x: 0, y: 0, angle: 0 }))];
+
+beforeAll(() => setBuses(buses));
+
+/** One browser, whose tabs hear of what the others keep, as the real ones do. */
+function browser(kept?: string) {
+  const values = new Map<string, string>(kept === undefined ? [] : [[ACTIVE_TRIP_KEY, kept]]), tabs: { heard: ((e: object) => void)[] }[] = [], waiting: (() => void)[] = [];
+  let writes = 0;
+  const open = (more: Partial<ReturnType<Host["known"]>> = {}) => {
+    const tab: { heard: ((e: object) => void)[] } = { heard: [] };
+    tabs.push(tab);
+    const tell = () => {
+      writes++;
+      for (const t of tabs) if (t !== tab) waiting.push(() => { for (const h of t.heard) h({ key: ACTIVE_TRIP_KEY }); });
+    };
+    const store = { getItem: (k: string) => values.get(k) ?? null, setItem: (k: string, v: string) => { values.set(k, v); tell(); }, removeItem: (k: string) => { if (values.delete(k)) tell(); } } as unknown as Storage;
+    const presses = new Map<string, () => void>(), asked: { title: string; then: () => void }[] = [], went: object[] = [], focused: string[] = [];
+    const known = { vehicles: feed, fixes: feed as unknown as Fix[], buses, now: T, here: undefined, checking: false, answers: true, ready: true, fresh: () => true,
+      times: new Fresh(feed as unknown as Fix[], T, T), ...more };
+    vi.stubGlobal("addEventListener", (_: string, hear: (e: object) => void) => tab.heard.push(hear));
+    const ride = rideScreen({ store, network, follow, known: () => known, badge: (l) => l.line, ago: (s) => `${s}s ago`, update() {}, back() {}, reconnect() {},
+      act: (id, press) => { presses.set(id, press); return `id="${id}"`; }, go: (view) => void went.push(view), leave: (view) => void went.push(view),
+      focus: (_, id) => void focused.push(id), confirm: (title, _b, _p, then) => void asked.push({ title, then }) });
+    const show = () => { presses.clear(); return ride.screens.ride.html({ is: "ride" }); };
+    return { ride, store, known, asked, went, focused, show, press: (id: string) => presses.get(id)!() };
+  };
+  /** Delivers what the tabs have to hear, and what follows from that, up to a limit. */
+  const settle = () => { for (let i = 0; i < 50 && waiting.length; i++) waiting.shift()!(); return waiting.length; };
+  return { values, open, settle, get writes() { return writes; } };
+}
+const kept = (active: Partial<Active> = {}) => JSON.stringify({ ...recorded, ...active });
+/** The rider's own 22 later by this many seconds. */
+const late = (by: number) => feed.map((v) => v.id === bus.vehicleId ? { ...v, due: v.due!.map((n, i) => i === 2 ? n! + by : n) } : v);
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+describe("starting a trip", () => {
+  const { trip, ask } = recorded;
+  it("keeps it and opens it", () => {
+    const b = browser(), tab = b.open();
+    tab.ride.start(trip, ask, "h-start");
+    expect(tab.asked).toEqual([]);
+    expect(tab.went).toEqual([{ is: "ride" }]);
+    expect(JSON.parse(b.values.get(ACTIVE_TRIP_KEY)!).ask).toEqual(ask);
+  });
+  it("asks before it takes the place of another, whose link ends with it", () => {
+    const b = browser(kept()), tab = b.open(), ended = vi.fn();
+    tab.ride.onLegEnd(ended);
+    tab.ride.start(trip, ask, "h-start");
+    expect(tab.asked[0]!.title).toBe("Replace active trip?");
+    expect(tab.ride.active!.id).toBe(recorded.id);
+    expect(ended).not.toHaveBeenCalled();
+    tab.asked[0]!.then();
+    expect(tab.ride.active!.id).not.toBe(recorded.id);
+    expect(ended).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the leg that a link is for", () => {
+  it("ends with the ride, and not before", () => {
+    const tab = browser(kept({ step: 1 })).open(), ended = vi.fn();
+    tab.ride.onLegEnd(ended);
+    expect(tab.ride.leg()).toMatchObject({ vehicle: bus.vehicleId, line: "22" });
+    tab.show();
+    tab.press("h-onward");
+    tab.ride.follow();
+    expect(ended).not.toHaveBeenCalled();
+    tab.show();
+    vi.advanceTimersByTime(600);
+    tab.press("h-onward");
+    expect(ended).toHaveBeenCalledOnce();
+    expect(tab.ride.leg()).toMatchObject({ line: "Green" });
+  });
+});
+
+describe("two tabs", () => {
+  it("don't go on answering each other, though their reports differ", () => {
+    const b = browser(kept({ step: 1, on: true })), one = b.open(), two = b.open({ vehicles: late(60), now: T + 2 });
+    one.ride.follow();
+    two.ride.follow();
+    expect(b.settle()).toBe(0);
+    expect(b.writes).toBe(2);
+  });
+  it("don't bring back a trip that one of them has stopped, or that sign-out has cleared", () => {
+    for (const how of ["stop", "clear"] as const) {
+      const b = browser(kept()), one = b.open(), two = b.open();
+      if (how === "stop") {
+        one.show();
+        one.press("h-stop-trip");
+        one.asked[0]!.then();
+      } else b.values.delete(ACTIVE_TRIP_KEY);
+      // A report comes before the other tab has heard of it.
+      two.ride.follow();
+      b.settle();
+      expect(b.values.size).toBe(0);
+      expect(two.ride.active).toBeUndefined();
+    }
+  });
+});
+
+it("takes another tab's press before a report of its own is kept", () => {
+  const b = browser(kept({ step: 1 })), one = b.open(), two = b.open();
+  one.show();
+  one.press("h-onward");
+  // Before it has heard of that.
+  two.ride.follow();
+  expect(two.ride.active).toMatchObject({ step: 1, on: true });
+  expect(JSON.parse(b.values.get(ACTIVE_TRIP_KEY)!).on).toBe(true);
+});
+
+it("keeps the last known change while the reports are lost, and never says that all is well", () => {
+  const tab = browser(kept({ step: 1, on: true })).open({ vehicles: late(480) });
+  const view = (next = false) => tab.ride.screens.change.html({ is: "change", of: "connection", next });
+  tab.ride.follow();
+  expect(view()).toContain("Connection missed");
+  tab.known.fresh = () => false;
+  tab.ride.follow();
+  expect(view()).toContain("Connection missed");
+  expect(tab.ride.screens.change.html({ is: "change", of: "own", next: false })).toContain("Using saved times");
+});
+
+describe("without reports, a change that was on offer", () => {
+  const row = (html: string) => ["h-own", "h-change"].filter((id) => html.includes(`id="${id}"`));
+  it("goes once the rider is aboard the connection that it was for", () => {
+    const tab = browser(kept({ step: 1, on: true })).open({ vehicles: late(480) });
+    tab.ride.follow();
+    tab.known.fresh = () => false;
+    tab.ride.follow();
+    for (const [step, on, rows] of [[1, true, ["h-change"]], [2, false, ["h-change"]], [3, true, []]] as const) {
+      while (tab.ride.active!.step < step || tab.ride.active!.on !== on) {
+        tab.show();
+        vi.advanceTimersByTime(3000);
+        tab.press("h-onward");
+      }
+      expect(row(tab.show())).toEqual(rows);
+    }
+    expect(tab.ride.screens.change.html({ is: "change", of: "connection", next: true })).not.toContain("h-use");
+  });
+  it("goes once the rider has done with their own bus", () => {
+    const now = bus.startAt! + 40, tab = browser(kept({ step: 1 })).open({ now, vehicles: feed.map((v) => ({ ...v, time: now })) });
+    tab.ride.follow();
+    expect(row(tab.show())).toContain("h-own");
+    tab.known.fresh = () => false;
+    tab.ride.follow();
+    expect(row(tab.show())).toContain("h-own");
+    vi.advanceTimersByTime(3000);
+    tab.press("h-onward");
+    expect(row(tab.show())).not.toContain("h-own");
+  });
+  it("goes once it is taken", () => {
+    const tab = browser(kept({ step: 1, on: true })).open({ vehicles: late(480) });
+    tab.ride.follow();
+    tab.known.fresh = () => false;
+    tab.ride.follow();
+    tab.ride.screens.change.html({ is: "change", of: "connection", next: true });
+    tab.press("h-use");
+    expect(row(tab.show())).toEqual([]);
+  });
+});
+
+it("ends again what a busy tab puts back after it was stopped", () => {
+  const b = browser(kept()), one = b.open(), two = b.open();
+  one.show();
+  one.press("h-stop-trip");
+  one.asked[0]!.then();
+  // That one had read it just before.
+  two.store.setItem(ACTIVE_TRIP_KEY, kept());
+  b.settle();
+  expect(b.values.size).toBe(0);
+  expect(two.ride.active).toBeUndefined();
+});
+
+it("goes on in a browser that keeps nothing", () => {
+  const b = browser(), tab = b.open();
+  b.values.set = () => { throw new Error("full"); };
+  tab.ride.start(recorded.trip, recorded.ask, "h-start");
+  tab.ride.follow();
+  expect(tab.ride.active).toBeDefined();
+});
+
+it("removes a trip that can't be read, which has the rider's places all the same", () => {
+  const b = browser(kept({ step: 9 }));
+  b.open();
+  expect(b.values.size).toBe(0);
+});
+
+describe("the button", () => {
+  const opens = () => {
+    const tab = browser(kept({ step: 1 })).open({ vehicles: [], now: bus.startAt! + 18, times: new Fresh(feed as unknown as Fix[], T, T) });
+    expect(tab.show()).toContain("I’m on board");
+    tab.known.now = bus.startAt! + 22;
+    return tab;
+  };
+  it("means what it said when it was drawn", () => {
+    const tab = opens();
+    tab.press("h-onward");
+    expect(tab.ride.active).toMatchObject({ step: 1, on: true });
+  });
+  it("still means that for a moment after the clock has changed it", () => {
+    const tab = opens();
+    expect(tab.show()).toContain("At my stop");
+    vi.advanceTimersByTime(500);
+    tab.press("h-onward");
+    expect(tab.ride.active).toMatchObject({ step: 1, on: true });
+    // A double tap is one press.
+    tab.show();
+    tab.press("h-onward");
+    expect(tab.ride.active!.step).toBe(1);
+    vi.advanceTimersByTime(600);
+    tab.press("h-onward");
+    expect(tab.ride.active!.step).toBe(2);
+  });
+});
+
+it("waits for the bus lines and the timetable before it touches a trip by bus", () => {
+  const b = browser(kept()), tab = b.open({ ready: false, vehicles: [] });
+  tab.ride.follow();
+  expect(b.values.get(ACTIVE_TRIP_KEY)).toBe(kept());
+});
+
+it("says how asking for live times again went, and asks once at a time", () => {
+  const tab = browser(kept({ step: 1, on: true })).open({ fresh: () => false });
+  tab.ride.follow();
+  tab.show();
+  tab.press("h-reconnect");
+  expect(tab.show()).toMatch(/Reconnecting….*aria-disabled="true"/s);
+  tab.ride.follow();
+  expect(tab.show()).toContain("Still no live times.");
+  expect(tab.focused).toEqual([]);
+  tab.press("h-reconnect");
+  tab.known.fresh = () => true;
+  tab.ride.follow();
+  expect(tab.focused).toEqual(["h-onward"]);
+  expect(tab.show()).not.toContain("h-reconnect");
+});

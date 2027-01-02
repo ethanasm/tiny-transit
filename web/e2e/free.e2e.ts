@@ -17,7 +17,8 @@ async function free(page: Page, { url = "/?home=new", pass = false, open = true,
   await page.route("**/api/account", (r) => r.fulfill({ json: { signedIn: false, providers: ["google"], currency: null } }));
   await page.route("**/api/pass", (r) => r.fulfill({ status: state.pass ? 200 : 402, json: {} }));
   await page.route("**/api/sf-vehicles?buses=1", (r) => state.pass
-    ? r.fulfill({ json: { vehicles: frame.changed, upcoming: frame.upcoming, stale: { muni: false, bart: false } } }) : r.fulfill({ status: 402, json: {} }));
+    ? r.fulfill({ headers: { date: new Date(now() * 1000).toUTCString() }, json: { vehicles: frame.changed, upcoming: frame.upcoming, stale: { muni: false, bart: false } } })
+    : r.fulfill({ status: 402, json: {} }));
   await page.route("**/api/public/sf-vehicles?buses=1", (r) => open || state.pass
     ? r.fulfill({ json: { generatedAt: now(), vehicles: state.change(vehicles), stale: { muni: false, bart: false } } }) : r.fulfill({ status: 402, json: {} }));
   await page.route("**/api/public/service", (r) => r.fulfill({ json: {
@@ -299,3 +300,22 @@ for (const [name, width, height] of [["phone", 390, 844], ["narrow", 320, 690], 
     await check();
   });
 }
+
+test("a trip from before the subscription ended stays out of the free map", async ({ page }) => {
+  const trip = readFileSync(new URL("./active-trip.json", import.meta.url), "utf8");
+  await page.addInitScript((kept) => localStorage.setItem("tiny-transit:active-trip", kept), trip);
+  const state = await free(page);
+  await expect(title(page)).toContainText("Explore San Francisco");
+  await expect(row(page, "Return to your trip")).toHaveCount(0);
+  await page.evaluate(() => {
+    const { home } = history.state;
+    history.replaceState({ ...history.state, home: { steps: [home.now], now: { ...home.now, view: { is: "ride" } } } }, "");
+  });
+  await page.reload();
+  await expect(title(page)).toContainText("Explore San Francisco");
+  await noTimes(page);
+  // It is open again with a subscription.
+  state.pass = true;
+  await page.reload();
+  await expect(title(page)).toHaveText("Balboa Park");
+});

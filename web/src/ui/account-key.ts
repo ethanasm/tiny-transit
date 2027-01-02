@@ -6,7 +6,9 @@ export const RECENTS_KEY = "tiny-transit:recent-places";
 export const COMMUTES_KEY = "tiny-transit:commutes";
 /** The ride links made here that are still open, with the keys that end them. */
 export const RIDES_KEY = "tiny-transit:shared-rides";
-export const PLACE_KEYS = [RECENTS_KEY, COMMUTES_KEY, RIDES_KEY];
+/** The trip that a rider has started, until they finish or stop it. */
+export const ACTIVE_TRIP_KEY = "tiny-transit:active-trip";
+export const PLACE_KEYS = [RECENTS_KEY, COMMUTES_KEY, RIDES_KEY, ACTIVE_TRIP_KEY];
 /** When a rider's places were last forgotten here. A page that started before then may still show their trip. */
 export const FORGOTTEN_KEY = "tt-forgotten";
 
