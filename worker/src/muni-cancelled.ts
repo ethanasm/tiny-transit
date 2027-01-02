@@ -1,9 +1,10 @@
 // The buses that Muni says it has cancelled, as the trip planner's timetable has them. That one has no trip ids, so
 // each is found in the Worker's copy of the schedule, which is made from the same file.
-import type { CancelledBuses } from "../../shared/src/city-bus-times";
+import { type BusTimes, type CancelledBuses, packTimes, stopsKey } from "../../shared/src/city-bus-times";
 import bus from "../../web/public/sf/bus.json";
 import type { MuniSchedule } from "./muni-schedule";
-import type { Changes } from "./service-facts";
+import type { Cancelled, Changes, Skipping } from "./service-facts";
+import { namedStops } from "./sf-predictions";
 
 /** Seconds ahead that a cancelled bus is sent. The planner looks an hour and a quarter ahead. */
 const AHEAD = 2 * 3600;
@@ -32,6 +33,45 @@ export function cancelledNow({ time }: Changes, { trips }: Matched, now: number,
   if (time === null || now - time >= lasts) return undefined;
   const near = trips.filter(({ start, end }) => end > now && start <= now + AHEAD);
   return near.length ? { expires: time + lasts, trips: near } : undefined;
+}
+
+/**
+ * When a cancelled trip was due at each of its stops, for the notice there: by name for a train, packed for a bus, as a
+ * vehicle's predictions are. Without them the schedule doesn't have it, or it isn't out soon.
+ */
+export type CancelledRun = Cancelled & { stops?: Record<string, number>; due?: BusTimes };
+/** Each skipped stop with its name and place as the map has them, and when the bus was due there by the schedule. */
+export type SkippingRun = Omit<Skipping, "stops"> & { stops: (Skipping["stops"][number] & { index?: number; at?: number })[] };
+
+const keys = new Map(bus.routes.flatMap((r) => (r.stops ? [[r.line, stopsKey(r.stops)] as const] : [])));
+
+export function dated({ cancelled, skipping }: Pick<Changes, "cancelled" | "skipping">, schedule: MuniSchedule, now: number): { cancelled: CancelledRun[]; skipping: SkippingRun[] } {
+  const near = (line: string, tripId: string, day: string) => {
+    const run = schedule.on(line, tripId, day);
+    return run && run.start + run.trip.offsets.at(-1)! > now - 600 && run.start <= now + AHEAD ? run : null;
+  };
+  return {
+    cancelled: cancelled.map((c) => {
+      const run = near(c.line, c.tripId, c.serviceDay);
+      if (!run) return c;
+      const { pattern, offsets } = run.trip, key = keys.get(c.line);
+      const calls = namedStops(c.line, pattern.direction, pattern.stops).flatMap((stop, i) => (stop ? [{ ...stop, at: run.start + offsets[i]! }] : []));
+      const placed = calls.flatMap(({ index, at }) => (index === undefined ? [] : [{ index, at }]));
+      if (key !== undefined) return placed.length ? { ...c, due: packTimes(key, placed) } : c;
+      // A loop calls at one twice. The first counts.
+      return calls.length ? { ...c, stops: Object.fromEntries(calls.reverse().map(({ name, at }) => [name, at])) } : c;
+    }),
+    skipping: skipping.map((s) => {
+      const run = near(s.line, s.tripId, s.serviceDay);
+      if (!run) return s;
+      const { pattern, offsets } = run.trip, named = namedStops(s.line, pattern.direction, pattern.stops);
+      return { ...s, stops: s.stops.map((stop) => {
+        const own = stop.sequence !== undefined && pattern.stops[stop.sequence - 1] === stop.stopId ? stop.sequence - 1 : pattern.stops.indexOf(stop.stopId);
+        const place = named[own];
+        return own < 0 ? stop : { ...stop, ...(place && { stop: place.name, ...(place.index !== undefined && { index: place.index }) }), at: run.start + offsets[own]! };
+      }) };
+    }),
+  };
 }
 
 /** The most at once on a day that starts with the day's log line, for whoever looks after the app. */

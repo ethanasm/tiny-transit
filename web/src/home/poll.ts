@@ -49,3 +49,22 @@ export class Poll<T> {
     this.answered(answer);
   }
 }
+
+/**
+ * What the open view asks for itself: only while it is open and looked at, and at once for each view that opens. The
+ * answer to one view's request never reaches the next, even if that one asks the same.
+ */
+export class Asking<V, T = any> {
+  private polls: Poll<T>[] = [];
+  private id: string | undefined;
+
+  /** `id` tells one view from another. */
+  keep(id: string, view: V, asks: readonly { ask(view: V): Promise<T>; every: number; answered(answer: T | undefined, view: V): void; when?(view: V): boolean }[], looked: boolean): void {
+    if (id !== this.id) {
+      for (const p of this.polls) p.end();
+      this.id = id;
+      this.polls = asks.filter((a) => a.when?.(view) ?? true).map((a) => new Poll(() => a.ask(view), a.every, (answer) => a.answered(answer, view)));
+    }
+    for (const p of this.polls) p.keep(looked);
+  }
+}
