@@ -49,12 +49,15 @@ struct PhoneTripSheet: View {
   @State private var tried = Tried.no
   @State private var content = 0.0
   @State private var head = PhoneSheetMetrics.stopHeader
+  /// What stays under the content: "Stop trip", so that it is never below the edge, and the credits.
+  @State private var foot = 45.0
   @State private var presses = PhonePress()
+  @State private var showsRest = false
   @AccessibilityFocusState private var focus: String?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var form: PhoneLayout.Form { layout.form }
-  private var height: Double { layout.trip(content: content + head) }
+  private var height: Double { layout.trip(content: content + head + foot) }
   /// An iPad has no Island.
   private var card: String { UIDevice.current.userInterfaceIdiom == .pad ? "Lock Screen" : "Lock Screen & Island" }
   private var name: String { journey.pair?.to.name ?? "" }
@@ -62,7 +65,7 @@ struct PhoneTripSheet: View {
   private var old: Bool { lost || (tried == .waiting && journey.feed == .waiting) }
 
   var body: some View {
-    PhoneSheet(form: form, onTop: !covered, top: safe.top, height: height, range: nil, dragged: { if !$0 { back() } }) {
+    PhoneSheet(form: form, onTop: !covered, top: safe.top, height: height, range: nil, dragged: { if !$0 { back() } }, hints: true) {
       header.modifier(OneColumn(on: form == .tall))
         .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { head = $0 }
     } content: {
@@ -76,13 +79,17 @@ struct PhoneTripSheet: View {
       }
       .padding(.bottom, 12)
       .modifier(OneColumn(on: form == .tall))
-      .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { content = $0 + PhoneSheetMetrics.top + 45 + max(8, safe.bottom - 10) }
+      .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { content = $0 + PhoneSheetMetrics.top }
     } footer: {
       VStack(spacing: 0) {
+        if page == .ride, journey.selected != nil {
+          PhoneAction("Stop trip", kind: .grave, id: "phone-stop-trip", action: stop).modifier(OneColumn(on: form == .tall))
+        }
         PhoneTheme.rule.frame(height: 1)
         PhoneCredits(all: credits)
       }
       .padding(.bottom, max(8, safe.bottom - 10))
+      .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { foot = $0 }
     }
     .frame(width: form == .side ? layout.page : layout.screen.width, height: layout.screen.height, alignment: .bottom)
     .foregroundStyle(PhoneTheme.ink)
@@ -157,6 +164,8 @@ struct PhoneTripSheet: View {
   @ViewBuilder private func ride(_ trip: CityPlanner.Trip) -> some View {
     let words = PhoneTrip(trip, journey.progress, off: journey.off, to: name, now: now)
     let (own, connection) = (journey.change(.own, now: now), journey.change(.connection, now: now))
+    let off = own?.off == true ? own : nil, later = connection?.off == true ? connection : nil, passes = journey.skipsExit
+    let noun = words.ride.map(PhoneTrip.noun) ?? "train", small = off == nil ? words.small : "From \(words.ride?.from ?? "")"
     HStack(spacing: 13) {
       if let ride = words.ride {
         PhoneBadge(badge: lines.style(ride), text: 24, width: 43.6, height: 38.4)
@@ -166,7 +175,7 @@ struct PhoneTripSheet: View {
       }
       VStack(alignment: .leading, spacing: 4) {
         Text(words.ride.map { shortSign($0.destination) } ?? name).phoneType(19, .bold, tight: 0.03)
-        Text(words.small).phoneType(14.6).foregroundStyle(PhoneTheme.sub)
+        Text(small).phoneType(14.6).foregroundStyle(PhoneTheme.sub)
       }
       .fixedSize(horizontal: false, vertical: true)
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -174,17 +183,26 @@ struct PhoneTripSheet: View {
     .padding(.vertical, 13)
     .frame(minHeight: 78)
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel([words.ride.map { "\(lines.name($0)) to \(shortSign($0.destination))" } ?? name, words.small].joined(separator: ", "))
+    .accessibilityLabel([words.ride.map { "\(lines.name($0)) to \(shortSign($0.destination))" } ?? name, small].joined(separator: ", "))
+    // Here rather than on the box below, which is another view for each thing it says.
+    .onChange(of: journey.offWords) { _, said in if let said { AccessibilityNotification.Announcement(said).post() } }
+    .onChange(of: words.title) { _, title in AccessibilityNotification.Announcement(title).post() }
     Group {
-      if old {
-        TripFact(kind: .warn, title: "Using saved times", lines: [words.title, "Last confirmed · Check station displays"])
+      if let passes {
+        TripFact(kind: .warn, title: "This \(noun) skips \(passes)", lines: ["Ask the driver for the closest stop", old ? "Using saved times" : "Tracking this trip"])
+      } else if let off {
+        let another = off.trip == nil ? "No later \(noun) in sight yet" : "Arrival depends on another \(noun)"
+        TripFact(kind: .warn, title: old ? "Using saved times" : calledOff(off, trip), lines: [old ? calledOff(off, trip) : another, old ? "Check station displays" : "Tracking this trip"])
+      } else if old {
+        TripFact(kind: .warn, title: "Using saved times", lines: [words.title, later.map { "Connecting \(calledOff($0, trip))" } ?? "", "Last confirmed · Check station displays"])
+      } else if let later {
+        TripFact(kind: .warn, title: words.title, lines: ["Connecting \(calledOff(later, trip))", "Arrival depends on your connection"])
       } else {
         TripFact(kind: .good, title: words.title, lines: [
           connection == nil ? words.arrive : "Arrival depends on your connection", updates == .refused ? "Notifications off · Guidance stays here" : "Tracking this trip",
         ])
       }
     }
-    .onChange(of: words.title) { _, title in AccessibilityNotification.Announcement(title).post() }
     if old {
       if tried != .no {
         Text(tried == .waiting ? "Reconnecting…" : "Still no live times. Your trip goes on by the saved ones.").phoneType(14.6).foregroundStyle(PhoneTheme.sub)
@@ -197,23 +215,75 @@ struct PhoneTripSheet: View {
       }
       .opacity(tried == .waiting ? 0.6 : 1)
     }
-    PhoneAction(words.press, kind: old ? .soft : .main, id: "phone-onward") {
+    PhoneAction(words.press, kind: old || off != nil ? .soft : .main, id: "phone-onward") {
       if let does = presses.press(words.does, at: ProcessInfo.processInfo.systemUptime) { press(does) }
     }
     .accessibilityFocused($focus, equals: "onward")
     .onChange(of: words.does, initial: true) { _, does in presses.says(does, at: ProcessInfo.processInfo.systemUptime) }
     if let own, let next = own.trip?.legs[own.step], let at = next.startAt, let missed = words.ride {
-      PhoneChoice(symbol: "arrow.left.arrow.right", title: "Missed the \(PhoneTrip.noun(missed))?", sub: "Next \(PhoneTrip.noun(next)) · \(clockAndHalf(at))", id: "phone-own") { go(.change(.own, next: false)) }
+      PhoneChoice(symbol: "arrow.left.arrow.right", title: off == nil ? "Missed the \(PhoneTrip.noun(missed))?" : "Take another \(PhoneTrip.noun(missed))", sub: "Next \(PhoneTrip.noun(next)) · \(clockAndHalf(at))", id: "phone-own") { go(.change(.own, next: false)) }
     }
-    if let connection, let arrive = connection.arrive {
+    if let later {
+      let after = later.trip?.legs[later.step]
+      PhoneChoice(symbol: "arrow.left.arrow.right", title: "Check my connection", sub: after.flatMap { ride in ride.startAt.map { "Next \(PhoneTrip.noun(ride)) · \(clockAndHalf($0))" } } ?? "No later one in sight yet",
+                  id: "phone-connection") { go(.change(.connection, next: false)) }
+    } else if let connection, let arrive = connection.arrive {
       PhoneChoice(symbol: "arrow.left.arrow.right", title: "Check my connection", sub: "New arrival · \(clockAndHalf(arrive))", id: "phone-connection") { go(.change(.connection, next: false)) }
     }
-    if share.isOn, words.stage != .off {
+    if share.isOn, words.stage != .off, off == nil {
       PhoneChoice(symbol: "square.and.arrow.up", title: "Watch My Train", id: "phone-share") { go(.share) }
     }
     updatesRow
-    PhoneAction("Stop trip", kind: .grave, id: "phone-stop-trip", action: stop)
+    // For a rider who pressed the main button too early.
+    if journey.progress.step > 0 || journey.progress.aboard {
+      PhoneChoice(symbol: "arrow.uturn.backward", title: "Undo last step", id: "phone-undo") { journey.stepBack() }
+    }
+    PhoneChoice(symbol: "list.bullet", title: showsRest ? "Hide the rest of the trip" : "See the rest of the trip", id: "phone-rest") { showsRest.toggle() }
+      .accessibilityValue(showsRest ? "Expanded" : "Collapsed")
+    if showsRest { rest(trip) }
   }
+
+  // MARK: - The rest of the trip
+
+  /// Where the next vehicle is, the stops ahead while on board, and every part still to come.
+  @ViewBuilder private func rest(_ trip: CityPlanner.Trip) -> some View {
+    let step = journey.progress.step, aboard = journey.progress.aboard
+    if let next = trip.legs.dropFirst(step).first(where: { !$0.walking }), let seen = next.trainNow(aboard: aboard, now: now, badge: lines.name(next)) {
+      restRow(seen.title, seen.detail, nil)
+    }
+    ForEach(Array(trip.legs.indices.dropFirst(step)), id: \.self) { i in
+      let part = trip.legs[i]
+      if part.walking {
+        restRow("Walk to \(part.to)", "\(part.minutes) min · \(TripStage.miles(part.metres))", part.startAt)
+      } else if i == step, aboard {
+        let ahead = (part.calls ?? []).filter { $0.passed > now }
+        ForEach(ahead.indices, id: \.self) { n in
+          restRow(ahead[n].name, n == ahead.count - 1 ? "Get off here" : n == 0 ? "Next stop" : "", ahead[n].at > now ? ahead[n].at : nil)
+        }
+      } else {
+        restRow("\(lines.name(part)) to \(shortSign(part.destination))", "From \(part.from) to \(part.to)", part.startAt)
+      }
+    }
+  }
+
+  private func restRow(_ title: String, _ sub: String, _ at: Double?) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 12) {
+      VStack(alignment: .leading, spacing: 3) {
+        Text(title).phoneType(16.3, .semibold, tight: 0.014)
+        if !sub.isEmpty { Text(sub).phoneType(14.6).foregroundStyle(PhoneTheme.sub) }
+      }
+      .fixedSize(horizontal: false, vertical: true)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      if let at { Text(clockAndHalf(at)).phoneType(15.4, .semibold) }
+    }
+    .padding(.vertical, 10)
+    .frame(minHeight: 49)
+    .overlay(alignment: .bottom) { PhoneTheme.rule.frame(height: 1) }
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("phone-rest-row")
+  }
+
+  private func calledOff(_ change: TripChange, _ trip: CityPlanner.Trip) -> String { PhoneTrip.off(trip.legs[change.step], skips: journey.off(change.step)?.skips) }
 
   @ViewBuilder private var updatesRow: some View {
     switch updates {
@@ -235,8 +305,8 @@ struct PhoneTripSheet: View {
           leg(before, "\(boarded ? "Boarded at" : "From") \(before.from)")
         }
         ChangeBox(look: next ? .next : change.missed ? .missed : .unsure, place: ride.from, arrive: change.arrive.map(clockAndHalf),
-                  title: title(change, next: next, board: board, taken: taken), why: why(change, next: next, ride: ride, board: board, first: shown.legs[..<change.step].allSatisfy(\.walking)))
-        leg(taken, next ? "From \(taken.from)" : change.missed ? (at < now ? "Departed · \(ride.from)" : "Leaves too soon") : "Not confirmed · \(ride.from)")
+                  title: title(change, next: next, ride: ride, board: board, taken: taken), why: why(change, next: next, ride: ride, board: board, first: shown.legs[..<change.step].allSatisfy(\.walking)))
+        leg(taken, next ? "From \(taken.from)\(taken.scheduled == true ? " · Scheduled" : "")" : change.off ? journey.off(change.step)?.skips.map { "Skips \($0)" } ?? "Canceled · \(ride.from)" : change.missed ? (at < now ? "Departed · \(ride.from)" : "Leaves too soon") : "Not confirmed · \(ride.from)")
         if next, let end = shown.arriveAt {
           HStack(spacing: 11) {
             Circle().strokeBorder(PhoneTheme.spine, lineWidth: 4).background(Circle().fill(.white)).frame(width: 17, height: 17).padding(.horizontal, 12)
@@ -268,14 +338,16 @@ struct PhoneTripSheet: View {
     }
   }
 
-  private func title(_ change: TripChange, next: Bool, board: String, taken: CityPlanner.Leg) -> String {
+  private func title(_ change: TripChange, next: Bool, ride: CityPlanner.Leg, board: String, taken: CityPlanner.Leg) -> String {
     if next { return "Board at \(taken.startAt.map(clockAndHalf) ?? "")" }
+    if change.off { return PhoneTrip.off(ride, skips: journey.off(change.step)?.skips) }
     if change.arrive != nil { return change.missed ? "Connection missed" : "Connection unconfirmed" }
     return change.missed ? "The \(board) has left" : "The \(board) may have left"
   }
 
   private func why(_ change: TripChange, next: Bool, ride: CityPlanner.Leg, board: String, first: Bool) -> String {
     if next { return "Your trip changes only if you use this one." }
+    if change.off { return journey.off(change.step)?.skips.map { "This \(PhoneTrip.noun(ride)) won’t stop at \($0)." } ?? "This \(PhoneTrip.noun(ride)) won’t run." }
     if !change.missed { return "Check departures at the station." }
     return change.arrive != nil && !first ? "The \(board) \(PhoneTrip.noun(ride)) leaves before you arrive." : "It was due to leave \(ride.from) at \(board)."
   }

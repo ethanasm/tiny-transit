@@ -561,3 +561,22 @@ test("going back leaves the map where the location button took it", async ({ pag
   await page.waitForTimeout(300);
   expect(await scale()).toBeCloseTo(close, 4);
 });
+
+test("a service that is switched off leaves the lists too, and there is no way to Market Street", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation(HERE);
+  await free(page);
+  await page.getByRole("button", { name: "Map menu and layers" }).click();
+  const dialog = page.getByRole("dialog", { name: "Map menu" });
+  await expect(dialog.getByRole("button", { name: "Market Street" })).toHaveCount(0);
+  await dialog.getByRole("switch", { name: "Muni buses" }).uncheck();
+  await page.keyboard.press("Escape");
+  await expect(row(page, "Haight St & Pierce St")).toHaveCount(0);
+  await expect(row(page, "Duboce Park")).toBeVisible();
+  await page.locator("#h-find").click();
+  await page.getByRole("searchbox").fill("haight pierce");
+  await row(page, "Haight St & Pierce St").click();
+  await expect(page.locator(".h-empty")).toContainText("The services here are hidden.");
+  await button(page, "Show them").click();
+  await expect(page.locator(".h-compare", { hasText: "Ocean Beach" })).toBeVisible();
+});

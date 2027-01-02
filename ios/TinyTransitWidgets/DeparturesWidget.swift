@@ -1,6 +1,4 @@
-// The departures widget. It is only in Debug builds: in a release, a widget that is in the bundle can be added by
-// anyone, so it stays out until it has been tried on a phone and the new home is out.
-#if DEBUG
+// The departures widget. Its stops are chosen in the app, on UI/WidgetSetup.swift.
 import AppIntents
 import SwiftUI
 import WidgetKit
@@ -97,4 +95,3 @@ private struct DeparturesView: View {
     }
   }
 }
-#endif

@@ -239,9 +239,9 @@ and known destinations. Trains have no service calendar.
 
 `journeys` (`shared/src/city-journeys.ts`) also plans with Muni's buses and one
 change, and `follow` keeps such a trip up to date once it has started. Only the
-website's new home asks for either, which is still hidden. A bus too far ahead to be
+website's new home asks for either. A bus too far ahead to be
 predicted comes from `shared/data/city-timetable.json`. The iPhone app has a copy,
-which it only loads for the phone's new home (`-home phone`, in no release yet):
+which it only loads for the phone's new home:
 `timetabled` (`shared/src/stop-timetable.ts`) lists a stop's buses after the last live
 one. Rebuild it
 from the same 511 file whenever `bus.json` or Muni's schedule changes, after

@@ -224,10 +224,12 @@ for (const size of ["phone", "desktop"] as const) test(`stations have their name
   await expect(page.locator(".h-head h1")).toHaveText("Glen Park");
   await page.goBack();
   await expect(page.locator(".h-head h1")).toContainText("Nearby stops");
-  // Rail names go with the rail network.
+  // A station's name goes once none of its services is on the map.
   await page.locator("#h-layers").click();
-  await page.locator("#h-rail").uncheck();
-  await expect.poll(() => names(page)).toEqual([]);
+  await page.getByRole("switch", { name: "BART" }).uncheck();
+  await expect.poll(() => names(page)).toContain("Glen Park");
+  await page.getByRole("switch", { name: "Muni Metro" }).uncheck();
+  await expect.poll(() => names(page)).not.toContain("Glen Park");
 });
 
 test("at street scale bus stops show, and a press on one opens it", async ({ page }) => {

@@ -7,8 +7,8 @@ import { type CityPlanner, cityPlanner } from "../data/city";
 import { tripSearch } from "../data/trip-search";
 import { clock, serverNow } from "../data/clock";
 import type { BusNetwork, BusRoute, Fix, Network } from "../map/sf";
-import { CityFleet, POLL_MS } from "../map/sf-fleet";
-import { readAccount } from "../ui/account-api";
+import { CityFleet, POLL_MS, hiddenModes } from "../map/sf-fleet";
+import { openingAccount } from "../ui/account-api";
 import { isAway } from "../ui/account-key";
 import { endsAt } from "../ui/city-board";
 import { keysBelongElsewhere } from "../ui/keys";
@@ -33,6 +33,7 @@ import { keepRecent } from "./recents";
 import { type RideViews, rideScreen } from "./ride-screen";
 import { busCalls, railHeading, routesFor } from "./routes";
 import type { Named, Page, RowId, Screen, Screens, View } from "./screens";
+import { Light, Services, keyRow, settings, wire } from "./settings";
 import type { ShareViews } from "./share";
 import { type Service, type Summary, busDue, calledOff, changesAt, countOf, current, linesAt, saidOf, summaryText, withoutTimes } from "./service";
 import { summaryAt } from "./service-screen";
@@ -114,7 +115,7 @@ const walking = (minutes: number) => `${Math.max(1, Math.round(minutes))} minute
 const times = (row: Row, none: string) => row.times.length ? row.times.slice(0, 2).map(spoken).join(", then ") : none;
 const link = ({ text, href }: { text: string; href: string }) => `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(text)}</a>`;
 
-export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
+export async function start(app: HTMLElement, outcome: Outcome): Promise<void | { forgotten: string }> {
   const store = (() => {
     try {
       return localStorage;
@@ -132,8 +133,12 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   const leavePage = async () => {
     if (leaving) return;
     leaving = true;
+    // Clear an expired session even if the demo's map files never arrive. At startup
+    // the demo can open here and share the check without another navigation.
+    const checked = openingAccount(outcome).catch(() => {});
+    if (!started) return;
     // Someone whose session is over goes to the plain page from here, and not by way of the older one, which would find out again.
-    await Promise.race([readAccount(outcome).catch(() => {}), new Promise((done) => setTimeout(done, 3000))]);
+    await Promise.race([checked, new Promise((done) => setTimeout(done, 3000))]);
     if (isAway()) return;
     const url = new URL(location.href);
     url.searchParams.set("home", HANDED_OVER);
@@ -182,20 +187,24 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     cancelled = feed.cancelled;
   };
   let cancelled: Feed["cancelled"];
-  const [network] = await Promise.all([
-    getJson<Network>("sf/rail.json"),
-    // Nothing shows before the server has said that this browser may have it, or can't say.
-    look().then(keep, (error: unknown) => {
-      if (leaving || guest || !(error instanceof ClosedError)) return;
-      guest = true;
-      return look().then(keep, () => {});
-    }),
-    cityPlanner().then((p) => { planner = p; }),
-  ]);
-  if (leaving) return;
+  // Load in parallel, but only a rider staying on this map needs these files.
+  // Capture an early failure while the server still decides which map can open.
+  const assets = Promise.all([getJson<Network>("sf/rail.json"), cityPlanner()]).then(
+    ([network, city]) => ({ network, city }),
+    (error: unknown) => ({ error }),
+  );
+  await look().then(keep, (error: unknown) => {
+    if (leaving || guest || !(error instanceof ClosedError)) return;
+    guest = true;
+    return look().then(keep, () => {});
+  });
+  if (leaving) return isAway() ? undefined : { forgotten };
+  const result = await assets;
+  if ("error" in result) throw result.error;
+  const { network, city } = result;
   started = true;
-  planner!.setCancelled(cancelled ?? null);
-  const city = planner!;
+  planner = city;
+  city.setCancelled(cancelled ?? null);
 
   // ---------- the page ----------
   document.getElementById("map")?.remove();
@@ -227,9 +236,23 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   /** What each thing on the page does, by its id. */
   let presses = new Map<string, () => void>();
 
+  const services = new Services(store);
   const map = new HomeMap(find(".h-map"), network, fleet, () => fixes, serverNow, (panned) => {
     if (panned && screen().dragged?.(view)) update(false);
   }, { vehicle: pressVehicle, stop: pressStop });
+
+  map.hidden = services.hidden;
+  const light: Light = new Light(store, () => {
+    map.night = light.night;
+    map.queue();
+  });
+  map.night = light.night;
+  const layers = find("#h-layers");
+  const filtered = () => {
+    layers.toggleAttribute("data-filtered", services.hidden.size > 0);
+    layers.setAttribute("aria-label", `Map menu and layers${services.hidden.size ? ", some services are hidden" : ""}`);
+  };
+  filtered();
 
   /** Every vehicle, with the trips that haven't begun. */
   const everything = () => [...fixes, ...(upcoming ?? []).map((t) => ({ ...t, x: 0, y: 0, angle: 0 }))] as Parameters<CityPlanner["nearby"]>[1];
@@ -239,7 +262,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     const now = serverNow();
     fresh = new Fresh(fixes, now, answered, stale);
     if (guest) {
-      near = me ? closeTo(me) : [];
+      near = me ? finder?.around(me, (s) => linesHere(s).map((r) => r.line)) ?? [] : [];
       listedAt = me;
       rows = [];
       return screen().refresh?.(view);
@@ -249,11 +272,12 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     const muni = fresh.has("N") ? vehicles : [];
     if (!checking && !gathering) {
       // Everything that leaves is listed, as the timetable's are: what can still be caught is for the rider to judge.
-      const near = me ? city.nearby(me, vehicles, now, [], true) : [];
+      const leaves = (stop: Named) => (a: Arrival) => services.shows(a) && leavesFrom(stop)(a);
+      const near = me ? city.nearby(me, vehicles, now, hiddenModes(services.hidden), true) : [];
       stops = listStops(
-        near.map((s) => ({ ...s, lines: s.lines.map((l) => ({ ...l, times: l.times.filter(leavesFrom(s)) })) })),
-        city.timetabled(near, muni, now).map((list, i) => list.filter(leavesFrom(near[i]!))), fresh,
-        (i) => city.board(near[i]!, vehicles, now).arrivals.filter(leavesFrom(near[i]!)),
+        near.map((s) => ({ ...s, lines: s.lines.map((l) => ({ ...l, times: l.times.filter(leaves(s)) })) })),
+        city.timetabled(near, muni, now).map((list, i) => list.filter(leaves(near[i]!))), fresh,
+        (i) => city.board(near[i]!, vehicles, now).arrivals.filter(leaves(near[i]!)),
       ).map((s) => ({ ...s, rows: s.rows.map((r) => walked(s, r)) }));
       listedAt = me;
     }
@@ -268,11 +292,15 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     if (walks?.from !== me) walks = { from: me, to: city.readyFrom(me) };
     return { ...row, ready: walks.to(stop, row) };
   }
+  /** A stop's lines on the free map, which has no times, without the services that are switched off. */
+  const linesHere = (stop: Named) => linesOf(stop, city, network, fixes).filter(services.shows);
   /** An open stop's rows, and which way each goes. `open` is the one that is open alone, and `only` a station's lines of one kind. */
   function listRows(stop: Named, open: RowId[] = [], only?: string) {
-    if (guest) rows = linesOf(stop, city, network, fixes).filter((r) => !only || r.mode === only);
+    if (guest) rows = linesHere(stop).filter((r) => !only || r.mode === only);
     else {
-      const now = serverNow(), vehicles = everything(), muni = fresh.has("N") ? vehicles : [], leaves = leavesFrom(stop);
+      const now = serverNow(), vehicles = everything(), muni = fresh.has("N") ? vehicles : [];
+      // What is open stays so, whatever the map shows.
+      const leaves = (a: Arrival) => (services.shows(a) || open.some((r) => r.line === a.line)) && leavesFrom(stop)(a);
       const { arrivals } = city.board({ name: stop.name, x: stop.x, y: stop.y }, vehicles, now);
       rows = rowsFor(arrivals.filter(leaves), city.timetabled([stop], muni, now)[0]!.filter(leaves), fresh, 4).map((r) => walked(stop, r));
     }
@@ -373,6 +401,20 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     return (key) => (all.get(key) ?? []).map(({ id, fact }) => card(fact, act(`h-f-${id}`, () => void pop(fact.title, wholeFact(fact, stop.name))))).join("");
   }
 
+  const servicesAt = (stop: Named) => linesAt(stop, network, buses).map((line) => ({ line, mode: network.routes.find((r) => r.line === line)?.mode ?? "bus" }));
+  /** In place of a stop's rows, when it may have some that the rider has switched off. */
+  function withoutHidden(stop: Named): string | undefined {
+    const here = servicesAt(stop), some = here.some(services.shows);
+    if (here.every(services.shows)) return;
+    return `<div class="h-empty">${some ? "Nothing leaves here with the services that are switched on." : "The services here are hidden."}<button ${act("h-show", () => showServices(stop))}>${some ? "Show the others" : "Show them"}</button></div>`;
+  }
+  function showServices(stop: Named) {
+    services.show(servicesAt(stop));
+    filtered();
+    update();
+    focusOn("");
+  }
+
   function rowsWithFacts(stop: Named): string {
     const under = facts(stop, rows);
     return rows.map((r) => compareRow(stop, r) + under(r.key)).join("") + under("");
@@ -428,7 +470,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       outside: "You’re outside San Francisco. Search for a stop to see its departures.", unknown: "Your location isn’t available. Search for a stop to see its departures." };
     const stations = `<div class="h-stations">${everyStation(page).map((s) => stopRow(page, s, "h-a")).join("")}</div>`;
     if (whereabouts) return `<div class="h-empty">${words[whereabouts]}${whereabouts === "ask" || whereabouts === "unknown" ? `<button ${act("h-use", () => go({ is: "permit" }, "h-use"))}>Use my location</button>` : ""}</div>${stations}`;
-    return `<p class="h-empty">${fresh.status([]).is === "old" ? "Live departures are unavailable right now. Search for a stop to see its timetable." : "Nothing leaves near here right now."}</p>${stations}`;
+    return `<p class="h-empty">${fresh.status([]).is === "old" ? "Live departures are unavailable right now. Search for a stop to see its timetable." : services.hidden.size ? "Nothing leaves near here with the services that are switched on." : "Nothing leaves near here right now."}</p>${stations}`;
   }
 
   // ---------- the free map, and where the rider is ----------
@@ -551,8 +593,12 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     get finder() { return finder; },
     get near() { return guest ? near : stops.map((s) => ({ ...s, lines: [...new Set(s.rows.map((r) => r.line))] })); },
     get middle() { return map.camera.spot; },
+    linesAt: linesHere,
+    withoutHidden,
     list(stop) {
-      listRows(stop);
+      // The line that this was opened from stays.
+      const from = steps.at(-1)?.view;
+      listRows(stop, from?.is === "detail" ? [from.row] : []);
       return rows;
     },
     sceneAt: (stop, line) => sceneAt(stop, line === undefined ? rows : rows.filter((r) => r.line === line)),
@@ -629,7 +675,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     account: { html: (v) => access.html(v.page), ...wholeCity },
     both: {
       refresh: ({ stop, only }) => listRows(stop, [], only),
-      html: ({ stop }) => atStop(stop, rowsWithFacts(stop) || `<p class="h-none">${checking ? "Checking live times…" : guest && !finder ? "The lines are still loading." : guest ? "No lines are running here right now." : "Nothing leaves here right now."}</p>`),
+      html: ({ stop }) => atStop(stop, rowsWithFacts(stop) || ((checking || (guest && !finder) ? undefined : withoutHidden(stop))
+        ?? `<p class="h-none">${checking ? "Checking live times…" : guest && !finder ? "The lines are still loading." : guest ? "No lines are running here right now." : "Nothing leaves here right now."}</p>`)),
       asks: [trains.ask],
       scene: ({ stop }) => sceneAt(stop, rows),
       kept: ({ is, stop, only }) => ({ is, stop: keptStop(stop), ...(only && { only }) }),
@@ -832,12 +879,14 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     dialog.querySelector(":scope > div")!.append(...creditList(true));
   }
   function showLayers() {
-    pop("Map menu", `<button type="button" data-plan>${icon("route", 21)}Plan a trip</button><button type="button" data-commutes>${icon("save", 21)}Saved commutes</button><h3>Map layers</h3><label><input type="checkbox" id="h-rail" ${map.rail ? "checked" : ""}>Rail network</label><label><input type="checkbox" id="h-names" ${map.names ? "checked" : ""}>Place names</label>
-      <button type="button" data-map="in">Zoom in</button><button type="button" data-map="out">Zoom out</button><button type="button" data-map="all">All San Francisco</button>`);
-    dialog.onchange = ({ target }) => {
-      const box = target as HTMLInputElement;
-      if (box.id === "h-rail") map.rail = box.checked;
-      if (box.id === "h-names") map.names = box.checked;
+    pop("Map menu", `<button type="button" data-plan>${icon("route", 21)}Plan a trip</button><button type="button" data-commutes>${icon("save", 21)}Saved commutes</button>${settings(services.hidden, light.mode, guest)}
+      <label class="h-switch"><span>Place names</span><input type="checkbox" role="switch" id="h-names"${map.names ? " checked" : ""}></label>${keyRow}<button type="button" data-map="in">Zoom in</button><button type="button" data-map="out">Zoom out</button><button type="button" data-map="all">Whole city</button>`);
+    wire(dialog, services, light, () => {
+      filtered();
+      update();
+    });
+    dialog.querySelector<HTMLInputElement>("#h-names")!.onchange = ({ target }) => {
+      map.names = (target as HTMLInputElement).checked;
       map.queue();
     };
     dialog.querySelector<HTMLElement>("[data-plan]")!.onclick = () => {

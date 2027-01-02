@@ -8,10 +8,10 @@ const HERE = { latitude: 37.77145, longitude: -122.434 };
 export const SIZES = { phone: [390, 844], short: [390, 664], narrow: [320, 690], desktop: [1440, 900], laptop: [1280, 800], compact: [1024, 768], upright: [820, 1180] } as const;
 export const resize = (page: Page, size: keyof typeof SIZES) => page.setViewportSize({ width: SIZES[size][0], height: SIZES[size][1] });
 
-export interface Setup { url?: string; located?: boolean; feed?: boolean; notices?: unknown[]; rows?: boolean; service?: object; trains?: object; spacing?: object; place?: { latitude: number; longitude: number };
+export interface Setup { url?: string; located?: boolean; feed?: boolean; notices?: unknown[]; rows?: boolean; service?: object; trains?: object; spacing?: object; place?: { latitude: number; longitude: number }; light?: "auto" | "day" | "night";
   /** A request that isn’t answered until then. */
   hold?: [url: string, until: Promise<unknown>] }
-export async function open(page: Page, { url = "/?home=new", located = true, feed = true, notices = [], rows = true, service = {}, trains, spacing, place = HERE, hold }: Setup = {}) {
+export async function open(page: Page, { url = "/?home=new", located = true, feed = true, notices = [], rows = true, service = {}, trains, spacing, place = HERE, hold, light = "day" }: Setup = {}) {
   const began = Date.now(), now = () => recording.recordedAt + 5 + Math.floor((Date.now() - began) / 1000);
   if (located) {
     await page.context().grantPermissions(["geolocation"]);
@@ -30,6 +30,8 @@ export async function open(page: Page, { url = "/?home=new", located = true, fee
     await hold[1];
     await r.fallback();
   });
+  // The sun would have the tests see one page by day and another by night.
+  if (light !== "auto") await page.addInitScript((mode) => localStorage.setItem("mapLighting", mode), light);
   await page.goto(url);
   if (rows) await expect(page.locator(".h-row").first()).toBeVisible();
 }
