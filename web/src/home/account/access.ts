@@ -3,7 +3,7 @@
 import { type Plan, PRICES } from "../../../../shared/src/prices";
 import { isClosed, wouldOpen } from "../../data/access";
 import {
-  type Account, APPLE_SUBSCRIPTIONS, FIX_PAYMENT, forget, LOGO, type Member, NAME, note, PAYING_KEY, type Provider,
+  type Account, APPLE_SUBSCRIPTIONS, day, FIX_PAYMENT, forget, LOGO, type Member, NAME, note, PAYING_KEY, type Provider,
   readAccount, type Said, send, SIGN_IN_RESULT, signedInWith, type Subscription, subscriptionText, thanksText, toThank, unsoldText,
 } from "../../ui/account-api";
 import { ACCOUNT_KEY, MOTION_KEY, RECENTS_KEY } from "../../ui/account-key";
@@ -466,7 +466,10 @@ export class Access {
     const open = (own: string, label: string) => this.button(act, `${id}${own}`, label, () => this.portal(`${id}${own}`), look);
     if (s.paymentProblem) return words + para(FIX_PAYMENT) + open("-fix", "Fix payment");
     if (!s.willRenew && s.expiresAt <= Date.now() / 1000) return words;
-    return words + open("-renew", s.willRenew ? "Cancel renewal" : "Resume renewal") + row(act, `${id}-card`, "Payment method and receipts", "card", () => this.portal(`${id}-card`));
+    // The older page has the steps that the law asks for.
+    const withdraw = s.withdrawUntil ? para(`Changed your mind? You can withdraw until ${day(s.withdrawUntil, "UTC")}${s.trial ? "." : " and get your last payment back."} The button is under Account on the page that opens.`)
+      + '<a class="a-soft" href="/?home=old">Withdraw from contract here</a>' : "";
+    return words + withdraw + open("-renew", s.willRenew ? "Cancel renewal" : "Resume renewal") + row(act, `${id}-card`, "Payment method and receipts", "card", () => this.portal(`${id}-card`));
   }
 
   private prefsPage(act: Act, head: (title: string, sub?: string) => string): string {
