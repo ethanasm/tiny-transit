@@ -5,7 +5,7 @@ import packed from "../data/city-timetable.json";
 import { problems } from "../../tools/city/journey-check";
 import { packTimes, stopsKey } from "./city-bus-times";
 import { sailings } from "./city-journeys";
-import { type BusRoute, journeys, locate, type Place, prepare, setBuses, setCancelled, setTimetable, type Timetable, type Trip, trips, type Vehicle, working as feeds } from "./city-planner";
+import { type BusRoute, journeys, locate, type Leg, type Place, prepare, setBuses, setCancelled, setTimetable, type Timetable, type Trip, trips, type Vehicle, working as feeds } from "./city-planner";
 import { doors } from "./city-doors";
 import { runs } from "./city-lines";
 import { scheduledTrips } from "./city-timetable";
@@ -50,6 +50,24 @@ describe("trips with buses on a recorded morning", () => {
   it("can all be made, by each vehicle's own times", () => {
     expect(all.flatMap(({ from, to, found }) => problems(from, to, found, vehicles, now, routes, timetable).map(p => `${from.name} to ${to.name}: ${p}`))).toEqual([]);
     expect(all.every(({ found }) => found.length > 0 && found.length <= 10)).toBe(true);
+  });
+
+  it("set off at the time asked for, and count their minutes from it", () => {
+    const after = now + 1500;
+    const later = places.flatMap(from => places.filter(to => to !== from).map(to => ({ from, to, found: journeys(from, to, vehicles, now, [], undefined, undefined, after) })));
+    for (const { from, to, found } of later) {
+      expect(found.length, `${from.name} to ${to.name}`).toBeGreaterThan(0);
+      for (const trip of found) {
+        expect(trip.legs[0]!.startAt).toBeGreaterThanOrEqual(after);
+        expect(Math.abs((trip.legs.at(-1)!.endAt! - after) / 60 - trip.minutes)).toBeLessThanOrEqual(2);
+        for (const [i, leg] of trip.legs.entries()) if (i) expect(leg.startAt).toBeGreaterThanOrEqual(trip.legs[i - 1]!.endAt! - 1);
+      }
+    }
+    expect(later.flatMap(({ from, to, found }) => problems(from, to, found, vehicles, now, routes, timetable).map(p => `${from.name} to ${to.name}: ${p}`))).toEqual([]);
+    // Most still go by vehicles that are on the road now, at their own times.
+    expect(later.filter(({ found }) => found.some(t => t.live)).length).toBeGreaterThan(50);
+    // A time that has passed is no different from now.
+    expect(journeys(places[0]!, places[3]!, vehicles, now, [], undefined, undefined, now - 600)).toEqual(all[2]!.found);
   });
 
   it("join buses and trains, and are never slower than the trains alone", () => {
@@ -97,10 +115,14 @@ describe("trips with buses on a recorded morning", () => {
         for (const trip of trips(a, b, vehicles, now)) {
           const [one, two, more] = rides(trip);
           if (!two || more) continue;
-          const on = runs.filter(r => r.line === one!.line).find(r => r.calls.findIndex(c => c.name === one!.from) < r.calls.findIndex(c => c.name === one!.to))!;
-          const off = runs.filter(r => r.line === two.line).find(r => r.calls.findIndex(c => c.name === two.from) < r.calls.findIndex(c => c.name === two.to))!;
-          const before = on.calls.slice(0, on.calls.findIndex(c => c.name === one!.to)).map(c => ({ name: c.name, walk: access(c, false, doors(on, c))?.minutes ?? Infinity }));
-          const after = off.calls.slice(off.calls.findIndex(c => c.name === two.from) + 1).map(c => ({ name: c.name, walk: egress(c, true, doors(off, c))?.minutes ?? Infinity }));
+          const taken = (ride: Leg) => runs.find(r => {
+            const start = r.calls.findIndex(c => c.name === ride.from);
+            return r.line === ride.line && start >= 0 && start < r.calls.findIndex(c => c.name === ride.to);
+          })!;
+          const on = taken(one!), off = taken(two);
+          const calls = (run: typeof on) => run.calls.filter(c => !c.rare);
+          const before = calls(on).slice(0, calls(on).findIndex(c => c.name === one!.to)).map(c => ({ name: c.name, walk: access(c, false, doors(on, c))?.minutes ?? Infinity }));
+          const after = calls(off).slice(calls(off).findIndex(c => c.name === two.from) + 1).map(c => ({ name: c.name, walk: egress(c, true, doors(off, c))?.minutes ?? Infinity }));
           for (const [list, name, end] of [[before, one!.from, "on"], [after, two.to, "off"]] as const) {
             const least = Math.min(...list.map(c => c.walk)), best = list.filter(c => c.walk === least);
             if (best.length > 1) ties[end]++;

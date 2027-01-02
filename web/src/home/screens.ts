@@ -7,6 +7,7 @@ import type { BusRoute, Fix, Network } from "../map/sf";
 import type { Place, Point } from "@tms/shared/city-planner";
 import type { PageId } from "./account/access";
 import type { Scene } from "./map";
+import type { Ask as TripAsk, Route } from "./plan";
 import type { RideViews } from "./ride-screen";
 import type { ShareViews } from "./share";
 import type { Service } from "./service";
@@ -22,6 +23,16 @@ export interface Views extends RideViews, ShareViews {
   both: { stop: Named };
   /** One way from it. */
   detail: { stop: Named; row: RowId };
+  /** Where a trip goes from and to, which the rider may still be filling in. */
+  plan: { ask: Partial<TripAsk> };
+  /** The ways to go. */
+  trips: { ask: TripAsk };
+  /** One of them, by its rides. */
+  trip: { ask: TripAsk; rides: Route };
+  /** The saved commutes. */
+  commutes: object;
+  /** Saving one, or changing the one with this id. */
+  commute: { id?: string };
   /** Everything that the agencies say about these lines, at a stop or at those near the rider. */
   service: { stop?: Named; nearby: Named[]; lines: string[] };
   /** Late, close and widely spaced vehicles of a Muni line. */

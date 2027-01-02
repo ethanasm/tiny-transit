@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Commute, LONGEST_NAME, MOST_COMMUTES, putCommute, readCommutes, removeCommute, reverseCommute } from "./commutes";
+import { type Commute, leaveAfter, LONGEST_NAME, minuteOf, MOST_COMMUTES, nearestFirst, putCommute, readCommutes, removeCommute, reverseCommute } from "./commutes";
 
 const home = { name: "Judah & 19th Ave", detail: "San Francisco", lat: 37.7615, lon: -122.4769 };
 const work = { name: "Embarcadero", detail: "Station", lat: 37.7929, lon: -122.397 };
@@ -31,6 +31,30 @@ describe("saved commutes", () => {
   it("goes back the other way, unless it starts where the rider is", () => {
     expect(reverseCommute(commute())).toMatchObject({ id: "a", from: work, to: home });
     expect(reverseCommute(commute({ from: "here" }))).toBeNull();
+  });
+
+  it("keeps what the rider prefers, and nothing that isn't a time of day", () => {
+    const kept = (over: object) => readCommutes(JSON.stringify([{ ...commute(), ...over }]))[0];
+    expect(kept({ direct: true, after: 540 })).toEqual(commute({ direct: true, after: 540 }));
+    expect(kept({ direct: true, after: 0 })).toEqual(commute({ direct: true, after: 0 }));
+    for (const after of [-1, 1440, 9.5, "540", null]) expect(kept({ direct: "yes", after })).toEqual(commute());
+  });
+
+  it("leaves after a time of day in San Francisco, while that is still to come", () => {
+    const morning = Date.parse("2027-01-04T08:41:20-08:00") / 1000;
+    expect(minuteOf(morning)).toBe(8 * 60 + 41);
+    expect(minuteOf(Date.parse("2027-01-04T00:05:00-08:00") / 1000)).toBe(5);
+    expect(leaveAfter({ after: 600 }, morning)).toBe(Date.parse("2027-01-04T10:00:00-08:00") / 1000);
+    for (const after of [undefined, 0, 8 * 60 + 41]) expect(leaveAfter({ after }, morning)).toBeUndefined();
+    // On the nights that the clocks change.
+    expect(leaveAfter({ after: 540 }, Date.parse("2027-03-14T00:30:00-08:00") / 1000)).toBe(Date.parse("2027-03-14T09:00:00-07:00") / 1000);
+    expect(leaveAfter({ after: 540 }, Date.parse("2027-11-07T00:30:00-07:00") / 1000)).toBe(Date.parse("2027-11-07T09:00:00-08:00") / 1000);
+  });
+
+  it("puts those that start where the rider is first", () => {
+    const back = commute({ id: "b", from: work, to: home }), here = commute({ id: "c", from: "here" });
+    const ids = (spot?: { lat: number; lon: number }) => nearestFirst([commute(), back, here], spot).map(c => c.id).join("");
+    expect([ids(), ids(home), ids(work), ids({ lat: 37.72, lon: -122.45 })]).toEqual(["abc", "acb", "bca", "cab"]);
   });
 
   it("reads what it can of a damaged list, and keeps nothing but the commute", () => {

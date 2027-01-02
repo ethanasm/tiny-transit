@@ -29,8 +29,8 @@ export interface Active {
   /** The rides that an agency has called off. Kept, as an answer that is late or leaves one out doesn't bring it back. */
   off?: Off[];
 }
-/** One ride of a trip that won't run, and when it was due. */
-interface Off { step: number; vehicleId: string; at: number }
+/** One ride of a trip that won't run, or that skips a stop of the rider's, and when it was due. `riding` is for one that the rider was on already when it was heard to skip where they get off. */
+interface Off { step: number; vehicleId: string; at: number; skips?: string; riding?: true }
 
 /** Another vehicle for one of the rides, and the trip as it would be then. `missed` is only for what the agency's own times show, and `off` for what it has called off. */
 export interface Change {
@@ -54,9 +54,13 @@ export interface Known {
   here?: Place;
   /** What the agency says of a ride. */
   said?: (ride: Leg) => Said;
+  /** When a live bus is at the stop where a ride on it starts, by its own times. */
+  due?: (ride: Leg) => number | undefined;
 }
 
 type Follow = CityPlanner["follow"];
+/** No use to the rider: it won't run, or not to where they get on or off. */
+const isOff = (said: Said) => said === "off" || typeof said === "object";
 
 export const begin = (trip: Trip, ask: Ask): Active => ({ id: crypto.randomUUID(), ask, trip, step: 0, on: false });
 
@@ -66,10 +70,12 @@ const indexOf = ({ trip, step }: Active) => trip.legs[step]?.kind === "ride" ? s
 /** How leg `i` is called off, unless the rider says that they are on it. */
 export const offAt = ({ trip, step, on, off }: Active, i: number): Off | undefined => {
   const leg = trip.legs[i];
-  return leg && !(on && i === step) ? off?.find((o) => o.step === i && o.vehicleId === leg.vehicleId && (!!leg.vehicleId || Math.abs(o.at - (leg.startAt ?? Infinity)) <= 60)) : undefined;
+  return leg && !(on && i === step) ? off?.find((o) => !o.riding && o.step === i && o.vehicleId === leg.vehicleId && (!!leg.vehicleId || Math.abs(o.at - (leg.startAt ?? Infinity)) <= 60)) : undefined;
 };
 /** The clock takes nobody along on a ride that doesn't come. */
 export const aboard = (a: Active, now: number) => a.trip.legs[a.step]?.kind === "ride" && (a.on || (!offAt(a, a.step) && boarded(a.trip, a.step, now)));
+/** Where the rider means to get off, when the one that they are on skips it. It is too late for another. */
+export const skipsExit = (a: Active, now: number): string | undefined => aboard(a, now) ? a.off?.find((o) => o.riding && o.step === a.step && o.vehicleId === a.trip.legs[a.step]!.vehicleId)?.skips : undefined;
 
 /** Minutes of a walk that are as good as being there. */
 const THERE = 1;
@@ -92,14 +98,26 @@ function keeps(was: Leg, is: Leg): boolean {
 }
 
 /** Notes which of the rides ahead are called off. One is back only when its agency's answer is recent and whole, and it is seen to run. */
-function marked(active: Active, { said, vehicles, fresh, now }: Known): Active {
+function marked(active: Active, { said, vehicles, fresh, now, due: dueOf }: Known): Active {
   const { off: _, ...rest } = active;
+  // Their own one has left, with them as far as the clock knows, also when the trip hasn't moved on from the walk to it yet.
+  const own = indexOf(active), left = active.on || (!!currentRide(active) && !offAt(active, own) && boarded(active.trip, own, now));
   const off = active.trip.legs.flatMap((leg, i): Off[] => {
-    if (leg.kind !== "ride" || i < active.step || (active.on && i === active.step)) return [];
+    if (leg.kind !== "ride" || i < active.step) return [];
+    if (left && i === own) {
+      const is = said?.(leg), skips = typeof is === "object" ? is.skips : [];
+      // The clock can't have taken them along from a stop that it skips.
+      if (active.on || (is !== "off" && !skips.includes(leg.from))) {
+        if (skips.includes(leg.to)) return [{ step: i, vehicleId: leg.vehicleId, at: leg.startAt!, skips: leg.to, riding: true }];
+        const was = active.off?.find((o) => o.riding && o.step === i && o.vehicleId === leg.vehicleId);
+        return was && is !== "runs" ? [was] : [];
+      }
+    }
     // By the time it has now, as a train that is called off can go on being late.
-    const due = leg.vehicleId && fresh(leg.line) ? vehicles.find((v) => v.id === leg.vehicleId)?.stops?.[leg.from] : undefined;
+    const live = leg.vehicleId && fresh(leg.line) ? vehicles.find((v) => v.id === leg.vehicleId) : undefined;
+    const due = live && (leg.mode === "bus" ? dueOf?.(leg) : live.stops?.[leg.from]);
     const is = said?.({ ...leg, startAt: due ?? leg.startAt }), was = offAt(active, i);
-    if (is === "off") return [{ step: i, vehicleId: leg.vehicleId, at: leg.startAt! }];
+    if (isOff(is)) return [{ step: i, vehicleId: leg.vehicleId, at: leg.startAt!, ...(typeof is === "object" && { skips: is.skips[0]! }) }];
     // Once its time has passed the agency says no more of it, so then it has to be seen on its way to the stop.
     const seen = (leg.vehicleId ? due ?? 0 : leg.startAt!) > now;
     return was && !(is === "runs" && seen) ? [was] : [];
@@ -116,12 +134,12 @@ function open(leg: Leg): Leg {
 /** Brings a trip up to date on its own vehicles. `changes` are what the rider may want to change, which waits for them. */
 export function keepUp(before: Active, known: Known, follow: Follow): { active: Active; changes: Changes } {
   const active = marked(before, known), own = new Set(active.trip.legs.map((l) => l.vehicleId));
-  const out = new Set((active.off ?? []).map((o) => o.vehicleId));
+  const out = new Set((active.off ?? []).flatMap((o) => o.riding ? [] : [o.vehicleId]));
   // Nor is another that is called off offered in its place. Each round leaves at least one more of them out.
   for (;;) {
     const latest = bringUp(active, out.size ? { ...known, vehicles: known.vehicles.filter((v) => !out.has(v.id)) } : known, follow), { changes } = latest;
     const more = [latest.active.trip, changes.own?.trip, changes.connection?.trip].flatMap((t) => t?.legs ?? [])
-      .filter((l) => l.kind === "ride" && l.vehicleId && !own.has(l.vehicleId) && !out.has(l.vehicleId) && known.said?.(l) === "off");
+      .filter((l) => l.kind === "ride" && l.vehicleId && !own.has(l.vehicleId) && !out.has(l.vehicleId) && isOff(known.said?.(l)));
     if (!more.length) return latest;
     for (const l of more) out.add(l.vehicleId);
   }
@@ -202,7 +220,7 @@ function keepOwn(active: Active, latest: Trip, step: number, { vehicles, now, fr
   if (off >= 0) {
     const own = before.legs[off]!, prior = legs[off - 1], waits = off === current;
     // One that nobody knows has only a guess for a time, and one from the timetable may be the same again.
-    const leaves = (l: Leg | undefined) => l?.startAt !== undefined && (l.vehicleId || l.scheduled && said?.(l) !== "off" && !(l.line === own.line && Math.abs(l.startAt - own.startAt!) <= 60)) ? l.startAt : Infinity;
+    const leaves = (l: Leg | undefined) => l?.startAt !== undefined && (l.vehicleId || l.scheduled && !isOff(said?.(l)) && !(l.line === own.line && Math.abs(l.startAt - own.startAt!) <= 60)) ? l.startAt : Infinity;
     // The planner looks for a connection on the same line alone, and others may stop at both ends of it too.
     const ready = waits ? now + ((step < off ? prior!.minutes : 0) + (own.platform ?? 0)) * 60
       : prior!.endAt! + Math.max(CHANGE, own.margin === undefined ? 0 : own.startAt! - before.legs[off - 1]!.endAt! - own.margin);
@@ -313,7 +331,7 @@ export function readActive(store: KeyValue | null, now: number): Active | undefi
     if (typeof id !== "string" || typeof on !== "boolean" || !isPlace(ask?.from) || !isPlace(ask?.to) || !Array.isArray(legs) || !legs.length || !legs.every(isLeg)) return;
     const end = (legs as Leg[]).at(-1)!.endAt;
     if (!Number.isInteger(step) || step < 0 || step > legs.length || !number(end) || now - end! > OVER) return;
-    const own = Array.isArray(off) ? off.filter((o): o is Off => number(o?.step) && number(o.at) && typeof o.vehicleId === "string") : [];
+    const own = Array.isArray(off) ? off.filter((o): o is Off => number(o?.step) && number(o.at) && typeof o.vehicleId === "string" && (o.skips === undefined || typeof o.skips === "string") && (o.riding === undefined || o.riding === true)) : [];
     return { id, ask, trip, step, on, ...(own.length && { off: own }) };
   } catch {
     return;

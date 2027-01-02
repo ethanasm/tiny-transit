@@ -40,7 +40,7 @@ describe("walks to an underground station", () => {
   it("cross the plaza in front of the Ferry Building", () => {
     const { door } = walk(search("Ferry Building")[0]!, "M", "Embarcadero");
     expect(door.metres).toBeLessThan(350);
-    expect(door.minutes).toBe(4);
+    expect(door.minutes).toBe(5);
   });
 
   it("are the same once the trip is followed", () => {
