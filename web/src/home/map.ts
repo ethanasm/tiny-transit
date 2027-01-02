@@ -6,6 +6,7 @@ import { type CityFleet, lineBadge } from "../map/sf-fleet";
 import { shortSign } from "../ui/departures";
 import { badgeShape } from "../ui/format";
 import { HomeCamera } from "./camera";
+import { COLORS } from "./colors";
 import { esc, icon, put } from "./html";
 import { type Path, type Route, arrowsAlong, beside, pickVehicles, spaced } from "./routes";
 import type { Way } from "./times";
@@ -63,15 +64,19 @@ export class HomeMap {
     this.listen();
   }
 
+  /** Where `frame` left the map. */
+  private framed = "";
+
   private fit() {
-    const { clientWidth, clientHeight } = this.root;
+    const { clientWidth, clientHeight } = this.root, still = this.framed === JSON.stringify(this.camera.spot);
     if (!clientWidth || !clientHeight) return;
     this.beside = getComputedStyle(this.root).getPropertyValue("--layout").trim() === "rail";
     this.wide = innerWidth >= 680;
     this.camera.resize(clientWidth, clientHeight, this.beside);
     const dpr = Math.min(devicePixelRatio, 3);
     for (const c of this.canvases) [c.width, c.height] = [Math.round(clientWidth * dpr), Math.round(clientHeight * dpr)];
-    if (this.scene.trip) this.frame();
+    // Not once the rider has moved it.
+    if (this.scene.trip && still) this.frame();
     else this.reveal();
     // A canvas is empty once its size is set, so not a frame later.
     this.draw();
@@ -90,6 +95,7 @@ export class HomeMap {
     const points = [...trip.ends, ...[...trip.walks, ...routes.flatMap((r) => r.paths)].flat().map(([x, y]) => ({ x, y }))];
     // The search is over the map, unless the list has a place of its own beside it.
     this.camera.frame(points, this.beside ? { top: 70, right: 110, bottom: 70, left: 70 } : { top: this.wide ? 110 : 100, right: 76, bottom: 64, left: 44 });
+    this.framed = JSON.stringify(this.camera.spot);
   }
 
   /** What the list and the page's edges leave. */
@@ -325,9 +331,6 @@ export class HomeMap {
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 /** The approved colours. They are the agencies' own, a little darker or warmer where those are hard to read on the art. */
-const COLORS: Record<string, string> = {
-  L: "#922983", M: "#00785a", T: "#b42b47", J: "#985214", K: "#356ca0", F: "#ffc439", Yellow: "#ffdc32", Caltrain: "#bf3030",
-};
 export function badgeOf(line: string, mode: string) {
   const own = lineBadge(line, mode as Parameters<typeof lineBadge>[1], () => undefined);
   return { ...own, bg: COLORS[line] ?? own.bg };

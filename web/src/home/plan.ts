@@ -4,29 +4,32 @@ import type { tripSearch } from "../data/trip-search";
 import type { CityPlanner } from "../data/city";
 import { esc, icon } from "./html";
 import { TRANSFER_ID, choice, itinerary, legDetails, ridesOf, signOf, transferDetails, transferOf } from "./itinerary";
-import type { Scene } from "./map";
+import { NOTHING, type Scene } from "./map";
 import { type Act, field, more, primary, segments } from "./pieces";
+import type { Screen, View } from "./screens";
 import { type Row, clockAndHalf } from "./times";
 import "./plan.css";
 
 /** What says which trip it is, whatever vehicles it takes. */
-type Route = Pick<Leg, "kind" | "line" | "mode" | "from" | "to">[];
+export type Route = Pick<Leg, "kind" | "line" | "mode" | "from" | "to">[];
 /** One end of a trip. "here" is wherever the rider is at the time. */
 export type End = Place | "here";
 /** `after` is when to set off, in Unix seconds. Without it, or once it has passed, that is now. */
 export interface Ask { from: End; to: End; after?: number }
-export type PlanView = { is: "plan"; ask: Partial<Ask> } | { is: "trips"; ask: Ask } | { is: "trip"; ask: Ask; rides: Route };
+type Planned = "plan" | "trips" | "trip";
+export type PlanView = View<Planned>;
 export const isPlan = (view: { is: string }): view is PlanView => view.is === "plan" || view.is === "trips" || view.is === "trip";
 
 type Found = { from: Place; to: Place; after?: number };
 /** What other parts of the page do with a trip. Nothing offers what isn't there. */
 export interface Hooks {
-  start?(trip: Trip, ask: Found): void;
   /** `origin` is the id of what was pressed. */
+  start?(trip: Trip, ask: Found, origin: string): void;
   save?(ask: Ask, trip: Trip | undefined, origin: string): void;
   saved?(origin: string): void;
 }
-export interface Page {
+/** What the home does for this part of it. */
+export interface Host {
   city: CityPlanner;
   /** Once it has the bus lines. */
   search(): Promise<Pick<ReturnType<typeof tripSearch>, "ask">>;
@@ -67,9 +70,12 @@ const nameOf = (end: End | undefined) => end === "here" ? "My location" : end?.n
 const fromName = (end: End) => end === "here" ? "your location" : end.name;
 const same = (a: Place, b: Place) => Math.hypot(a.x - b.x, a.y - b.y) < 1;
 const routeOf = (trip: Trip): Route => ridesOf(trip).map(({ kind, line, mode, from, to }) => ({ kind, line, mode, from, to }));
+const here = ({ from, to }: Ask) => from === "here" || to === "here";
+/** As it was last known, when nobody can say that it still goes like that. */
+const aged = (trip: Trip): Trip => ({ ...trip, legs: trip.legs.map((l) => l.kind === "ride" ? { ...l, predicted: false, ...(l.later && { later: l.later.map((n) => ({ ...n, predicted: false })) }) } : l) });
 const idOf = ({ from, to, after }: Ask) => JSON.stringify([from, to, after]);
 
-export function planning(page: Page) {
+export function planning(page: Host) {
   const { city, act } = page;
   /** What was typed and isn't a place yet. */
   let typed: Partial<Record<Side, string>> = {};
@@ -77,8 +83,12 @@ export function planning(page: Page) {
   let hint = "";
   let found: { id: string; trips: Trip[]; at: number } | undefined;
   let failed: string | undefined;
-  /** The open trip, as it was last found. */
-  let open: { id: string; key: string; trip: Trip; gone: boolean } | undefined;
+  /** The open trip, as it was last found, and when that was. */
+  let open: { id: string; key: string; trip: Trip; at: number; gone: boolean } | undefined;
+  /** The page is asking for the feed after a while away. */
+  let checking = false;
+  /** The rider asked for trips before the page knew where they are. */
+  let waiting = false;
 
   const place = (end: End): Place | undefined => {
     if (end !== "here") return end;
@@ -95,14 +105,16 @@ export function planning(page: Page) {
   const keyOf = (legs: Route) => city.routeKey({ legs: legs as Leg[] });
   const openTrip = (v: PlanView) => v.is === "trip" && open?.id === idOf(v.ask) && open.key === keyOf(v.rides) ? open : undefined;
 
-  const forget = () => { found = undefined; };
-
   /** Asks for the open view's trips again. The feed, the time and the rider's place change them. */
   async function refresh(): Promise<void> {
     const v = view();
     if (!isPlan(v) || v.is === "plan") return;
-    const id = idOf(v.ask), asked = ends(v.ask), now = page.now(), vehicles = page.vehicles(), keep = v.is === "trip" && v.rides.length ? { legs: v.rides as Leg[] } : undefined;
-    if (!asked) return;
+    const id = idOf(v.ask), asked = ends(v.ask), now = page.now(), vehicles = page.vehicles(), kept = v.is === "trip" && keyOf(v.rides), keep = v.is === "trip" && v.rides.length ? { legs: v.rides as Leg[] } : undefined;
+    if (!asked) {
+      // Nobody knows where the rider is, so nothing is being checked either.
+      if (page.lost()) checking = false;
+      return;
+    }
     let slow: ReturnType<typeof setTimeout> | undefined;
     try {
       const ready = await Promise.race([page.search(), new Promise<never>((_, no) => { slow = setTimeout(() => no(new Error("The search is slow to start")), SLOW); })]);
@@ -111,16 +123,20 @@ export function planning(page: Page) {
       if (!trips) return;
       found = { id, trips, at: now };
       failed = undefined;
+      checking = false;
     } catch {
       failed = id;
+      checking = false;
     } finally {
       clearTimeout(slow);
     }
     const next = view();
     if (next.is === "trip" && idOf(next.ask) === id) {
       const key = keyOf(next.rides), trip = answer(id)?.find((t) => city.routeKey(t) === key), was = openTrip(next);
-      if (trip) open = { id, key, trip, gone: false };
-      else if (was) was.gone = !failed;
+      if (trip) open = { id, key, trip, at: now, gone: false };
+      // Without having been asked to, the planner may leave it out for another stop or a better way.
+      else if (!failed && kept !== key) void refresh();
+      else if (was && !failed) was.gone = true;
     }
     page.update();
   }
@@ -138,6 +154,7 @@ export function planning(page: Page) {
     delete typed[side];
     editing = undefined;
     hint = "";
+    waiting = false;
     offer();
     page.remember();
     page.update();
@@ -148,6 +165,7 @@ export function planning(page: Page) {
     [ask.from, ask.to] = [ask.to, ask.from];
     typed = { ...(typed.to !== undefined && { from: typed.to }), ...(typed.from !== undefined && { to: typed.from }) };
     editing = undefined;
+    waiting = false;
     offer();
     page.remember();
     page.update();
@@ -155,6 +173,7 @@ export function planning(page: Page) {
   function search() {
     const ask = draft();
     hint = "";
+    waiting = false;
     editing = undefined;
     for (const side of SIDES) {
       const words = typed[side]?.trim();
@@ -174,6 +193,7 @@ export function planning(page: Page) {
     if (!hint && [from, to].includes("here") && !page.me()) {
       page.locate();
       hint = page.lost() ?? "Finding your location…";
+      waiting = true;
     }
     const a = from && place(from), b = to && place(to);
     if (!hint && a && b && same(a, b)) hint = "Choose two different places.";
@@ -214,12 +234,11 @@ export function planning(page: Page) {
   /** Where there are no trips to show. */
   function without(ask: Ask, found: readonly Trip[] | undefined): string {
     const again = primary(act, "h-p-again", "Try again", () => {
-      failed = undefined;
-      forget();
+      failed = found = undefined;
       page.update();
       void refresh();
     });
-    const missing = [ask.from, ask.to].includes("here") && !page.me() && page.lost();
+    const missing = here(ask) && !page.me() && page.lost();
     const edit = more(act, "h-p-edit", "Change the trip", "find", () => page.go({ is: "plan", ask: structuredClone(ask) }, "h-p-edit"));
     if (missing) return `<p class="h-none">${esc(missing)}</p>${edit}`;
     if (found) return `<p class="h-none">No trips between these places ${setOff(ask) ? "then" : "right now"}.</p>${again}${edit}`;
@@ -233,7 +252,7 @@ export function planning(page: Page) {
     return `${head}<div class="h-ways">${trips.map((trip) => {
       const key = city.routeKey(trip), own = `h-p-t-${ridesOf(trip).map((l) => l.line).join("-") || "walk"}`;
       return `<button class="h-way-to" ${act(own, () => {
-        open = { id, key, trip, gone: false };
+        open = { id, key, trip, at: found!.at, gone: false };
         page.go({ is: "trip", ask, rides: routeOf(trip) }, own);
       })}>${choice(trip)}</button>`;
     }).join("")}</div>
@@ -250,17 +269,42 @@ export function planning(page: Page) {
         ? `<p class="h-none">This trip can’t be made right now.</p>${more(act, "h-p-others", "See other trips", "route", () => page.go({ is: "trips", ask: v.ask }, "h-p-others"))}`
         : without(v.ask, answer(idOf(v.ask))));
     }
-    const { trip, gone } = shown, rides = ridesOf(trip), change = transferOf(trip), asked = ends(v.ask);
+    const { gone } = shown, old = page.now() - shown.at > OLD, trip = old ? aged(shown.trip) : shown.trip, rides = ridesOf(trip), change = transferOf(trip), asked = ends(v.ask);
     rides.forEach((leg, i) => act(`h-p-leg-${i}`, () => { const { title, body } = legDetails(leg); page.pop(title, body); }));
     if (change) act(TRANSFER_ID, () => { const { title, body } = transferDetails(change); page.pop(title, body); });
     const what = change ? "1 transfer" : rides.length ? "No transfers" : "On foot";
-    return `${header(nameOf(v.ask.to), `${what} · From ${fromName(v.ask.from)}`, rides.length ? page.status() : "")}
+    return `${header(nameOf(v.ask.to), `${what} · From ${fromName(v.ask.from)}`, rides.length && (!old || checking) ? page.status() : "")}
+      ${old && !checking && !gone ? `<p class="h-gone" role="status">These times may be out of date. ${esc((here(v.ask) && !page.me() && page.lost()) || "The trip search is offline.")}</p>` : ""}
       ${gone ? '<p class="h-gone" role="status">This trip can’t be made any more. Go back for the others.</p>' : ""}${itinerary(trip, page.now())}
-      ${start && asked && !gone ? primary(act, "h-p-start", "Start trip", () => start(trip, asked), "east") : ""}
+      ${start && asked && !gone && !old ? primary(act, "h-p-start", "Start trip", () => start(trip, asked, "h-p-start"), "east") : ""}
       ${save ? more(act, "h-p-save", "Save commute", "save", () => save(v.ask, trip, "h-p-save")) : ""}${rides.length ? page.notices() : ""}`;
   }
 
+  const render = (v: PlanView) => `<div class="h-plan">${v.is === "plan" ? form() : v.is === "trips" ? choices(v.ask) : one(v)}</div>`;
+  /** The open trip on the map. */
+  function picture(v: PlanView): Scene {
+    const me = page.me(), plain = { ...NOTHING, ...(me && { me: { at: me } }) };
+    const trip = openTrip(v)?.trip;
+    if (!trip) return plain;
+    const rides = ridesOf(trip), change = transferOf(trip), pairs = (l: { path: { x: number; y: number }[] }) => l.path.map(({ x, y }): [number, number] => [x, y]);
+    const all = trip.legs.flatMap((l) => l.path), start = all[0], end = all.at(-1);
+    if (!start || !end) return plain;
+    const at = (name: string, { x, y }: { x: number; y: number }) => ({ name, x, y });
+    return {
+      ...plain,
+      routes: rides.map((l) => ({ line: l.line, mode: l.mode, paths: [pairs(l)], stops: [], ends: [] })),
+      vehicles: rides.filter((l) => l.vehicleId).map((l) => ({ ids: [l.vehicleId], label: `${l.line} to ${signOf(l)}` })),
+      trip: {
+        walks: trip.legs.filter((l) => l.kind === "walk").map(pairs),
+        ends: [at(nameOf(v.ask.from), start), ...(change?.to.path[0] ? [at(change.from.to, change.to.path[0])] : []), at(nameOf(v.ask.to), end)],
+      },
+    };
+  }
+  const screen = <V extends PlanView>(): Screen<V> => ({ html: render, scene: picture, kept: (v) => structuredClone(v) });
+
   return {
+    /** What the home opens for each of its views. */
+    screens: { plan: screen<View<"plan">>(), trips: screen<View<"trips">>(), trip: screen<View<"trip">>() },
     refresh,
     /** Opens a new trip's ends. */
     plan(origin: string) {
@@ -270,13 +314,9 @@ export function planning(page: Page) {
     },
     /** Opens the ways to go between two places, or one of them. */
     use(ask: Ask, origin: string, trip?: Trip) {
-      if (trip) open = { id: idOf(ask), key: city.routeKey(trip), trip, gone: false };
+      if (trip) open = { id: idOf(ask), key: city.routeKey(trip), trip, at: page.now(), gone: false };
       page.go(trip ? { is: "trip", ask, rides: routeOf(trip) } : { is: "trips", ask }, origin);
       void refresh();
-    },
-    render(): string {
-      const v = view();
-      return v.is === "plan" ? form() : v.is === "trips" ? choices(v.ask) : one(v);
     },
     /** After the page has the markup: what a field holds isn't part of that. */
     filled() {
@@ -291,9 +331,24 @@ export function planning(page: Page) {
       typed = {};
       editing = undefined;
       hint = "";
+      waiting = false;
       offer();
     },
-    forget,
+    /** What was found is old by now, and the feed is asked again. */
+    forget() {
+      found = undefined;
+      if (open) open.at = -Infinity;
+      checking = true;
+    },
+    /** The rider's place is known after a while without, or there is a reason why it isn't, which may come again and again. */
+    placed() {
+      const v = view(), known = !!page.me();
+      if (isPlan(v) && v.is !== "plan") return void (known && here(v.ask) && refresh());
+      if (!waiting || v.is !== "plan") return;
+      if (known) return search();
+      hint = page.lost() ?? hint;
+      page.update();
+    },
     /** The rides on the page, as rows of departures, for what is said about the lines. */
     rows(): Row[] {
       const v = view(), trips = v.is === "trips" ? answer(idOf(v.ask)) ?? [] : [openTrip(v)?.trip ?? []].flat();
@@ -303,29 +358,13 @@ export function planning(page: Page) {
           minutes: Math.max(0, Math.floor((l.startAt! - page.now()) / 60)), predicted: !!l.predicted, ...(l.scheduled && { scheduled: true as const }) }] : [],
       }));
     },
-    /** The open trip on the map. */
-    picture(): Partial<Scene> {
-      const v = view(), trip = openTrip(v)?.trip;
-      if (!trip || !isPlan(v) || v.is !== "trip") return {};
-      const rides = ridesOf(trip), change = transferOf(trip), pairs = (l: { path: { x: number; y: number }[] }) => l.path.map(({ x, y }): [number, number] => [x, y]);
-      const all = trip.legs.flatMap((l) => l.path), start = all[0], end = all.at(-1);
-      if (!start || !end) return {};
-      const at = (name: string, { x, y }: { x: number; y: number }) => ({ name, x, y });
-      return {
-        routes: rides.map((l) => ({ line: l.line, mode: l.mode, paths: [pairs(l)], stops: [], ends: [] })),
-        vehicles: rides.filter((l) => l.vehicleId).map((l) => ({ ids: [l.vehicleId], label: `${l.line} to ${signOf(l)}` })),
-        trip: {
-          walks: trip.legs.filter((l) => l.kind === "walk").map(pairs),
-          ends: [at(nameOf(v.ask.from), start), ...(change?.to.path[0] ? [at(change.from.to, change.to.path[0])] : []), at(nameOf(v.ask.to), end)],
-        },
-      };
-    },
     typing(input: HTMLInputElement) {
       const side = SIDES.find((s) => input.id === `h-p-${s}`);
       if (!side || view().is !== "plan") return;
       typed[side] = input.value;
       editing = side;
       hint = "";
+      waiting = false;
       offer();
       page.update();
     },

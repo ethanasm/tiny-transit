@@ -45,6 +45,14 @@ it("tells live times, estimates, the timetable and guesses apart", () => {
   expect(itinerary(trip(bus({ vehicleId: "", scheduled: true })), T)).toContain("Scheduled arrival");
 });
 
+it("marks each later vehicle by what its own time is", () => {
+  const next = (at: number, more: object) => ({ line: "22", vehicleId: "b", startAt: T + at, endAt: T + at + 60, predicted: true, ...more }) as NonNullable<Leg["later"]>[number];
+  expect(legDetails(bus({ later: [next(600, {}), next(1200, { predicted: false }), next(1800, { predicted: false, vehicleId: "" })] })).body)
+    .toContain("After that: 9:55 AM, ~10:05 AM, 10:15 AM scheduled");
+  expect(choice(trip(train()))).toContain("~10:09 – 10:17 AM");
+  expect(choice(trip(bus()))).not.toContain("~");
+});
+
 it("sums a way up, and says when to set off", () => {
   const first = walk("Fillmore & Haight", -240, 312), text = (t: Trip) => choice(t).replace(/<[^>]+>/g, "|");
   expect(text(trip(first, bus(), walk("Mission", 780, 300)))).toMatch(/9:41 – 10:01 AM.*22 · No transfers.*Includes an 8 min walk/);

@@ -5,6 +5,8 @@ import { COMMUTES_KEY } from "../ui/account-key";
 import { loadCommutes } from "../ui/commutes";
 import { Commutes, type Host, linesOf, timesOf } from "./commutes";
 
+vi.mock("./map", () => ({ NOTHING: {} }));
+
 // 9:41 AM in San Francisco.
 const now = Date.parse("2027-01-04T09:41:00-08:00") / 1000;
 type Going = Extract<CommuteNow, { state: "trip" }>;
@@ -47,9 +49,9 @@ describe("saving a commute", () => {
     const city = { commuteEnd: (p: Place) => p.name === "My location" ? "here" : end(p.name, p.x), commutePlace: (e: CommuteEnd) => ({ name: e.name, detail: e.detail, x: 0, y: 0 }), working: () => ({ muni: true, bart: true }) };
     const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { if (broken) throw new Error("no room"); kept.set(k, v); } };
     if (full) kept.set(COMMUTES_KEY, JSON.stringify(Array.from({ length: MOST_COMMUTES }, (_, i) => ({ id: `${i}`, name: "Work", from: "here", to: end("Embarcadero", 1), avoid: [] }))));
-    const host = { city, store, now: () => now, search: async () => ({ ask: async () => ({ state: "none" }) }), feed: () => ({ vehicles: [], down: false }), here: () => "off", act: (id: string) => `id="${id}"`, render: () => {}, leave: () => opened.push("list"), open: (v: unknown) => opened.push(v), pop: (t: string) => opened.push(t) };
+    const host = { city, store, now: () => now, search: async () => ({ ask: async () => ({ state: "none" }) }), feed: () => ({ vehicles: [], down: false }), here: () => "off", act: (id: string) => `id="${id}"`, render: () => {}, back: () => {}, before: () => "trip", leave: () => opened.push("list"), open: (v: unknown) => opened.push(v), pop: (t: string) => opened.push(t) };
     const commutes = new Commutes(host as unknown as Host);
-    return { commutes, opened, form: () => commutes.page({ is: "commute" }, ""), list: () => loadCommutes(store as unknown as Storage) };
+    return { commutes, opened, form: () => commutes.screens.commute.html({ is: "commute" }), list: () => loadCommutes(store as unknown as Storage) };
   }
   const end = (name: string, x: number): CommuteEnd => ({ name, detail: "Station", lat: 37.76 + x / 1000, lon: -122.43 });
   const place = (name: string, x: number): Place => ({ name, detail: "Station", x, y: 0 });

@@ -7,7 +7,9 @@ import { COMMUTES_KEY } from "../ui/account-key";
 import { deleteCommute, loadCommutes, saveCommute } from "../ui/commutes";
 import { esc, icon } from "./html";
 import { danger, field, more, primary, toggle } from "./pieces";
-import type { Ask, Page } from "./plan";
+import { NOTHING, type Scene } from "./map";
+import type { Ask, Host as PlanHost } from "./plan";
+import type { Screen, View, ViewName } from "./screens";
 import { clockAndHalf } from "./times";
 import "./commutes.css";
 
@@ -15,7 +17,7 @@ import "./commutes.css";
 export interface Host {
   city: CityPlanner;
   /** Started only once there is a commute to plan. */
-  search: Page["search"];
+  search: PlanHost["search"];
   store: Storage | null;
   now: () => number;
   /** The latest reports, and whether they are still coming in. */
@@ -29,6 +31,9 @@ export interface Host {
   render: () => void;
   /** Opens the list, or the form with what `draft` holds. */
   open: (view: CommuteView, origin: string) => void;
+  back: () => void;
+  /** What was open before this. */
+  before: () => ViewName | undefined;
   /** Leaves the form for the list. */
   leave: () => void;
   pop: (title: string, body: string) => HTMLDialogElement;
@@ -37,7 +42,7 @@ export interface Host {
   /** Nothing takes a trip on from here yet. Until then there is no button for it. */
   start?: (trip: Trip, ask: Ask) => void;
 }
-export type CommuteView = { is: "commutes" } | { is: "commute"; id?: string };
+export type CommuteView = View<"commutes" | "commute">;
 
 type Draft = Omit<Commute, "id" | "after"> & { id?: string; after: number; later: boolean; blank?: boolean };
 type Problem = CommuteProblem | "time";
@@ -54,8 +59,6 @@ const PROBLEMS: Record<Problem, string> = {
 
 export const fromName = (c: Pick<Commute, "from">) => c.from === "here" ? "My location" : c.from.name;
 const ends = (c: Pick<Commute, "from" | "to">) => `<span>${esc(fromName(c))}</span> <span aria-hidden="true">→</span><span class="c-to"> to </span> <span>${esc(c.to.name)}</span>`;
-const head = (title: string, under: string, leave: string) =>
-  `<header class="h-head"><div class="h-title"><h1 tabindex="-1">${esc(title)}</h1><p class="c-under">${esc(under)}</p></div>${leave}</header>`;
 const rides = (trip: Trip) => trip.legs.filter((l) => l.kind === "ride");
 const ago = (seconds: number) => seconds < 60 ? `${Math.max(0, Math.floor(seconds))}s ago` : `${Math.floor(seconds / 60)} min ago`;
 const time = (minutes: number) => `${Math.floor(minutes / 60) % 12 || 12}:${String(minutes % 60).padStart(2, "0")} ${minutes < 720 ? "AM" : "PM"}`;
@@ -202,30 +205,40 @@ export class Commutes {
   }
 
   /** Whether the form has anything to show, as a page that was loaded again has nothing but the commute's id. */
-  has(view: CommuteView): boolean {
-    if (view.is === "commutes") return true;
+  private has(view: View<"commute">): boolean {
     if (this.draft && this.draft.id === view.id) return true;
     const saved = this.list.find((c) => c.id === view.id);
     this.draft = saved && this.drafted(saved);
     return !!saved;
   }
 
-  page(view: CommuteView, leave: string): string {
-    return `<div class="c-page">${view.is === "commutes" ? this.every(leave) : this.form(leave)}</div>`;
+  /** What the home opens for each of its views. */
+  readonly screens: { commutes: Screen<View<"commutes">>; commute: Screen<View<"commute">> } = {
+    commutes: { html: () => this.every(), scene: () => this.scene() },
+    commute: { html: (view) => this.has(view) ? this.form() : this.every(), scene: () => this.scene() },
+  };
+  private scene(): Scene {
+    const here = this.host.here();
+    return { ...NOTHING, ...(typeof here !== "string" && { me: { at: here.place } }) };
+  }
+  private page(title: string, under: string, body: string): string {
+    const { host } = this, close = (host.before() ?? "home") === "home";
+    return `<div class="c-page"><header class="h-head"><div class="h-title"><h1 tabindex="-1">${esc(title)}</h1><p class="c-under">${esc(under)}</p></div>
+      <button class="h-round" ${host.act("h-back", host.back)} aria-label="${close ? "Close" : "Back"}">${icon(close ? "close" : "back")}</button></header>${body}</div>`;
   }
 
-  private every(leave: string): string {
+  private every(): string {
     const { host, list } = this;
     const rows = list.map((c) => {
       const use = `h-use-${c.id}`, edit = `h-edit-${c.id}`, under = `${fromName(c)} → ${c.to.name}`;
       return more(host.act, use, c.name, "save", () => host.use(this.ask(c), use), under)
         + more(host.act, edit, `Edit ${c.name}`, "change", () => this.edit(c, edit));
     });
-    return `${head("Saved commutes", "On this device", leave)}${rows.join("") || '<p class="c-body">Save a trip to see it on Home.</p>'}${
-      primary(host.act, "h-plan", "Plan a trip", () => host.plan("h-plan"))}`;
+    return this.page("Saved commutes", "On this device", `${rows.join("") || '<p class="c-body">Save a trip to see it on Home.</p>'}${
+      primary(host.act, "h-plan", "Plan a trip", () => host.plan("h-plan"))}`);
   }
 
-  private form(leave: string): string {
+  private form(): string {
     const { host, draft: d, problem } = this;
     if (!d) return "";
     const back = d.from !== "here" && more(host.act, "h-turn", "Reverse direction", "change", () => {
@@ -233,15 +246,14 @@ export class Commutes {
       this.problem = undefined;
       host.render();
     });
-    return `${head(d.id ? "Edit commute" : "Save commute", "Kept on this device until you sign out.", leave)}
-      ${field("h-name", "Name", "", { hint: "done", value: d.name, more: `maxlength="${LONGEST_NAME}"` })}
+    return this.page(d.id ? "Edit commute" : "Save commute", "Kept on this device until you sign out.", `${field("h-name", "Name", "", { hint: "done", value: d.name, more: `maxlength="${LONGEST_NAME}"` })}
       <p class="c-body">${ends(d)}</p>${back || ""}
       ${toggle("h-direct", "Prefer no transfers", !!d.direct)}
       ${toggle("h-later", `Leave after ${time(d.after)}`, d.later)}
       ${d.later ? field("h-after", "Time", "", { type: "time", hint: "done", value: `${String(Math.floor(d.after / 60)).padStart(2, "0")}:${String(d.after % 60).padStart(2, "0")}`, more: "required" }) : ""}
       ${problem ? `<p class="c-why" role="alert">${esc(PROBLEMS[problem])}</p>` : ""}
       ${primary(host.act, "h-save", "Save commute", () => this.keep())}
-      ${d.id ? danger(host.act("h-delete", () => this.confirm()), "Delete commute") : ""}`;
+      ${d.id ? danger(host.act("h-delete", () => this.confirm()), "Delete commute") : ""}`);
   }
 
   /** Something in the form was typed or switched. */
