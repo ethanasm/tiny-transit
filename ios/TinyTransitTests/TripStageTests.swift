@@ -325,4 +325,27 @@ struct TripStageTests {
     let guess = try #require(stage(trip, TripProgress(), 0))
     #expect(guess.title == "Walk to Church" && guess.detail.contains("guess") && guess.fallback == nil)
   }
+
+  /// The same trip by a bus that is on the timetable only.
+  private var bus: CityPlanner.Trip {
+    var legs = trip.legs
+    (legs[1].line, legs[1].mode, legs[1].vehicleId, legs[1].scheduled, legs[1].predicted) = ("22", "bus", "", true, nil)
+    (legs[1].calls, legs[1].later) = (nil, nil)
+    return CityPlanner.Trip(legs: legs, minutes: 33, walking: 14, live: false)
+  }
+
+  @Test func aTripOnTheTimetableSaysWhenToLeave() throws {
+    #expect(bus.planned == start + 180 && trip.planned == nil)
+    #expect(TripStage.certainty(bus, fresh: true) == "Scheduled")
+    let first = try #require(stage(bus, TripProgress(), 0))
+    #expect(first.kicker != "Leave now" && first.title == "Be at Church by 9:45" && first.tone == .plain)
+  }
+
+  @Test func aBusIsNoTrain() throws {
+    var progress = TripProgress()
+    _ = progress.done(in: bus, now: start + 400)
+    _ = progress.done(in: bus, now: start + 480)
+    let riding = try #require(stage(bus, progress, 500))
+    #expect(riding.kind == .ride && riding.done == "I’m off the 22")
+  }
 }
