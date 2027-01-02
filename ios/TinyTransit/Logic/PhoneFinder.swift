@@ -54,7 +54,7 @@ struct PhoneFinder: Sendable {
       let own = foldName(line), all = names.flatMap { foldName($0).components(separatedBy: " ") } + [own]
       if own == words.joined() { return (line, 0) }
       // Night buses, and buses in place of trains, share the trains' names.
-      guard !line.hasSuffix("OWL"), !line.hasSuffix("BUS"), words.allSatisfy({ word in all.contains { word.count > 2 && $0.hasPrefix(word) } }) else { return nil }
+      guard !line.hasSuffix("OWL"), !line.hasSuffix("BUS"), words.allSatisfy({ word in word == own || all.contains { word.count > 2 && $0.hasPrefix(word) } }) else { return nil }
       return (line, 1)
     }
     return found.sorted { a, b in a.rank != b.rank ? a.rank < b.rank : a.line.localizedStandardCompare(b.line) == .orderedAscending }.prefix(limit).map(\.line)

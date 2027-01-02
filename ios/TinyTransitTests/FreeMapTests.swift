@@ -138,6 +138,9 @@ struct FreeMapTests {
   @Test func searchFindsLines() {
     #expect(finder.lines("n") == ["N"])
     #expect(finder.lines("judah") == ["N"])
+    #expect(finder.lines("n judah") == ["N"])
+    #expect(finder.lines("f market") == ["F"])
+    #expect(finder.lines("f judah").isEmpty)
     #expect(finder.lines("38 r") == ["38R"])
     #expect(finder.lines("haight") == ["7"])
     #expect(finder.lines("") == [] && finder.lines("zzz") == [])
