@@ -7,8 +7,7 @@ struct MapMenu: View {
   @Binding var allSF: Bool
   @Binding var lighting: Lighting
   let credits: () -> Void
-  /// Nil without the new home, whose screen chooses the widget's stops.
-  let widget: (() -> Void)?
+  let widget: () -> Void
   @AppStorage("zoomButtons") private var zoomButtons = false
   @AppStorage(AppConfig.oldHomeKey) private var oldHome = false
   @Environment(\.verticalSizeClass) private var height
@@ -31,10 +30,8 @@ struct MapMenu: View {
               .accessibilityIdentifier("new-home")
             Hairline()
           }
-          if let widget {
-            link("Widget & Live Activities", widget).accessibilityIdentifier("map-menu-widget")
-            Hairline()
-          }
+          link("Widget & Live Activities", widget).accessibilityIdentifier("map-menu-widget")
+          Hairline()
           link("Map and data credits", credits)
         }
       }

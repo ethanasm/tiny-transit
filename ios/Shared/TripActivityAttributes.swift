@@ -117,7 +117,7 @@ struct TripActivityAttributes: ActivityAttributes {
   var destinationName: String
   /// "train", "bus", "car" or "BART".
   var vehicleKind: String
-  /// The new home's card, off in every release. Nil in an activity from before there was one.
+  /// The new home's card. Nil in an activity from before there was one.
   var phone: Bool? = nil
 }
 

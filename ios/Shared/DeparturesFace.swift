@@ -108,7 +108,7 @@ struct DeparturesFace: View {
       } else {
         switch content {
         case .noStop: words("Choose a favorite")
-        case .locked: words("Sign in to see departures")
+        case .locked: words("Open Tiny Transit to see departures")
         case .unreachable(let stop): departures(DepartureWords(stop, nil)).privacySensitive(sensitive)
         case .moment(let stop, let moment): departures(DepartureWords(stop, moment)).privacySensitive(sensitive)
         }

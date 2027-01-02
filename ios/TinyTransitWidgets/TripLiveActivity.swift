@@ -95,7 +95,7 @@ struct TripLiveActivity: Widget {
   }
 }
 
-/// The new home's card, off in every release: the line, what its train says, the time left and two lines
+/// The new home's card: the line, what its train says, the time left and two lines
 /// on where to board and get off. The approved design counts whole minutes, which iOS can't do by itself on
 /// a locked phone, so the time here runs as "4:32".
 struct PhoneTripCard: View {

@@ -123,6 +123,8 @@ final class CityJourney {
     KeptTrip(id: id, from: pair.from, to: pair.to, trip: selected, step: progress.step, aboard: progress.aboard, sure: progress.sure, off: off).save(defaults)
   }
 
+  func forgetKept() { KeptTrip.forget(defaults) }
+
   /// Takes up the trip that was under way when the app was closed.
   func restore(now: Double) {
     guard asks, pair == nil, let kept = KeptTrip.read(defaults, now: now) else { return }

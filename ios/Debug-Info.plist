@@ -11,6 +11,12 @@
 	<string>appl_vpNCpHxPhUoBtfDVegvePGRwVfn</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<!-- One window on an iPad: a trip, its Live Activity and its link are the app's, not a window's. -->
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+	</dict>
 	<!-- ProMotion: without this an iPhone holds the map's SKView to 60 Hz whatever it asks for. -->
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>

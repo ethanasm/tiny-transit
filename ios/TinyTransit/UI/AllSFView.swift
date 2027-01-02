@@ -298,8 +298,9 @@ struct AllSFView: View {
       }
       .onChange(of: flow.screen) { _, _ in over = nil }
       .onChange(of: flow.stop) { _, _ in over = nil }
-      .task(id: newHome && rail != nil) {
-        guard newHome, let rail else { return }
+      // Also for the widget's stops, which either home's menu chooses.
+      .task(id: rail != nil) {
+        guard let rail else { return }
         let names = styles.mapValues { [$0.name] }.merging(bus.routes.map { ($0.line, [$0.name]) }) { $0 + $1 }
         places = ServicePlaces(rail: rail, bus: bus)
         let stops = rail.aligningStops().stops + corners
@@ -316,6 +317,12 @@ struct AllSFView: View {
           journey.restore(now: store.serverNow)
           restored = true
         }, draw: drawTrip, fit: { if tripShown { fitMap(to: mapRoom) } }, answer: answer, ended: { refused = false }))
+      // The home from before takes up no trip after the app was closed, and a link of one is still to end.
+      .onChange(of: !newHome && rail != nil, initial: true) { _, old in
+        guard old else { return }
+        journey.forgetKept()
+        restored = true
+      }
       .modifier(PhoneShareChanges(share: share, awake: restored && phase == .active, asks: phone, known: restored, ride: sharedID, page: $tripPage) { store.serverNow })
   }
 
@@ -1275,13 +1282,17 @@ struct AllSFView: View {
 
   /// The map menu swapped the new home and the one before it. A stop, a card or a trip stays open.
   private func changeHome() {
+    (over, tripPage) = (nil, tripPage == .finished ? .ride : tripPage)
+    closeCommutes()
+    desk.close(forMap: true)
     if newHome { Task { await journey.useTimetable() } }
     guard fixture == nil, PhoneLayout.fits(screen) else { return }
     if phone {
       // This home's list is about the rider only.
       journey.lookAtRider(middle: aimed)
       state.camera.cover(phoneCover)
-      phoneCamera = state.camera
+      // After a trip it is the whole city.
+      phoneCamera = tripShown ? nil : state.camera
     } else {
       state.camera.cover(nil)
       frameRider()

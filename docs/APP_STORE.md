@@ -1,4 +1,4 @@
-# Tiny Transit for iPhone
+# Tiny Transit for iPhone and iPad
 
 ## Before sending to App Review
 
@@ -231,6 +231,10 @@ example Caltrain trains added, and Market Street its recorded snapshot. The
 clock is set to 9:41 and the recorded-data label is hidden. Compare them
 with the signed app first. The same folder has the plans screen, for the review
 screenshot that each subscription needs, and in `script` what took them all.
+
+They show the home from before, so take them again with the new one. The app also runs on iPad now, and
+App Store Connect then needs at least one 13-inch iPad screenshot: 2064x2752 or 2048x2732, or either
+on its side. Once a version for iPad is out, an update can't take iPad support away.
 
 To take them again after a visible change:
 

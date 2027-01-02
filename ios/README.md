@@ -152,12 +152,11 @@ the app, so it keeps working offline.
 
 ### Departures widget
 
-The new home has the screen that chooses its stops, under the map menu's "Widget & Live Activities". What it is built on:
+The screen that chooses its stops is under the map menu's "Widget & Live Activities". What it is built on:
 
 - **Data:** it downloads the same feed as All SF and works out its stops on the phone with
   `shared/data/stop-departures.js`, so the server never learns which stop is on a widget. That script is the station
-  boards' code without the trip planner, as a widget may use 30 MB; check that on a phone before it
-  ships. `node tools/city/build-ios.mjs` makes it.
+  boards' code without the trip planner, as a widget may use 30 MB; check that on a phone. `node tools/city/build-ios.mjs` makes it.
 - **Sign-in:** once a stop is saved, `WidgetDesk` leaves the widget whatever opened the live map (the session, or the
   App Store's record) and the current pass, in a keychain that only the two share. A clear no removes them with the
   times. Signing out removes the stops too. A widget without them asks the server nothing. One that uses the App

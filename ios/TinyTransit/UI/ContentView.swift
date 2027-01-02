@@ -78,7 +78,7 @@ struct ContentView: View {
     // From the widget. A trip under way stays, as its stop is what matters now.
     .onOpenURL { url in
       let stop = model.access.widgets.stop(for: url)
-      guard stop != nil || (url == WidgetStop.setup && AppConfig.phoneHome(old: oldHome)), journey.phase != .active, model.followed == nil else { return }
+      guard stop != nil || url == WidgetStop.setup, journey.phase != .active, model.followed == nil else { return }
       (showMenu, showAccount, showCredits, showWidget, journey.picker) = (false, false, false, false, nil)
       city.widgetTaps += 1
       allSF = true
@@ -298,7 +298,6 @@ private struct Modals: ViewModifier {
   @Binding var showWidget: Bool
   let searchView: (PickerStep) -> SearchView
   let searchClosed: () -> Void
-  @AppStorage(AppConfig.oldHomeKey) private var oldHome = false
   @State private var thanks: Thanks?
   /// Opens once the map menu is gone, as two sheets can't show at once.
   @State private var creditsNext = false
@@ -313,7 +312,7 @@ private struct Modals: ViewModifier {
         if widgetNext { (widgetNext, allSF, showWidget) = (false, true, true) }
       }) {
         MapMenu(model: model, allSF: $allSF, lighting: $lighting, credits: { creditsNext = true },
-                widget: AppConfig.phoneHome(old: oldHome) ? { widgetNext = true } : nil)
+                widget: { widgetNext = true })
       }
       .sheet(isPresented: $showAccount) { NavigationStack { AccountView(access: model.access, model: model, closes: true) } }
       .sheet(isPresented: $showCredits) { CreditsSheet() }
