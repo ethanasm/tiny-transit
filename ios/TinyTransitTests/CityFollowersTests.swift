@@ -218,6 +218,11 @@ struct CityFollowersTests {
       moved.line(of: fix("lead", 1), in: [late], opened: nil, next: [stop("B", 20, 1120), stop("C", 40, 1180), stop("D", 60, 1300)], beside: [late.key: next], now: 1000).ahead.first?.after
     }
     #expect(after([stop("D", 60, 1000)]) == 2)
+    // One that waits at the start is before every stop.
+    let waiting = fix("back", 0)
+    let start = CityPlanner.Followers(direction: 0, stops: moved.stops, ids: [waiting.key], ahead: [])
+      .line(of: fix("lead", 41), in: [waiting], opened: nil, next: [stop("D", 60, 1060)], beside: [waiting.key: [stop("A", 0, 1060), stop("D", 60, 1600)]], now: 1000)
+    #expect(start.here == 3 && start.behind.first?.after == -1)
     // With the same stop next it is between this one and that stop.
     #expect(after([stop("B", 20, 1060), stop("C", 40, 1120)]) == 0)
   }

@@ -98,8 +98,9 @@ struct LineDetails: View {
         .accessibilityIdentifier("line-passed")
       }
       ForEach(first..<line.stops.count, id: \.self) { i in
+        // Those waiting at the line's start.
+        if i == 0 { ForEach(line.behind.filter { $0.after == -1 }.reversed()) { passing($0, badge) } }
         if i == here {
-          if here == 0 { ForEach(line.behind.filter { $0.after == -1 }.reversed()) { passing($0, badge) } }
           thisOne(badge)
           // In front of this one, with the same stop next.
           ForEach(line.ahead.filter { $0.after == here - 1 }) { passing($0, badge) }
