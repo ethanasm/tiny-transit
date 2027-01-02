@@ -468,6 +468,7 @@ async function start() {
     if (beforeCut !== cut.open) dirty = true;
     const flat = view.tilt === 0 && !near;
     scene.scale.z = view.heightScale;
+    city.update(view, before);
     const oldSerial = loadState.serial;
     loadState = cards.update(view, !flat, state.night);
     if (loadState.serial !== oldSerial) controls();
@@ -483,7 +484,7 @@ async function start() {
         ? detail(view, settings, near && !flat, gesture)
         : { shaded: debug.facades, crowns: debug.crowns };
     compress(view, cut.open && !view.motion.matches, dirty || moved);
-    plan.show(flat && !!detail, bodies);
+    plan.show(flat && !!detail, bodies, view.zoom);
     drawFleet(
       trip.items.filter((i) => !i.future && i.level === "street"),
       view,
@@ -496,6 +497,8 @@ async function start() {
     debug = {
       flat,
       near,
+      contextTiles: city.resident,
+      overviewWeight: plan.weight,
       crowns: stats?.crowns ?? 0,
       constrained: state.constrained,
       section: cut.window ?? null,

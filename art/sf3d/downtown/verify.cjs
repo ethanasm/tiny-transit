@@ -48,6 +48,19 @@ const assert = require("node:assert/strict"),
       await click("play");
       assert.deepEqual(await area(), [1, 0, 0, false]);
       await shot("flat");
+      await click("plus");
+      await tick();
+      assert.ok(
+        await p.evaluate(
+          () =>
+            downtown.stats.flat &&
+            downtown.view.zoom > 1 &&
+            downtown.stats.overviewWeight > 0 &&
+            downtown.stats.overviewWeight < 1,
+        ),
+      );
+      await shot("transition");
+      await click("home");
       await click("station");
       await p.waitForFunction(() => downtown.cards.inventory().visible.length === 3);
       assert.equal(await p.locator("#entrances option").count(), 8);

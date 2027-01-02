@@ -28,6 +28,7 @@ async function profile(width) {
       "liveLogicalBytes",
       "landmarkBytes",
       "window",
+      "contextTiles",
     ],
     runs: [],
   };
@@ -67,6 +68,7 @@ async function profile(width) {
         a.memory.buffers + a.memory.textures,
         stat.bytes,
         stat.section,
+        stat.contextTiles,
       );
       if (q) queue.push({ q, row });
       rows.push(row);
