@@ -258,12 +258,14 @@ export class HomeMap {
       change();
     }, { passive: false });
     root.addEventListener("pointerdown", (e) => {
-      if ((e.target as Element).closest(".h-controls, .h-scale")) return;
       if (!fingers.size) dragged = false;
+      if (e.button || (e.target as Element).closest(".h-controls, .h-scale")) return;
       fingers.set(e.pointerId, local(e));
     });
     root.addEventListener("pointermove", (e) => {
       const before = fingers.get(e.pointerId), p = local(e);
+      // Let go where the page couldn't see it.
+      if (!e.buttons) return void fingers.delete(e.pointerId);
       if (!before || (!dragged && Math.hypot(p.x - before.x, p.y - before.y) < 4)) return;
       if (!dragged) root.setPointerCapture(e.pointerId);
       dragged = true;
@@ -277,8 +279,8 @@ export class HomeMap {
       change();
     });
     const lift = (e: PointerEvent) => fingers.delete(e.pointerId);
-    root.addEventListener("pointerup", lift);
-    root.addEventListener("pointercancel", lift);
+    addEventListener("pointerup", lift);
+    addEventListener("pointercancel", lift);
     root.addEventListener("click", (e) => {
       if (!e.detail || !dragged) return;
       e.preventDefault();

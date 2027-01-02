@@ -3,7 +3,7 @@ import type { BusRoute, Network } from "../map/sf";
 import { HomeCamera } from "./camera";
 import { Finder, allStops } from "./finder";
 import { esc } from "./html";
-import { arrowsAlong, pickVehicles, routesFor } from "./routes";
+import { arrowsAlong, pickVehicles, railHeading, routesFor } from "./routes";
 import { type Notice, type Service, summary, summaryText } from "./service";
 import type { Row } from "./times";
 
@@ -28,6 +28,11 @@ describe("the open stop's lines", () => {
     const [n] = routesFor([row("N", "metro", "Ocean Beach", 0)], rail, []);
     expect(n).toMatchObject({ paths: [[[100, 1], [50, 1], [0, 1]]], ends: [{ name: "Ocean Beach", x: 0 }] });
     expect(n!.stops.map((s) => s.x)).toEqual([100, 50, 0]);
+  });
+  it("knows which way a train goes on, and how it came to its last stop", () => {
+    expect([[0, 50], [1, 50], [0, 100], [1, 100]].map(([way, x]) => railHeading(rail, "N", way!, { x: x!, y: 0 }))).toEqual([90, -90, 90, -90]);
+    expect(railHeading(rail, "N", 0, { x: 50, y: 60 })).toBeUndefined();
+    expect(railHeading(rail, "J", 0, { x: 50, y: 0 })).toBeUndefined();
   });
   it("keeps arrows off the bends, and pointing along the line", () => {
     const arrows = arrowsAlong([[0, 0], [100, 0], [100, 3], [200, 3]], 40, 10);
@@ -78,6 +83,8 @@ describe("the search", () => {
   });
   it("finds a stop by the start of its words, and a line by its number or name", () => {
     expect(finder.find("pierce and haight").map((s) => s.name)).toEqual(["Haight St & Pierce St"]);
+    const twins = new Finder([{ name: "Balboa St", x: 750, y: 540, lines: ["31"] }, { name: "Balboa", x: 0, y: 0, lines: ["J"] }, { name: "Balboa", x: 1, y: 0, lines: ["Blue"] }]);
+    expect(twins.find("balboa")).toMatchObject([{ name: "Balboa", lines: ["Blue", "J"] }, { name: "Balboa St" }]);
     expect(finder.find("7", { x: 0, y: 0 })[0]!.name).toBe("Ocean Beach");
     expect(finder.find("haight noriega").length).toBeGreaterThan(2);
     expect(finder.find("nowhere")).toEqual([]);

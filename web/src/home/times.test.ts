@@ -1,6 +1,6 @@
 import type { Arrival, NearbyStop } from "@tms/shared/city-planner";
 import { describe, expect, it } from "vitest";
-import { Fresh, type Row, busHeading, clockAndHalf, large, listStops, note, routeDirection, rowsFor, tone, wayFor } from "./times";
+import { Fresh, type Row, clockAndHalf, heading, large, listStops, note, routeDirection, rowsFor, tone, wayFor } from "./times";
 
 // 9:41 AM on a Friday in San Francisco.
 const NOW = Date.UTC(2027, 0, 8, 17, 41) / 1000;
@@ -65,9 +65,19 @@ describe("rows", () => {
   it("list a line by the timetable alone at only the nearest stop that has it", () => {
     const stop = (name: string, times: Arrival[]): NearbyStop => ({ name, x: 0, y: 0, walk: 1, lines: [{ leave: 0, times }] });
     const stops = listStops([stop("A", [at(7)]), stop("B", [at(2, { line: "22" })]), stop("C", [])],
-      [[planned(34)], [planned(40), planned(20, east)], [planned(21, east)]], muni());
+      [[planned(34)], [planned(40), planned(20, east)], [planned(21, east)]], muni(), () => []);
     expect(stops.map((s) => [s.name, s.rows.map((r) => `${r.line} ${r.sign}`)])).toEqual([["A", ["7 Ocean Beach"]], ["B", ["7 Transit Center", "22 Ocean Beach"]]]);
   });
+});
+
+describe("a line whose nearest stop isn't listed", () => {
+  const stops: NearbyStop[] = [{ name: "A", x: 0, y: 0, walk: 1, lines: [{ leave: 0, times: [at(7)] }] }];
+  const rows = (live: Arrival[]) => listStops(stops, [[planned(40, { line: "5R" })]], muni(), () => live)[0]!.rows.map((r) => [r.line, r.times.map((t) => t.minutes)]);
+  it("has its live times here before the timetable's", () => expect(rows([at(2, { line: "5R" }), at(7)])).toEqual([["5R", [2, 40]], ["7", [7]]]));
+  it("counts one destination in two spellings once", () => {
+    expect(rowsFor([at(2, { destination: "Fisherman's Wharf" })], [planned(40, { destination: "Fisherman`s Wharf" })], muni(), 4)).toHaveLength(1);
+  });
+  it("has the timetable's when nothing is live", () => expect(rows([])).toEqual([["5R", [40]], ["7", [7]]]));
 });
 
 describe("ways", () => {
@@ -75,10 +85,11 @@ describe("ways", () => {
     expect([-90, 350, 44, 46, 180].map(wayFor)).toEqual(["west", "north", "north", "east", "south"]);
   });
   it("reads a bus's from its next stop, and from the one before at the end", () => {
-    const route = { line: "7", name: "", paths: [], stops: [10, 20, 30].map((x) => ({ name: `s${x}`, x, y: 5, direction: 0 })) };
-    expect(wayFor(busHeading(route, 0, { name: "s10", x: 10, y: 5 })!)).toBe("east");
-    expect(wayFor(busHeading(route, 0, { name: "s30", x: 30, y: 5 })!)).toBe("east");
-    expect(busHeading(route, 1, { name: "s10", x: 10, y: 5 })).toBeUndefined();
+    const calls = [10, 20, 30].map((x) => ({ name: `s${x}`, x, y: 5 }));
+    expect(wayFor(heading(calls, calls[0]!)!)).toBe("east");
+    expect(wayFor(heading(calls, calls[2]!)!)).toBe("east");
+    expect(heading([], calls[0]!)).toBeUndefined();
+    expect(heading(calls, { name: "far", x: 90, y: 5 })).toBeUndefined();
   });
   it("turns an arrival's direction into the route's", () => {
     expect([routeDirection("7", "bus", 1), routeDirection("T", "metro", 1), routeDirection("Yellow", "bart", 0)]).toEqual([0, 1, 0]);

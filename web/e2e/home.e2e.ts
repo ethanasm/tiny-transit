@@ -131,6 +131,66 @@ test("the map's markers open what they stand for", async ({ page }) => {
   await expect(page.getByRole("dialog")).toContainText(/Position (updated|estimated)/);
 });
 
+test("dragging the map leaves its buttons working, and ends with the press", async ({ page }) => {
+  await resize(page, "desktop");
+  await open(page);
+  const zoomIn = page.getByRole("button", { name: "Zoom in" });
+  const drag = async (button: "left" | "right") => {
+    await page.mouse.move(900, 600);
+    await page.mouse.down({ button });
+    await page.mouse.move(800, 560, { steps: 4 });
+    await page.mouse.up({ button });
+  };
+  await zoomIn.click();
+  await page.waitForTimeout(100);
+  const first = await art(page);
+  await drag("right");
+  expect(await art(page)).toBe(first);
+  await drag("left");
+  await expect.poll(() => art(page)).not.toBe(first);
+  const dragged = await art(page);
+  await zoomIn.click();
+  await expect.poll(() => art(page)).not.toBe(dragged);
+  // Pressed on the map, and let go over the list.
+  const zoomed = await art(page);
+  await page.mouse.move(700, 600);
+  await page.mouse.down();
+  await page.mouse.move(100, 600, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(100);
+  const after = await art(page);
+  expect(after).not.toBe(zoomed);
+  await page.mouse.move(900, 500, { steps: 4 });
+  expect(await art(page)).toBe(after);
+});
+
+test("after a while away the times are worked out at once, and home shows the whole city", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(document, "hidden", { get: () => Boolean((window as { away?: boolean }).away) });
+  });
+  await open(page);
+  const whole = await art(page);
+  await page.evaluate(() => document.getElementById("h-in")!.click());
+  await expect.poll(() => art(page)).not.toBe(whole);
+  const zoomed = await art(page);
+  await page.locator(".h-stop").first().click();
+  await expect(ocean(page)).toContainText("min");
+  const look = (away: boolean) => page.evaluate((away) => {
+    (window as { away?: boolean }).away = away;
+    document.dispatchEvent(new Event("visibilitychange"));
+    return document.querySelector(".h-fresh")!.textContent;
+  }, away);
+  await look(true);
+  await page.evaluate(() => { const real = Date.now; Date.now = () => real() + 11 * 60_000; });
+  expect(await look(false)).toContain("Live times unavailable");
+  await page.goBack();
+  await expect.poll(() => art(page)).toBe(whole);
+  expect(zoomed).not.toBe(whole);
+  await page.goForward();
+  await page.goBack();
+  await expect.poll(() => art(page)).toBe(whole);
+});
+
 test("search finds a stop by name or line, away from the rider too", async ({ page }) => {
   await open(page);
   const query = page.getByRole("searchbox");

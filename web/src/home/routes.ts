@@ -1,7 +1,7 @@
 // What the home's map draws for an open stop, and where things go so that nothing covers anything else.
 import type { Point } from "@tms/shared/city-planner";
 import type { BusRoute, Network } from "../map/sf";
-import { type Row, routeDirection } from "./times";
+import { HERE, type Row, routeDirection } from "./times";
 
 export type Path = [number, number][];
 export interface Route {
@@ -15,13 +15,43 @@ export interface Route {
 
 const fold = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
+/** Map units: about two blocks. */
+const AHEAD = 25;
+type Call = Point & { name: string };
+
+/** A bus's stops one way, in order. `way` is the route's direction. */
+export const busCalls = (bus: BusRoute | undefined, way: number): Call[] => bus?.stops?.filter((s) => s.direction === way && !s.variant) ?? [];
+
+/** The first shape each way is the main service. The others are branches and ways to the yard. */
+const mainPath = (shape: Network["routes"][number] | undefined, way: number) => shape?.paths.find((p, i) => p.length > 1 && shape.directions?.[i] === way);
+
+/** Degrees clockwise from up that a train goes on from a stop, over the next few blocks. At the end of its line, how it came. */
+export function railHeading(rail: Network, line: string, way: number, { x, y }: Point): number | undefined {
+  const path = mainPath(rail.routes.find((r) => r.line === line), way);
+  if (!path) return;
+  let gap = HERE, along: number | undefined, length = 0;
+  const marks = path.map(([px, py], i) => {
+    const [fx, fy] = path[i - 1] ?? [px, py], dx = px - fx, dy = py - fy, step = Math.hypot(dx, dy);
+    const t = step ? Math.min(1, Math.max(0, ((x - fx) * dx + (y - fy) * dy) / step ** 2)) : 0, far = Math.hypot(x - fx - dx * t, y - fy - dy * t);
+    if (far < gap) [gap, along] = [far, length + step * t];
+    return { x: px, y: py, at: length += step };
+  });
+  if (along === undefined) return;
+  const point = (at: number) => {
+    const i = Math.max(1, marks.findIndex((m) => m.at >= at)), a = marks[i - 1]!, b = marks[i]!, t = (at - a.at) / (b.at - a.at || 1);
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+  };
+  const to = Math.min(length, along + AHEAD), a = point(Math.max(0, to - AHEAD)), b = point(to);
+  return Math.atan2(b.x - a.x, a.y - b.y) * 180 / Math.PI;
+}
+
 /** The open stop's lines, with both ways of each that has two rows. */
 export function routesFor(rows: readonly Row[], rail: Network, buses: readonly BusRoute[]): Route[] {
   return [...new Set(rows.map((r) => r.line))].flatMap((line): Route[] => {
     const own = rows.filter((r) => r.line === line), { mode } = own[0]!;
     const wayOf = (r: Row) => routeDirection(line, mode, r.direction);
     const route: Route = { line, mode, paths: [], stops: [], ends: [] };
-    const add = (calls: readonly (Point & { name: string })[], way: number) => {
+    const add = (calls: readonly Call[], way: number) => {
       route.stops.push(...calls.map(({ x, y }) => ({ x, y })));
       // A way with several signs has no one end.
       const [sign, ...others] = new Set(own.filter((r) => wayOf(r) === way).map((r) => r.sign));
@@ -37,15 +67,14 @@ export function routesFor(rows: readonly Row[], rail: Network, buses: readonly B
       if (!bus) return [];
       for (const way of ways) {
         route.paths.push(...bus.paths.filter((_, i) => bus.directions?.[i] === way));
-        add(bus.stops?.filter((s) => s.direction === way && !s.variant) ?? [], way);
+        add(busCalls(bus, way), way);
       }
       if (!route.paths.length) route.paths = bus.paths;
     } else {
       const shape = rail.routes.find((r) => r.line === line);
       if (!shape) return [];
       for (const way of ways) {
-        // The first shape each way is the main service. The others are branches and ways to the yard.
-        const path = shape.paths.find((p, i) => p.length > 1 && shape.directions?.[i] === way);
+        const path = mainPath(shape, way);
         if (!path) continue;
         route.paths.push(path);
         add(rail.stops.filter((s) => s.lines.includes(line)).map((stop) => {

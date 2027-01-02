@@ -8,6 +8,8 @@ export interface Stop extends Point { name: string; lines: string[] }
 const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f’'.]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 /** Map units. The two sides of a street are one stop. */
 const SAME = 30;
+/** A stop's board has the trains of the platforms with its name that are this close. */
+const PLATFORMS = 20;
 /** One with a rail stop's name this close to it is on that stop's board. */
 const CORNER = 8;
 
@@ -44,7 +46,7 @@ export class Finder {
     }));
   }
 
-  /** Every word has to start one of a stop's words, or be one of its lines. The nearest stop comes first. */
+  /** Every word has to start one of a stop's words, or be one of its lines. A stop with just that name comes first, then the nearest. */
   find(query: string, near: Point = { x: 750, y: 540 }, limit = 30): Stop[] {
     const words = fold(query).split(" ").filter((w) => w && w !== "and");
     if (!words.length) return [];
@@ -52,12 +54,14 @@ export class Finder {
     const ranked = this.entries.flatMap(({ stop, words: own, lines }) => {
       const line = lines.has(whole);
       if (!line && !words.every((w) => lines.has(w) || own.some((o) => o.startsWith(w)))) return [];
-      return [{ stop, rank: line ? 0 : own[0]!.startsWith(words[0]!) ? 1 : 2, far: Math.hypot(stop.x - near.x, stop.y - near.y) }];
+      return [{ stop, rank: own.join(" ") === fold(query) ? 0 : line ? 1 : own[0]!.startsWith(words[0]!) ? 2 : 3, far: Math.hypot(stop.x - near.x, stop.y - near.y) }];
     }).sort((a, b) => a.rank - b.rank || a.far - b.far);
     const out: Stop[] = [];
     for (const { stop } of ranked) {
-      if (out.some((s) => s.name === stop.name && Math.hypot(s.x - stop.x, s.y - stop.y) < SAME)) continue;
-      out.push(stop);
+      const far = (s: Point) => Math.hypot(s.x - stop.x, s.y - stop.y);
+      if (out.some((s) => s.name === stop.name && far(s) < SAME)) continue;
+      const platforms = this.entries.filter((e) => e.stop.name === stop.name && far(e.stop) <= PLATFORMS);
+      out.push({ ...stop, lines: [...new Set([stop, ...platforms.map((e) => e.stop)].flatMap((s) => s.lines))] });
       if (out.length === limit) break;
     }
     return out;

@@ -14,9 +14,9 @@ import type { Spot } from "./camera";
 import { Finder, type Stop, allStops } from "./finder";
 import { esc, icon, put } from "./html";
 import { HomeMap, NOTHING, badgeOf, titleOf } from "./map";
-import { routesFor } from "./routes";
+import { busCalls, railHeading, routesFor } from "./routes";
 import { type Service, type Summary, countOf, summary, summaryText } from "./service";
-import { Fresh, type ListedStop, type Row, type Way, busHeading, clockAndHalf, large, listStops, note, routeDirection, rowsFor, spoken, tone, wayFor } from "./times";
+import { Fresh, PATIENCE, type ListedStop, type Row, type Way, clockAndHalf, heading, large, listStops, note, routeDirection, rowsFor, spoken, tone, wayFor } from "./times";
 import "./home.css";
 
 const SERVICE_MS = 60_000;
@@ -180,15 +180,15 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     stops = listStops(
       near.map((s) => ({ ...s, lines: s.lines.map((l) => ({ ...l, times: l.times.filter(leaves(s)) })) })),
       city.timetabled(near, muni, now).map((list, i) => list.filter(leaves(near[i]!))), fresh,
+      (i) => city.board(near[i]!, vehicles, now).arrivals.filter(leaves(near[i]!)),
     );
     listedAt = me;
     if (view.is === "home") return void (rows = []);
-    const { stop } = view, { arrivals, directions } = city.board({ name: stop.name, x: stop.x, y: stop.y }, vehicles, now);
+    const { stop } = view, { arrivals } = city.board({ name: stop.name, x: stop.x, y: stop.y }, vehicles, now);
     rows = rowsFor(arrivals.filter(leaves(stop)), city.timetabled([stop], muni, now)[0]!.filter(leaves(stop)), fresh, 4);
     ways = new Map((view.is === "detail" ? [view.row, ...rows] : rows).flatMap((r): [string, Way][] => {
-      const angle = r.mode === "bus"
-        ? busHeading(buses.find((b) => b.line === r.line), routeDirection(r.line, r.mode, r.direction), stop)
-        : directions[r.direction]?.angle;
+      const way = routeDirection(r.line, r.mode, r.direction);
+      const angle = r.mode === "bus" ? heading(busCalls(buses.find((b) => b.line === r.line), way), stop) : railHeading(network, r.line, way, stop);
       return angle === undefined ? [] : [[r.key, wayFor(angle)]];
     }));
   }
@@ -325,9 +325,17 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     map.reveal();
     [panel.scrollTop, sheet.scrollTop] = now.scroll;
   }
+  /** The rider came back after a while with a stop open, so the home shows the whole city again. */
+  let startOver = false;
+  function startedOver() {
+    if (!startOver || view.is !== "home") return;
+    startOver = false;
+    whole();
+  }
   const back = () => {
-    if (steps.length) history.back();
-    else if (view.is !== "home") open({ is: "home" });
+    if (steps.length) return history.back();
+    if (view.is !== "home") open({ is: "home" });
+    startedOver();
   };
   /** To what was pressed, or else the title. */
   function focusOn(id: string) {
@@ -342,7 +350,10 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   addEventListener("popstate", ({ state }: { state: Saved | null }) => {
     if (state?.forgotten !== forgotten || !state.home) return;
     restore(state.home);
+    startedOver();
     focusOn(state.home.now.origin);
+    // Going forward and back again finds it like this.
+    history.replaceState(saved(stepNow(state.home.now.origin)), "");
   });
   function resize() {
     expanded = !expanded;
@@ -522,24 +533,22 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       clearTimeout(asking);
       return;
     }
-    if (hiddenAt !== undefined && Date.now() - hiddenAt > LONG_AWAY) {
-      const [first] = steps;
-      if (view.is === "home") whole();
-      else if (first) {
-        const spot = map.camera.spot;
-        map.camera.reset();
-        first.spot = map.camera.spot;
-        map.camera.spot = spot;
-      }
+    const away = hiddenAt === undefined ? 0 : Date.now() - hiddenAt;
+    // The server's clock here can stand still while the phone sleeps, so it may not know how old the last answer is.
+    if (away > PATIENCE * 1000) answered = undefined;
+    if (away > LONG_AWAY) {
+      startOver = true;
+      startedOver();
     }
+    // What was left is old by now, and the feed takes a moment.
+    update();
     void poll();
     void askService();
   });
   setInterval(() => {
     if (document.hidden) return;
-    if (++seconds % 5 === 0) return update();
-    render();
-    map.place();
+    if (++seconds % 5 === 0) update();
+    else map.place();
   }, 1000);
 
   const before = history.state as Saved | null;

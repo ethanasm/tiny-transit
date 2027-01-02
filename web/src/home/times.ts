@@ -2,7 +2,7 @@
 // The iPhone's rules are the same: PhoneStops.swift.
 import { liveSeconds } from "@tms/shared";
 import type { Arrival, NearbyStop, Point } from "@tms/shared/city-planner";
-import type { BusRoute, Fix } from "../map/sf";
+import type { Fix } from "../map/sf";
 import { shortSign } from "../ui/departures";
 import { BART_BADGES, clockTime, isLive } from "../ui/format";
 
@@ -10,7 +10,7 @@ export type Feed = "muni" | "bart" | "caltrain";
 export const feedOf = (line: string): Feed => line === "Caltrain" ? "caltrain" : BART_BADGES.has(line) ? "bart" : "muni";
 
 /** A feed that stopped answering this many seconds ago says nothing about now. */
-const PATIENCE = 60;
+export const PATIENCE = 60;
 
 /** What the line under a title says about the times below it. Ages are in seconds. */
 export type Status = { is: "live" | "estimated"; age: number } | { is: "quiet"; checked: number } | { is: "old"; last?: number };
@@ -94,6 +94,8 @@ export function note({ times: [first, next] }: Row): string {
   return later && later[0]!.toUpperCase() + later.slice(1);
 }
 
+/** The timetable writes "Fisherman`s Wharf". */
+const signOf = (a: Arrival) => shortSign(a.destination).replaceAll("`", "'");
 const wayOf = (a: Arrival) => `${a.line}:${a.direction}`;
 const inOrder = new Intl.Collator("en", { numeric: true });
 
@@ -105,7 +107,7 @@ const inOrder = new Intl.Collator("en", { numeric: true });
 export function rowsFor(arrivals: readonly Arrival[], planned: readonly Arrival[], fresh: Fresh, limit: number, elsewhere?: ReadonlySet<string>): Row[] {
   const rows = new Map<string, Row>();
   const row = (a: Arrival) => {
-    const sign = shortSign(a.destination), key = `${a.line}:${a.direction}:${sign}`;
+    const sign = signOf(a), key = `${a.line}:${a.direction}:${sign}`;
     if (!rows.has(key)) rows.set(key, { key, line: a.line, mode: a.mode, sign, direction: a.direction, times: [] });
     return rows.get(key)!;
   };
@@ -114,7 +116,7 @@ export function rowsFor(arrivals: readonly Arrival[], planned: readonly Arrival[
     if (a.scheduled || fresh.has(a.line)) times.push(a);
   }
   for (const a of planned) {
-    if (rows.has(`${a.line}:${a.direction}:${shortSign(a.destination)}`) || !elsewhere?.has(wayOf(a))) row(a).times.push(a);
+    if (rows.has(`${a.line}:${a.direction}:${signOf(a)}`) || !elsewhere?.has(wayOf(a))) row(a).times.push(a);
   }
   for (const r of rows.values()) r.times = r.times.sort((a, b) => a.at - b.at).slice(0, limit);
   return [...rows.values()].sort((a, b) => inOrder.compare(a.line, b.line) || b.direction - a.direction || inOrder.compare(a.sign, b.sign));
@@ -127,12 +129,17 @@ export interface ListedStop extends Point {
   rows: Row[];
 }
 
-/** `planned` has a list for each stop, in the same order. */
-export function listStops(stops: readonly NearbyStop[], planned: readonly Arrival[][], fresh: Fresh): ListedStop[] {
+/**
+ * `planned` has a list for each stop, in the same order. A line can be in the timetable here and in no stop's live times,
+ * as its nearest stop is one that isn't listed. `board` has what is live for it at this one, by the stop's index.
+ */
+export function listStops(stops: readonly NearbyStop[], planned: readonly Arrival[][], fresh: Fresh, board: (i: number) => readonly Arrival[]): ListedStop[] {
   const shown = new Set(stops.flatMap((s) => s.lines.flatMap((l) => l.times)).map(wayOf));
   return stops.map(({ name, x, y, walk, lines }, i) => {
     const here = planned[i] ?? [];
-    const rows = rowsFor(lines.flatMap((l) => l.times), here, fresh, 2, shown);
+    const missing = new Set(here.map(wayOf).filter((w) => !shown.has(w)));
+    const live = missing.size ? board(i).filter((a) => missing.has(wayOf(a))) : [];
+    const rows = rowsFor([...lines.flatMap((l) => l.times), ...live], here, fresh, 2, shown);
     for (const a of here) shown.add(wayOf(a));
     return { name, x, y, walk, rows };
   }).filter((s) => s.rows.length);
@@ -146,11 +153,14 @@ export const wayFor = (angle: number): Way => (["north", "east", "south", "west"
 export const routeDirection = (line: string, mode: string, direction: number) =>
   mode === "bart" || mode === "train" || line === "T" ? direction : 1 - direction;
 
-/** Degrees clockwise from up that a bus goes on from a stop. `direction` is the route's. */
-export function busHeading(route: BusRoute | undefined, direction: number, stop: Point & { name: string }): number | undefined {
-  const calls = route?.stops?.filter((s) => s.direction === direction && !s.variant) ?? [];
+/** Map units. A line whose nearest call is further than this doesn't stop here. */
+export const HERE = 30;
+
+/** Degrees clockwise from up that a bus goes on from a stop. `calls` are its stops one way, in order. */
+export function heading(calls: readonly (Point & { name: string })[], stop: Point & { name: string }): number | undefined {
   if (calls.length < 2) return;
   const gaps = calls.map((c) => Math.hypot(c.x - stop.x, c.y - stop.y) + (c.name === stop.name ? 0 : 8));
+  if (Math.min(...gaps) > HERE) return;
   const i = Math.min(gaps.indexOf(Math.min(...gaps)), calls.length - 2);
   const a = calls[i]!, b = calls[i + 1]!;
   return Math.atan2(b.x - a.x, a.y - b.y) * 180 / Math.PI;
