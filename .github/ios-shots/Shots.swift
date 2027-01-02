@@ -194,7 +194,9 @@ final class Shots: XCTestCase {
   }
   /// Where VoiceOver's box is on the vehicles that are drawn: each picture is between two readings of the boxes.
   func testG2Boxes() {
-    start(["-home", "phone"])
+    start(["-home", "phone"], zoom: true)
+    let less = app.buttons["Zoom out"].firstMatch
+    if less.waitForExistence(timeout: 5) { for _ in 0..<8 where less.isEnabled { less.tap(); usleep(500_000) } } else { say("MISSING Zoom out") }
     for i in 0..<3 {
       let all = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'phone-vehicle-'")).allElementsBoundByIndex.prefix(4)
       let read = { all.filter(\.exists).map { "\($0.identifier) \($0.frame)" }.joined(separator: " | ") }
@@ -243,7 +245,14 @@ final class Shots: XCTestCase {
   }
   func testH2Stop() {
     start(["-home", "phone"]); tap("phone-stop"); lowered("stop", list: 150)
-    tap("phone-way"); lowered("way", list: 150)
+    for (i, y) in [110.0, 190, 250].enumerated() { lowered("stop-\(i)", list: y) }
+    tap("phone-way"); for (i, y) in [110.0, 150, 190, 250].enumerated() { lowered("way-\(i)", list: y) }
+    // By the handle itself, which is a button too.
+    let usual = handle.frame.midY
+    pull(from: usual, by: 130); say("by the handle: \(usual) low \(handle.frame.midY)"); XCTAssertGreaterThan(handle.frame.midY, app.frame.height * 0.75)
+    pull(from: handle.frame.midY, by: -130); say("and back: \(handle.frame.midY)"); XCTAssertEqual(handle.frame.midY, usual, accuracy: 4)
+    handle.tap(); sleep(1); say("way pressed: \(handle.frame.midY)"); XCTAssertGreaterThan(handle.frame.midY, app.frame.height * 0.75)
+    handle.tap(); sleep(1); say("way pressed again: \(handle.frame.midY)"); XCTAssertEqual(handle.frame.midY, usual, accuracy: 4)
   }
   func testH3Plan() {
     start(["-home", "phone"]); tap("phone-search"); tap("phone-plan"); sleep(2); lowered("plan", list: 90)
@@ -257,6 +266,6 @@ final class Shots: XCTestCase {
   }
   func testH6Pad() {
     XCUIDevice.shared.orientation = .portrait; sleep(2)
-    start(["-home", "phone"]); lowered("pad-home"); tap("phone-stop"); lowered("pad-stop", list: 150)
+    start(["-home", "phone"]); lowered("pad-home"); tap("phone-stop"); lowered("pad-stop", list: 150); lowered("pad-stop-1", list: 220)
   }
 }
