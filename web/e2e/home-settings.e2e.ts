@@ -1,6 +1,6 @@
 // The map menu's settings on the new home.
 import { type Page, expect, test } from "@playwright/test";
-import { open, resize } from "./home-page";
+import { open, recording, resize } from "./home-page";
 
 const menu = async (page: Page) => {
   await page.getByRole("button", { name: /^Map menu and layers/ }).click();
@@ -57,6 +57,39 @@ test("a departure that is open keeps its times when its service is hidden", asyn
   await dialog.getByRole("switch", { name: "Muni buses" }).uncheck();
   await page.keyboard.press("Escape");
   await expect(page.locator(".h-first .h-when")).toContainText("min");
+});
+
+test("an open line stays on the map with its service hidden, in its spacing too", async ({ page }) => {
+  await resize(page, "desktop");
+  await open(page, { spacing: {} });
+  await page.locator(".h-row", { hasText: "Ocean Beach" }).first().click();
+  const dialog = await menu(page), live = page.locator(".h-live");
+  await dialog.getByRole("switch", { name: "Muni buses" }).uncheck();
+  await page.keyboard.press("Escape");
+  await expect(live).toHaveAttribute("data-shown", /bus \d/);
+  await page.getByRole("button", { name: /Service spacing/ }).click();
+  await expect(page.locator(".h-head h1")).toHaveText("Service spacing");
+  await page.waitForTimeout(300);
+  await expect(live).toHaveAttribute("data-shown", /bus \d/);
+});
+
+test("a stop with nothing left to list says that some of its services are off", async ({ page }) => {
+  await open(page);
+  // No streetcar is out.
+  await page.route("**/api/sf-vehicles?buses=1", async (r) => {
+    const vehicles = recording.frames[0].changed.filter((v: { line: string }) => v.line !== "F");
+    await r.fulfill({ json: { vehicles, upcoming: [], stale: { muni: false, bart: false } } });
+  });
+  await page.reload();
+  const dialog = await menu(page);
+  for (const name of ["Muni buses", "Muni Metro"]) await dialog.getByRole("switch", { name }).uncheck();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Search stops or lines" }).click();
+  await page.getByRole("searchbox").fill("castro");
+  await page.locator("[data-found]", { hasText: /^\s*Castro/ }).first().click();
+  await expect(page.locator(".h-empty")).toContainText("with the services that are switched on");
+  await page.getByRole("button", { name: "Show the others" }).click();
+  await expect(page.locator(".h-compare").first()).toBeVisible();
 });
 
 test("the map key opens in the menu, and fits", async ({ page }) => {

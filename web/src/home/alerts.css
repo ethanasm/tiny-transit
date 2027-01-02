@@ -24,7 +24,7 @@ button.h-card :is(b, span span) { display: -webkit-box; -webkit-box-orient: vert
 }
 .h-more { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 58px; padding: 8px 0; border-top: 1px solid var(--rule); font-size: 1rem; font-weight: 690; letter-spacing: -0.015em; }
 .h-more > svg:first-child { color: var(--n-link, #005b95); }
-.h-more > span { flex: 1; min-width: 0; }
+.h-more > span:not(.h-badge) { flex: 1; min-width: 0; }
 
 .h-stats { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 18px 0; width: 100%; margin: 4px 0 18px; padding: 18px 16px; border-radius: 19px; background: var(--n-tint, #eef2f5); text-align: left; }
 .h-stats :is(b, small) { display: block; }

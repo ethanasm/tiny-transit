@@ -4,7 +4,7 @@
   font-size: 1.03rem; font-weight: 690; letter-spacing: -0.02em; text-align: left;
 }
 .h-more > svg:first-child { color: var(--n-link, #005b95); }
-.h-more > span { flex: 1; min-width: 0; }
+.h-more > span:not(.h-badge) { flex: 1; min-width: 0; }
 .h-more small { display: block; margin-top: 3px; color: var(--sub); font-size: 0.91rem; font-weight: 530; letter-spacing: -0.012em; }
 #app[data-home] .h-do {
   display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 54px; margin: 12px 0; padding: 14px;

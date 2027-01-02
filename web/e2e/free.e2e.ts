@@ -41,7 +41,7 @@ const button = (page: Page, name: string) => page.getByRole("button", { name, ex
 const shown = (page: Page) => page.locator(".h-live").evaluate((e) => Number((e as HTMLElement).dataset.vehicles ?? 0));
 /** Nothing in the list says when anything comes. */
 const noTimes = async (page: Page) => expect(await page.locator(".h-sheet").innerText()).not.toMatch(/\d\s*min\b(?! ago)|\d:\d\d|[Ss]cheduled|No prediction/);
-const camera = (page: Page) => page.locator(".h-marks .h-name").first().evaluate((e) => (e as HTMLElement).style.transform);
+const camera = (page: Page) => page.locator(".h-map").evaluate((e) => { const { scale, ox, oy } = (e as HTMLElement).dataset; return [scale, ox, oy].join(); });
 
 test("opens on the city without asking who or where anyone is", async ({ page }) => {
   await page.addInitScript(() => { navigator.geolocation.watchPosition = () => { throw new Error("asked"); }; });
@@ -547,4 +547,23 @@ test("going back leaves the map where the location button took it", async ({ pag
   await expect(page.locator(".h-part")).toHaveText("Near you");
   await page.waitForTimeout(300);
   expect(await scale()).toBeCloseTo(close, 4);
+});
+
+test("a service that is switched off leaves the lists too, and there is no way to Market Street", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation(HERE);
+  await free(page);
+  await page.getByRole("button", { name: "Map menu and layers" }).click();
+  const dialog = page.getByRole("dialog", { name: "Map menu" });
+  await expect(dialog.getByRole("button", { name: "Market Street" })).toHaveCount(0);
+  await dialog.getByRole("switch", { name: "Muni buses" }).uncheck();
+  await page.keyboard.press("Escape");
+  await expect(row(page, "Haight St & Pierce St")).toHaveCount(0);
+  await expect(row(page, "Duboce Park")).toBeVisible();
+  await page.locator("#h-find").click();
+  await page.getByRole("searchbox").fill("haight pierce");
+  await row(page, "Haight St & Pierce St").click();
+  await expect(page.locator(".h-empty")).toContainText("The services here are hidden.");
+  await button(page, "Show them").click();
+  await expect(page.locator(".h-compare", { hasText: "Ocean Beach" })).toBeVisible();
 });

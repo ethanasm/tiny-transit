@@ -239,6 +239,8 @@ export class RailLayer {
   /** Every Muni bus stop, once for all its lines. */
   private busStops: Stop[] = [];
   busesHidden = false;
+  /** Whether the bus lines are drawn, when none is picked out. */
+  busRoutes = true;
   /** Whether streetcar and cable car tracks are drawn. They come and go with their vehicles. */
   streetRail = true;
   /** What the page has over the map, which names keep clear of. */
@@ -299,6 +301,11 @@ export class RailLayer {
     this.highlight = { line, color, direction, path, stops };
   }
 
+  /** A picked line that there is something to draw of. */
+  get lit(): boolean {
+    return !!this.highlight && !!(this.highlight.path ?? this.lines.get(this.highlight.line));
+  }
+
   setBuses(data: BusNetwork) {
     const path = new TrackPath();
     const poles = new Map<string, Stop>();
@@ -337,7 +344,7 @@ export class RailLayer {
 
   includes(stop: Stop) {
     if (this.highlight && this.lines.has(this.highlight.line)) return stop.lines.includes(this.highlight.line);
-    return this.shows(stop) && (!this.filter || stop.lines.some(line => this.byLine.get(line) === this.filter));
+    return (!!this.highlight || this.shows(stop)) && (!this.filter || stop.lines.some(line => this.byLine.get(line) === this.filter));
   }
 
   hit(cam: CityView, tap: Pt, radius = 22) {
@@ -375,7 +382,7 @@ export class RailLayer {
     // Bus geometry loads on demand. Keep the network until we can
     // actually draw the selected service, including during retries.
     const line = active && (active.path ?? this.lines.get(active.line));
-    if (!line && !this.filter && this.buses && s >= BUS_ROUTES) {
+    if (!line && !this.filter && this.busRoutes && this.buses && s >= BUS_ROUTES) {
       ctx.save();
       ctx.globalAlpha = .84;
       ctx.lineWidth = 1.25 * unit / s;

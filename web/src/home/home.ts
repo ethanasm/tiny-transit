@@ -254,7 +254,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     const now = serverNow();
     fresh = new Fresh(fixes, now, answered, stale);
     if (guest) {
-      near = me ? closeTo(me) : [];
+      near = me ? finder?.around(me, (s) => linesHere(s).map((r) => r.line)) ?? [] : [];
       listedAt = me;
       rows = [];
       return screen().refresh?.(view);
@@ -284,9 +284,11 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     if (walks?.from !== me) walks = { from: me, to: city.readyFrom(me) };
     return { ...row, ready: walks.to(stop, row) };
   }
+  /** A stop's lines on the free map, which has no times, without the services that are switched off. */
+  const linesHere = (stop: Named) => linesOf(stop, city, network, fixes).filter(services.shows);
   /** An open stop's rows, and which way each goes. `open` is the one that is open alone, and `only` a station's lines of one kind. */
   function listRows(stop: Named, open: RowId[] = [], only?: string) {
-    if (guest) rows = linesOf(stop, city, network, fixes).filter((r) => !only || r.mode === only);
+    if (guest) rows = linesHere(stop).filter((r) => !only || r.mode === only);
     else {
       const now = serverNow(), vehicles = everything(), muni = fresh.has("N") ? vehicles : [];
       // What is open stays so, whatever the map shows.
@@ -392,10 +394,12 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   }
 
   const servicesAt = (stop: Named) => linesAt(stop, network, buses).map((line) => ({ line, mode: network.routes.find((r) => r.line === line)?.mode ?? "bus" }));
-  const allHidden = (stop: Named) => {
-    const here = servicesAt(stop);
-    return here.length > 0 && !here.some(services.shows);
-  };
+  /** In place of a stop's rows, when it may have some that the rider has switched off. */
+  function withoutHidden(stop: Named): string | undefined {
+    const here = servicesAt(stop), some = here.some(services.shows);
+    if (here.every(services.shows)) return;
+    return `<div class="h-empty">${some ? "Nothing leaves here with the services that are switched on." : "The services here are hidden."}<button ${act("h-show", () => showServices(stop))}>${some ? "Show the others" : "Show them"}</button></div>`;
+  }
   function showServices(stop: Named) {
     services.show(servicesAt(stop));
     filtered();
@@ -571,12 +575,22 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     },
     retry: () => polls[0]!.start(),
     plan: (origin, to) => plans.plan(origin, to),
+    ride: (vehicle, to, origin) => plans.ride(vehicle, to, origin),
+    find(at) {
+      map.free();
+      map.camera.find(at);
+      map.queue();
+    },
     get guest() { return guest; },
     get finder() { return finder; },
     get near() { return guest ? near : stops.map((s) => ({ ...s, lines: [...new Set(s.rows.map((r) => r.line))] })); },
     get middle() { return map.camera.spot; },
+    linesAt: linesHere,
+    withoutHidden,
     list(stop) {
-      listRows(stop);
+      // The line that this was opened from stays.
+      const from = steps.at(-1)?.view;
+      listRows(stop, from?.is === "detail" ? [from.row] : []);
       return rows;
     },
     sceneAt: (stop, line) => sceneAt(stop, line === undefined ? rows : rows.filter((r) => r.line === line)),
@@ -596,11 +610,12 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     sent = true;
     return search;
   }
+  const answers = () => answered !== undefined && serverNow() - answered < PATIENCE;
   const plans = planning({
     chosen: (places) => keepRecent(store, places),
     city, network, act, now: serverNow, go, back, pop, update: () => update(), remember, notices: noticeButton, status,
     search: searching,
-    vehicles: everything, stale: () => stale, me: () => me, view: () => view, before: () => steps.at(-1)?.view.is,
+    vehicles: everything, stale: () => stale, answers, me: () => me, view: () => view, before: () => steps.at(-1)?.view.is,
     lost: () => whereabouts && whereabouts !== "finding" ? { ask: "Allow your location, or type where you are.", off: "Location is off. Type where you are.",
       outside: "You’re outside San Francisco. Type a place in the city.", unknown: "Your location isn’t available. Type where you are." }[whereabouts] : undefined,
     locate: () => watch(),
@@ -608,7 +623,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   });
   const commutes = new Commutes({
     city, search: searching, store, now: serverNow, act, locate: watch, retry: () => polls[0]!.start(), pop, render,
-    feed: () => ({ vehicles: everything(), ...(stale && { stale }), down: answered === undefined || serverNow() - answered >= PATIENCE }),
+    feed: () => ({ vehicles: everything(), ...(stale && { stale }), down: !answers() }),
     here: () => me ? { place: me, spot } : whereabouts ?? "finding",
     open: go, back, view: () => view, before: () => steps.at(-1)?.view.is, plan: (origin) => plans.plan(origin), use: (ask, origin, trip) => plans.use(ask, origin, trip),
     start: ride.start,
@@ -651,8 +666,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     account: { html: (v) => access.html(v.page), ...wholeCity },
     both: {
       refresh: ({ stop, only }) => listRows(stop, [], only),
-      html: ({ stop }) => atStop(stop, rowsWithFacts(stop) || (!guest && allHidden(stop) ? `<div class="h-empty">The services here are hidden.<button ${act("h-show", () => showServices(stop))}>Show them</button></div>`
-        : `<p class="h-none">${checking ? "Checking live times…" : guest && !finder ? "The lines are still loading." : guest ? "No lines are running here right now." : "Nothing leaves here right now."}</p>`)),
+      html: ({ stop }) => atStop(stop, rowsWithFacts(stop) || ((checking || (guest && !finder) ? undefined : withoutHidden(stop))
+        ?? `<p class="h-none">${checking ? "Checking live times…" : guest && !finder ? "The lines are still loading." : guest ? "No lines are running here right now." : "Nothing leaves here right now."}</p>`)),
       asks: [trains.ask],
       scene: ({ stop }) => sceneAt(stop, rows),
       kept: ({ is, stop, only }) => ({ is, stop: keptStop(stop), ...(only && { only }) }),
@@ -706,7 +721,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     map.camera.free = !!map.scene.choosing;
     // As on today's map, those before and behind an open vehicle on its line stay in sight.
     const { only } = map.scene;
-    fleet.select(only?.id ? fleet.get(only.id)?.fix : undefined, serverNow());
+    map.light(only?.line, fleet.select(only?.id ? fleet.get(only.id)?.fix : undefined, serverNow()));
   }
   /** While the feed is asked again, only a view that wasn't there before is worked out. */
   function update(anew = !checking) {
@@ -854,7 +869,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     dialog.querySelector(":scope > div")!.append(...creditList(true));
   }
   function showLayers() {
-    pop("Map menu", `<button type="button" data-plan>${icon("route", 21)}Plan a trip</button><button type="button" data-commutes>${icon("save", 21)}Saved commutes</button>${settings(services.hidden, light.mode)}
+    pop("Map menu", `<button type="button" data-plan>${icon("route", 21)}Plan a trip</button><button type="button" data-commutes>${icon("save", 21)}Saved commutes</button>${settings(services.hidden, light.mode, guest)}
       <label class="h-switch"><span>Place names</span><input type="checkbox" role="switch" id="h-names"${map.names ? " checked" : ""}></label>${keyRow}<button type="button" data-map="in">Zoom in</button><button type="button" data-map="out">Zoom out</button><button type="button" data-map="all">Whole city</button>`);
     wire(dialog, services, light, () => {
       filtered();
@@ -913,7 +928,11 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     map.free();
     move();
     map.queue();
-    if (screen().dragged?.(view)) update(false);
+    if (!screen().dragged?.(view)) return;
+    // The button that stopped it is gone, and the one in its place gets the focus.
+    const held = document.activeElement?.id === "h-stop-follow";
+    update(false);
+    if (held) focusOn("h-follow");
   };
   /** Near the rider, or as today's map opens. The free map, which is for looking around, opens on the whole city. */
   const opening = () => {

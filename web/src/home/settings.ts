@@ -72,11 +72,12 @@ export class Light {
   }
 }
 
-export const settings = (hidden: ReadonlySet<MapFilter>, mode: Lighting) => `
+/** The free map has no way to Market Street, which is only for someone with access. */
+export const settings = (hidden: ReadonlySet<MapFilter>, mode: Lighting, guest: boolean) => `${guest ? "" : `
   <div class="h-maps" role="group" aria-label="Map">
     <button type="button" data-market="" aria-pressed="true"><img alt="" src="${cityURL}">All of San Francisco</button>
     <button type="button" data-market="on" aria-pressed="false"><img alt="" src="${marketURL}">Market Street</button>
-  </div>
+  </div>`}
   <div class="h-times" role="group" aria-label="Map lighting">${LIGHTINGS.map((m) => `<button type="button" data-light="${m}" aria-pressed="${m === mode}">${m[0]!.toUpperCase()}${m.slice(1)}</button>`).join("")}</div>
   <div role="group" aria-label="Services on the map">${services.map(({ id, name, icon: sprite, line }) => `<label class="h-switch"><img alt="" width="32" height="32" src="${import.meta.env.BASE_URL}sprites/${sprite}_icon.svg"><span>${esc(name)}</span>${line ? trackSample(line) : ""}<input type="checkbox" role="switch" data-service="${id}"${hidden.has(id) ? "" : " checked"}></label>`).join("")}</div>
   <button type="button" data-all${hidden.size ? "" : " hidden"}>Show all</button>`;
@@ -113,5 +114,5 @@ export function wire(root: HTMLElement, services: Services, light: Light, change
     light.choose(b.dataset.light as Lighting);
     for (const other of lights) other.setAttribute("aria-pressed", String(other === b));
   };
-  root.querySelector<HTMLElement>('[data-market="on"]')!.onclick = () => location.assign(MARKET);
+  root.querySelector('[data-market="on"]')?.addEventListener("click", () => location.assign(MARKET));
 }
