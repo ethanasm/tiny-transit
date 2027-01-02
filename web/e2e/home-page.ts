@@ -36,10 +36,10 @@ export async function fits(page: Page) {
   const small = await buttons.evaluateAll((all) => all.filter((b) => b.isConnected).map((b) => ({ id: b.id, r: b.getBoundingClientRect() })).filter(({ r }) => r.width < 43.9 || r.height < 43.9).map(({ id, r }) => `${id} ${r.width}x${r.height}`));
   expect(small).toEqual([]);
   // Each can be brought to where nothing covers its middle.
-  const covered = await buttons.evaluateAll((all) => all.filter((b) => b.isConnected).filter((b) => {
+  const covered = await buttons.evaluateAll((all) => all.filter((b) => {
     b.scrollIntoView({ block: "center" });
     const r = b.getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-    return !top || !(b.contains(top) || top.contains(b) && top.closest("button") === b);
+    return b.isConnected && (!top || !(b.contains(top) || top.contains(b) && top.closest("button") === b));
   }).map((b) => b.id));
   expect(covered).toEqual([]);
   for (const name of ["Powered by 511.org", "© OpenStreetMap"]) {

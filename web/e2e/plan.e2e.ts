@@ -139,6 +139,33 @@ test("an open trip that can't be made any more says so, and stays", async ({ pag
   await expect(page.locator(".h-leg")).toHaveCount(1);
 });
 
+test("a new size of page fits the trip again, unless the rider has zoomed", async ({ page }) => {
+  await open(page);
+  await plan(page);
+  await to(page, "embarcadero");
+  await find(page);
+  await ways(page).filter({ hasText: "1 transfer" }).first().click();
+  /** Pixels between the trip's two ends on the map. */
+  const length = () => page.locator(".h-marks .h-end").evaluateAll((all) => {
+    const [a, b] = [all[0]!, all.at(-1)!].map((e) => e.getBoundingClientRect()) as [DOMRect, DOMRect];
+    return Math.round(Math.hypot(a.x - b.x, a.y - b.y));
+  });
+  await expect(page.locator(".h-marks .h-end")).toHaveCount(3);
+  const fitted = await length();
+  await page.setViewportSize({ width: 600, height: 844 });
+  await expect.poll(length).toBeGreaterThan(fitted + 20);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(length).toBeLessThan(fitted + 5);
+  await page.getByRole("button", { name: "Map menu and layers" }).click();
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await page.keyboard.press("Escape");
+  // The ends are out of sight now, and a page that fits the trip again brings them back.
+  await expect(page.locator(".h-marks .h-end")).not.toHaveCount(3);
+  await page.setViewportSize({ width: 600, height: 844 });
+  await page.waitForTimeout(500);
+  await expect(page.locator(".h-marks .h-end")).not.toHaveCount(3, { timeout: 1 });
+});
+
 for (const size of Object.keys(SIZES) as (keyof typeof SIZES)[]) for (const text of [100, 200]) {
   test(`fits and can be pressed: ${size}, text at ${text}%`, async ({ page }) => {
     await resize(page, size);

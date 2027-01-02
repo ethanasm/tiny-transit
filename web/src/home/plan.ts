@@ -4,18 +4,20 @@ import type { tripSearch } from "../data/trip-search";
 import type { CityPlanner } from "../data/city";
 import { esc, icon } from "./html";
 import { TRANSFER_ID, choice, itinerary, legDetails, ridesOf, signOf, transferDetails, transferOf } from "./itinerary";
-import type { Scene } from "./map";
+import { NOTHING, type Scene } from "./map";
 import { type Act, field, more, primary, segments } from "./pieces";
+import type { Screen, View } from "./screens";
 import { type Row, clockAndHalf } from "./times";
 import "./plan.css";
 
 /** What says which trip it is, whatever vehicles it takes. */
-type Route = Pick<Leg, "kind" | "line" | "mode" | "from" | "to">[];
+export type Route = Pick<Leg, "kind" | "line" | "mode" | "from" | "to">[];
 /** One end of a trip. "here" is wherever the rider is at the time. */
 export type End = Place | "here";
 /** `after` is when to set off, in Unix seconds. Without it, or once it has passed, that is now. */
 export interface Ask { from: End; to: End; after?: number }
-export type PlanView = { is: "plan"; ask: Partial<Ask> } | { is: "trips"; ask: Ask } | { is: "trip"; ask: Ask; rides: Route };
+type Planned = "plan" | "trips" | "trip";
+export type PlanView = View<Planned>;
 export const isPlan = (view: { is: string }): view is PlanView => view.is === "plan" || view.is === "trips" || view.is === "trip";
 
 type Found = { from: Place; to: Place; after?: number };
@@ -26,7 +28,8 @@ export interface Hooks {
   save?(ask: Ask, trip: Trip | undefined, origin: string): void;
   saved?(origin: string): void;
 }
-export interface Page {
+/** What the home does for this part of it. */
+export interface Host {
   city: CityPlanner;
   /** Once it has the bus lines. */
   search(): Promise<Pick<ReturnType<typeof tripSearch>, "ask">>;
@@ -72,7 +75,7 @@ const here = ({ from, to }: Ask) => from === "here" || to === "here";
 const aged = (trip: Trip): Trip => ({ ...trip, legs: trip.legs.map((l) => l.kind === "ride" ? { ...l, predicted: false } : l) });
 const idOf = ({ from, to, after }: Ask) => JSON.stringify([from, to, after]);
 
-export function planning(page: Page) {
+export function planning(page: Host) {
   const { city, act } = page;
   /** What was typed and isn't a place yet. */
   let typed: Partial<Record<Side, string>> = {};
@@ -101,7 +104,6 @@ export function planning(page: Page) {
   const answer = (id: string) => found?.id === id && page.now() - found.at < OLD ? found.trips : undefined;
   const keyOf = (legs: Route) => city.routeKey({ legs: legs as Leg[] });
   const openTrip = (v: PlanView) => v.is === "trip" && open?.id === idOf(v.ask) && open.key === keyOf(v.rides) ? open : undefined;
-
 
   /** Asks for the open view's trips again. The feed, the time and the rider's place change them. */
   async function refresh(): Promise<void> {
@@ -273,7 +275,31 @@ export function planning(page: Page) {
       ${save ? more(act, "h-p-save", "Save commute", "save", () => save(v.ask, trip, "h-p-save")) : ""}${rides.length ? page.notices() : ""}`;
   }
 
+  const render = (v: PlanView) => `<div class="h-plan">${v.is === "plan" ? form() : v.is === "trips" ? choices(v.ask) : one(v)}</div>`;
+  /** The open trip on the map. */
+  function picture(v: PlanView): Scene {
+    const me = page.me(), plain = { ...NOTHING, ...(me && { me: { at: me } }) };
+    const trip = openTrip(v)?.trip;
+    if (!trip) return plain;
+    const rides = ridesOf(trip), change = transferOf(trip), pairs = (l: { path: { x: number; y: number }[] }) => l.path.map(({ x, y }): [number, number] => [x, y]);
+    const all = trip.legs.flatMap((l) => l.path), start = all[0], end = all.at(-1);
+    if (!start || !end) return plain;
+    const at = (name: string, { x, y }: { x: number; y: number }) => ({ name, x, y });
+    return {
+      ...plain,
+      routes: rides.map((l) => ({ line: l.line, mode: l.mode, paths: [pairs(l)], stops: [], ends: [] })),
+      vehicles: rides.filter((l) => l.vehicleId).map((l) => ({ ids: [l.vehicleId], label: `${l.line} to ${signOf(l)}` })),
+      trip: {
+        walks: trip.legs.filter((l) => l.kind === "walk").map(pairs),
+        ends: [at(nameOf(v.ask.from), start), ...(change?.to.path[0] ? [at(change.from.to, change.to.path[0])] : []), at(nameOf(v.ask.to), end)],
+      },
+    };
+  }
+  const screen = <V extends PlanView>(): Screen<V> => ({ html: render, scene: picture, kept: (v) => structuredClone(v) });
+
   return {
+    /** What the home opens for each of its views. */
+    screens: { plan: screen<View<"plan">>(), trips: screen<View<"trips">>(), trip: screen<View<"trip">>() },
     refresh,
     /** Opens a new trip's ends. */
     plan(origin: string) {
@@ -286,10 +312,6 @@ export function planning(page: Page) {
       if (trip) open = { id: idOf(ask), key: city.routeKey(trip), trip, at: page.now(), gone: false };
       page.go(trip ? { is: "trip", ask, rides: routeOf(trip) } : { is: "trips", ask }, origin);
       void refresh();
-    },
-    render(): string {
-      const v = view();
-      return v.is === "plan" ? form() : v.is === "trips" ? choices(v.ask) : one(v);
     },
     /** After the page has the markup: what a field holds isn't part of that. */
     filled() {
@@ -330,23 +352,6 @@ export function planning(page: Page) {
         times: l.vehicleId || l.scheduled ? [{ id: l.vehicleId, line: l.line, mode: l.mode, destination: l.destination, direction: 0, at: l.startAt!,
           minutes: Math.max(0, Math.floor((l.startAt! - page.now()) / 60)), predicted: !!l.predicted, ...(l.scheduled && { scheduled: true as const }) }] : [],
       }));
-    },
-    /** The open trip on the map. */
-    picture(): Partial<Scene> {
-      const v = view(), trip = openTrip(v)?.trip;
-      if (!trip || !isPlan(v) || v.is !== "trip") return {};
-      const rides = ridesOf(trip), change = transferOf(trip), pairs = (l: { path: { x: number; y: number }[] }) => l.path.map(({ x, y }): [number, number] => [x, y]);
-      const all = trip.legs.flatMap((l) => l.path), start = all[0], end = all.at(-1);
-      if (!start || !end) return {};
-      const at = (name: string, { x, y }: { x: number; y: number }) => ({ name, x, y });
-      return {
-        routes: rides.map((l) => ({ line: l.line, mode: l.mode, paths: [pairs(l)], stops: [], ends: [] })),
-        vehicles: rides.filter((l) => l.vehicleId).map((l) => ({ ids: [l.vehicleId], label: `${l.line} to ${signOf(l)}` })),
-        trip: {
-          walks: trip.legs.filter((l) => l.kind === "walk").map(pairs),
-          ends: [at(nameOf(v.ask.from), start), ...(change?.to.path[0] ? [at(change.from.to, change.to.path[0])] : []), at(nameOf(v.ask.to), end)],
-        },
-      };
     },
     typing(input: HTMLInputElement) {
       const side = SIDES.find((s) => input.id === `h-p-${s}`);

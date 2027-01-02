@@ -1,8 +1,9 @@
 import type { Leg, Place, Trip } from "@tms/shared/city-planner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { type Page, type PlanView, laterFrom, planning } from "./plan";
+import { type Host, type PlanView, laterFrom, planning } from "./plan";
+import type { Screen } from "./screens";
 
-vi.mock("./map", () => ({ badgeOf: (line: string) => ({ text: line, bg: "#000", fg: "#fff" }) }));
+vi.mock("./map", () => ({ NOTHING: {}, badgeOf: (line: string) => ({ text: line, bg: "#000", fg: "#fff" }) }));
 
 /** 9:40 AM in San Francisco. */
 const T = Date.UTC(2027, 0, 5, 17, 40) / 1000;
@@ -19,17 +20,18 @@ const elsewhere = trip(ride("J", "Church", "Powell", 600), ride("N", "Powell", "
 let now: number, me: Place | undefined, lost: string | undefined, view: PlanView;
 let asks: { args: unknown[]; answer: (trips: Trip[]) => void; fail: () => void }[];
 let presses: Map<string, () => void>;
-function page(): Page {
+function host(): Host {
   const city = { search: (q: string) => q === "work" ? [work] : [], working: () => ({ muni: true, bart: true }), routeKey: (t: Trip) => JSON.stringify(t.legs.map((l) => [l.line, l.from, l.to])) };
   return {
-    city: city as unknown as Page["city"],
+    city: city as unknown as Host["city"],
     search: async () => ({ ask: (_lane: string, _kind: string, ...args: unknown[]) => new Promise((answer, no) => asks.push({ args, answer: answer as never, fail: () => no(new Error("broken")) })) }) as never,
     now: () => now, vehicles: () => [], stale: () => undefined, me: () => me, lost: () => lost, locate() {},
     act: (id, press) => { presses.set(id, press); return `id="${id}"`; },
-    view: () => view, go: (v) => { view = v; }, back() {}, before: () => "trips", pop() {}, update() {}, remember() {},
+    view: () => view, go: (v) => { view = v; }, back() {}, before: () => "trips", pop: () => null as never, update() {}, remember() {},
     status: () => "STATUS", notices: () => "", hooks: { start() {} },
   };
 }
+const shown = (plans: ReturnType<typeof planning>) => (plans.screens[view.is] as Screen<PlanView>).html(view);
 const settle = () => new Promise((done) => setTimeout(done));
 beforeEach(() => {
   now = T;
@@ -40,12 +42,12 @@ beforeEach(() => {
 /** The open trip, as it was found at T. */
 async function opened(from: Place | "here" = home) {
   view = { is: "trips", ask: { from, to: work } };
-  const plans = planning(page());
+  const plans = planning(host());
   void plans.refresh();
   await settle();
   asks[0]!.answer([two]);
   await settle();
-  plans.render();
+  shown(plans);
   presses.get("h-p-t-J-N")!();
   return plans;
 }
@@ -53,21 +55,21 @@ async function opened(from: Place | "here" = home) {
 describe("an open trip", () => {
   it("is live while it is asked for again, and no longer once the search has failed for a while", async () => {
     const plans = await opened();
-    expect(plans.render()).toMatch(/STATUS.*4 min to spare.*h-p-start/s);
+    expect(shown(plans)).toMatch(/STATUS.*4 min to spare.*h-p-start/s);
     void plans.refresh();
     await settle();
     asks[1]!.fail();
     await settle();
-    expect(plans.render()).toContain("4 min to spare");
+    expect(shown(plans)).toContain("4 min to spare");
     now += 120;
-    const html = plans.render();
+    const html = shown(plans);
     expect(html).toMatch(/These times may be out of date. The trip search is offline.*~9:50.*Connection unconfirmed/s);
     expect(html).not.toMatch(/STATUS|h-p-start/);
     void plans.refresh();
     await settle();
     asks[2]!.answer([two]);
     await settle();
-    expect(plans.render()).toMatch(/STATUS.*4 min to spare/s);
+    expect(shown(plans)).toMatch(/STATUS.*4 min to spare/s);
   });
   it("grows old when nobody knows where the rider is any more", async () => {
     me = home;
@@ -75,33 +77,33 @@ describe("an open trip", () => {
     [me, lost] = [undefined, "Location is off."];
     now += 120;
     await plans.refresh();
-    expect(plans.render()).toContain("These times may be out of date. Location is off.");
+    expect(shown(plans)).toContain("These times may be out of date. Location is off.");
   });
   it("is unconfirmed at once after a while away, until the feed has answered", async () => {
     const plans = await opened();
     plans.forget();
-    expect(plans.render()).toMatch(/STATUS.*Connection unconfirmed/s);
-    expect(plans.render()).not.toContain("out of date");
+    expect(shown(plans)).toMatch(/STATUS.*Connection unconfirmed/s);
+    expect(shown(plans)).not.toContain("out of date");
   });
   it("is only gone once it was asked for by name", async () => {
     view = { is: "trips", ask: { from: home, to: work } };
-    const plans = planning(page());
+    const plans = planning(host());
     void plans.refresh();
     await settle();
     asks[0]!.answer([two]);
     await settle();
-    plans.render();
+    shown(plans);
     // The list's next search is under way when the trip is opened, and finds a better change for its lines.
     void plans.refresh();
     await settle();
     presses.get("h-p-t-J-N")!();
     asks[1]!.answer([elsewhere]);
     await settle();
-    expect(plans.render()).not.toContain("can’t be made");
+    expect(shown(plans)).not.toContain("can’t be made");
     expect(asks[2]!.args[6]).toMatchObject({ legs: [{ line: "J", to: "Van Ness" }, { line: "N", from: "Van Ness" }] });
     asks[2]!.answer([elsewhere]);
     await settle();
-    expect(plans.render()).toContain("can’t be made any more");
+    expect(shown(plans)).toContain("can’t be made any more");
     expect(asks).toHaveLength(3);
   });
 });
@@ -109,9 +111,9 @@ describe("an open trip", () => {
 describe("a trip from a place that isn't known yet", () => {
   const begin = () => {
     view = { is: "plan", ask: { from: "here", to: work } };
-    const plans = planning(page());
+    const plans = planning(host());
     plans.enter();
-    expect(plans.render()).toContain("Finding your location…");
+    expect(shown(plans)).toContain("Finding your location…");
     return plans;
   };
   it("is searched for when the place comes", () => {
@@ -124,7 +126,7 @@ describe("a trip from a place that isn't known yet", () => {
     const plans = begin();
     lost = "Location is off.";
     plans.placed();
-    expect(plans.render()).toContain("Location is off.");
+    expect(shown(plans)).toContain("Location is off.");
     expect(view.is).toBe("plan");
   });
 });
