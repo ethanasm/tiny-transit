@@ -68,4 +68,10 @@ describe("finding", () => {
     expect(finder.around({ x: 1020, y: 355 })[0]).toMatchObject({ name: "Embarcadero" });
     expect(finder.around({ x: 20, y: 200 })).toEqual([]);
   });
+  it("suggests only stops with a line that runs now", () => {
+    const running = (s: { name: string; x: number; y: number }) => linesAt(s, city, network, fixes).map((r) => r.line);
+    for (let x = 100; x < 1400; x += 100) for (let y = 100; y < 1000; y += 100) {
+      for (const stop of finder.around({ x, y }, running)) expect(running(stop), stop.name).not.toEqual([]);
+    }
+  });
 });

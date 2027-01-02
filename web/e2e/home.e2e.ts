@@ -66,7 +66,10 @@ test("coming back restores the list's place and the map's", async ({ page }) => 
   // The timetable adds rows once it is there.
   await expect(page.locator(".h-row", { hasText: "scheduled" }).first()).toBeAttached();
   const panel = page.locator(".h-panel"), scroll = () => panel.evaluate((e) => e.scrollTop);
+  const whole = await art(page);
   await page.getByRole("button", { name: "Zoom in" }).click();
+  // The map is drawn with the next frame.
+  await expect.poll(() => art(page)).not.toBe(whole);
   await panel.evaluate((e) => { e.scrollTop = 200; });
   const before = { scroll: await scroll(), at: await art(page) };
   expect(before.scroll).toBe(200);

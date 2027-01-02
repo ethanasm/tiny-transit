@@ -87,14 +87,16 @@ export class Finder {
     return this.find(name, undefined, 1).find((s) => s.name === name);
   }
 
-  /** The nearest stops that each add a line to those before. A station comes before the bus stops around it. */
-  around(at: Point, limit = 4, reach = 130): Stop[] {
+  /** The nearest stops that each add a line to those before, by the lines that run there now. A station comes before the bus stops around it. */
+  around(at: Point, running: (stop: Stop) => string[] = (s) => s.lines, limit = 4, reach = 130): Stop[] {
     const far = (s: Stop) => Math.hypot(s.x - at.x, s.y - at.y) - (s.lines.some((l) => STATION.has(l)) ? 30 : 0), out: Stop[] = [], lines = new Set<string>();
     for (const { stop } of this.entries.filter((e) => far(e.stop) <= reach).sort((a, b) => far(a.stop) - far(b.stop))) {
-      if (stop.lines.every((l) => lines.has(l)) || out.some((s) => s.name === stop.name)) continue;
+      if (out.some((s) => s.name === stop.name)) continue;
+      const own = running(stop);
+      if (own.every((l) => lines.has(l))) continue;
       const platforms = this.entries.filter((e) => e.stop.name === stop.name && Math.hypot(e.stop.x - stop.x, e.stop.y - stop.y) <= PLATFORMS);
       const all = { ...stop, lines: [...new Set(platforms.flatMap((e) => e.stop.lines))] };
-      for (const l of all.lines) lines.add(l);
+      for (const l of running(all)) lines.add(l);
       out.push(all);
       if (out.length === limit) break;
     }

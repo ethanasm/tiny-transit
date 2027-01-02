@@ -122,6 +122,50 @@ test("a stop shows both ways and where its buses are, and keeps its place throug
   await expect(button(page, "See live departures")).toHaveCount(0);
 });
 
+/** As the server answers to someone who has signed in. */
+const signedIn = (page: Page, access: boolean) => page.route("**/api/account*", (r) => r.fulfill({ json: { signedIn: true, access, providers: ["google"], currency: "usd", email: "rider@example.com", name: "Rider", plan: null, trialUsed: false } }));
+const drag = async (page: Page) => {
+  const box = (await page.locator(".h-map").boundingBox())!, [x, y] = [box.x + box.width / 2, box.y + 150];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 60, y + 30, { steps: 5 });
+  await page.mouse.up();
+};
+
+test("the stop and the map are as they were after the sign-in and the payment", async ({ page }) => {
+  const state = await free(page);
+  await row(page, "Embarcadero").click();
+  await expect(title(page)).toHaveText("Embarcadero");
+  await drag(page);
+  const before = await camera(page);
+  await button(page, "See live departures").click();
+  await expect(page.locator("dialog[open]")).toBeVisible();
+  await signedIn(page, false);
+  for (const back of ["signin=ok", "subscribe=cancelled"]) {
+    await page.goto(`/?home=new&${back}`);
+    await expect(title(page)).toHaveText("Embarcadero");
+    await expect(page.locator("dialog[open]")).toBeVisible();
+    expect(await camera(page)).toBe(before);
+  }
+  // Back is the page before, not the payment.
+  await page.goBack();
+  await expect(title(page)).toContainText("Explore San Francisco");
+  await page.goForward();
+  await expect(title(page)).toHaveText("Embarcadero");
+  // Subscribed on another screen. A station has its departures now.
+  state.pass = true;
+  await page.route("**/api/snapshot", (r) => r.fulfill({ json: {} }));
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.locator(".h-compare").first()).toContainText("min");
+  await expect(title(page)).toHaveText("Embarcadero");
+  expect(await camera(page)).toBe(before);
+});
+
+test("a sign-in that failed says so", async ({ page }) => {
+  await free(page, { url: "/?home=new&signin=failed" });
+  await expect(page.locator("dialog[open]")).toContainText(/couldn’t sign you in/i);
+});
+
 test("the offer opens over the stop", async ({ page }) => {
   await free(page);
   await row(page, "Haight St & Pierce St").click();
@@ -142,6 +186,14 @@ test("location is asked for when it is needed, and there is always another way",
   await expect(page.locator(".h-part")).toHaveText("Near you");
   await expect(page.locator(".h-me")).toBeVisible();
   await noTimes(page);
+  // The pages that led here are gone from the way back.
+  await row(page, "Service & accessibility").waitFor();
+  await page.locator("[id^=h-e-]").first().click();
+  await page.goBack();
+  await expect(page.locator(".h-part")).toHaveText("Near you");
+  // The button leads from the chosen place to the real one.
+  await page.getByRole("button", { name: "Center on my location" }).click();
+  await expect(title(page)).toHaveText("Find nearby stops");
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation(HERE);
   await page.reload();
@@ -168,6 +220,8 @@ test("search finds lines and stops, and says when there are none", async ({ page
   await page.getByRole("button", { name: "Search stops or lines" }).click();
   const query = page.getByRole("searchbox");
   await expect(query).toBeFocused();
+  await query.press("Enter");
+  await expect(title(page)).toHaveText("Find a stop or line");
   await query.fill("zzzz");
   await expect(page.locator(".h-say")).toContainText("No matching stops");
   await button(page, "Clear search").click();
