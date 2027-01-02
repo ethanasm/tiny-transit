@@ -116,8 +116,10 @@ export class RideShare {
   }
 
   private async end(shared: Shared) {
-    if (this.busy) return;
-    const round = this.round, { store, now, update } = this.host;
+    // While this tab still waits to be given the link that another has made, it can be ended already. What the wait
+    // comes to doesn't matter then, and its turn is before this one's, so it makes no link after it.
+    if (this.busy === "ending") return;
+    const round = ++this.round, { store, now, update } = this.host;
     this.busy = "ending";
     this.said = "";
     update();
