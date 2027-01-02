@@ -35,14 +35,14 @@ export function serviceScreen(page: Page): Screen<View<"service">> {
         return pressed(c.id, where ? fact : { ...fact, source: `${fact.source} · ${c.stop}` });
       });
       for (const feed of ["muni", "bart"] as const) {
-        if (!feeds.includes(feed) || !service) continue;
+        if ((feeds.length && !feeds.includes(feed)) || !service) continue;
         const { time, items } = service.notices[feed], agency = AGENCIES[feed], known = toldAll(service, feed, new Set(lines));
         for (const n of items.filter((n) => s.notices.includes(n))) {
           // Only its own stops' names, or this one would read as the one that is closed.
           const fact = noticeFact(n, agency, time, now), at = stopsOf(n);
           out.push(pressed(`n-${n.id}`, at ? { ...fact, source: `${fact.source} · ${at}` } : fact, ""));
         }
-        if (!known) out.push(card({ kind: "neutral", title: `${agency} notices unavailable`, text: `There may be changes that ${agency} hasn’t been able to tell us.`, source: "Check before you travel" }));
+        if (!known && feeds.length) out.push(card({ kind: "neutral", title: `${agency} notices unavailable`, text: `There may be changes that ${agency} hasn’t been able to tell us.`, source: "Check before you travel" }));
       }
       if (!service) out.push(card({ kind: "neutral", title: "Notices unavailable", text: "The agencies’ notices haven’t loaded. Check before you travel.", source: feeds.map((f) => AGENCIES[f]).join(", ") }));
       else if (!feeds.length) out.push(card({ kind: "neutral", title: "No lines to check", text: "Open a stop to see the notices for its lines.", source: "Muni, BART" }));

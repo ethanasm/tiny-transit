@@ -1,6 +1,6 @@
 // The home: what leaves near the rider, both ways from a stop, and one way from it, beside one map. Without a
 // subscription it is the free map, with lines, stops and vehicles but no times.
-// Only /?home=new has it until it is finished. /?home=free shows a subscriber the free map.
+// Everyone who has signed in gets it, and /?home=old is the one before it. /?home=free shows a subscriber the free map.
 import type { Arrival, Place, Point } from "@tms/shared/city-planner";
 import { ClosedError, isClosed, liveFetch, whenClosed, wouldOpen } from "../data/access";
 import { type CityPlanner, cityPlanner } from "../data/city";
@@ -8,16 +8,19 @@ import { tripSearch } from "../data/trip-search";
 import { clock, serverNow } from "../data/clock";
 import type { BusNetwork, BusRoute, Fix, Network } from "../map/sf";
 import { CityFleet, POLL_MS } from "../map/sf-fleet";
+import { readAccount } from "../ui/account-api";
+import { isAway } from "../ui/account-key";
 import { endsAt } from "../ui/city-board";
+import { keysBelongElsewhere } from "../ui/keys";
 import { creditList, CORNER_CREDIT, CORNER_OSM } from "../ui/credits";
-import { type Outcome, leaveWhenForgotten, openSession } from "../ui/session";
+import { HANDED_OVER, type Outcome, leaveWhenForgotten, openSession } from "../ui/session";
 import { type Word, card, rowFacts, whole as wholeFact, wordFor } from "./alerts";
 import { Access } from "./account/access";
 import type { Spot } from "./camera";
 import { Commutes } from "./commutes";
 import { Finder, type Stop, allStops } from "./finder";
 import { choice, coming, groupsOf, isStation, lineName, linesAt as linesOf, main, sheetOf, stopNote } from "./explore";
-import { exploreList } from "./free";
+import { everyStation, exploreList, stopRow } from "./free";
 import { STEP } from "./gestures";
 import { esc, icon, put } from "./html";
 import { HomeMap, NOTHING, type Scene, badge, badgeOf, titleOf } from "./map";
@@ -26,6 +29,7 @@ import { isPlan, planning } from "./plan";
 import { openAccount, openOffer, setAccess } from "./offer";
 import { type Whereabouts, placeScreens } from "./place";
 import { Asking, Poll } from "./poll";
+import { keepRecent } from "./recents";
 import { type RideViews, rideScreen } from "./ride-screen";
 import { busCalls, railHeading, routesFor } from "./routes";
 import type { Named, Page, RowId, Screen, Screens, View } from "./screens";
@@ -39,8 +43,8 @@ import "./alerts.css";
 import "./ride.css";
 
 const SERVICE_MS = 60_000;
-/** How far in the map comes to a place. */
-const NEAR = 2.1;
+/** The longest that the nearby list waits for the buses and the timetable. After that it shows the trains alone. */
+const GATHER_MS = 2500;
 /** What the free map had open when the rider went to sign in or pay, which may come back as a new page. */
 const LEFT_KEY = "tt-home-left";
 /** The views that go by live times, which the free map has none of. */
@@ -49,7 +53,7 @@ const TIMED: Record<keyof RideViews | keyof ShareViews | "spacing" | "plan" | "t
 const MOVED = 1;
 
 /** A view as it was left, and what was pressed there, which gets the focus back. */
-interface Step { view: View; spot: Spot; scale: number; touches: number; scroll: [number, number]; expanded: boolean; origin: string }
+interface Step { view: View; spot: Spot; scale: number; touches: number; framed: boolean; scroll: [number, number]; expanded: boolean; origin: string }
 /** What the browser's history has for each view. `forgotten` is when it was last cleared of a rider's places. */
 interface Saved { forgotten: string; home?: { now: Step; steps: Step[] } }
 
@@ -120,14 +124,19 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   })();
   const forgotten = openSession(store, outcome);
   leaveWhenForgotten(store, forgotten);
+  const linked = (history.state as Saved | null)?.forgotten ?? forgotten;
   /** Only the free map. It stays like this until the page loads again. */
   let guest = new URL(location.href).searchParams.get("home") === "free";
   // Until the free map opens there is only the demo, on the page that everyone has.
   let leaving = false, started = false;
-  const leavePage = () => {
+  const leavePage = async () => {
+    if (leaving) return;
     leaving = true;
+    // Someone whose session is over goes to the plain page from here, and not by way of the older one, which would find out again.
+    await Promise.race([readAccount(outcome).catch(() => {}), new Promise((done) => setTimeout(done, 3000))]);
+    if (isAway()) return;
     const url = new URL(location.href);
-    url.searchParams.delete("home");
+    url.searchParams.set("home", HANDED_OVER);
     location.replace(url);
   };
   // The subscription ended. The same stop is open on the free map, if there is one.
@@ -150,13 +159,15 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   let finder: Finder | undefined;
   let planner: CityPlanner | undefined;
   let waiting = true;
+  /** Nothing nearby is listed before the buses and the timetable are in, or nearer stops would push the first ones down. */
+  let gathering = true;
   /** The bus lines and the timetable are in. */
   let ready = false;
   /** The rider is back after a while, and the feed hasn't answered yet. What was listed stays, without its old minutes. */
   let checking = false;
   const look = async () => {
     const feed = await live<Feed>(guest ? "/api/public/sf-vehicles?buses=1" : "/api/sf-vehicles?buses=1").catch((error: unknown) => {
-      if (error instanceof NothingFree || (guest && error instanceof ClosedError)) leavePage();
+      if (error instanceof NothingFree || (guest && error instanceof ClosedError)) void leavePage();
       throw error;
     });
     if (!Array.isArray(feed.vehicles)) throw new Error("no vehicles in the feed");
@@ -218,7 +229,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
 
   const map = new HomeMap(find(".h-map"), network, fleet, () => fixes, serverNow, (panned) => {
     if (panned && screen().dragged?.(view)) update(false);
-  }, pressVehicle);
+  }, { vehicle: pressVehicle, stop: pressStop });
 
   /** Every vehicle, with the trips that haven't begun. */
   const everything = () => [...fixes, ...(upcoming ?? []).map((t) => ({ ...t, x: 0, y: 0, angle: 0 }))] as Parameters<CityPlanner["nearby"]>[1];
@@ -236,7 +247,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     const vehicles = everything();
     // Without recent reports there is no last live bus to go on from, so the timetable has them all.
     const muni = fresh.has("N") ? vehicles : [];
-    if (!checking) {
+    if (!checking && !gathering) {
       // Everything that leaves is listed, as the timetable's are: what can still be caught is for the rider to judge.
       const near = me ? city.nearby(me, vehicles, now, [], true) : [];
       stops = listStops(
@@ -377,11 +388,13 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     const now = notices(), count = countOf(now), clear = now.known && !count;
     return `<button class="h-notice" ${act("h-notice", () => openService())}>${icon(clear ? "check" : "info", 21)}<span>Service &amp; accessibility${view.is === "home" && clear ? "" : `<span class="h-sub">${summaryText(now)}</span>`}</span>${icon("chevron", 17)}</button>`;
   }
+  /** What leaves near the rider, and the lines there that have nothing coming but have a notice. */
+  const nearbyLines = () => stops.flatMap((s) => [...s.rows, ...changesAt(service, s, network, buses, serverNow())].map((x) => x.line));
   /** The lines that the notices are for. At a stop, a line that has nothing coming can have one too. */
   function shownLines(): string[] {
     const lines = view.is === "vehicle" ? [view.line] : view.is === "station" ? linesOf(view.stop, city, network, fixes).map((r) => r.line)
       : guest && !("stop" in view) ? network.routes.map((r) => r.line)
-      : [...shownRows().map((r) => r.line), ...atHome() ? stops.flatMap((s) => changesAt(service, s, network, buses, serverNow()).map((c) => c.line))
+      : [...shownRows().map((r) => r.line), ...atHome() ? nearbyLines()
         : view.is === "both" && !view.only ? linesAt(view.stop, network, buses) : []];
     return [...new Set(lines)];
   }
@@ -402,11 +415,12 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   }
 
   function nothing(): string {
-    if (whereabouts === "finding" || ((waiting || checking) && !whereabouts)) return '<p class="h-empty">Finding what’s leaving near you…</p>';
+    if (whereabouts === "finding" || ((gathering || waiting || checking) && !whereabouts)) return '<p class="h-empty h-finding">Finding what’s leaving near you…</p>';
     const words = { ask: "See what’s leaving near you.", off: "Location is off. Search for a stop to see its departures.",
       outside: "You’re outside San Francisco. Search for a stop to see its departures.", unknown: "Your location isn’t available. Search for a stop to see its departures." };
-    if (whereabouts) return `<div class="h-empty">${words[whereabouts]}${whereabouts === "ask" || whereabouts === "unknown" ? `<button ${act("h-use", () => go({ is: "permit" }, "h-use"))}>Use my location</button>` : ""}</div>`;
-    return `<p class="h-empty">${fresh.status([]).is === "old" ? "Live departures are unavailable right now. Search for a stop to see its timetable." : "Nothing leaves near here right now."}</p>`;
+    const stations = `<div class="h-stations">${everyStation(page).map((s) => stopRow(page, s, "h-a")).join("")}</div>`;
+    if (whereabouts) return `<div class="h-empty">${words[whereabouts]}${whereabouts === "ask" || whereabouts === "unknown" ? `<button ${act("h-use", () => go({ is: "permit" }, "h-use"))}>Use my location</button>` : ""}</div>${stations}`;
+    return `<p class="h-empty">${fresh.status([]).is === "old" ? "Live departures are unavailable right now. Search for a stop to see its timetable." : "Nothing leaves near here right now."}</p>${stations}`;
   }
 
   // ---------- the free map, and where the rider is ----------
@@ -480,7 +494,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       return history.go(first - steps.length);
     }
     swap({ is: "home" });
-    if (me) map.camera.close(me, NEAR);
+    if (me) map.camera.near(me);
     map.queue();
     focusOn("");
     replan();
@@ -507,6 +521,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   const sceneAt = (stop: Named, list: Row[], open?: Row) => ({
     routes: routesFor(list, network, buses), oneWay: !!open,
     pin: { at: stop, way: open ? ways.get(open.key) ?? "both" : "both", label: `${stop.name}, both directions` } as const,
+    next: guest ? [] : list.flatMap((r) => r.times.find((t) => t.id)?.id ?? []),
     vehicles: list.flatMap((r) => guest ? coming(stop, r, fixes, city, network, buses, serverNow()) : r.times.flatMap((t) => t.id || [])),
   });
 
@@ -517,6 +532,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       map.queue();
     },
     retry: () => polls[0]!.start(),
+    plan: (origin, to) => plans.plan(origin, to),
     get guest() { return guest; },
     get finder() { return finder; },
     get near() { return guest ? near : stops.map((s) => ({ ...s, lines: [...new Set(s.rows.map((r) => r.line))] })); },
@@ -543,6 +559,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     return search;
   }
   const plans = planning({
+    chosen: (places) => keepRecent(store, places),
     city, network, act, now: serverNow, go, back, pop, update: () => update(), remember, notices: noticeButton, status,
     search: searching,
     vehicles: everything, stale: () => stale, me: () => me, view: () => view, before: () => steps.at(-1)?.view.is,
@@ -655,6 +672,12 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   /** While the feed is asked again, only a view that wasn't there before is worked out. */
   function update(anew = !checking) {
     if (anew) recalculate();
+    // Opened from the home before its list was there.
+    const from = steps.at(-1)?.view.is;
+    if (view.is === "service" && !view.lines.length && stops.length && (from === "home" || from === "account")) {
+      view = { ...view, lines: [...new Set(nearbyLines())], nearby: stops };
+      remember();
+    }
     picture();
     if (framing) map.frame();
     framing = false;
@@ -663,7 +686,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   }
 
   // ---------- going from view to view ----------
-  const stepNow = (origin: string): Step => ({ view: kept(view), spot: map.camera.spot, scale: map.camera.scale, touches: map.touches, scroll: [panel.scrollTop, sheet.scrollTop], expanded, origin });
+  const stepNow = (origin: string): Step => ({ view: kept(view), spot: map.camera.spot, scale: map.camera.scale, touches: map.touches, framed: map.framed, scroll: [panel.scrollTop, sheet.scrollTop], expanded, origin });
   const saved = (now: Step): Saved => ({ forgotten, home: { now, steps } });
   function go(next: View, origin: string) {
     const now = stepNow(origin);
@@ -671,6 +694,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     steps = [...steps, now];
     framing = next.is === "ride" || next.is === "trip";
     open(kept(next));
+    map.frameStop();
     map.reveal();
     if (next.is === "manual") map.camera.close(map.camera.spot, 2);
     focusOn(screen().focus ?? "");
@@ -694,7 +718,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     framing = next.is === "ride";
     open(next);
     replan();
-    if (next.is === "home") whole();
+    if (next.is === "home") opening();
     focusOn("");
     history.pushState(saved(stepNow("")), "");
   }
@@ -712,10 +736,13 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     // This view may leave the map another size. One that the rider moved since stays as they have it.
     map.fit();
     // The view that is gone may have left the map close to it.
-    if (gone) whole();
+    if (gone) opening();
     else if (now.touches === map.touches) {
       map.camera.put(now.spot, now.scale);
+      // A trip that the page framed is framed again, as the map may have another size.
+      if (now.framed) map.frame();
       map.reveal();
+      comeNear();
     }
     [panel.scrollTop, sheet.scrollTop] = now.scroll;
     replan();
@@ -725,7 +752,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     if (view.is === "home") return;
     open({ is: "home" });
     // Nothing says where the map was before.
-    if (!map.touches) whole();
+    if (!map.touches) opening();
     focusOn("");
   }
   /** To the home that this was opened from, however many pages ago. */
@@ -735,7 +762,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     steps = [];
     open({ is: "home" });
     // Nothing says where the map was before.
-    if (!map.touches) whole();
+    if (!map.touches) opening();
     focusOn("");
     history.replaceState(saved(stepNow("")), "");
   }
@@ -813,16 +840,55 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     const fix = fixes.find((f) => f.id === id);
     if (fix && !(view.is === "vehicle" && view.id === id)) go({ is: "vehicle", id, line: fix.line }, `h-v-${id}`);
   }
+  /** A link to a trip on Market Street, which names its places as that map does. */
+  async function openLink() {
+    const address = new URL(location.href), ids = ["from", "to"].map((key) => address.searchParams.get(key));
+    if (!ids.some(Boolean)) return;
+    for (const key of ["from", "to"]) address.searchParams.delete(key);
+    history.replaceState(history.state, "", address);
+    // Left by someone who has signed out since.
+    if (linked !== forgotten || guest) return;
+    const { places } = await (await import("../data/sources")).liveStatic("/api/static");
+    const [from, to] = ids.map((id) => {
+      const place = places.find((p) => p.id === id), at = place && city.locate(place.lat, place.lon);
+      return at ? { ...at, name: place.name, detail: "Station" } : undefined;
+    });
+    if (view.is !== "home" || steps.length) return;
+    if (from && to) plans.use({ from, to }, "");
+    else if (to) plans.plan("", to);
+    else if (from) go({ is: "plan", ask: { from } }, "");
+  }
+  function pressStop({ name, x, y }: Named) {
+    const open = "stop" in view && view.stop;
+    if (!open || byName(open) !== byName({ name, x, y })) page.openStop({ name, x, y }, "");
+  }
   const zoom = (by: number) => {
     map.free();
     map.camera.zoomBy(by);
     map.queue();
   };
-  const whole = () => {
+  /** The rider looks somewhere else without dragging, which ends following a vehicle too. */
+  const lookTo = (move: () => void) => {
     map.free();
-    map.camera.reset();
+    move();
+    map.queue();
+    if (screen().dragged?.(view)) update(false);
+  };
+  /** Near the rider, or as today's map opens. The free map, which is for looking around, opens on the whole city. */
+  const opening = () => {
+    if (me) map.camera.near(me);
+    else if (guest) map.camera.reset();
+    else map.camera.open(innerWidth, innerHeight);
     map.queue();
   };
+  /** The rider's place is known for the first time. A map that they moved stays. */
+  let cameNear = false;
+  const comeNear = () => {
+    if (cameNear || guest || !me || view.is !== "home" || map.touches) return;
+    cameNear = true;
+    opening();
+  };
+  const whole = () => lookTo(() => map.camera.reset());
 
   const fixed: Record<string, () => void> = {
     "h-find": showSearch, "h-account": () => openAccount(), "h-layers": showLayers, "h-in": () => zoom(STEP), "h-out": () => zoom(1 / STEP), "h-pin": () => screen().pressPin?.(view),
@@ -836,9 +902,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       if (Object.hasOwn(TIMED, view.is) && (!me || byHand)) return watch();
       // From a place chosen by hand it leads to the real one.
       if (!me || byHand) return view.is === "permit" ? undefined : go({ is: "permit" }, "h-locate");
-      map.free();
-      map.camera.close(me, NEAR);
-      map.queue();
+      const at = me;
+      lookTo(() => map.camera.near(at));
     },
   };
   app.addEventListener("click", (e) => {
@@ -860,9 +925,21 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && (e.target as Element).id === "h-query" && view.is === "search" && view.query.trim()) panel.querySelector<HTMLElement>("[data-found]")?.click();
-    if (e.key !== "Escape" || document.querySelector("dialog[open]") || !steps.length) return;
+    if (document.querySelector("dialog[open]") || e.defaultPrevented) return;
+    if (e.key === "Escape") {
+      if (!steps.length) return;
+      e.preventDefault();
+      return back();
+    }
+    // As on today's map. A list that scrolls keeps the two that move it.
+    const scrolls = /^Arrow(Up|Down)$/.test(e.key) && panel.contains(document.activeElement) && [panel, sheet].some((p) => p.scrollHeight > p.clientHeight + 1 && getComputedStyle(p).overflowY !== "visible");
+    if (keysBelongElsewhere(e) || scrolls) return;
+    const by = ({ ArrowLeft: [80, 0], ArrowRight: [-80, 0], ArrowUp: [0, 80], ArrowDown: [0, -80] } as Record<string, [number, number]>)[e.key];
+    if (by) lookTo(() => map.camera.pan(...by));
+    else if (e.key === "+" || e.key === "=") zoom(STEP);
+    else if (e.key === "-" || e.key === "_") zoom(1 / STEP);
+    else return;
     e.preventDefault();
-    back();
   });
   // Pulling the top of the list up or down, on a screen that has it over the map.
   let pulledFrom: number | undefined, pulledAt = -Infinity;
@@ -900,6 +977,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       if (!place) return found("outside");
       if (view.is === "permit" || view.is === "nowhere") return arrive();
       whereabouts = undefined;
+      comeNear();
       if (first) plans.placed();
       // Every fix moves the dot. The list waits for a few steps.
       if (!listedAt || Math.hypot(place.x - listedAt.x, place.y - listedAt.y) > MOVED) {
@@ -1010,9 +1088,11 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       else history.replaceState(saved(stepNow("")), "", url);
     }
   } else {
+    opening();
     update();
     history.replaceState(saved(stepNow("")), "");
   }
+  void openLink();
   void access.start(outcome);
   seen();
   if (!document.hidden) {
@@ -1024,7 +1104,12 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   if (permission === "granted") watch();
   else found(permission === "denied" ? "off" : "ask");
 
-  // The bus lines and the timetable are large, so the trains don't wait for them.
+  // The bus lines and the timetable are large, so the trains don't wait for them for long.
+  setTimeout(() => {
+    if (!gathering) return;
+    gathering = false;
+    update();
+  }, GATHER_MS);
   const again = async <T>(load: () => Promise<T>): Promise<T> => {
     for (let wait = 2000; ; wait = Math.min(60_000, wait * 2)) {
       try {
@@ -1034,9 +1119,11 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       }
     }
   };
+  const planned = guest ? undefined : again(() => import("@tms/shared/data/city-timetable.json"));
   const data = await again(() => getJson<BusNetwork>("sf/bus.json"));
   buses = data.routes;
   fleet.addRoutes(data);
+  map.setBuses(data);
   city.setBuses(buses as Parameters<CityPlanner["setBuses"]>[0]);
   finder = new Finder(allStops(network, buses), new Map([...network.routes, ...buses.filter((b) => !b.line.includes(":"))].map(({ line }) => [line, lineName(line, buses)])));
   waiting = false;
@@ -1046,9 +1133,10 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   seen();
   // The free map has no times, so it needs no timetable.
   if (guest) return;
-  const { default: timetable } = await again(() => import("@tms/shared/data/city-timetable.json"));
+  const { default: timetable } = (await planned)!;
   city.setTimetable(timetable as unknown as Parameters<CityPlanner["setTimetable"]>[0]);
   ready = true;
+  gathering = false;
   followed();
   update();
 }

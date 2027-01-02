@@ -13,6 +13,16 @@ enum PhoneTheme {
   static let grabber = Theme.adaptive(0xcbd0d2, dark: 0x6f80a6)
   static let chevron = Theme.adaptive(0x657180, dark: 0xa9b6d2)
   static let locate = Theme.adaptive(0x1066cf, dark: 0x8fc2ff)
+  // A trip under way, whose design has a night too. Its boxes are light in both.
+  static let action = Theme.adaptive(0x005b95, dark: 0x94d0ff)
+  static let onAction = Theme.adaptive(0xffffff, dark: 0x0d182d)
+  static let danger = Theme.adaptive(0x992d32, dark: 0xffaaa4)
+  static let well = Theme.adaptive(0xeef2f5, dark: 0x1e3048)
+  static let spine = Theme.adaptive(0x193659, dark: 0x94d0ff)
+  static let good = Color(hex: "#e1f5ee"), goodInk = Color(hex: "#005b4d")
+  static let warn = Color(hex: "#fff0d8"), warnInk = Color(hex: "#813c00")
+  static let unsure = Color(hex: "#eaf0f6"), unsureInk = Color(hex: "#384e62")
+  static let boxInk = Color(hex: "#101e30"), boxSub = Color(hex: "#4b5a6c")
 }
 
 /// The design's sizes, which grow with the rider's text size.
@@ -92,6 +102,9 @@ struct PhoneTime: View {
 /// How old the times under a title are, or why there are none.
 struct PhoneStatus: View {
   let status: PhoneFresh.Status
+  /// What a trip under way says around it.
+  var before: String? = nil
+  var after: String? = nil
 
   var body: some View {
     HStack(spacing: 5) {
@@ -99,11 +112,15 @@ struct PhoneStatus: View {
         Image(systemName: "dot.radiowaves.left.and.right").phoneType(13.8, .bold).accessibilityHidden(true)
           .foregroundStyle(PhoneTheme.live)
       }
-      Text(text).phoneType(13.8).fixedSize(horizontal: false, vertical: true)
+      Text(around).phoneType(13.8).fixedSize(horizontal: false, vertical: true)
     }
     .foregroundStyle(PhoneTheme.sub)
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier("phone-status")
+  }
+
+  private var around: AttributedString {
+    (before.map { AttributedString($0 + " · ") } ?? "") + text + (after.map { AttributedString(" · " + $0) } ?? "")
   }
 
   private var text: AttributedString {
@@ -112,15 +129,13 @@ struct PhoneStatus: View {
       var live = AttributedString("Live")
       live.foregroundColor = PhoneTheme.live
       live.inlinePresentationIntent = .stronglyEmphasized
-      return live + AttributedString(" · \(Self.ago(age))")
-    case .estimated(let age): return AttributedString("Estimated · \(Self.ago(age))")
-    case .quiet(let checked): return AttributedString("No live predictions · Checked \(Self.ago(checked))")
+      return live + AttributedString(" · \(agoText(age))")
+    case .estimated(let age): return AttributedString("Estimated · \(agoText(age))")
+    case .quiet(let checked): return AttributedString("No live predictions · Checked \(agoText(checked))")
     case .old(let last):
       return AttributedString("Live times unavailable" + (last.map { " · Last update \(clockAndHalf($0))" } ?? ""))
     }
   }
-
-  private static func ago(_ age: Double) -> String { age < 60 ? "\(Int(age))s ago" : "\(Int(age / 60)) min ago" }
 }
 
 /// "Service & accessibility", with a check only when every agency has said that there is nothing.

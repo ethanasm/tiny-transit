@@ -17,6 +17,7 @@ struct AccountView: View {
   @Environment(\.dismiss) private var dismiss
   @State private var managing = false
   @State private var deleting = false
+  @State private var pairing = false
   @State private var busy = false
   /// The outcome of the last button, and whether it went wrong.
   @State private var note: (text: String, failed: Bool)?
@@ -41,6 +42,7 @@ struct AccountView: View {
         if billing {
           subscription
           if access.signedIn { account } else { signIn }
+          if access.account?.board == true { displays }
           restore
         }
         about
@@ -60,6 +62,7 @@ struct AccountView: View {
     .toolbar {
       if closes { ToolbarItem(placement: .confirmationAction) { Button("Done") { done() } } }
     }
+    .navigationDestination(isPresented: $pairing) { PairDisplayView(access: access) }
     .manageSubscriptionsSheet(isPresented: $managing)
     .confirmationDialog("Delete your account?", isPresented: $deleting, titleVisibility: .visible) {
       Button("Delete account", role: .destructive) { run { try await access.deleteAccount() } }
@@ -190,6 +193,17 @@ struct AccountView: View {
       }
       Button("Sign out") { run { try await access.signOut() } }
       Button("Delete account", role: .destructive) { deleting = true }
+    }
+  }
+
+  private var displays: some View {
+    Section {
+      // Not a link: its page stays when the session ends under it and this row goes.
+      Button("Pair a display") { pairing = true }
+    } header: {
+      Text("Metro Board")
+    } footer: {
+      Text("Show nearby departures on a TV, a tablet or a computer.")
     }
   }
 

@@ -360,6 +360,10 @@ test("location is asked for when it is needed, and there is always another way",
   await expect(title(page)).toHaveText("Location is off");
   await row(page, "Choose a point on the map").click();
   await expect(page.locator("#h-start")).toBeVisible();
+  // A tap on a station is no press of it there. Close in, every stop on the map could take one.
+  const map = (await page.locator(".h-map").boundingBox())!;
+  for (let x = 40; x < 300; x += 20) await page.mouse.click(map.x + x, map.y + 200);
+  await expect(page.locator("#h-start")).toBeVisible();
   await button(page, "Use this point").click();
   await expect(page.locator(".h-part")).toHaveText("Near you");
   await expect(page.locator(".h-me")).toBeVisible();
@@ -387,6 +391,15 @@ test("location is asked for when it is needed, and there is always another way",
   await page.reload();
   await expect(row(page, "Haight St & Pierce St")).toBeVisible();
   await expect(page.locator(".h-part")).toHaveText("Near you");
+});
+
+test("it opens on the whole city for someone whose place is known too", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation(HERE);
+  await free(page);
+  await expect(page.locator(".h-part")).toHaveText("Near you");
+  await page.waitForTimeout(300);
+  expect(Number(await page.locator(".h-map").getAttribute("data-scale"))).toBeLessThan(1);
 });
 
 test("allowing it lists the stops around, and a refusal says so", async ({ page, context }) => {

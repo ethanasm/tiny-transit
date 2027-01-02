@@ -28,7 +28,7 @@ with Swift 6 strict concurrency and a plain Xcode project.
   is the seam for APNs updates
 - `Shared/` code compiled into both the app and the widget extension (activity attributes, line badge, the
   departures widget's storage, requests and timing)
-- `TinyTransitWidgets/` the widget extension with the Lock Screen and Dynamic Island views, and the unfinished
+- `TinyTransitWidgets/` the widget extension with the Lock Screen and Dynamic Island views, and the
   departures widget in Debug builds
 - `TinyTransitTests/` unit tests; they read `shared/fixtures/` from the repo in place
 - `screenshots/` the All SF map, trip options and preview on an iPhone 18 Pro Max simulator
@@ -151,7 +151,8 @@ the app, so it keeps working offline.
 
 ### Departures widget (not in releases yet)
 
-The widget waits for its design, so it is only in Debug builds and no screen saves a stop for it. What it is built on:
+The widget is only in Debug builds until it has been tried on a phone. `-home phone` has the screen that chooses its
+stops, under the map menu's "Widget & Live Activities". What it is built on:
 
 - **Data:** it downloads the same feed as All SF and works out its stops on the phone with
   `shared/data/stop-departures.js`, so the server never learns which stop is on a widget. That script is the station
@@ -163,11 +164,18 @@ The widget waits for its design, so it is only in Debug builds and no screen sav
   Store's record needs the app opened after each renewal.
 - **Refreshing:** about every 30 minutes, 15 after a failure, and not between 1 and 5 AM in San Francisco. All
   widgets share one answer.
-- **Old times:** minutes count down for 5 minutes, then only clock times show, and after 45 minutes nothing does.
+- **Old times:** minutes count down for 5 minutes, then only clock times show, and after 45 minutes nothing does. When
+  the server couldn't be reached, nothing shows after the 5 minutes.
+- **Timetable:** it has no buses from Muni's timetable, as the app's boards do, so it can say "No live departures"
+  when they still list some.
+- **Look:** `Shared/DeparturesFace.swift`, which the app's preview uses too. A favorite is one line one way from a stop.
+  "Hide details when locked" goes by whether iOS asks for a private version, which depends on the phone's own Lock
+  Screen settings, so check it on a phone.
 - **Shared storage:** the App Group `group.me.ethanasm.tinytransit`, in both entitlements files and in `WidgetStore`.
   Without it nothing is shared, and the widget only says to choose a stop.
-- **Still to do:** the design, and a screen that saves stops (`commuteStop` in the planner gives a saved commute's;
-  save them again after an update, as the map's coordinates can move).
+- **After an update** the app moves the saved stops to where its map has them (`WidgetDesk.settle`).
+- **Still to do:** a saved commute as a favorite, now that the app has saved commutes (`commuteStop` in the planner gives
+  its stop), and the checks on a phone.
 
 ### Parity with the TypeScript
 
@@ -251,6 +259,8 @@ Release. Pass launch arguments in the scheme or with `simctl launch`.
 |:--|:--|
 | `-allSF 1` or `-allSF 0` | Start on All SF or Market Street explicitly |
 | `-home phone` | On All SF, the phone's new home with a stop and one way from it, also laid out for an iPad both ways (the project itself is still iPhone only). Needs a server, not a fixture. Off in every release |
+| `-tripUpdatesShown 1` | With `-home phone`, ask about trip updates as a trip starts. Sends nothing, as updates themselves stay off |
+| `-phoneTrip "<hex>"` | With `-home phone`, take up this kept trip (`KeptTrip` as JSON, in hex between angle brackets), as after closing the app on the way |
 | `-fixture recorded` | Replay the recorded corridor snapshot on Market Street (like the page's `?fixture=1`) |
 | `-fixture sample` | The hand-placed Market Street sample |
 | `-fixtureAt 120` | Start the replay this many seconds in |
@@ -365,7 +375,7 @@ and denied on a signed device.
 ### Updates while the phone is locked
 
 Built and switched off: `ActivityPush.available` is false, so the app asks for no push token and sends nothing.
-With it on, and with the rider's yes (`ActivityPush.key` in the defaults, which no screen sets yet), `TripUpdates` gives the
+With it on, and with the rider's yes (`ActivityPush.key` in the defaults, which the trip's own question sets), `TripUpdates` gives the
 Worker the activity's token and the trip: its stations, lines and times, never where it starts or ends. The Worker
 then sends the same card that `CityActivity` makes ([Trip updates](../worker/README.md#trip-updates)). The card fills in
 the destination by itself, and it stays right when no update arrives. All SF trips by train only.

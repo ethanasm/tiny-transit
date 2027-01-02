@@ -1,9 +1,10 @@
 // The home's map: the whole network over the art, or the open stop's lines over a quiet one, with a few markers.
 import type { Point } from "@tms/shared/city-planner";
 import { cityFilter } from "../map/agencies";
-import { type Fix, type Network, FULL_SPRITES, SF_ART, clamp, isStreetRail, streetRailFrom } from "../map/sf";
-import { type Box as Covered, CityArt, clipCity } from "../map/sf-draw";
+import { type BusNetwork, type Fix, type Network, type Stop, FULL_SPRITES, SF_ART, VEHICLE_DETAIL, clamp, isStreetRail, streetRailFrom } from "../map/sf";
+import { type Box as Covered, CityArt, RailLayer, clipCity } from "../map/sf-draw";
 import { type CityFleet, type LineLookup, lineBadge } from "../map/sf-fleet";
+import { CityStations } from "../map/sf-stations";
 import { marketLanes } from "../map/sf-tracks";
 import { CityVehicles } from "../map/sf-vehicles";
 import { loadSprites } from "../vehicles/sprites";
@@ -25,6 +26,8 @@ export interface Scene {
   oneWay: boolean;
   /** With a stop open, those that are coming to it, and no others. Without one, every vehicle shows. */
   vehicles: string[];
+  /** The next one of each line and way. */
+  next?: string[];
   /** The trip under way, in place of an open stop's lines. */
   journey?: Journey;
   /** Where the rider is, and the stop that their dot opens. */
@@ -34,6 +37,7 @@ export interface Scene {
   /** The middle of the map is being chosen as a place to start from. */
   choosing?: boolean;
 }
+interface Target { fix?: Fix; stop?: Stop }
 export const NOTHING: Scene = { routes: [], oneWay: false, vehicles: [] };
 
 /** Edges and rings. */
@@ -60,6 +64,12 @@ export class HomeMap {
   private readonly marks: HTMLElement;
   private readonly live: HTMLCanvasElement;
   private vehicles?: CityVehicles;
+  /** The names and dots of stops, under the vehicles and under the markers. */
+  private readonly stops: HTMLCanvasElement;
+  private readonly lines: RailLayer;
+  private readonly stations = new CityStations();
+  /** When the names are to make room again for vehicles that move. */
+  private nextLayout = 0;
   /** What the vehicles keep clear of. */
   private covered: Covered[] = [];
   private gliding = 0;
@@ -67,20 +77,25 @@ export class HomeMap {
   private beside = false;
   private wide = false;
   /** The whole trip shows, and goes on doing so as the page changes shape, until the rider moves the map. */
-  private framed = false;
+  framed = false;
 
   /** Nothing glides: the device asks for that, or the rider here. */
   still = () => false;
 
-  /** `fleet` says where vehicles are; `now` is the server's time. */
+  /** `fleet` says where vehicles are; `now` is the server's time. `press` is told of the vehicle or the stop that was pressed. */
   constructor(private readonly root: HTMLElement, private readonly network: Network, private readonly fleet: CityFleet,
-    private fixes: () => readonly Fix[], private now: () => number, private moved: (panned: boolean) => void, press?: (vehicle: string) => void) {
+    private fixes: () => readonly Fix[], private now: () => number, private moved: (panned: boolean) => void, private readonly press?: { vehicle: (id: string) => void; stop: (stop: Stop) => void }) {
     this.canvases = [root.querySelector(".h-art")!, root.querySelector(".h-net")!, root.querySelector(".h-lines")!];
     this.marks = root.querySelector(".h-marks")!;
     this.live = document.createElement("canvas");
     this.live.className = "h-live";
     this.live.setAttribute("aria-hidden", "true");
-    this.marks.before(this.live);
+    this.stops = document.createElement("canvas");
+    this.stops.className = "h-stops";
+    this.stops.setAttribute("aria-hidden", "true");
+    this.marks.before(this.stops, this.live);
+    this.lines = new RailLayer(network);
+    this.lines.tracksAndAreas = false;
     // Those coming to an open stop show at any zoom. All else is as on today's map.
     fleet.focusBuses = true;
     void this.loadVehicles();
@@ -90,14 +105,35 @@ export class HomeMap {
       this.free();
       this.moved(panned);
       this.queue();
-    }, (p) => this.vehicles?.hit(this.camera, p)?.id, press ?? (() => {}));
+    }, (p) => {
+      const { fix, stop } = this.target(p);
+      if (press && fix) return () => press.vehicle(fix.id);
+      if (press && stop) return () => press.stop(stop);
+    });
     if (press) root.addEventListener("pointermove", (e) => {
       if (e.pointerType !== "mouse" || e.buttons) return;
       const { left, top } = root.getBoundingClientRect(), on = (e.target as Element).closest("button, .h-controls, .h-scale");
-      const fix = on ? undefined : this.vehicles?.hit(this.camera, { x: e.clientX - left, y: e.clientY - top });
-      root.style.cursor = fix ? "pointer" : "";
-      root.title = fix ? titleOf(fix) + (fix.destination ? ` to ${shortSign(fix.destination)}` : "") : "";
+      const { fix, stop } = on ? {} as Target : this.target({ x: e.clientX - left, y: e.clientY - top });
+      root.style.cursor = fix || stop ? "pointer" : "";
+      root.title = fix ? titleOf(fix) + (fix.destination ? ` to ${shortSign(fix.destination)}` : "") : stop ? `Open ${stop.name}` : "";
     });
+  }
+
+  /** What is pressed there. The room around a vehicle's badge doesn't take a press from the stop beside it, as on today's map. */
+  private target(p: Point): Target {
+    // A tap there is for the point that the rider is choosing.
+    if (this.scene.choosing) return {};
+    const near = this.vehicles?.hit(this.camera, p), stop = this.showsStops ? this.lines.hit(this.camera, p, near ? 8 : undefined) : undefined;
+    return { stop, fix: stop && near ? this.vehicles!.hit(this.camera, p, 0) : near };
+  }
+  /** Not on a board, which nobody presses. With a stop open the whole city has only its lines, and a trip has only its own stops. */
+  private get showsStops() {
+    const { pin, journey } = this.scene;
+    return !!this.press && this.rail && !journey && (!pin || this.camera.scale >= VEHICLE_DETAIL);
+  }
+  setBuses(data: BusNetwork) {
+    this.lines.setBuses(data);
+    this.queue();
   }
 
   private async loadVehicles() {
@@ -120,7 +156,7 @@ export class HomeMap {
     const { pin } = this.scene, seen = pin && this.inside(this.camera.screen(pin.at), 22);
     this.camera.resize(clientWidth, clientHeight, this.beside);
     const dpr = Math.min(devicePixelRatio, 3);
-    for (const c of [...this.canvases, this.live]) [c.width, c.height] = [Math.round(clientWidth * dpr), Math.round(clientHeight * dpr)];
+    for (const c of [...this.canvases, this.stops, this.live]) [c.width, c.height] = [Math.round(clientWidth * dpr), Math.round(clientHeight * dpr)];
     if (this.framed) this.frame();
     // Where the rider has moved an open stop out of sight, it stays out.
     if (seen) this.reveal();
@@ -134,13 +170,28 @@ export class HomeMap {
     if (pin && this.camera.zoom > 1 && !this.inside(this.camera.screen(pin.at), 22)) this.camera.centre(pin.at);
   }
 
+  /** Brings the next vehicles to an open stop into sight with it, on a map that the rider hasn't moved. */
+  frameStop() {
+    const { pin, next } = this.scene;
+    if (!pin || !next || this.touches) return;
+    const points = [pin.at, ...next.flatMap((id) => this.fleet.at(id, this.now(), performance.now(), this.still()) ?? [])];
+    if (points.every((p) => this.inside(this.camera.screen(p), 22))) return;
+    this.camera.frame(points, this.clear);
+    this.queue();
+  }
+
+  /** What to leave at each edge, for the search and the buttons. */
+  private get clear() {
+    return this.beside ? { top: 110, right: 120, bottom: 90, left: 110 } : { top: 92, right: 78, bottom: 74, left: 52 };
+  }
+
   /** Brings the whole trip into sight, clear of the search and the buttons. */
   frame() {
     const { journey } = this.scene;
     if (!journey) return void (this.framed = false);
     this.framed = true;
     const points = [...journey.places, ...[...journey.walks, ...journey.rides.map((r) => r.path)].flat().map(([x, y]) => ({ x, y }))];
-    this.camera.frame(points, this.beside ? { top: 110, right: 120, bottom: 90, left: 110 } : { top: 92, right: 78, bottom: 74, left: 52 });
+    this.camera.frame(points, this.clear);
     this.queue();
   }
 
@@ -197,6 +248,10 @@ export class HomeMap {
     this.art.paint(art, cam, dpr, false);
     art.fillStyle = "rgba(251,247,232,0.13)";
     art.fillRect(0, 0, cam.width, cam.height);
+    art.save();
+    clipCity(art, cam);
+    this.stations.drawHalls(art, cam);
+    art.restore();
 
     const [over, ctx] = [net, lines].map((canvas) => {
       const layer = canvas.getContext("2d")!;
@@ -214,24 +269,47 @@ export class HomeMap {
     fleet.streetRail = streetRailFrom(innerWidth, innerHeight);
     // As one, so that lines on the same track are no stronger than one alone.
     net.style.opacity = this.scene.routes.length || this.scene.journey ? "0.25" : "0.95";
-    if (this.rail) this.drawNetwork(over);
+    this.lines.streetRail = fleet.showsStreetRail(cam.scale);
+    if (this.rail) {
+      over.save();
+      over.setTransform(dpr, 0, 0, dpr, 0, 0);
+      this.lines.draw(over, cam, false);
+      over.restore();
+      this.drawNetwork(over);
+    }
     for (const route of this.scene.routes) this.drawRoute(ctx, route);
     if (this.scene.journey) this.drawJourney(ctx, this.scene.journey);
     this.place();
+    this.nextLayout = 0;
     this.drawVehicles();
+  }
+
+  private drawStops(now: number, ms: number) {
+    const { camera: cam, covered, fleet, lines, stops, vehicles } = this, ctx = stops.getContext("2d")!, dpr = stops.width / (cam.width || 1);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cam.width, cam.height);
+    // The list's edge lies over the foot of the map.
+    lines.controls = [...covered, { x: 0, y: this.floor, w: cam.width, h: cam.height }];
+    lines.names = this.names;
+    lines.signs = this.stations.drawExits(ctx, cam);
+    if (this.showsStops) lines.drawStops(ctx, cam, false, vehicles?.reserved(cam, fleet, this.still(), now) ?? []);
+    else lines.labels = [...lines.controls, ...lines.signs];
+    stops.dataset.names = lines.labels.flatMap((l) => l.stop?.name ?? []).join("|");
+    this.nextLayout = ms + 250;
   }
 
   /** On a canvas of their own, so that they glide without the art being drawn again. */
   private drawVehicles() {
     cancelAnimationFrame(this.gliding);
-    const { camera: cam, fleet, live, vehicles } = this, ctx = live.getContext("2d")!, dpr = live.width / (cam.width || 1), ms = performance.now();
+    const { camera: cam, fleet, live, vehicles } = this, ctx = live.getContext("2d")!, dpr = live.width / (cam.width || 1), ms = performance.now(), now = this.now();
+    if (cam.width && ms >= this.nextLayout) this.drawStops(now, ms);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, live.width, live.height);
     if (!vehicles || !cam.width) return;
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (cam.scale >= FULL_SPRITES) clipCity(ctx, cam);
-    const { moving, pulsing } = vehicles.draw(ctx, cam, fleet, this.covered, this.now(), ms, this.still(), this.scene.only?.id);
+    const { moving, pulsing } = vehicles.draw(ctx, cam, fleet, this.lines.labels, now, ms, this.still(), this.scene.only?.id);
     ctx.restore();
     Object.assign(live.dataset, { vehicles: vehicles.shown, scale: cam.scale, shown: fleet.shown });
     if (!moving && !pulsing) return;

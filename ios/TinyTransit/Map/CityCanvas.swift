@@ -19,6 +19,10 @@ final class CityMapState {
   var phoneTap: PhoneTap?
   /// A station whose board to open once the map is up.
   var requested: CityPlanner.Place?
+  /// The widget that asked for it, whose line the phone's home then opens.
+  var requestedWidget: WidgetStop?
+  /// Goes up with every tap on a widget, which the search and the notices make way for.
+  var widgetTaps = 0
 
   struct Board {
     let stop: CityRail.Stop
@@ -120,8 +124,8 @@ final class CityCanvas: UIView {
   var controls: CGRect?
   var phone: PhoneMap?
   private let phoneMarks = PhoneMarksView()
-  /// The phone's map has names and marks of its own, not the stations, for the whole city and for an open stop.
-  private var phoneMarked: Bool { phone != nil && !vehicleSelected && trip == nil && (camera.isOverview || phone?.pin != nil) }
+  /// The phone's map has names and marks of its own, not the stations, for the whole city and for an open stop or a trip.
+  private var phoneMarked: Bool { phone != nil && !vehicleSelected && trip == nil && (camera.isOverview || phone?.pin != nil || phone?.trip != nil) }
   /// A vehicle's card and a trip have their stops at every scale.
   var stationOpacity: Double { phone == nil || vehicleSelected || trip != nil ? 1 : camera.stationNames }
   private let state: CityMapState
@@ -455,9 +459,9 @@ final class CityCanvas: UIView {
     }
     selectLine(for: phone?.whole == true ? nil : vehicle, details: vehicle == nil ? nil : followers)
     fleet.modeFilter = modeFilter
-    // An open stop's buses show at any scale.
-    fleet.onlyRegionalBuses = onlyRegionalBuses || phone?.pin != nil
-    fleet.alwaysStreetRail = alwaysStreetRail
+    // An open stop's buses and a trip's vehicles show at any scale.
+    fleet.onlyRegionalBuses = onlyRegionalBuses || phone?.pin != nil || phone?.trip != nil
+    fleet.alwaysStreetRail = alwaysStreetRail || phone?.trip != nil
     fleet.separateTracks = separateTracks
     fleet.update(camera: camera, selected: vehicle?.key, vehicles: vehicles, now: now, followers: Set((followers?.ids ?? []) + (followers?.ahead ?? [])))
     self.now = now
@@ -680,9 +684,10 @@ final class CityCanvas: UIView {
       return
     }
     if let phone {
-      let quiet = phone.pin != nil
+      let quiet = phone.pin != nil || phone.trip != nil
       if !quiet { drawBusRoutes(ctx, scale: scale) }
       PhoneArt.network(ctx, routes.filter { quiet && modeFilter != nil || shows($0) }.map { ($0.projected(camera), $0.mode) }, scale: scale, quiet: quiet, night: night)
+      if let trip = phone.trip { PhoneArt.walks(ctx, trip.walks, scale: scale) }
       PhoneArt.picked(ctx, phone.routes, scale: scale)
       return
     }

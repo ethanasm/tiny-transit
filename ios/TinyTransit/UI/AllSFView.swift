@@ -10,6 +10,7 @@ struct AllSFView: View {
   let night: Bool
   let hiddenAgencies: HiddenAgencies
   let activities: TripActivityController
+  let share: RideShare
   let book: BookLayout?
   let layout: ChromeLayout
   let recents: [SearchPlace]
@@ -28,6 +29,8 @@ struct AllSFView: View {
   let guest: Bool
   /// The server has no free map.
   let closed: () -> Void
+  let widgets: WidgetDesk
+  @Binding var choosingWidget: Bool
   @State private var stations: [CityRail.Station] = []
   /// The first sheet keeps the height the rider gave it; every other one starts at its own.
   @State private var homeSnap = Snap.half
@@ -108,11 +111,29 @@ struct AllSFView: View {
   @State private var phoneRoutes: [PhoneMap.Route] = []
   /// The map as the rider had it before a card or a trip took it.
   @State private var phoneCamera: CityCamera?
-  @State private var service: PublicService?
-  @State private var serviceAt = Date.distantPast
-  @State private var showNotices = false
+  @State private var news = PhoneNews()
+  @State private var places: ServicePlaces?
+  /// A screen about service, over the home or the open stop.
+  @State private var over: PhoneOverKind?
   @State private var searching = false
-  @State private var planning = false
+  @State private var pairing = false
+  /// The sheets of a trip under way.
+  @State private var tripPage = PhoneTripPage.ride
+  @State private var tripHeight = 0.0
+  @State private var tripRoutes: (routes: [PhoneMap.Route], journey: PhoneMap.Journey)?
+  /// The rider has been asked about updates for this trip, and said no.
+  @State private var refused = false
+  @State private var asked: PhoneTripAlert?
+  /// A trip from before the app was closed has been looked for, so its ride is known.
+  @State private var restored = false
+  /// Asks for the reports again at once.
+  @State private var retries = 0
+  /// What opens once the search has gone.
+  private enum AfterSearch { case plan, commutes }
+  @State private var afterSearch: AfterSearch?
+  @State private var commutesPage: PhoneCommutesPage?
+  /// What the saved commutes asked for, which waits until their sheet has gone.
+  @State private var afterCommutes: (() -> Void)?
   @State private var finder = PhoneFinder([])
   /// Every stop on the map by its name, as looking one up in the rail data works all of them out again.
   @State private var platforms: [String: [CityRail.Stop]] = [:]
@@ -130,7 +151,6 @@ struct AllSFView: View {
   @State private var freeFar = false
   /// They asked to be found, and haven't been yet.
   @State private var freeAsked = false
-  @State private var freeRetries = 0
   /// The map before it followed a vehicle.
   @State private var freeCamera: CityCamera?
   /// Seconds away after which coming back is opening the app again.
@@ -175,11 +195,11 @@ struct AllSFView: View {
     phase == .active && fixture == nil && !guest && (!focused || (phone && phoneLayout.form != .phone && kind == .station))
   }
 
-  private var focused: Bool { journey.pair != nil || state.selected != nil }
+  private var focused: Bool { journey.shownPair != nil || state.selected != nil }
   private var kind: SheetKind {
     // The free map's own sheet has everything.
     if guest { return .home }
-    if journey.pair != nil { return journey.phase == .active ? .trip : .options }
+    if journey.shownPair != nil { return journey.phase == .active ? .trip : .options }
     if state.selected != nil { return .station }
     return cardVehicle != nil ? .vehicle : .home
   }
@@ -207,7 +227,7 @@ struct AllSFView: View {
   }
   /// The buttons over the map, in its coordinates.
   private var controls: CGRect? {
-    if phoneShown { return phoneControls }
+    if phoneShown || tripShown { return phoneControls }
     guard kind.showsControls else { return nil }
     return CGRect(x: layout.mapRight - mapStart - MapControls.margin - MapControls.size, y: top,
                   width: MapControls.size, height: controlsFit.height)
@@ -218,7 +238,7 @@ struct AllSFView: View {
   }
   /// What the map is framed in. At its tallest the sheet covers the map, which stays where it was.
   private var openMap: CGRect {
-    if phoneShown { return phoneLayout.open(over: phoneHeight) }
+    if phoneShown || tripShown { return phoneLayout.open(over: tripShown ? tripHeight : phoneHeight) }
     if kind == .home { return listMap }
     return open(over: min(sheetHeight, screen.height * kind.middle))
   }
@@ -231,6 +251,10 @@ struct AllSFView: View {
   private var browsing: Bool { phase == .active && fixture == nil && rail != nil && !focused && state.vehicleID == nil }
   /// The list has no place to be about: neither the rider's nor one they moved the map to.
   private var placeless: Bool { journey.look.place == nil && journey.location.place == nil }
+  private struct MapRoom: Equatable {
+    let open: CGRect
+    let cover: CityCover?
+  }
   private struct Request: Equatable {
     var stop: CityRail.Stop?
     var trip: String
@@ -238,10 +262,11 @@ struct AllSFView: View {
     var riding: String?
     var hidden: HiddenAgencies
     var refresh: Bool
+    var aside: Bool
   }
   private var request: Request {
     Request(stop: state.selected, trip: journey.id, revision: revision, riding: journey.riding, hidden: journey.hiddenAgencies,
-            refresh: phase == .active)
+            refresh: phase == .active, aside: journey.aside)
   }
 
   var body: some View {
@@ -264,7 +289,7 @@ struct AllSFView: View {
         }
         returnScale = nil
       }
-      .onChange(of: journey.pair != nil) { _, planned in
+      .onChange(of: journey.shownPair != nil) { _, planned in
         if planned { returnScale = returnScale ?? state.camera.scale }
       }
       // Once the map rests somewhere else, the list is about that place.
@@ -281,18 +306,37 @@ struct AllSFView: View {
         let rows = zip(key.keys, key.modes).map { PhoneRow(key: $0, mode: $1, times: []) }
         phoneRoutes = TinyTransit.phoneRoutes(rows, rail: rail, bus: bus) { CityBadge(line: $0, styles: styles).color }
       }
-      .task(id: phone && phase == .active) { await loadService() }
-      .task(id: phone && rail != nil) {
-        guard phone, let rail else { return }
+      .task(id: phone && phase == .active) {
+        if phone, phase == .active, let source = store.source as? LiveSource { await news.followService(source) }
+      }
+      .task(id: phone && phase == .active ? need : .none) {
+        if phone, phase == .active, let source = store.source as? LiveSource { await news.follow(need, source) { store.serverNow } }
+      }
+      .onChange(of: flow.screen) { _, _ in over = nil }
+      .onChange(of: flow.stop) { _, _ in over = nil }
+      .onChange(of: free.page) { _, _ in over = nil }
+      .task(id: AppConfig.phoneHome && rail != nil) {
+        guard AppConfig.phoneHome, let rail else { return }
         // Each can be found by what its badge, its timetable and its page call it.
-        let names = styles.mapValues { [$0.name] }.merging(bus.routes.map { ($0.line, [$0.name]) }) { $0 + $1 }
-          .merging(FreeMap.names.mapValues { [$0] }) { $0 + $1 }
+        var names: [String: [String]] = styles.mapValues { [$0.name] }
+        for route in bus.routes { names[route.line, default: []].append(route.name) }
+        for (line, name) in FreeMap.names { names[line, default: []].append(name) }
+        places = ServicePlaces(rail: rail, bus: bus)
         let stops = rail.aligningStops().stops + corners
         platforms = Dictionary(grouping: stops, by: \.name)
         finder = await Task.detached(priority: .utility) { PhoneFinder(stops, lineNames: names) }.value
       }
-      .sheet(isPresented: $showNotices) { PhoneNotices(summary: guest ? freeService : summary(flow.isHome ? homeStops.flatMap(\.rows) : stopRows)) }
+      .modifier(widgetChanges)
       .sheet(isPresented: $searching, onDismiss: searchDone) { phoneSearch }
+      .sheet(item: commutesSheet, onDismiss: commutesDone) { phoneCommutes($0) }
+      .sheet(isPresented: $pairing) { pairDisplay }
+      .modifier(PhoneTripChanges(
+        on: phone && !guest, ready: rail != nil, trip: routedTrip, height: tripShown ? tripHeight : 0, page: $tripPage, alert: $asked, journey: journey,
+        restore: {
+          journey.restore(now: store.serverNow)
+          restored = true
+        }, draw: drawTrip, fit: { if tripShown { fitMap(to: mapRoom) } }, answer: answer, ended: { refused = false }))
+      .modifier(PhoneShareChanges(share: share, awake: restored && phase == .active, asks: phone && !guest, known: restored, ride: sharedID, page: $tripPage) { store.serverNow })
   }
 
   // Apart from what follows the map: the compiler gives up on one expression for all of it.
@@ -310,20 +354,21 @@ struct AllSFView: View {
       TimelineView(.periodic(from: .now, by: 5)) { _ in
         ZStack(alignment: .topLeading) {
           if phone, guest {
-            freeSheets.modifier(Shown(shown: desk.page == nil))
+            freeSheets.modifier(Shown(shown: !pagesOver))
           } else if phone {
-            phoneSheets.modifier(Shown(shown: phoneShown && desk.page == nil))
+            phoneSheets.modifier(Shown(shown: phoneShown && !pagesOver))
           }
-          if !phoneShown { sheet }
+          if tripShown { tripSheet.modifier(Shown(shown: !pagesOver)) } else if !phoneShown { sheet.modifier(Shown(shown: !commutesOver)) }
         }
       }
+      if commutesOver, let commutesPage { phoneCommutes(commutesPage).id(commutesPage.id).modifier(commutesLeave) }
       if phone { phoneAccount }
     }
     .frame(width: screen.width, height: screen.height)
     .onChange(of: mapSize, initial: true) { _, size in
       state.camera.resize(size)
       if phone {
-        state.camera.keepCover(phoneLayout.map)
+        state.camera.keepCover(phoneCover)
         frameSelection()
         return
       }
@@ -342,17 +387,13 @@ struct AllSFView: View {
       if let rail { stations = rail.stations(hidden: hiddenAgencies) }
     }
     .onChange(of: SheetContent(kind: kind, id: contentID)) { _, _ in openSnap = .half }
-    .onChange(of: openMap, initial: true) { _, open in
-      // A rider who moved the map keeps their view of it when the sheet changes height.
-      if guest { return keepFreeOpen() }
-      if phoneShown, !flow.isHome { return keepStopOpen() }
-      if focused, let framed, state.camera != framed { state.camera.keepOpen(open) } else { frameSelection() }
-    }
+    .onChange(of: mapRoom, initial: true) { _, room in fitMap(to: room) }
     .task(id: NearbyRequest(place: journey.location.place, current: journey.location.current, looking: journey.look.place, revision: revision, hidden: journey.hiddenAgencies,
                             on: nearbyOn)) {
       guard nearbyOn else { return }
       while !Task.isCancelled {
         await journey.refreshNearby(vehicles: listed, now: store.serverNow)
+        await refreshCommutes()
         try? await Task.sleep(for: .seconds(15))
       }
     }
@@ -365,9 +406,16 @@ struct AllSFView: View {
     .task(id: rail == nil ? nil : state.requested) {
       guard let rail, let place = state.requested else { return }
       state.requested = nil
+      if phone { journey.restore(now: store.serverNow) }
+      let stop = rail.stop(for: place, corners: corners)
+      if phone, journey.phase == .active {
+        // The widget leaves a trip where it is, also one that was still to come back. The search opens the stop beside it.
+        if state.requestedWidget != nil { state.requestedWidget = nil } else if let stop { open(found: stop) }
+        return
+      }
       close()
       state.modeFilter = nil
-      state.selected = rail.stop(for: place, corners: corners)
+      state.selected = stop
     }
     .onChange(of: hiddenAgencies, initial: true) { _, hidden in
       journey.applyFilters(hidden)
@@ -398,7 +446,7 @@ struct AllSFView: View {
       if message != nil && journey.location.recenter {
         journey.location.recenter = false
         // The phone's home says so itself.
-        if !phoneShown { journey.picker = .from }
+        if !phoneShown, !tripShown { journey.picker = .from }
       }
     }
     .onDisappear {
@@ -416,7 +464,7 @@ struct AllSFView: View {
     }
     .task(id: journey.location.fix) { await locate() }
     .task(id: request) {
-      guard request.refresh, focused else { return }
+      guard request.refresh, focused || journey.aside else { return }
       while !Task.isCancelled {
         await journey.refresh(stop: state.selected, vehicles: listed, now: store.serverNow)
         updateActivity()  // An arrived trip changes no more, but still has to go.
@@ -436,7 +484,7 @@ struct AllSFView: View {
         self.rail = rail
       } catch { missingMap = true }
     }
-    .task(id: phase == .active ? Feed(store: ObjectIdentifier(store), guest: guest, retries: freeRetries) : nil) {
+    .task(id: phase == .active ? FeedID(store: ObjectIdentifier(store), guest: guest, retries: retries) : nil) {
       guard phase == .active else { return }
       // Pulling down Notification Center comes through here too, so keep the map and the open card.
       // Old reports fade by their own age.
@@ -487,14 +535,14 @@ struct AllSFView: View {
                     vehicles: mapVehicles,
                     hiddenAgencies: hiddenAgencies, followers: lineDetails,
                     now: store.serverNow, tileHost: CityTiles.host(fixture: fixture),
-                    location: rider, trip: journey.displayedTrip,
-                    openMap: openMap, uncovered: uncovered, controls: controls, stationBrowsing: journey.pair == nil,
+                    location: rider, trip: tripShown ? nil : journey.displayedTrip,
+                    openMap: openMap, uncovered: uncovered, controls: controls, stationBrowsing: journey.shownPair == nil,
                     phone: phoneMap)
           .id(fixture)
           .frame(width: mapSize.width, height: mapSize.height)
           .clipped()
           .frame(width: screen.width, alignment: .trailing)
-          .allowsHitTesting(journey.pair == nil || journey.selected != nil)
+          .allowsHitTesting(journey.shownPair == nil || journey.selected != nil)
       }
     } else {
       Theme.navy
@@ -507,13 +555,13 @@ struct AllSFView: View {
   private var note: String? {
     if fixture != nil { return "Recorded data" }
     // The phone's sheets say how old their times are.
-    if phoneShown { return nil }
+    if phoneShown || tripShown { return nil }
     return reconnecting ? "Reconnecting…" : hiddenAgencies.behindNote(journey.stale)
   }
 
   @ViewBuilder private var overMap: some View {
     let right = screen.width - safe.trailing - MapControls.margin
-    if phoneShown {
+    if phoneShown || tripShown {
       PhoneSearchBar(edge: phoneLayout.edge, billing: billing, search: { if guest { openFree(.search, from: "map") } else { searching = true } },
                      account: desk.openAccount, onAccount: $onAccount)
         .frame(width: phoneLayout.searchWidth).offset(x: mapStart, y: phoneLayout.top)
@@ -528,7 +576,7 @@ struct AllSFView: View {
     }
     VStack(spacing: 8) {
       if let note { StatusPill(text: note) }
-      if activities.lastState?.city != nil, !focused {
+      if activities.lastState?.city != nil, !focused, !journey.aside {
         Button { activities.end() } label: {
           Text("Stop Lock Screen tracking").font(.system(.subheadline, weight: .semibold)).foregroundStyle(Theme.ink)
             .padding(.horizontal, 16).frame(minHeight: 44).floating(RoundedRectangle(cornerRadius: 22))
@@ -540,8 +588,8 @@ struct AllSFView: View {
     // Clear of the button on the right, and as far from the left, so it stays in the middle.
     .padding(.horizontal, MapControls.size + MapControls.margin + 6)
     .frame(width: max(1, layout.mapRight - layout.mapLeft))
-    .offset(x: layout.mapLeft, y: phoneShown ? phoneLayout.top + PhoneLayout.search + 10 : top)
-    if !phoneShown {
+    .offset(x: layout.mapLeft, y: phoneShown || tripShown ? phoneLayout.top + PhoneLayout.search + 10 : top)
+    if !phoneShown, !tripShown {
       CreditPlace(frame: sheetFrame, sheet: sheetHeight, short: kind.showsControls && !layout.docked && controlsFit.shortCredit(room: room), all: credits)
     }
   }
@@ -618,7 +666,7 @@ struct AllSFView: View {
       CityActiveTrip(journey: journey, lines: lines, now: store.serverNow, tracking: tracking, part: part,
                      toggleTracking: toggleTracking, close: close)
     default:
-      if part != .footer { CityOptionsSheet(journey: journey, lines: lines, now: store.serverNow, part: part, close: close) }
+      if part != .footer { CityOptionsSheet(journey: journey, lines: lines, now: store.serverNow, part: part, close: close, start: start, save: commuteSaver) }
     }
   }
 
@@ -659,13 +707,13 @@ struct AllSFView: View {
     let location = journey.location
     guard await journey.locate() else { return }
     if location.recenter {
-      if let place = location.place { center(place) } else { journey.picker = .from }
+      if let place = location.place { center(place) } else if !tripShown { journey.picker = .from }
       location.recenter = false
     }
   }
 
   private func center(_ place: CityPlanner.Place) {
-    if phone { return state.camera.fit() }
+    if phone { return tripShown ? frameSelection() : state.camera.fit() }
     state.clearSelection()
     // The list comes back with the map.
     state.camera.focus([place.point], in: listMap, maxScale: max(2, state.camera.scale))
@@ -676,7 +724,8 @@ struct AllSFView: View {
 
   private var cityActivity: CityActivity? {
     guard let trip = journey.selected else { return nil }
-    return CityActivity(id: journey.id, trip: trip, progress: journey.progress, now: store.serverNow, clock: store.clock, styles: styles)
+    return CityActivity(id: journey.id, trip: trip, progress: journey.progress, now: store.serverNow, clock: store.clock, styles: styles,
+                        phone: phone, unconfirmed: phone && journey.change(.connection, now: store.serverNow) != nil)
   }
 
   private func updateActivity() {
@@ -706,6 +755,8 @@ struct AllSFView: View {
   }
   private var framing: Framing {
     let active = journey.phase == .active
+    // The phone's map has the whole trip on it from the start.
+    if phone, active { return Framing(id: journey.aside ? "" : journey.id, step: nil, paths: [], train: nil) }
     return Framing(id: journey.id, step: active ? journey.step : nil, paths: active ? [] : journey.selected?.legs.map(\.path) ?? [],
                    train: active ? journey.displayedTrip?.rides.first?.vehicleId : nil)
   }
@@ -726,10 +777,10 @@ struct AllSFView: View {
     if tracking { activities.end() }
   }
 
-  private func plan(_ pair: CityJourney.Pair, riding vehicle: String? = nil) {
+  private func plan(_ pair: CityJourney.Pair, riding vehicle: String? = nil, commute: Commute? = nil) {
     state.clearSelection()
     state.modeFilter = nil
-    journey.plan(pair, riding: vehicle)
+    journey.ask(pair, riding: vehicle, commute: commute)
   }
 
   /// Swap a station's sheet for the card of a vehicle on its board.
@@ -738,13 +789,28 @@ struct AllSFView: View {
     state.openCard(vehicle.key, from: board)
   }
 
+  /// A trip that goes on behind the map isn't what is closed.
   private func close() {
-    journey.plan(nil)
+    journey.close()
     state.clearSelection()
   }
 
+  private var mapRoom: MapRoom { MapRoom(open: openMap, cover: phone ? phoneCover : nil) }
+
+  private func fitMap(to room: MapRoom) {
+    let moved = framed.map { state.camera != $0 } ?? false
+    if let cover = room.cover { state.camera.keepCover(cover) }
+    // A rider who moved the map keeps their view of it when the sheet changes height.
+    if guest { return keepFreeOpen() }
+    if phoneShown, !flow.isHome { return keepStopOpen() }
+    if focused, moved { state.camera.keepOpen(room.open) } else { frameSelection() }
+  }
+
   private func frameSelection() {
-    if let trip = journey.displayedTrip {
+    if tripShown, let trip = journey.selected {
+      state.camera.focus(trip.legs.flatMap(\.path), in: openMap, maxScale: 12)
+      framed = state.camera
+    } else if let trip = journey.displayedTrip {
       let points = trip.legs.flatMap(\.path) + trip.approach + journey.visibleVehicles(vehicles).map { CityPlanner.Point(x: $0.x, y: $0.y) }
       state.camera.focus(points, in: openMap, maxScale: 12)
       framed = state.camera
@@ -787,8 +853,12 @@ struct AllSFView: View {
     AppConfig.phoneHome && fixture == nil && (guest || PhoneLayout.fits(screen)) && (book == nil || book == BookLayout(page: phoneLayout.page))
   }
   /// A vehicle's card and a trip have the sheets that they have everywhere.
-  private var phoneShown: Bool { phone && (kind == .home || kind == .station) }
+  private var phoneShown: Bool { phone && !tripShown && (kind == .home || kind == .station) }
+  /// A trip under way, or the word that it is over.
+  private var tripShown: Bool { phone && !guest && (kind == .trip || (kind == .home && tripPage == .finished)) }
   private var phoneLayout: PhoneLayout { PhoneLayout(screen: screen, safeTop: safe.top) }
+  /// A trip's map has its own, as its sheet has another height than the home's.
+  private var phoneCover: CityCover { tripShown ? phoneLayout.tripMap(over: tripHeight) : phoneLayout.map }
   /// Under the other buttons. Beside a page it has a corner of its own.
   private var phoneZooms: Bool { phoneLayout.zoom == nil && (showsZoom || voiceOver || switchControl) }
   private var phoneControls: CGRect {
@@ -796,7 +866,7 @@ struct AllSFView: View {
     return phoneZooms ? CGRect(x: box.minX, y: box.minY, width: box.width, height: box.height * 2 + 8) : box
   }
   private var uncovered: CGRect {
-    phoneShown ? phoneLayout.uncovered(over: phoneHeight) : open(over: sheetHeight, gap: 0)
+    phoneShown || tripShown ? phoneLayout.uncovered(over: tripShown ? tripHeight : phoneHeight) : open(over: sheetHeight, gap: 0)
   }
 
   private var fresh: PhoneFresh { PhoneFresh(listed, now: store.serverNow, answered: journey.reportedAt, stale: journey.stale) }
@@ -812,6 +882,117 @@ struct AllSFView: View {
     guard let stop = flow.stop else { return [] }
     if let board = journey.board { return TinyTransit.phoneRows(board.arrivals, planned: journey.boardPlanned, fresh: fresh) }
     return homeStops.first { platform($0) == stop }?.rows ?? []
+  }
+
+  // MARK: - A trip under way
+
+  private struct FeedID: Equatable {
+    let store: ObjectIdentifier
+    let guest: Bool
+    let retries: Int
+  }
+
+  private func start() {
+    tripPage = .ride
+    journey.phase = .active
+    guard phone else { return }
+    refused = false
+    UserDefaults.standard.removeObject(forKey: ActivityPush.key)
+    // Guidance has begun, and goes on whatever they say.
+    if ActivityPush.offered { asked = .updates }
+  }
+
+  private var updates: PhoneTripSheet.Updates {
+    if !ActivityPush.offered { return .local(shown: tracking) }
+    return tracking && !refused ? .on : .refused
+  }
+
+  private func answer(_ alert: PhoneTripAlert, _ yes: Bool) {
+    switch alert {
+    case .updates:
+      refused = !yes
+      UserDefaults.standard.set(yes, forKey: ActivityPush.key)
+      if yes, !tracking { toggleTracking() }
+    case .noUpdates:
+      guard yes else { return }
+      refused = true
+      UserDefaults.standard.set(false, forKey: ActivityPush.key)
+      endTracking()
+    case .stop:
+      if yes { close() }
+    case .replace:
+      if yes, let next = journey.replacing {
+        state.clearSelection()
+        state.modeFilter = nil
+        journey.plan(next.pair, riding: next.riding, commute: next.commute)
+      }
+      journey.replacing = nil
+    }
+  }
+
+  private var tripSheet: some View {
+    let now = store.serverNow
+    return PhoneTripSheet(
+      page: tripPage, covered: pagesOver, journey: journey, lines: lines, fresh: fresh, lost: journey.isLost(fresh), now: now, updates: updates, layout: phoneLayout, safe: safe,
+      settled: { tripHeight = $0 }, go: { tripPage = $0 },
+      back: {
+        switch tripPage {
+        case .ride: journey.aside = true
+        case .change(let of, true): tripPage = .change(of, next: false)
+        case .change, .share: tripPage = .ride
+        case .finished:
+          tripPage = .ride
+          returnHome()
+        }
+      },
+      press: { does in
+        guard journey.press(does, now: store.serverNow) else {
+          tripPage = .finished
+          return close()
+        }
+        if journey.off { endTracking() } else { updateActivity() }
+      },
+      accept: { of in
+        journey.accept(of, now: store.serverNow)
+        tripPage = .ride
+        updateActivity()
+      },
+      changeUpdates: {
+        switch updates {
+        case .on: asked = .noUpdates
+        case .refused: asked = .updates
+        case .local: toggleTracking()
+        }
+      },
+      stop: { asked = .stop }, reconnect: { retries += 1 }, credits: credits,
+      share: share, shared: SharedRide(ownRide, stops: bus.routes.first { $0.line == ownRide?.line }?.stops ?? []) { id in listed.first { $0.key == id }?.direction })
+  }
+
+  /// The ride that the rider is on, waits for or walks to.
+  private var ownRide: CityPlanner.Leg? {
+    guard journey.phase == .active, !journey.off, let trip = journey.selected else { return nil }
+    return PhoneTrip.ride(trip, journey.progress)
+  }
+  private var sharedID: String? { SharedRide.id(trip: journey.id, ownRide) }
+
+  /// What the trip's map is drawn from, so that it isn't worked out again as it moves.
+  private var routedTrip: PhoneTripRoute? {
+    guard tripShown, let trip = journey.selected else { return nil }
+    return PhoneTripRoute(id: journey.id, vehicles: trip.legs.map(\.vehicleId), lines: trip.legs.map(\.line), step: journey.step)
+  }
+
+  private func drawTrip() {
+    guard tripShown, let rail, let trip = journey.selected else { return tripRoutes = nil }
+    tripRoutes = phoneJourney(trip, now: PhoneTrip.ride(trip, journey.progress), rail: rail) { lines.style($0) }
+  }
+
+  private var tripRow: PhoneHomeContent.Trip? {
+    guard journey.aside, let pair = journey.pair else { return nil }
+    return .init(title: "Return to your trip", sub: "\(pair.to.name) · \(journey.isLost(fresh) ? "Offline" : "In progress")") {
+      state.clearSelection()
+      tripPage = .ride
+      journey.aside = false
+    }
   }
 
   private func platform(_ stop: PhoneStop) -> CityRail.Stop? {
@@ -840,21 +1021,82 @@ struct AllSFView: View {
     case .list(_, _, let empty): stops.isEmpty ? .note(empty) : .stops(stops)
     }
     let rows = stops.flatMap(\.rows)
-    return PhoneHomeContent(list: list, status: nearbyListed ? fresh.status(rows) : nil, service: summary(rows))
+    return PhoneHomeContent(list: list, status: nearbyListed ? fresh.status(rows) : nil, service: summary(rows), trip: tripRow,
+                            commute: journey.aside ? nil : commuteLine)
   }
 
-  private func summary(_ rows: [PhoneRow]) -> ServiceSummary { service?.summary(lines: Set(rows.map(\.key.line))) ?? .unknown }
+  private var service: PublicService? { news.service?.current(at: store.serverNow) }
+  /// Where the agencies' answers are about: the open stop, or those in the home's list.
+  private var servicePlaces: [CityRail.Stop] { flow.isHome ? homeStops.compactMap(platform) : flow.stop.map { [$0] } ?? [] }
+  /// At a stop, a line that has nothing coming can have a notice too.
+  private func serviceLines(_ rows: [PhoneRow]) -> Set<String> {
+    let shown = Set(rows.map(\.key.line))
+    guard let places else { return shown }
+    if flow.isHome { return shown.union(servicePlaces.flatMap { places.changes(service, at: $0, now: store.serverNow) }.map(\.line)) }
+    return detailKey == nil ? shown.union(servicePlaces.flatMap(places.lines)) : shown
+  }
+  private var shownRows: [PhoneRow] {
+    if flow.isHome { return homeStops.flatMap(\.rows) }
+    guard let key = detailKey else { return stopRows }
+    return [stopRows.first { $0.key == key } ?? PhoneRow(gone: key, mode: places?.modes[key.line])]
+  }
+  private func summary(_ rows: [PhoneRow]) -> ServiceSummary {
+    places?.summary(service, stops: servicePlaces, lines: serviceLines(rows), now: store.serverNow) ?? .unknown
+  }
+
+  private var need: PhoneNews.Need {
+    // Not under a vehicle's card or a trip.
+    guard phoneShown else { return .none }
+    if case .spacing = over { return .spacing }
+    guard let stop = flow.stop, places?.station(stop) != nil, detailKey.map({ TransitFeed(line: $0.line) == .bart }) ?? true else { return .none }
+    return .trains
+  }
+
+  private func train(_ row: PhoneRow, at stop: CityRail.Stop, _ fresh: PhoneFresh) -> PhoneTrain? {
+    guard let places, TransitFeed(line: row.key.line) == .bart else { return nil }
+    return PhoneTrain(row, at: stop, answer: news.trains, got: news.trainsAt, failed: news.trainsFailed && journey.feed != .waiting,
+                      fresh: fresh.isFresh(row.key.line) || journey.feed == .waiting, places: places,
+                      now: store.serverNow)
+  }
+  private func trainPlatform(_ row: PhoneRow, at stop: CityRail.Stop) -> String? {
+    guard TransitFeed(line: row.key.line) == .bart, store.serverNow - news.trainsAt < BartTrains.lasts else { return nil }
+    return news.trains?.train(row.vehicle, at: places?.station(stop)).platform
+  }
+
+  private var phoneOver: PhoneOver? {
+    guard let over, let places else { return nil }
+    if guest {
+      let stop = free.stop?.name
+      let facts = serviceFacts(service, freeService, lines: freeLines, rows: freeShown, stop: stop, places: places, now: store.serverNow)
+      return PhoneOver(facts: facts, backLabel: stop.map { "Back to \($0)" } ?? "Back") { self.over = nil }
+    }
+    let now = store.serverNow, stop = flow.stop
+    let facts = switch over {
+    case .service:
+      serviceFacts(service, summary(shownRows), lines: serviceLines(shownRows), rows: shownRows, stop: stop?.name, places: places, now: now)
+    case .spacing(let line):
+      spacingFacts(news.spacing, failed: news.spacingFailed, line: line, word: vehicleWord(places.modes[line]), now: now) { id in
+        vehicles.first { $0.key == id }?.destination
+      }
+    }
+    return PhoneOver(facts: facts, backLabel: stop == nil ? "Back to nearby stops" : "Back to \(stop?.name ?? "")") { self.over = nil }
+  }
 
   private var phoneStopContent: PhoneStopContent? {
     guard !flow.isHome, let stop = flow.stop, let rail else { return nil }
-    let rows = stopRows
+    let rows = stopRows, fresh = fresh, service = service, now = store.serverNow, modes = places?.modes ?? [:]
+    let changes = places?.changes(service, at: stop, now: now) ?? []
     return PhoneStopContent(
       name: stop.name, rows: rows, state: journey.failed ? .failed : journey.board == nil ? .loading : .ready, status: fresh.status(rows),
-      service: summary(rows), way: way, showHidden: hiddenAgencies.isEmpty ? nil : { showServices(stop, rail) })
+      service: summary(shownRows), way: way, mode: { modes[$0] },
+      facts: { rowFacts($0, changes: changes, service: service, modes: modes, stop: stop.name, now: now) }, train: { train($0, at: stop, fresh) }, platform: { trainPlatform($0, at: stop) },
+      unpredicted: { unpredictedFact($0, fresh: fresh, modes: modes) }, showHidden: hiddenAgencies.isEmpty ? nil : { showServices(stop, rail) })
   }
 
+  private var pairDisplay: some View { NavigationStack { PairDisplayView(access: desk.access, closes: true) } }
+
   private var phoneAccount: some View {
-    PhoneAccount(desk: desk, layout: phoneLayout, safe: safe, clearRecents: clearRecents, menu: menu, notices: { showNotices = true }, credits: credits, left: { onAccount = true })
+    PhoneAccount(desk: desk, layout: phoneLayout, safe: safe, clearRecents: clearRecents, menu: menu, notices: openNotices, credits: credits, pairing: $pairing, left: { onAccount = true })
       // A stop or a vehicle that the rider pressed on the map, or found.
       .onChange(of: flow.screen) { _, _ in desk.close(forMap: true) }
       .onChange(of: flow.stop) { _, _ in desk.close(forMap: true) }
@@ -863,14 +1105,21 @@ struct AllSFView: View {
       .task { if AppConfig.phoneOffer { desk.openOffer() } }
   }
 
+  /// From the account, whose pages make way for them.
+  private func openNotices() {
+    desk.close(forMap: true)
+    if tripShown { (journey.aside, tripPage) = (journey.pair != nil, .ride) }
+    over = .service
+  }
+
   private var phoneSheets: some View {
     PhoneSheets(
-      flow: flow, covered: desk.page != nil, layout: phoneLayout, safe: safe, home: phoneHomeContent, stop: phoneStopContent,
+      flow: flow, covered: pagesOver, layout: phoneLayout, safe: safe, home: phoneHomeContent, stop: phoneStopContent, over: phoneOver,
       others: phoneLayout.form == .phone ? [] : Array(homeStops.filter { platform($0) != flow.stop }.prefix(4)), badge: phoneBadge,
-      expanded: $phoneExpanded, settled: { phoneHeight = $0 }, locate: { journey.location.request(center: false) },
+      expanded: $phoneExpanded, settled: { phoneHeight = $0 }, locate: { journey.location.request(center: false) }, openCommute: openCommute, startCommute: startCommute,
       openStop: { openPhone($0, from: $1) }, openHomeRow: { openPhone($0, row: $1, from: PhoneOrigin.row($0, $1)) },
       openRow: { flow.openDetail($0.key, from: PhoneOrigin.way($0.key), camera: state.camera) },
-      back: phoneBack, notices: { showNotices = true }, credits: credits)
+      back: phoneBack, notices: { over = .service }, spacing: { over = .spacing($0.line) }, credits: credits)
   }
 
   private func openPhone(_ stop: PhoneStop, row: PhoneRow? = nil, from origin: String) {
@@ -887,6 +1136,22 @@ struct AllSFView: View {
     state.clearSelection()
     state.modeFilter = nil
     state.selected = stop
+  }
+
+  /// A stop from the search takes the place of whatever is open. A trip under way goes on behind it.
+  private func open(found stop: CityRail.Stop) {
+    // Also for the stop that is open already.
+    over = nil
+    desk.close(forMap: true)
+    if commutesPage != nil { closeCommutes() }
+    // The way back from a stop is to the home's map, not the trip's.
+    var before = state.camera
+    if tripShown {
+      if let phoneCamera { before = phoneCamera } else { before.cover(phoneLayout.map) }
+      (tripPage, journey.aside) = (.ride, journey.pair != nil)
+    }
+    if stop != flow.stop { flow.openBoth(stop, from: "map", camera: before) }
+    select(stop)
   }
 
   private func phoneBack() {
@@ -935,8 +1200,8 @@ struct AllSFView: View {
       if rider == nil { locateFree() }
       return state.camera.fit()
     }
-    if journey.location.place == nil { journey.location.request(center: true) }
-    state.camera.fit()
+    if journey.location.place == nil { journey.location.request(center: !tripShown) }
+    if tripShown, journey.selected != nil { frameSelection() } else { state.camera.fit() }
   }
 
   private func keepStopOpen() {
@@ -960,7 +1225,11 @@ struct AllSFView: View {
     guard phone else { return nil }
     if guest { return freeMap }
     let here = journey.location.place?.point
-    let large = phoneLayout.form != .phone, covered = phoneShown ? phoneLayout.covered : []
+    let large = phoneLayout.form != .phone, covered = phoneShown || tripShown ? phoneLayout.covered : []
+    // Once the trip is over the map is the city's again, with the vehicles that its scale has.
+    if tripShown, journey.selected != nil {
+      return PhoneMap(routes: tripRoutes?.routes ?? [], here: here, large: large, trip: tripRoutes?.journey ?? .init(), covered: covered)
+    }
     guard phoneShown, !flow.isHome, let stop = flow.stop else {
       return PhoneMap(here: here, nearest: journey.nearby?.first?.name, large: large, covered: covered)
     }
@@ -983,11 +1252,13 @@ struct AllSFView: View {
   }
 
   private func pressed(_ tap: PhoneTap) {
+    guard !tripShown else { return }
     switch tap {
     case .here:
       guard let stop = homeStops.first, let platform = platform(stop) else { return }
       flow.openBoth(platform, from: "map", camera: state.camera)
       select(platform)
+    case .pin where over != nil: over = nil
     case .pin:
       guard detailKey != nil, let stop = flow.stop else { return }
       if flow.before == .both { phoneBack() } else { flow.openBoth(stop, from: "map", camera: state.camera) }
@@ -1004,31 +1275,198 @@ struct AllSFView: View {
     PhoneSearch(finder: finder, nearby: homeStops.compactMap(platform), here: journey.location.place?.point,
                 badge: { CityBadge(line: $0, styles: styles) }, choose: { stop in
       searching = false
-      if stop != flow.stop { flow.openBoth(stop, from: "map", camera: state.camera) }
-      select(stop)
+      open(found: stop)
     }, plan: {
-      planning = true
+      afterSearch = .plan
+      searching = false
+    }, saved: {
+      afterSearch = .commutes
       searching = false
     })
   }
 
   /// The trip's own search opens once the other has gone.
   private func searchDone() {
-    guard planning else { return }
-    planning = false
-    search()
+    let next = afterSearch
+    afterSearch = nil
+    switch next {
+    case .plan:
+      if commutesOver { closeCommutes() }
+      search()
+    case .commutes:
+      desk.close(forMap: true)
+      commutesPage = PhoneCommutesPage()
+    case nil: break
+    }
   }
 
-  private func loadService() async {
-    guard phone, phase == .active, let source = store.source as? LiveSource else { return }
-    while !Task.isCancelled {
-      if let next = try? await source.loadService() {
-        (service, serviceAt) = (next, .now)
-      } else if Date.now.timeIntervalSince(serviceAt) > 900 {
-        service = nil
-      }
-      try? await Task.sleep(for: .seconds(300))
+  // MARK: - Saved commutes
+
+  private func refreshCommutes() async {
+    guard phone, !guest, flow.isHome, journey.feed != .waiting else { return }
+    await journey.commutes.refresh(.init(here: journey.location.place, fix: journey.location.fix, vehicles: listed, now: store.serverNow,
+                                         hidden: hiddenAgencies, stale: journey.stale, down: commutesDown))
+  }
+
+  private var commuteLine: PhoneCommutes.Line? {
+    let location = journey.location
+    let whereabouts: PhoneCommutes.Whereabouts = location.place != nil ? .known : location.denied ? .off
+      : location.unfound || location.undecided == true ? .ask : location.message != nil ? .outside : .finding
+    return journey.commutes.line(at: store.serverNow, checking: journey.feed == .waiting, down: commutesDown, whereabouts: whereabouts)
+  }
+  /// One answer that didn't come says little.
+  private var commutesDown: Bool { journey.feed == .lost && !(journey.reportedAt.map { store.serverNow - $0 < PhoneFresh.patience } ?? false) }
+
+  private func openCommute(_ line: PhoneCommutes.Line) {
+    guard let commute = journey.commutes.shown else { return }
+    switch line.press {
+    case .use: use(commute)
+    case .retry: Task { await refreshCommutes() }
+    case .locate: journey.location.request(center: false)
+    case .none: break
     }
+  }
+
+  /// Starts the trip that its row is about, without a look at the others.
+  private func startCommute(_ line: PhoneCommutes.Line) {
+    guard let commute = journey.commutes.shown, let trip = line.going else { return }
+    Task {
+      guard let pair = await journey.commutes.pair(for: commute, here: journey.location.place), journey.phase != .active else { return }
+      state.clearSelection()
+      state.modeFilter = nil
+      journey.take(trip, on: pair, for: commute)
+      start()
+    }
+  }
+
+  /// Plans its trip, or asks where from when it starts at the rider and that isn't known.
+  private func use(_ commute: Commute) {
+    Task {
+      if let pair = await journey.commutes.pair(for: commute, here: journey.location.place) { return plan(pair, commute: commute) }
+      guard let to = await journey.commutes.end(of: commute) else { return }
+      // The search would rather have the ends of a trip that is open.
+      if journey.phase == .active { (tripPage, journey.aside) = (.ride, true) } else if journey.pair != nil { close() }
+      journey.wanted = SearchPlace(to)
+      journey.wantedBy = commute
+      journey.picker = .from
+    }
+  }
+
+  // Typed by themselves, as the compiler gives up on them inside a view.
+  private var commuteSaver: (() -> Void)? {
+    // A commute ends at a place, and not wherever the rider is.
+    guard phone, journey.pair?.to.isLocation == false else { return nil }
+    return { saveCommute() }
+  }
+  private var commutesSheet: Binding<PhoneCommutesPage?> {
+    Binding(get: { commutesOver ? nil : commutesPage }, set: { commutesPage = $0 })
+  }
+
+  private func saveCommute() {
+    guard let pair = journey.pair else { return }
+    Task {
+      guard let draft = await journey.commutes.draft(from: pair.from, to: pair.to, like: journey.commute, direct: journey.selected?.rides.count == 1) else { return }
+      commutesPage = PhoneCommutesPage(first: draft)
+    }
+  }
+
+  private func phoneCommutes(_ page: PhoneCommutesPage) -> some View {
+    PhoneCommutesView(commutes: journey.commutes, page: page, layout: phoneLayout, safe: safe, use: { commute in closeCommutes { use(commute) } },
+                      plan: { closeCommutes { search() } }, credits: credits, close: { closeCommutes() })
+  }
+
+  /// Pages of something else are in the place of the home's sheet, or a trip's.
+  private var pagesOver: Bool { desk.page != nil || commutesOver }
+  /// On an iPad they are in the place of the home's sheet, and not in one of their own.
+  private var commutesOver: Bool { commutesPage != nil && phoneLayout.form != .phone }
+
+  private func closeCommutes(then next: (() -> Void)? = nil) {
+    let over = commutesOver
+    afterCommutes = next
+    commutesPage = nil
+    if over { commutesDone() }
+  }
+
+  /// A trip, a stop or a vehicle that the rider pressed on the map, or found, takes their place.
+  private var commutesLeave: CommutesLeave {
+    CommutesLeave(screen: flow.screen, stop: flow.stop, vehicle: state.vehicleID, account: desk.page != nil, trip: journey.id) { closeCommutes() }
+  }
+
+  private func commutesDone() {
+    let next = afterCommutes
+    afterCommutes = nil
+    next?()
+    Task { await refreshCommutes() }
+  }
+
+  private var widgetChanges: WidgetChanges {
+    WidgetChanges(
+      choosing: $choosingWidget, ready: rail != nil, taps: state.widgetTaps, selected: state.selected, boarded: boardedWidget,
+      // Where the stops of its widgets are now.
+      settle: { if let rail, !widgets.stops.isEmpty { widgets.settle(rail.aligningStops().stops + corners) } },
+      makeWay: {
+        (searching, pairing, over, afterSearch) = (false, false, nil, nil)
+        closeCommutes()
+        // A trip that is over is out of the way too, and the account's pages.
+        tripPage = .ride
+        desk.close(forMap: true)
+      },
+      // Another stop is open, or none.
+      moved: { stop in
+        if state.requested == nil, let widget = state.requestedWidget, stop.map(widget.isAt) != true { state.requestedWidget = nil }
+      },
+      open: openWidgetRow, credits: credits, setup: { WidgetSetup(desk: widgets, stops: widgetStops, credits: $0) })
+  }
+
+  private var widgetStops: WidgetStops {
+    let near = homeStops.flatMap { stop -> [WidgetChoice] in
+      guard let at = platform(stop) else { return [] }
+      return stop.rows.map { WidgetChoice(stop: at, key: $0.key) }
+    }
+    return WidgetStops(
+      near: near, badge: { CityBadge(line: $0, styles: styles) }, detail: widgetDetail,
+      choices: widgetWays, stop: widgetStop, finder: finder, nearby: homeStops.compactMap(platform), here: journey.location.place?.point)
+  }
+
+  /// "Yellow Line · Antioch". A bus goes by its number.
+  private func widgetDetail(_ key: PhoneRow.Key) -> String {
+    var line = key.line
+    if let style = styles[line], style.mode != .bus { line = style.name }
+    if let agency = RegionalBus(line: line) { line = "\(agency.name) \(line.dropFirst(3))" }
+    return "\(line) · \(key.sign)"
+  }
+
+  /// Nil when that isn't known, as before the first reports.
+  private func widgetWays(_ stop: CityRail.Stop) async -> [WidgetChoice]? {
+    let (listed, now) = (listed, store.serverNow)
+    guard journey.reportedAt != nil, let board = try? await journey.planner.board(stop, vehicles: listed, now: now) else { return nil }
+    let planned = (try? await journey.planner.timetabled([(stop.name, stop.x, stop.y)], vehicles: listed, now: now))?.first ?? []
+    let choices = widgetChoices(at: stop, board: board, planned: planned, fresh: fresh)
+    // With old reports, an empty list says nothing about the stop.
+    return choices.isEmpty && journey.feed != .live ? nil : choices
+  }
+
+  private func widgetStop(_ choice: WidgetChoice) async -> WidgetStop? {
+    let (stop, key) = (choice.stop, choice.key), badge = CityBadge(line: key.line, styles: styles)
+    guard let ways = try? await journey.planner.board(stop, vehicles: [], now: store.serverNow).directions else { return nil }
+    return WidgetStop(
+      id: UUID().uuidString, title: stop.name, name: stop.name, x: stop.x, y: stop.y, lines: [key.line],
+      toward: ways.indices.contains(key.direction) ? ways[key.direction].name : nil, way: key.direction, detail: widgetDetail(key),
+      badges: [key.line: StopBadge(text: badge.text, color: badge.color, textColor: badge.textColor)])
+  }
+
+  /// The one that was pressed, once its stop's own departures are in.
+  private var boardedWidget: WidgetStop? {
+    guard phone, state.requested == nil, journey.board != nil, let stop = flow.stop, stop == state.selected,
+          let widget = state.requestedWidget, widget.isAt(stop) else { return nil }
+    return widget
+  }
+
+  /// Its line one way goes on top, as the widget had it.
+  private func openWidgetRow(_ widget: WidgetStop) {
+    state.requestedWidget = nil
+    guard let row = widget.row(of: stopRows) else { return }
+    flow.openDetail(row.key, from: PhoneOrigin.way(row.key), camera: state.camera)
   }
 
   private var phoneChanges: PhoneChanges {
@@ -1046,17 +1484,11 @@ struct AllSFView: View {
         flow.openBoth(stop, from: "map", camera: state.camera)
       },
       returned: {
-        if kind == .home, let camera = flow.close() { restore(camera) } else if let phoneCamera { restore(phoneCamera) }
+        returnHome()
       })
   }
 
   // MARK: - The free map
-
-  private struct Feed: Equatable {
-    let store: ObjectIdentifier
-    let guest: Bool
-    let retries: Int
-  }
 
   /// Where the rider is, or the point that they chose.
   private var rider: CityPlanner.Point? { (guest ? freeHere : nil) ?? journey.location.place?.point }
@@ -1139,12 +1571,15 @@ struct AllSFView: View {
                     oneWay: one, here: rider, large: large, covered: covered)
   }
 
-  /// Of the lines on the page.
+  /// The lines on the page. Before a stop or a line is open, all on rails, as on the page.
+  private var freeLines: Set<String> {
+    if case .vehicle(let line, _) = free.page { return [line] }
+    guard let stop = free.stop, let rows = freeRows(stop) else { return Set(rail?.routes.map(\.line) ?? []) }
+    return Set((freeShown.isEmpty ? rows : freeShown).map(\.key.line))
+  }
   private var freeService: ServiceSummary {
-    let lines: Set<String> = if case .vehicle(let line, _) = free.page { [line] } else if let stop = free.stop, let rows = freeRows(stop) {
-      Set((freeShown.isEmpty ? rows : freeShown).map(\.key.line))
-    } else { Set(rail?.routes.map(\.line) ?? []) }
-    return service?.summary(lines: lines) ?? .unknown
+    let stops = if case .vehicle = free.page { [CityRail.Stop]() } else { free.stop.map { [$0] } ?? freeStops }
+    return places?.summary(service, stops: stops, lines: freeLines, now: store.serverNow) ?? .unknown
   }
 
   private var freeContent: FreeContent {
@@ -1179,7 +1614,7 @@ struct AllSFView: View {
   }
 
   private var freeSheets: some View {
-    FreeSheets(flow: free, layout: phoneLayout, safe: safe, content: freeContent, query: $freeQuery, expanded: $phoneExpanded,
+    FreeSheets(flow: free, covered: pagesOver, layout: phoneLayout, safe: safe, content: freeContent, over: phoneOver, query: $freeQuery, expanded: $phoneExpanded,
                settled: { phoneHeight = $0 }, act: act)
   }
 
@@ -1199,7 +1634,7 @@ struct AllSFView: View {
       state.following = false
       if let camera = freeCamera { restore(camera) }
       freeCamera = nil
-    case .retry: freeRetries += 1
+    case .retry: retries += 1
     case .locate: locateFree()
     case .usePoint:
       let point = state.camera.world(CGPoint(x: openMap.midX, y: openMap.midY))
@@ -1208,7 +1643,7 @@ struct AllSFView: View {
       freeHere = point
       freeHome()
     case .offer: desk.openOffer()
-    case .notices: showNotices = true
+    case .notices: over = .service
     case .credits: credits()
     }
   }
@@ -1216,6 +1651,8 @@ struct AllSFView: View {
   private func openFree(_ page: FreeFlow.Page, from origin: String) {
     if page == .search, free.page != .search { freeQuery = "" }
     freeFar = false
+    // Also for the stop that is open already.
+    over = nil
     free.open(page, from: origin, camera: state.camera)
     freeTurned()
   }
@@ -1339,7 +1776,9 @@ struct AllSFView: View {
   /// The subscription is over. The open stop stays, without its times.
   private func freeOpens() {
     let stop = flow.stop
-    (searching, planning) = (false, false)
+    (searching, pairing, choosingWidget, over, asked) = (false, false, false, nil, nil)
+    (afterSearch, tripPage, journey.aside) = (nil, .ride, false)
+    closeCommutes()
     close()
     _ = flow.close()
     upcoming = []
@@ -1352,12 +1791,16 @@ struct AllSFView: View {
     let (stop, vehicle) = (free.stop, freeVehicle?.key)
     let home = free.close() ?? state.camera
     free = FreeFlow()
-    freeHere = nil
+    (freeHere, over) = (nil, nil)
     state.clearSelection()
     if let stop {
       flow.openBoth(stop, from: "map", camera: home)
       select(stop)
     } else if let vehicle { state.openCard(vehicle) }
+  }
+
+  private func returnHome() {
+    if kind == .home, let camera = flow.close() { restore(camera) } else if let phoneCamera { restore(phoneCamera) } else if !tripShown { wholeCity() }
   }
 
   // MARK: - A vehicle
@@ -1404,6 +1847,9 @@ struct AllSFView: View {
     state.camera.focus([point], in: openMap, maxScale: max(6, state.camera.scale))
   }
 }
+
+/// What is open over the home or a stop.
+private enum PhoneOverKind: Equatable { case service, spacing(String) }
 
 /// What the phone's home has to know of the rest of the screen. On its own, as the compiler gives up on a longer chain.
 private struct PhoneChanges: ViewModifier {
@@ -1484,12 +1930,63 @@ private struct FreeChanges: ViewModifier {
   }
 }
 
+/// What the departures widget needs of this screen.
+private struct WidgetChanges: ViewModifier {
+  @Binding var choosing: Bool
+  let ready: Bool
+  let taps: Int
+  let selected: CityRail.Stop?
+  /// The one that was pressed, once its stop's departures are in.
+  let boarded: WidgetStop?
+  let settle: () -> Void
+  let makeWay: () -> Void
+  let moved: (CityRail.Stop?) -> Void
+  let open: (WidgetStop) -> Void
+  let credits: () -> Void
+  /// With what opens the credits once its own sheet has gone.
+  let setup: (@escaping () -> Void) -> WidgetSetup
+  @State private var creditsNext = false
+
+  func body(content: Content) -> some View {
+    content
+      .onChange(of: ready, initial: true) { _, ready in
+        if ready { settle() }
+      }
+      .onChange(of: taps) { _, _ in makeWay() }
+      .onChange(of: selected) { _, stop in moved(stop) }
+      .onChange(of: boarded, initial: true) { _, widget in
+        if let widget { open(widget) }
+      }
+      .sheet(isPresented: $choosing, onDismiss: {
+        if creditsNext { creditsNext = false; credits() }
+      }) { setup { creditsNext = true } }
+  }
+}
+
 /// Out of sight, but with its lists where they were.
 private struct Shown: ViewModifier {
   let shown: Bool
 
   func body(content: Content) -> some View {
     content.opacity(shown ? 1 : 0).allowsHitTesting(shown).accessibilityHidden(!shown)
+  }
+}
+
+private struct CommutesLeave: ViewModifier {
+  let screen: PhoneFlow.Screen
+  let stop: CityRail.Stop?
+  let vehicle: String?
+  let account: Bool
+  let trip: String
+  let leave: () -> Void
+
+  func body(content: Content) -> some View {
+    content
+      .onChange(of: screen) { _, _ in leave() }
+      .onChange(of: stop) { _, _ in leave() }
+      .onChange(of: vehicle) { _, _ in leave() }
+      .onChange(of: account) { _, _ in leave() }
+      .onChange(of: trip) { _, _ in leave() }
   }
 }
 

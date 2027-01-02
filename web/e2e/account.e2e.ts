@@ -1,5 +1,6 @@
 // The paid app's pages, against a stand-in for the Worker's account and payment routes. The routes
 // themselves are tested in worker/test/billing.test.ts.
+// The older page, which someone who has signed in gets at /?home=old. The new home's are in home-account.e2e.ts.
 import type { Page } from "@playwright/test";
 import { expect, showMap, test } from "./page.ts";
 
@@ -42,7 +43,7 @@ const dialog = (page: Page) => page.locator("dialog.acct");
 
 test("while payment is switched off, the page is as it was", async ({ page }) => {
   const calls = await server(page, null);
-  await page.goto("/");
+  await page.goto("/?home=old");
   await expect.poll(() => calls).toContain("GET /api/sf-vehicles");
   await expect(page.locator(".sf-home")).toBeVisible();
   await expect(bar(page)).toHaveCount(0);
@@ -75,7 +76,7 @@ test("someone signed out sees a labelled recording and can sign in", async ({ pa
 for (const width of [320, 360, 390, 1280]) test(`the offer sits under the map's credit and buttons, and panels stop above it, ${width} wide`, async ({ page }) => {
   await page.setViewportSize({ width, height: 700 });
   await server(page, signedOut);
-  await page.goto("/");
+  await page.goto("/?home=old");
   await expect(bar(page)).toBeVisible();
   // Its words fit inside it.
   await expect.poll(() => bar(page).evaluate((b) => b.scrollHeight - b.clientHeight)).toBeLessThanOrEqual(0);
@@ -95,7 +96,7 @@ for (const width of [320, 360, 390, 1280]) test(`the offer sits under the map's 
 
 test("after signing in, a plan leads to the payment page", async ({ page }) => {
   const calls = await server(page, unpaid, { "/api/billing/checkout": { json: { url: "/?paid=1" } } });
-  await page.goto("/?signin=new");
+  await page.goto("/?home=old&signin=new");
   await expect(dialog(page).getByRole("heading", { name: "Try it free for 14 days" })).toBeVisible();
   await expect(page).not.toHaveURL(/signin/);
   await expect(dialog(page)).toContainText("Your first charge of $1.99");
@@ -108,7 +109,7 @@ test("after signing in, a plan leads to the payment page", async ({ page }) => {
 
 test("in the EU everything the law wants is right above the button, in euros", async ({ page }) => {
   await server(page, { ...unpaid, currency: "eur" });
-  await page.goto("/?signin=new");
+  await page.goto("/?home=old&signin=new");
   await dialog(page).getByText("Yearly").click();
   const terms = dialog(page).locator(".acct-terms");
   for (const said of ["€22.99, with VAT included", "renews every year", "Cancel any time", "withdraw within 14 days", "reminder by email"]) await expect(terms).toContainText(said);
@@ -119,13 +120,13 @@ test("in the EU everything the law wants is right above the button, in euros", a
 
 test("where the website doesn't sell, it says so without a price, and a subscriber can still sign in", async ({ page }) => {
   await server(page, { ...signedOut, currency: null });
-  await page.goto("/");
+  await page.goto("/?home=old");
   await expect(bar(page)).toContainText("Not sold on our website in your country yet.");
   await expect(bar(page).getByRole("button", { name: "Try it free" })).toBeHidden();
   await bar(page).getByRole("button", { name: "Sign in" }).click();
   await expect(dialog(page).getByRole("link", { name: "Continue with Google" })).toBeVisible();
   await server(page, { ...unpaid, currency: null });
-  await page.goto("/?signin=ok");
+  await page.goto("/?home=old&signin=ok");
   await expect(dialog(page)).toContainText("Not sold on our website in your country yet.");
   await expect(page.locator("body")).not.toContainText(/[$€£]\d/);
   await expect(dialog(page).getByRole("button", { name: /free trial|pay/ })).toHaveCount(0);
@@ -134,14 +135,14 @@ test("where the website doesn't sell, it says so without a price, and a subscrib
 test("while sales are stopped it offers no trial or price, and a subscriber can still sign in", async ({ page }) => {
   const stopped = "Subscriptions aren’t on sale here right now.";
   await server(page, { ...signedOut, currency: null, selling: false });
-  await page.goto("/");
+  await page.goto("/?home=old");
   await expect(bar(page)).toContainText(stopped);
   await expect(bar(page).getByRole("button", { name: "Try it free" })).toBeHidden();
   await bar(page).getByRole("button", { name: "Sign in" }).click();
   await expect(dialog(page)).toContainText(stopped);
   await expect(dialog(page).getByRole("link", { name: "Continue with Google" })).toBeVisible();
   await server(page, { ...unpaid, currency: null, selling: false, canSubscribe: false });
-  await page.goto("/?signin=ok");
+  await page.goto("/?home=old&signin=ok");
   await expect(dialog(page)).toContainText(stopped);
   await expect(page.locator("body")).not.toContainText(/[$€£]\d|Try it free for|in your country/);
   await expect(dialog(page).getByRole("button", { name: /free trial|pay/ })).toHaveCount(0);
@@ -152,7 +153,7 @@ test("a failed payment leads to fixing it, and nothing is for sale", async ({ pa
   const calls = await server(page, { ...member, access: false, subscriptions: [{ ...paid, expiresAt: now - DAY, paymentProblem: true }] }, {
     "/api/billing/portal": { json: { url: "/?fixing=1" } }, "/api/billing/refresh": { json: { access: false } },
   });
-  await page.goto("/?signin=ok");
+  await page.goto("/?home=old&signin=ok");
   await expect(dialog(page).getByRole("heading", { name: "Payment didn’t go through" })).toBeVisible();
   await expect(dialog(page).getByRole("radio")).toHaveCount(0);
   await expect(dialog(page).getByRole("button", { name: /Subscribe|free trial/ })).toHaveCount(0);
@@ -167,7 +168,7 @@ test("a failed payment leads to fixing it, and nothing is for sale", async ({ pa
 test("withdrawing takes one confirmation, then gives the date and time", async ({ page }) => {
   const europe = { ...member, currency: "eur", subscriptions: [{ ...member.subscriptions[0], currency: "eur", withdrawUntil: Date.UTC(2027, 0, 14, 23, 59, 59) / 1000 }] };
   const calls = await server(page, europe, { "/api/billing/withdraw": { json: { refunded: true, at: Date.UTC(2027, 0, 5, 20) / 1000, emailed: true } } });
-  await page.goto("/?signin=ok");
+  await page.goto("/?home=old&signin=ok");
   await page.getByRole("button", { name: "Account" }).click();
   await expect(dialog(page)).toContainText("€2.49 a month. Paid on this website.");
   await expect(dialog(page)).toContainText("You can withdraw until January 14, 2027 and get your last payment back.");
@@ -203,7 +204,7 @@ for (const [result, first, role] of [
 
 test("an account that can't be read says so, and trying again clears it", async ({ page }) => {
   await server(page, signedOut, { "/api/account": { status: 500, json: {} } });
-  await page.goto("/?signin=ok");
+  await page.goto("/?home=old&signin=ok");
   await expect(dialog(page).getByRole("alert")).toHaveText("Couldn’t reach your account. Check your connection and try again.");
   await server(page, signedOut);
   await dialog(page).getByRole("button", { name: "Try again" }).click();
@@ -213,7 +214,7 @@ test("an account that can't be read says so, and trying again clears it", async 
 
 test("one address with two ways in is shown once", async ({ page }) => {
   await server(page, { ...member, identities: [...member.identities, { provider: "apple", email: "rider@example.com" }] });
-  await page.goto("/");
+  await page.goto("/?home=old");
   await page.getByRole("button", { name: "Account" }).click();
   await expect(dialog(page).getByText("rider@example.com")).toHaveCount(1);
   await expect(dialog(page)).toContainText("Signed in with Google and Apple");
@@ -222,7 +223,7 @@ test("one address with two ways in is shown once", async ({ page }) => {
 test("a withdrawal that works on the second try no longer shows the first one's error", async ({ page }) => {
   const paid = { ...member, subscriptions: [{ ...member.subscriptions[0], withdrawUntil: now + 9 * DAY }] };
   await server(page, paid, { "/api/billing/withdraw": { status: 500, json: {} } });
-  await page.goto("/");
+  await page.goto("/?home=old");
   await page.getByRole("button", { name: "Account" }).click();
   await dialog(page).getByRole("button", { name: "Withdraw from contract here" }).click();
   await dialog(page).getByRole("button", { name: "Confirm withdrawal" }).click();
@@ -235,7 +236,7 @@ test("a withdrawal that works on the second try no longer shows the first one's 
 
 test("a payment page that won't open says so and can be tried again", async ({ page }) => {
   await server(page, { ...unpaid, trialUsed: true }, { "/api/billing/checkout": { status: 503, json: {} } });
-  await page.goto("/?signin=ok");
+  await page.goto("/?home=old&signin=ok");
   const buy = dialog(page).getByRole("button", { name: "Subscribe and pay $1.99 a month" });
   await expect(dialog(page)).toContainText("You pay $1.99 today");
   await buy.click();
@@ -245,14 +246,14 @@ test("a payment page that won't open says so and can be tried again", async ({ p
 
 test("a subscriber sees the live map, and an account to manage", async ({ page }) => {
   const calls = await server(page, member, { "/api/billing/portal": { json: { url: "/?portal=1" } } });
-  await page.goto("/?subscribe=done");
+  await page.goto("/?home=old&subscribe=done");
   await expect(dialog(page)).toContainText("You’re subscribed.");
   await expect(dialog(page)).toContainText("$1.99 a month. Paid on this website. Renews");
   await expect(bar(page)).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect.poll(() => calls.filter((c) => c === "GET /api/sf-vehicles").length).toBeGreaterThan(1);
   // Next visit, without coming from a payment.
-  await page.goto("/");
+  await page.goto("/?home=old");
   await page.getByRole("button", { name: "Account" }).click();
   await dialog(page).getByRole("button", { name: "Manage subscription" }).click();
   await expect(page).toHaveURL(/portal=1/);
@@ -263,7 +264,7 @@ const thanked = (page: Page) => expect.poll(() => page.evaluate(() => localStora
 
 test("an account that's free sees the live map and nothing to buy or manage", async ({ page }) => {
   await server(page, { ...member, free: true, open: false, canSubscribe: false, subscriptions: [] });
-  await page.goto("/");
+  await page.goto("/?home=old");
   await page.getByRole("button", { name: "Account", exact: true }).click();
   await expect(dialog(page)).toContainText("This account is free. You don’t need a subscription.");
   await expect(dialog(page).getByRole("button", { name: /subscri|plan|billing|trial/i })).toHaveCount(0);
@@ -284,18 +285,18 @@ test("someone who has just subscribed is thanked once, with the day of the first
   const account = { ...unpaid };
   // Stripe's page sends them back before the news is through.
   await server(page, account, { "/api/billing/checkout": { json: { url: "/?paying=1" } } });
-  await page.goto("/?signin=ok");
+  await page.goto("/?home=old&signin=ok");
   await dialog(page).getByRole("button", { name: /^Start free trial/ }).click();
   await expect(page).toHaveURL(/paying=1/);
   Object.assign(account, { access: true, subscriptions: [trial] });
-  await page.goto("/?subscribe=done");
+  await page.goto("/?home=old&subscribe=done");
   const title = dialog(page).getByRole("heading", { name: "Thank you for subscribing" });
   await expect(title).toBeVisible();
   await expect(dialog(page)).toContainText(/The first charge is on .+, unless you cancel before then\./);
   await dialog(page).getByRole("button", { name: "Done" }).click();
   await expect(dialog(page)).toBeHidden();
   await thanked(page);
-  await page.goto("/?subscribe=done");
+  await page.goto("/?home=old&subscribe=done");
   await expect(dialog(page)).toContainText("You’re subscribed.");
   await expect(title).toHaveCount(0);
 });
@@ -313,7 +314,7 @@ test("the thank-you survives the page loading again for the live map", async ({ 
   // The pass is refused once, so the page starts with the demo.
   await page.route("**/api/pass", (r) => (asked++ ? r.fallback() : r.fulfill({ status: 402, json: {} })));
   await onPaymentPage(page);
-  await page.goto("/?subscribe=done");
+  await page.goto("/?home=old&subscribe=done");
   await expect.poll(() => asked).toBeGreaterThan(1);
   await expect(bar(page)).toHaveCount(0);
   await expect(dialog(page).getByRole("heading", { name: "Thank you for subscribing" })).toBeVisible();
@@ -324,7 +325,7 @@ test("the thank-you survives the page loading again for the live map", async ({ 
 test("someone who turned back from paying isn't thanked later", async ({ page }) => {
   await server(page, unpaid);
   await onPaymentPage(page);
-  await page.goto("/?subscribe=cancelled");
+  await page.goto("/?home=old&subscribe=cancelled");
   await expect(dialog(page)).toContainText("You haven’t been charged.");
   expect(await page.evaluate(() => localStorage.getItem("tt-paying"))).toBeNull();
 });
@@ -338,14 +339,14 @@ test("signing out takes the recent places with it, here and in another tab, once
   const leave = { status: 503, json: {} };
   const extra = { "/api/auth/sign-out": leave };
   await server(page, member, extra);
-  await page.goto("/?signin=ok");
+  await page.goto("/?home=old&signin=ok");
   await expect(page.getByRole("button", { name: "Account", exact: true })).toBeVisible();
   await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [PLACES, JSON.stringify(visited)]);
-  await page.goto("/");
+  await page.goto("/?home=old");
   await expect(recent(page).first()).toBeVisible();
   const other = await context.newPage();
   await server(other, member);
-  await other.goto("/");
+  await other.goto("/?home=old");
   await expect(recent(other).first()).toBeVisible();
 
   await page.getByRole("button", { name: "Account", exact: true }).click();
@@ -361,17 +362,17 @@ test("signing out takes the recent places with it, here and in another tab, once
   await expect(recent(page)).toHaveCount(0);
   await expect(recent(other)).toHaveCount(0);
   // Nor does the next person see them.
-  await page.goto("/?signin=ok");
+  await page.goto("/?home=old&signin=ok");
   await expect(page.getByRole("button", { name: "Account", exact: true })).toBeVisible();
   await expect(recent(page)).toHaveCount(0);
 });
 
 test("a session that ended by itself takes the recent places too, and someone never signed in keeps theirs", async ({ page }) => {
   await server(page, signedOut);
-  await page.goto("/");
+  await page.goto("/?home=old");
   const set = (key: string, value: string) => page.evaluate(([k, v]) => localStorage.setItem(k!, v!), [key, value]);
   await set(PLACES, JSON.stringify(visited));
-  await page.goto("/?signin=cancelled");
+  await page.goto("/?home=old&signin=cancelled");
   await expect(dialog(page)).toContainText("cancelled");
   expect(await kept(page)).not.toBeNull();
   await set("tt-account", "1");
@@ -385,7 +386,7 @@ test("a session that ended by itself takes the recent places too, and someone ne
 
 test("a session found over while the search is open takes the places out of it, and it doesn't put them back", async ({ page }) => {
   await server(page, null);
-  await page.goto("/");
+  await page.goto("/?home=old");
   await page.evaluate(([key, value]) => {
     localStorage.setItem(key!, value!);
     localStorage.setItem("tt-account", "1");
@@ -396,7 +397,7 @@ test("a session found over while the search is open takes the places out of it, 
     await asked;
     await route.fulfill({ json: signedOut });
   });
-  await page.goto("/");
+  await page.goto("/?home=old");
   await expect(recent(page)).toHaveCount(1);
   await page.getByRole("button", { name: "Where to?" }).click();
   const search = page.locator(".picker");
@@ -437,25 +438,28 @@ async function startsClean(page: Page) {
 for (const width of [390, 1280]) test(`an open trip goes when someone else signs in in another tab, ${width} wide`, async ({ page, context }) => {
   await page.setViewportSize({ width, height: 844 });
   await server(page, member);
-  await page.goto("/?signin=ok");
+  await page.goto("/?home=old&signin=ok");
   await expect(page.getByRole("button", { name: "Account", exact: true })).toBeVisible();
   await openTrip(page);
   // Not every trip leaves a recent place behind to take away.
   await page.evaluate((key) => localStorage.removeItem(key), PLACES);
   const other = await context.newPage();
   await server(other, { ...member, identities: [{ provider: "google", email: "next@example.com" }] });
-  await other.goto("/");
+  await other.goto("/?home=old");
   // Another tab of the same rider leaves it alone.
   await expect(other.getByRole("button", { name: "Account", exact: true })).toBeVisible();
   await expect(openedTrip(page)).toBeVisible();
-  await other.goto("/?signin=ok");
-  await startsClean(page);
+  await other.goto("/?home=old&signin=ok");
+  // At the plain address, where whoever signed in has the new home.
+  await expect(page.locator(".h-panel h1")).toBeVisible();
+  await expect(openedTrip(page)).toHaveCount(0);
+  expect(await page.evaluate((key) => localStorage.getItem(key), PLACES)).toBeNull();
 });
 
 for (const width of [390, 1280]) test(`an open trip goes when the session turns out to be over, ${width} wide`, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 });
   await server(page, null);
-  await page.goto("/");
+  await page.goto("/?home=old");
   await page.evaluate(() => localStorage.setItem("tt-account", "1"));
   let answer = () => {};
   const asked = new Promise<void>((resolve) => answer = resolve);
@@ -463,7 +467,7 @@ for (const width of [390, 1280]) test(`an open trip goes when the session turns 
     await asked;
     await route.fulfill({ json: signedOut });
   });
-  await page.goto("/");
+  await page.goto("/?home=old");
   await openTrip(page);
   answer();
   await startsClean(page);
@@ -500,7 +504,7 @@ test("Back doesn't bring up the last rider's trip on Market Street, and a link s
 
 for (const [name, target] of [["pageshow", "window"], ["visibilitychange", "document"]] as const) test(`a page that missed the change starts over on ${name}`, async ({ page }) => {
   await server(page, null);
-  await page.goto("/");
+  await page.goto("/?home=old");
   await openTrip(page);
   // Within the page that makes it, a change to storage sends nothing.
   await someoneElse(page);
@@ -511,9 +515,9 @@ for (const [name, target] of [["pageshow", "window"], ["visibilitychange", "docu
 
 test("while the page starts over, it shows nothing and takes no more places", async ({ page, context }) => {
   await server(page, null);
-  await page.goto("/");
+  await page.goto("/?home=old");
   await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [PLACES, JSON.stringify(visited)]);
-  await page.goto("/");
+  await page.goto("/?home=old");
   await page.getByRole("button", { name: "Where to?" }).click();
   const places = page.locator(".picker .pk-place");
   await expect(places.first()).toBeVisible();
@@ -538,19 +542,19 @@ test("before the website opens, a session that ran out leads to the front page, 
     return route.fallback();
   });
   await page.addInitScript(() => localStorage.setItem("tt-account", "1"));
-  await page.goto("/?signin=failed").catch(() => {});
+  await page.goto("/?home=old&signin=failed").catch(() => {});
   await expect(page.getByRole("heading", { name: "Not open yet" })).toBeVisible();
   expect(new URL(page.url()).search).toBe("?signin=failed");
 });
 
 test("a sign-in that failed after the session ran out is still explained once the page has started over", async ({ page }) => {
   await server(page, signedOut);
-  await page.goto("/");
+  await page.goto("/?home=old");
   await page.evaluate(([key, value]) => {
     localStorage.setItem(key!, value!);
     localStorage.setItem("tt-account", "1");
   }, [PLACES, JSON.stringify(visited)]);
-  await page.goto("/?signin=failed");
+  await page.goto("/?home=old&signin=failed");
   await expect.poll(() => kept(page).catch(() => "loading")).toBeNull();
   await expect(dialog(page)).toContainText("We couldn’t sign you in.");
   await expect(recent(page)).toHaveCount(0);
@@ -559,10 +563,10 @@ test("a sign-in that failed after the session ran out is still explained once th
 test("a session that ends while the map is open takes the places when the live map closes", async ({ page }) => {
   const account: Record<string, unknown> = { ...member };
   await server(page, account);
-  await page.goto("/?signin=ok");
+  await page.goto("/?home=old&signin=ok");
   await expect(page.getByRole("button", { name: "Account", exact: true })).toBeVisible();
   await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [PLACES, JSON.stringify(visited)]);
-  await page.goto("/");
+  await page.goto("/?home=old");
   await expect(recent(page).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Account", exact: true })).toBeVisible();
   for (const key of Object.keys(account)) delete account[key];
@@ -576,19 +580,19 @@ test("a session that ends while the map is open takes the places when the live m
 
 test("signing in where an earlier session had run out doesn't bring back the last person's places", async ({ page, context }) => {
   await server(page, member);
-  await page.goto("/");
+  await page.goto("/?home=old");
   // The front page of the closed site can't tell, so both are still there when the next person signs in.
   await page.evaluate(([key, value]) => {
     localStorage.setItem(key!, value!);
     localStorage.setItem("tt-account", "1");
   }, [PLACES, JSON.stringify(visited)]);
-  await page.goto("/?signin=cancelled");
+  await page.goto("/?home=old&signin=cancelled");
   await expect(recent(page).first()).toBeVisible();
   const other = await context.newPage();
   await server(other, member);
-  await other.goto("/");
+  await other.goto("/?home=old");
   await expect(recent(other).first()).toBeVisible();
-  await page.goto("/?signin=ok");
+  await page.goto("/?home=old&signin=ok");
   await expect(page.getByRole("button", { name: "Account", exact: true })).toBeVisible();
   await expect(recent(page)).toHaveCount(0);
   expect(await kept(page)).toBeNull();
@@ -598,7 +602,7 @@ test("signing in where an earlier session had run out doesn't bring back the las
 test("deleting an account takes a second step and says what is lost", async ({ page }) => {
   const apple = { ...member.subscriptions[0], store: "app_store" };
   const calls = await server(page, { ...member, subscriptions: [...member.subscriptions, apple] });
-  await page.goto("/?signin=ok");
+  await page.goto("/?home=old&signin=ok");
   await page.getByRole("button", { name: "Account" }).click();
   await dialog(page).getByRole("button", { name: "Delete account" }).click();
   await expect(dialog(page)).toContainText("cancelled at once");
@@ -617,7 +621,7 @@ test("deleting an account takes a second step and says what is lost", async ({ p
 test("someone who pays elsewhere gets the live map on coming back", async ({ page }) => {
   const account = { ...unpaid };
   const calls = await server(page, account);
-  await page.goto("/");
+  await page.goto("/?home=old");
   await expect(bar(page)).toBeVisible();
   account.access = true;
   calls.length = 0;
@@ -634,7 +638,7 @@ test("a used trial isn't offered again, however late the demo starts", async ({ 
     await new Promise((done) => setTimeout(done, 1500));
     await r.fulfill({ status: 402, json: {} });
   });
-  await page.goto("/?subscribe=cancelled");
+  await page.goto("/?home=old&subscribe=cancelled");
   await expect(dialog(page)).toContainText("You haven’t been charged.");
   await expect(bar(page)).toContainText("Subscribe");
   await expect(bar(page)).not.toContainText(/free/i);
@@ -643,7 +647,7 @@ test("a used trial isn't offered again, however late the demo starts", async ({ 
 test("the terms are shown again when a trial was used since", async ({ page }) => {
   const account = { ...unpaid };
   await server(page, account, { "/api/billing/checkout": { status: 409, json: {} } });
-  await page.goto("/?signin=ok");
+  await page.goto("/?home=old&signin=ok");
   const start = dialog(page).getByRole("button", { name: "Start free trial, then $1.99 a month" });
   await expect(start).toBeVisible();
   account.trialUsed = true;
@@ -655,7 +659,7 @@ test("the terms are shown again when a trial was used since", async ({ page }) =
 test("a deletion that didn't finish doesn't claim nothing happened", async ({ page }) => {
   await server(page, member);
   await page.route("**/api/account", (r) => r.request().method() === "DELETE" ? r.fulfill({ status: 503, json: {} }) : r.fallback());
-  await page.goto("/?signin=ok");
+  await page.goto("/?home=old&signin=ok");
   await page.getByRole("button", { name: "Account" }).click();
   await dialog(page).getByRole("button", { name: "Delete account" }).press("Enter");
   // The keyboard's place moves on with the page.
@@ -670,7 +674,7 @@ test("a payment that comes through while the page loads opens the live map by it
   let asked = 0;
   // The pass is refused once, and the account already knows better.
   await page.route("**/api/pass", (r) => (asked++ ? r.fallback() : r.fulfill({ status: 402, json: {} })));
-  await page.goto("/?subscribe=done");
+  await page.goto("/?home=old&subscribe=done");
   await expect.poll(() => calls.filter((c) => c === "GET /api/sf-vehicles").length).toBeGreaterThan(1);
   await expect(page.getByRole("button", { name: "Account" })).toBeVisible();
   await expect(bar(page)).toHaveCount(0);
@@ -679,7 +683,7 @@ test("a payment that comes through while the page loads opens the live map by it
 test("server trouble isn't blamed on cookies", async ({ page }) => {
   await server(page, member);
   await page.route("**/api/pass", (r) => r.fulfill({ status: 402, json: {} }));
-  await page.goto("/");
+  await page.goto("/?home=old");
   await expect(bar(page)).toBeVisible();
   await page.route("**/api/pass", (r) => r.fulfill({ status: 503, json: {} }));
   await bar(page).getByRole("button", { name: "Account" }).click();
@@ -697,7 +701,7 @@ test("the demo says what didn't load, clear of its label, and offers to try agai
   await server(page, signedOut);
   let broken = true;
   await page.route("**/sf/rail.json", (route) => (broken ? route.abort() : route.continue()));
-  await page.goto("/");
+  await page.goto("/?home=old");
   const status = page.locator(".sf-status");
   await expect(status).toContainText("Couldn’t load rail routes");
   const [said, label] = [(await status.boundingBox())!, (await page.locator(".demo-label").boundingBox())!];

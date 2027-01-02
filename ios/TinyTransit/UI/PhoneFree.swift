@@ -47,9 +47,13 @@ enum FreeAction {
 /// The free map's pages, one at a time.
 struct FreeSheets: View {
   let flow: FreeFlow
+  /// Another screen's sheet is over these.
+  let covered: Bool
   let layout: PhoneLayout
   let safe: EdgeInsets
   let content: FreeContent
+  /// "Service & accessibility", over the page that it was opened from.
+  let over: PhoneOver?
   @Binding var query: String
   @Binding var expanded: Bool
   /// The height of the sheet.
@@ -57,6 +61,11 @@ struct FreeSheets: View {
   let act: (FreeAction) -> Void
 
   @State private var stopHeight = 0.0
+  @State private var overHeight = 0.0
+  /// The page that it was opened from.
+  @State private var overPage: String?
+  /// A notice in its own words.
+  @State private var words: PhoneWords?
   @FocusState private var typing: Bool
   @AccessibilityFocusState private var focus: String?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -64,6 +73,9 @@ struct FreeSheets: View {
 
   private var form: PhoneLayout.Form { layout.form }
   private var height: Double {
+    over != nil ? layout.stop(content: overHeight) : pageHeight
+  }
+  private var pageHeight: Double {
     switch flow.page {
     case .explore: expanded ? layout.tallest : layout.home
     case .stop, .group, .way: layout.stop(content: stopHeight)
@@ -74,21 +86,27 @@ struct FreeSheets: View {
   }
 
   var body: some View {
-    PhoneSheet(form: form, onTop: true, top: safe.top, height: height, range: flow.isHome ? layout.home...layout.tallest : nil, dragged: dragged) {
-      header
-    } content: {
-      page.id(flow.page.id).transition(reduceMotion ? .identity : .opacity)
-    } footer: {
-      VStack(spacing: 0) {
-        PhoneTheme.rule.frame(height: 1)
-        PhoneCredits { act(.credits) }
+    ZStack(alignment: .bottom) {
+      sheet.modifier(OnTop(shown: over == nil))
+      if let over {
+        PhoneFactsSheet(over: over, covered: covered, layout: layout, safe: safe, height: $overHeight, open: { words = $0 }, credits: { act(.credits) })
+          .transition(reduceMotion ? .identity : .opacity)
       }
-      .padding(.bottom, max(8, safe.bottom - 10))
     }
     .frame(width: form == .side ? layout.page : layout.screen.width, height: layout.screen.height, alignment: .bottom)
     .foregroundStyle(PhoneTheme.ink)
     .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: flow.page.id)
     .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.9), value: expanded)
+    .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: over == nil)
+    .sheet(item: $words) { PhoneWordsSheet(words: $0) }
+    .onChange(of: over == nil) { _, closed in
+      // Another page that closed it has its own title to go to.
+      guard closed, overPage == flow.page.id else { return overPage = flow.page.id }
+      Task {
+        try? await Task.sleep(for: .milliseconds(200))
+        focus = "notices"
+      }
+    }
     .onChange(of: height, initial: true) { _, height in settled(height) }
     .onChange(of: flow.page.id) { _, _ in
       typing = flow.page == .search && flow.returned == nil
@@ -102,7 +120,21 @@ struct FreeSheets: View {
     }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("free-sheet")
-    .accessibilityAction(.escape) { if !flow.isHome { act(.back) } }
+    .accessibilityAction(.escape) { if let over { over.back() } else if !flow.isHome { act(.back) } }
+  }
+
+  private var sheet: some View {
+    PhoneSheet(form: form, onTop: over == nil && !covered, top: safe.top, height: pageHeight, range: flow.isHome ? layout.home...layout.tallest : nil, dragged: dragged) {
+      header
+    } content: {
+      page.id(flow.page.id).transition(reduceMotion ? .identity : .opacity)
+    } footer: {
+      VStack(spacing: 0) {
+        PhoneTheme.rule.frame(height: 1)
+        PhoneCredits { act(.credits) }
+      }
+      .padding(.bottom, max(8, safe.bottom - 10))
+    }
   }
 
   private func dragged(_ up: Bool) {
@@ -221,7 +253,7 @@ struct FreeSheets: View {
         }
       }
       FreeButton(title: "See live departures") { act(.offer) }.accessibilityFocused($focus, equals: "offer").accessibilityIdentifier("free-offer")
-      PhoneNotice(summary: content.service, card: true) { act(.notices) }
+      PhoneNotice(summary: content.service, card: true) { act(.notices) }.accessibilityFocused($focus, equals: "notices")
     }
     .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { height in
       // With what is pinned over and under it.
@@ -361,7 +393,7 @@ struct FreeSheets: View {
   }
 
   private var notices: some View {
-    PhoneNotice(summary: content.service, card: false) { act(.notices) }.frame(minHeight: 64)
+    PhoneNotice(summary: content.service, card: false) { act(.notices) }.frame(minHeight: 64).accessibilityFocused($focus, equals: "notices")
   }
 
   private func say(_ title: String, _ text: String) -> some View {

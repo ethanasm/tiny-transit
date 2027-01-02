@@ -15,6 +15,23 @@ struct PhoneMap: Equatable {
     let stops: [CGPoint]
     let ends: [End]
   }
+  struct Journey: Equatable {
+    /// Where to board, change and get off. Those on the way matter less.
+    struct Place: Equatable {
+      let name: String
+      let at: CGPoint
+      let way: Bool
+    }
+    struct Badge: Equatable {
+      let text, color, textColor: String
+      let at: CGPoint
+    }
+    var walks: [[CGPoint]] = []
+    var places: [Place] = []
+    var badges: [Badge] = []
+    /// The vehicle that the rider is on or waits for.
+    var vehicle: String?
+  }
   struct Pin: Equatable {
     let at: CityPlanner.Point
     let symbol, label: String
@@ -32,6 +49,8 @@ struct PhoneMap: Equatable {
   var nearest: String?
   /// Larger marks and more names, on an iPad.
   var large = false
+  /// A trip under way, with its rides as the routes.
+  var trip: Journey?
   /// What lies over the map, that its marks keep clear of.
   var covered: [CGRect] = []
 }
@@ -95,6 +114,51 @@ func phoneRoutes(_ rows: [PhoneRow], rail: CityRail, bus: CityBus, color: (Strin
   }
 }
 
+/// The whole trip on the map. `now` is the ride that the rider is on or waits for.
+func phoneJourney(_ trip: CityPlanner.Trip, now: CityPlanner.Leg?, rail: CityRail, badge: (CityPlanner.Leg) -> CityBadge) -> (routes: [PhoneMap.Route], journey: PhoneMap.Journey) {
+  /// Map units from a line within which a station is on it.
+  let onLine = 6.0
+  var journey = PhoneMap.Journey(vehicle: now.flatMap { $0.vehicleId.isEmpty ? nil : $0.vehicleId }), routes: [PhoneMap.Route] = []
+  func far(_ a: CGPoint, _ b: CGPoint) -> Double { hypot(a.x - b.x, a.y - b.y) }
+  func path(_ leg: CityPlanner.Leg) -> [CGPoint] { leg.path.map { CGPoint(x: $0.x, y: $0.y) } }
+  func add(_ name: String, _ at: CGPoint, way: Bool = false) {
+    if !journey.places.contains(where: { foldName($0.name) == foldName(name) || far($0.at, at) < onLine }) { journey.places.append(.init(name: name, at: at, way: way)) }
+  }
+  let rides = trip.rides.filter { $0.path.count > 1 }
+  for ride in rides {
+    let own = path(ride)
+    add(ride.from, own[0])
+    add(ride.to, own[own.count - 1])
+  }
+  if let last = trip.legs.last, last.walking, let end = path(last).last { add(last.to, end) }
+  for ride in rides {
+    let own = path(ride), ends = [own[0], own[own.count - 1]], style = badge(ride)
+    let stops = rail.stops.filter { stop in
+      let at = CGPoint(x: stop.x, y: stop.y)
+      return stop.lines.contains(ride.line) && own.contains { far($0, at) < onLine } && ends.allSatisfy { far($0, at) >= onLine }
+    }
+    for stop in stops { add(stop.name, CGPoint(x: stop.x, y: stop.y), way: true) }
+    routes.append(.init(line: ride.line, mode: ride.mode, color: style.color, paths: [own], stops: stops.map { CGPoint(x: $0.x, y: $0.y) }, ends: []))
+    if let at = middle(of: own) { journey.badges.append(.init(text: style.text, color: style.color, textColor: style.textColor, at: at)) }
+  }
+  journey.walks = trip.legs.filter { $0.walking && $0.path.count > 1 }.map(path)
+  return (routes, journey)
+}
+
+/// Halfway along a line.
+func middle(of path: [CGPoint]) -> CGPoint? {
+  let steps = zip(path, path.dropFirst()).map { (a: $0, b: $1, length: hypot($1.x - $0.x, $1.y - $0.y)) }
+  var left = steps.reduce(0) { $0 + $1.length } / 2
+  for step in steps {
+    if step.length > 0, left <= step.length {
+      let t = left / step.length
+      return CGPoint(x: step.a.x + (step.b.x - step.a.x) * t, y: step.a.y + (step.b.y - step.a.y) * t)
+    }
+    left -= step.length
+  }
+  return path.first
+}
+
 /// Where things go on the map, so that nothing covers anything else. On screen, in points.
 enum PhoneMarks {
   /// One vehicle of each line, for VoiceOver over the whole city. It stays the same one for as long as it can, and the
@@ -150,5 +214,21 @@ enum PhoneMarks {
       let x = min(area.maxX - size.width, max(area.minX, p.x + offset.x - size.width / 2))
       return CGRect(x: x, y: p.y + offset.y - size.height / 2, width: size.width, height: size.height)
     }.first { box in area.contains(box) && !taken.contains { $0.intersects(box) } }
+  }
+
+  /// Where the names of a trip's stops go, each next to its own. The last is where the trip ends, which comes first and has
+  /// a name whatever is in the way, but for the map's buttons: without one the trip looks as if it ends at the stop before.
+  static func tripNames(_ stops: [(at: CGPoint, size: CGSize)], unit: Double = 1, avoiding taken: [CGRect], buttons: [CGRect], in area: CGRect) -> [CGRect?] {
+    var out = [CGRect?](repeating: nil, count: stops.count), taken = taken
+    for i in stops.indices.reversed().prefix(1) + stops.indices.dropLast() where area.contains(stops[i].at) {
+      let (at, size) = stops[i], aside = size.width / 2 + 4 * unit, beside = size.width / 2 + 14 * unit
+      let offsets = [(0, -27), (0, 27), (-20, -27), (20, -27), (-aside, -24), (aside, -24), (-beside, 0), (beside, 0), (-aside, 24), (aside, 24)].map { CGPoint(x: $0.0, y: $0.1 * unit) }
+      let spot = place(size, around: at, offsets: offsets, avoiding: taken, in: area)
+        ?? (i == stops.count - 1 ? place(size, around: at, offsets: offsets, avoiding: buttons, in: area) : nil)
+      guard let spot else { continue }
+      out[i] = spot
+      taken.append(spot)
+    }
+    return out
   }
 }

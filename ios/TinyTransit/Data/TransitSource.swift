@@ -60,6 +60,8 @@ struct LiveSource: TransitSource {
   /// Where vehicles are, without times, for the free map. Refused like the rest while that is closed.
   func loadPublicVehicles() async throws -> CitySnapshot { try await get("public/sf-vehicles", as: CitySnapshot.self) }
   func loadService() async throws -> PublicService { try await get("public/service", as: PublicService.self) }
+  func loadTrains() async throws -> BartTrains { try await get("bart-trains", as: BartTrains.self) }
+  func loadSpacing() async throws -> MuniSpacing { try await get("muni-spacing", as: MuniSpacing.self) }
   func loadStatic() async throws -> StaticData { try await get("static", as: StaticData.self) }
   func loadSnapshot() async throws -> Snapshot { try await get("snapshot", as: Snapshot.self) }
 }

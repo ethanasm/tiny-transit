@@ -3,7 +3,7 @@
 //
 // To make them available:
 // 1. Switch the Worker on (worker/README.md, "Trip updates").
-// 2. Give riders a switch for `ActivityPush.key`, and set `available` to true.
+// 2. Set `available` to true. The new home asks the rider at each trip, and keeps the answer under `ActivityPush.key`.
 import ActivityKit
 import Foundation
 import UIKit
@@ -12,6 +12,8 @@ enum ActivityPush {
   static let available = false
   /// Whether the rider asked for updates.
   static let key = "tripUpdates"
+  /// Whether riders are asked. `-tripUpdatesShown 1` shows the question for pictures, and sends nothing.
+  static var offered: Bool { available || AppConfig.fixtureValue("tripUpdatesShown") == "1" }
 }
 
 /// An All SF trip as the Worker follows it. It has the stations and the times of the rides, and no more of a

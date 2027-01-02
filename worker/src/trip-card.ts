@@ -30,6 +30,10 @@ export interface Stage {
   until: number;
   unit: string;
   leg: number;
+  /** For a ride with a train in sight: what the train says on its front, and the two lines under that. */
+  sign?: string;
+  first?: string;
+  second?: string;
 }
 
 /** The changing half of the card, in server time. */
@@ -115,9 +119,13 @@ export function cardOf(trip: Trip, { step, aboard, underway }: Progress, badges:
     if (!leg) return;
     const walking = leg.kind === "walk", ride = walking ? legs[i + 1] : leg;
     const badge = badgeOf(ride?.line ?? "");
+    const verb = legs.slice(0, i).some((l) => l.kind === "ride") ? "Transfer at" : "Board at";
+    const lines = ride && tracked(ride) ? on
+      ? { sign: ride.destination, first: `On board · ${ride.destination}`, second: `Off at ${ride.to} · ${clockTime(ride.endAt!)}` }
+      : { sign: ride.destination, first: `${verb} ${ride.from} · ${clockTime(ride.startAt!)}`, second: `Get off at ${ride.to} · ${clockTime(ride.endAt!)}` } : {};
     const make = (walk: boolean, kicker: string, title: string, detail: string, until: number, unit: string): Stage => ({
       badge: walk ? "" : badge.text, background: walk ? NEUTRAL : badge.background, foreground: walk ? WHITE : badge.foreground,
-      kicker, title, detail, until: Math.round(until), unit, leg: i,
+      kicker, title, detail, until: Math.round(until), unit, leg: i, ...lines,
     });
     if (!ride) return make(true, "Last part", "", `${leg.minutes} min · ${miles(leg.metres)}`, leg.endAt ?? arrive!, "to arrive");
     if (on) {

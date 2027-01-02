@@ -221,6 +221,14 @@
 .h-say { display: flex; gap: 11px; padding: 14px; border-radius: 16px; background: #eef2f5; color: var(--sub); line-height: 1.3; font-weight: 530; }
 .h-say b { display: block; margin-bottom: 3px; color: var(--ink); font-weight: 690; }
 .h-part { padding: 10px 0 4px; color: var(--sub); font-size: 0.94rem; font-weight: 690; }
+.h-calling { margin: 0 0 6px; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+.h-call { display: flex; align-items: baseline; gap: 10px; width: 100%; min-height: 48px; padding: 13px 0; border-top: 1px solid var(--rule); font-size: 1.03rem; text-align: left; letter-spacing: -0.015em; }
+.h-call > span { flex: 1; min-width: 0; font-weight: 620; overflow-wrap: anywhere; }
+.h-call strong { font-weight: 720; white-space: nowrap; }
+.h-call small { min-width: 4.4em; color: var(--sub); font-size: 0.91rem; text-align: right; white-space: nowrap; }
+.h-near { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 0; color: var(--sub); font-weight: 620; }
+.h-near span { flex: 1 0 5.5em; }
+.h-near button { display: grid; place-items: center; min-width: 44px; min-height: 44px; border-radius: 14px; background: #eef2f5; color: #005b95; font-weight: 700; }
 .h-copyline { padding: 4px 0 8px; color: var(--sub); line-height: 1.38; }
 .h-field { display: block; margin-top: 2px; color: var(--sub); font-size: 0.91rem; font-weight: 650; }
 .h-field input {
@@ -248,7 +256,7 @@
 .h-dialog [type="checkbox"] { width: 20px; height: 20px; margin: 0; accent-color: #005b95; }
 
 @media (hover: hover) {
-  #app[data-home] :is(.h-stop, button.h-row, .h-compare, .h-choice, .h-other):hover { background: var(--hover); box-shadow: 0 0 0 5px var(--hover); }
+  #app[data-home] :is(.h-stop, button.h-row, .h-compare, .h-choice, .h-call, .h-other):hover { background: var(--hover); box-shadow: 0 0 0 5px var(--hover); }
   :is(.h-nav, .h-controls, .h-scale) button:hover, .h-round:hover, .h-go:hover, .h-notice:hover { filter: brightness(0.96); }
   .h-marks button:hover .h-vehicle { box-shadow: 0 2px 8px #10203055, 0 0 0 4px #fff9; }
 }
@@ -420,6 +428,8 @@
   .h-brand { font-size: 1rem; }
   .h-sheet { display: block; overflow: auto; }
   .h-panel, [data-view="home"] .h-panel { overflow: visible; mask-image: none; }
+  /* The credits are where the list will leave them, out of sight below, and not under one line first. */
+  .h-panel:has(.h-finding, .h-stations:empty) { min-height: 100%; }
   [data-view="home"] .h-head { flex-direction: column; align-items: start; gap: 10px; padding-bottom: 14px; }
   .h-head, .h-fresh, .h-stop, .h-credits, .h-later, .h-other { flex-wrap: wrap; }
   #app[data-home] .h-title h1 { font-size: 1.45rem; }

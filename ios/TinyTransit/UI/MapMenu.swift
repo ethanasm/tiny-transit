@@ -7,6 +7,8 @@ struct MapMenu: View {
   @Binding var allSF: Bool
   @Binding var lighting: Lighting
   let credits: () -> Void
+  /// Nil in every release, as the widget isn't in one yet.
+  let widget: (() -> Void)?
   @AppStorage("zoomButtons") private var zoomButtons = false
   @Environment(\.dismiss) private var dismiss
   @Environment(\.colorScheme) private var scheme
@@ -22,11 +24,11 @@ struct MapMenu: View {
         VStack(spacing: 0) {
           Toggle("Zoom buttons", isOn: $zoomButtons).modifier(SwitchRow())
           Hairline()
-          Button { credits(); dismiss() } label: {
-            Text("Map and data credits").font(.rowTitle).foregroundStyle(Theme.ink)
-              .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).contentShape(.rect)
+          if let widget {
+            link("Widget & Live Activities", widget).accessibilityIdentifier("map-menu-widget")
+            Hairline()
           }
-          .buttonStyle(PressScale())
+          link("Map and data credits", credits)
         }
       }
       .padding(SheetMetrics.edge)
@@ -36,6 +38,14 @@ struct MapMenu: View {
     .presentationDetents([.fraction(0.76), .large])
     .presentationDragIndicator(.visible)
     .presentationCornerRadius(30)
+  }
+
+  /// To a sheet that opens once this one has gone.
+  private func link(_ name: String, _ open: @escaping () -> Void) -> some View {
+    Button { open(); dismiss() } label: {
+      Text(name).font(.rowTitle).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).contentShape(.rect)
+    }
+    .buttonStyle(PressScale())
   }
 
   // MARK: - Which map
