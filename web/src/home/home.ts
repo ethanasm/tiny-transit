@@ -29,7 +29,7 @@ import { type RideViews, rideScreen } from "./ride-screen";
 import { busCalls, railHeading, routesFor } from "./routes";
 import type { Named, Page, RowId, Screen, Screens, View } from "./screens";
 import type { ShareViews } from "./share";
-import { type Service, type Summary, busDue, changesAt, countOf, current, linesAt, saidOf, summaryText } from "./service";
+import { type Service, type Summary, busDue, changesAt, countOf, current, linesAt, saidOf, summaryText, withoutTimes } from "./service";
 import { summaryAt } from "./service-screen";
 import { Fresh, PATIENCE, type ListedStop, type Row, type Way, ago, bound, byName, clockAndHalf, feedOf, heading, keptStop, large, listStops, note, routeDirection, rowsFor, spoken, tone, wayFor } from "./times";
 import { TrainDetails } from "./trains";
@@ -910,8 +910,9 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       map.queue();
     }, ({ code }) => {
       // A fix that is late says nothing about the last one.
-      if (code !== 1 && me) return;
-      me = spot = undefined;
+      if (code !== 1 && me && !byHand) return;
+      // A place that the rider chose stays theirs.
+      if (!byHand) me = spot = undefined;
       found(code === 1 ? "off" : "unknown");
     }, { enableHighAccuracy: true, timeout: 20_000, maximumAge: 30_000 });
   }
@@ -953,10 +954,9 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     }),
     new Poll(() => live<Service>("/api/public/service"), SERVICE_MS, (answer) => {
       if (!answer) return;
-      // A cancelled trip is told by when it was due, which is a departure time.
-      service = guest ? { ...answer, trips: undefined, trains: undefined } : answer;
+      service = guest ? withoutTimes(answer) : answer;
       clock.sync(answer.generatedAt);
-      ride.heard();
+      if (!guest) ride.heard();
       update();
     }),
   ];
