@@ -251,6 +251,8 @@ Release. Pass launch arguments in the scheme or with `simctl launch`.
 |:--|:--|
 | `-allSF 1` or `-allSF 0` | Start on All SF or Market Street explicitly |
 | `-home phone` | On All SF, the phone's new home with a stop and one way from it, also laid out for an iPad both ways (the project itself is still iPhone only). Needs a server, not a fixture. Off in every release |
+| `-tripUpdatesShown 1` | With `-home phone`, ask about trip updates as a trip starts. Sends nothing, as updates themselves stay off |
+| `-phoneTrip "<hex>"` | With `-home phone`, take up this kept trip (`KeptTrip` as JSON, in hex between angle brackets), as after closing the app on the way |
 | `-fixture recorded` | Replay the recorded corridor snapshot on Market Street (like the page's `?fixture=1`) |
 | `-fixture sample` | The hand-placed Market Street sample |
 | `-fixtureAt 120` | Start the replay this many seconds in |
