@@ -148,7 +148,12 @@ export async function trial(w, n = 1080) {
     const time = await raf(w);
     if (interrupted || size[0] !== w.innerWidth || size[1] !== w.innerHeight || gl.isContextLost())
       throw Error("Interrupted");
-    rows.push([time - previous, ...sample, w.performance.memory?.usedJSHeapSize ?? null]);
+    rows.push([
+      time - previous,
+      ...sample,
+      w.performance.memory?.usedJSHeapSize ?? null,
+      w.lab.stats().shaded,
+    ]);
     previous = time;
   }
   w.document.removeEventListener("visibilitychange", background);
@@ -161,6 +166,10 @@ export async function trial(w, n = 1080) {
     size,
     summary: summarize(rows),
     close: summarize(close),
+    orbitDescent: summarize(rows.filter((r) => r[1] === "orbit")),
+    descent: summarize(rows.filter((r) => r[1] === "exit-out")),
+    pitchingDown: summarize(rows.filter((r) => r[1] === "exit-out" && r[3] > 0)),
+    finalTextures: rows.at(-1)[12],
     material: w.lab.material ?? null,
     resources: resources.map((r) => [
       r.name.split("/").at(-1),
@@ -168,7 +177,7 @@ export async function trial(w, n = 1080) {
       r.decodedBodySize ?? null,
     ]),
     columns:
-      "dtMs phase zoom tilt bearing x y calls triangles pins facades ingestions textures submitMs jsHeapBytes".split(
+      "dtMs phase zoom tilt bearing x y calls triangles pins facades ingestions textures submitMs jsHeapBytes shadedTiles".split(
         " ",
       ),
     rows,

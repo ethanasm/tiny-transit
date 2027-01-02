@@ -35,7 +35,10 @@ const retry = $("retry");
 const clean = params.has("clean");
 const deferDetail = params.get("detail") !== "always";
 const profiling = params.has("profile");
-const comparison = !bundled && mode === "incoming" && ["sample", "proxy"].includes(params.get("surface"));
+const surface = params.get("surface");
+const comparison =
+  !bundled && mode === "incoming" && ["sample", "proxy", "sun", "linear", "fast", "local"].includes(surface);
+if (comparison) document.body.classList.add("comparison");
 const dusk = comparison && params.get("light") === "dusk";
 const manualClock = comparison && params.has("step");
 let seconds = 0;
@@ -104,6 +107,7 @@ async function start() {
     $("pick").showModal();
   }
   let dirty = true;
+  let sample;
   let layer,
     lost = false;
   const resize = () => {
@@ -514,6 +518,7 @@ async function start() {
     last = now;
     syncMotion();
     if (lost || document.hidden) return;
+    sample?.residency?.(view.zoom, now);
     if (connected) {
       if (!loading && now >= nextPoll) void receive();
       const utc = Date.now() / 1000;
@@ -644,10 +649,10 @@ async function start() {
     try {
       const rows = await load("blocks");
       const trees = dense ? await load("canopies") : [];
-      let sample;
-      if (comparison && params.get("surface") === "sample") {
+
+      if (comparison && surface !== "proxy") {
         const { surfaces } = await import("./surfaces.mjs");
-        sample = await surfaces(renderer, view.pickTerrain, dusk);
+        sample = await surfaces(renderer, view.pickTerrain, dusk, surface);
         window.lab.material = sample.report;
       }
       layer = detailLayers(map, rows, trees, sample);

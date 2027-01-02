@@ -206,12 +206,13 @@ need none of these files. In a new terminal in this directory use
 ```sh
 CAPTURES=/tmp/material-check node compare.mjs
 STILLS=1 CAPTURES=/tmp/material-check node compare.mjs
+CAPTURES=/tmp/material-check node residency.mjs
 ```
 
 Optionally set CHROMIUM to the executable and STUDY_PORT to the loopback port.
 For manual inspection, open
 [proxy](http://127.0.0.1:5174/?mode=incoming&surface=proxy&profile&detail=always)
-and [sample](http://127.0.0.1:5174/?mode=incoming&surface=sample&profile&detail=always).
+and [close only](http://127.0.0.1:5174/?mode=incoming&surface=local&profile&detail=always).
 Append `&light=dusk` to both for matched lower light. The replay additionally
 sets `step` to drive the same 18 simulation seconds in each arm, including
 recorded refresh, zoom-driven tilt, turns and both Follow interruption directions.
@@ -222,6 +223,43 @@ between arms and probes a reversible 2 cm camera shift. Keep both windows
 visible when running manual tests. Never treat software rasterization as
 evidence of accelerated or physical phone performance.
 
+The comparison selector is available only with the local incoming simulation.
+The default without a selection remains the existing proxy. The following values
+of `surface` select the study conditions.
+
+| Value | Treatment |
+| --- | --- |
+| proxy | Original single 16 px procedural tile |
+| sample | Five-file source comparison with the original shader and up to 4× anisotropy |
+| sun | Same projection and filtering, omit masks and lighting code in daylight |
+| linear | Same as sun with trilinear filtering and no anisotropy |
+| fast | One texture array over the original detail radius and fade |
+| local | Array restricted to close walls with a distance and zoom fade |
+
+The 390 px daylight trace includes all six conditions. Other pairs compare
+proxy, fast and local in matched light and size. Do not compare aggregate
+timings across different machines. The script asserts phase, camera, badge,
+ingestion, eligible tile and draw parity. The `shadedTiles` column counts
+cells assigned a texture material before final frustum rejection. To compare
+radius alone use zoom ≥8× where both fades are complete. For descent, inspect
+`orbitDescent` (18× to 8×), `descent` (final Follow exit through recovery)
+and its `pitchingDown` subset (final exit while tilt is positive).
+Stills save the zoom sequence for proxy and local plus matched Follow and
+close frames for fast. The test-only selector gives the direction more space.
+
+Both array paths fetch three PNGs by day and add the two unchanged linear
+mask PNGs at dusk. They convert sRGB colors to linear bytes at load and store
+the masks in otherwise unused alpha bytes at runtime. They share a single
+trilinear sample per shaded fragment. Day omits the window hash and emission.
+Existing parcel IDs seed a small color adjustment. Local fades detail from
+95 to 170 meters around focus and from 5.5× to 7.8× zoom. Distant cells keep
+the same untextured Lambert geometry. Array storage is allocated on crossing
+4×, remains resident through brief reversals, then releases after at least
+650 ms continuously at 2× or below. A later visit reuploads from the retained
+3 MiB CPU buffer. The residency check counts WebGL array writes and deletes,
+tests the inbound text width, and saves the same frozen pose before and after
+a short reversal and a longer overhead stay.
+
 The controls retain the proxy UVs and Lambert shading. The sample rewrites
 building UVs to whole bays on each wall, uses a level 4 m storey grid down
 from each roof, and leaves short returns and the sloping base blank. The
@@ -231,7 +269,7 @@ clearance. This does not survey floor counts or reconstruct individual
 facades. Roof coordinates use the 16 m survey grid. Sample textures fade in
 from 4.4× to 6.4× on resident cells. Far overhead keeps the original flat
 roof cache. The height and parcel-based material assignments are illustrative.
-The shader uses separate linear R8 masks, sRGB color, full mip chains and
+The original sample shader uses separate linear R8 masks, sRGB color, full mip chains and
 up to 4× anisotropy. Occupancy is deterministic and fades at distance.
 No material is assigned to custom landmarks or transit bodies.
 

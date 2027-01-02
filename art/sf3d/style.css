@@ -275,3 +275,19 @@ dialog::backdrop {
 .local a {
   color: #035f58;
 }
+
+/* Reserve the full direction text in every material comparison arm. */
+.comparison #search {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 7px;
+}
+@media (max-width: 415px), (max-height: 500px) {
+  .comparison .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  .comparison .brand span {
+    font-size: 17px;
+  }
+}

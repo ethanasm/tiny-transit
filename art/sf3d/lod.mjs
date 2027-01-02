@@ -119,7 +119,7 @@ export function detailLayers(map, rows, trees, sample) {
   const projection = new T.Matrix4();
   let texture, revision;
   return function update(view, settings, near, defer) {
-    const state = { deferred: false, crowns: 0, facades: 0 };
+    const state = { deferred: false, crowns: 0, facades: 0, shaded: 0 };
     focus.set(view.center.x, view.center.y);
     function visible(cell, enabled) {
       const distance = cell.bounds.distanceToPoint(focus);
@@ -127,7 +127,7 @@ export function detailLayers(map, rows, trees, sample) {
       if (near && enabled && !cell.active && distance < 420) state.deferred = true;
       return cell.active;
     }
-    sample?.fade(view.zoom);
+    sample?.fade(view.zoom, focus);
     roofs.visible = settings.blocks;
     const moved = revision !== view.revision;
     revision = view.revision;
@@ -139,15 +139,17 @@ export function detailLayers(map, rows, trees, sample) {
     for (const tile of tiles) {
       const { mesh, plain } = tile;
       const textured = visible(tile, settings.blocks && settings.texture && view.tilt > 0);
-      if (textured && !texture) {
+      if (textured) state.facades++;
+      const shaded = textured && (!sample?.within || sample.within(tile.bounds.distanceToPoint(focus)));
+      if (shaded && !texture) {
         if (sample) texture = sample.material(plain);
         else {
           texture = plain.clone();
           texture.map = proxyTexture();
         }
       }
-      if (textured) state.facades++;
-      mesh.material = textured ? texture : plain;
+      if (shaded) state.shaded++;
+      mesh.material = shaded ? texture : plain;
       if (moved) tile.filter(view.tilt === 0 ? null : frustum);
     }
     for (const group of treeGroups) {

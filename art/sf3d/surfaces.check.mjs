@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as T from "./node_modules/three/build/three.module.min.js";
 import { blocks } from "./model.mjs";
-import { moduleFit, project } from "./surfaces.mjs";
+import { lifetime, moduleFit, project } from "./surfaces.mjs";
 import { terrainPicker } from "./camera.mjs";
 
 const report = () => ({ attrBytes: 0, glass: 0, stone: 0, blank: 0 });
@@ -96,4 +96,48 @@ test("full slice keeps positions, normals, corner heights, floors and roof scale
   console.log({ solids: rows.length, edges, corners, ...stats });
   assert.equal(edges, stats.stone + stats.glass);
   assert.equal(corners, edges + stats.blank);
+});
+
+test("keep across reversals and release only after settled overhead", () => {
+  let uploads = 0,
+    deletes = 0;
+  const array = {
+    dispose() {
+      deletes++;
+    },
+  };
+  const renderer = {
+    initTexture(t) {
+      assert.equal(t, array);
+      assert(t.needsUpdate);
+      uploads++;
+    },
+  };
+  const report = { events: [] };
+  const sample = lifetime(array, renderer, report);
+  for (const [z, t] of [
+    [1, 0],
+    [3, 1],
+    [8, 2],
+    [1, 3],
+    [2, 3.6],
+    [3, 3.7],
+    [1, 4],
+    [1, 4.64],
+    [8, 5],
+  ])
+    sample(z, t);
+  assert.deepEqual([uploads, deletes], [1, 0]);
+  sample(1, 6);
+  sample(1, 6.66);
+  sample(1, 9);
+  assert.deepEqual([uploads, deletes], [1, 1]);
+  sample(3.9, 10);
+  sample(4, 11);
+  sample(12, 12);
+  assert.deepEqual([uploads, deletes], [2, 1]);
+  assert.deepEqual(
+    report.events.map((e) => e.type),
+    ["upload", "dispose", "upload"],
+  );
 });
