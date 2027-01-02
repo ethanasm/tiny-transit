@@ -487,6 +487,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     map.queue();
   };
   const whole = () => {
+    map.free();
     map.camera.reset();
     map.queue();
   };
