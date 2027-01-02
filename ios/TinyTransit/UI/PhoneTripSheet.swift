@@ -527,7 +527,7 @@ struct PhoneTripChanges: ViewModifier {
           Button("Stop trip", role: .destructive) { answer(alert, true) }
           Button("Cancel", role: .cancel) { answer(alert, false) }
         case .replace:
-          Button("Plan another trip", role: .destructive) { answer(alert, true) }
+          Button(journey.replacing?.trip == nil ? "Plan another trip" : "Start this trip", role: .destructive) { answer(alert, true) }
           Button("Cancel", role: .cancel) { answer(alert, false) }
         }
       } message: { alert in

@@ -161,6 +161,11 @@ struct PhonePlanTests {
     #expect(journey.planning.page == .plan)
     journey.plan(.init(from: place, to: place))
     #expect(journey.planning.page == nil && journey.pair != nil)
+    // With a trip under way, not before the rider has agreed.
+    (journey.asks, journey.phase) = (true, .active)
+    journey.planning.begin(here: nil)
+    journey.ask(.init(from: place, to: place))
+    #expect(journey.planning.page == .plan && journey.replacing != nil)
   }
 
   @Test func leavesOutWhatWasCalledOffAWhileAgo() throws {

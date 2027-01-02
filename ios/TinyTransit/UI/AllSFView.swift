@@ -640,6 +640,9 @@ struct AllSFView: View {
       if journey.phase == .active { journey.aside = true }
       tripPage = .ride
       state.clearSelection()
+      // What is open over a trip being planned goes, or it would hide the next one.
+      (over, planNotices) = (nil, false)
+      desk.close(forMap: true)
       return journey.planning.begin(here: journey.location.place)
     }
     journey.picker = journey.location.message == nil ? .to : .from
@@ -1151,6 +1154,7 @@ struct AllSFView: View {
   /// From the account, whose pages make way for them.
   private func openNotices() {
     desk.close(forMap: true)
+    if planShown { return planNotices = true }
     if tripShown { (journey.aside, tripPage) = (journey.pair != nil, .ride) }
     over = .service
   }
@@ -1479,13 +1483,12 @@ struct AllSFView: View {
   }
 
   /// The ends as the rider chose them, so that one from where they are stays that.
-  private func savePlanned(direct: Bool) {
+  private func savePlanned(direct: Bool) async -> Bool {
     let ask = journey.planning.ask
-    guard let from = ask.from, let to = ask.to else { return }
-    Task {
-      guard let draft = await journey.commutes.draft(from: from, to: to, like: nil, direct: direct) else { return }
-      commutesPage = PhoneCommutesPage(first: draft)
-    }
+    guard let from = ask.from, let to = ask.to, let draft = await journey.commutes.draft(from: from, to: to, like: nil, direct: direct) else { return false }
+    // The rider may have gone on meanwhile.
+    if planShown, journey.planning.ask == ask { commutesPage = PhoneCommutesPage(first: draft) }
+    return true
   }
 
   // MARK: - A trip being planned
@@ -1518,7 +1521,7 @@ struct AllSFView: View {
   private var planSheet: some View {
     let now = store.serverNow, planning = journey.planning
     return PhonePlanSheet(
-      planning: planning, lines: lines, fresh: fresh, now: now, here: journey.location.place, problem: locationProblem, checking: journey.feed == .waiting,
+      planning: planning, lines: lines, fresh: fresh, now: now, here: journey.location.place, problem: locationProblem, checking: journey.feed == .waiting, covered: pagesOver || planNotices,
       service: planSummary, layout: phoneLayout, safe: safe, settled: { planHeight = $0 }, choose: {
         planning.choosing = true
         journey.picker = $0
@@ -1534,7 +1537,7 @@ struct AllSFView: View {
       start: { trip, pair in
         if journey.phase == .active { journey.replace(by: trip, pair) } else { begin(trip, pair) }
       },
-      notices: { planNotices = true }, commutes: { commutesPage = PhoneCommutesPage() }, save: { savePlanned(direct: $0) }, credits: credits)
+      notices: { planNotices = true }, commutes: { commutesPage = PhoneCommutesPage() }, save: { await savePlanned(direct: $0) }, credits: credits)
   }
 
   /// The trips that the agencies' notices are about: the open one, or those to choose from.

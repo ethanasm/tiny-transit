@@ -11,6 +11,8 @@ struct PhonePlanSheet: View {
   let problem: String?
   /// The vehicles are being asked for again, after a while away.
   let checking: Bool
+  /// Another page is in its place.
+  let covered: Bool
   let service: (Set<String>) -> ServiceSummary
   let layout: PhoneLayout
   let safe: EdgeInsets
@@ -24,7 +26,8 @@ struct PhonePlanSheet: View {
   /// Opens the saved commutes.
   let commutes: () -> Void
   /// Keeps the way between these ends as a commute. True for one without a change.
-  let save: (Bool) -> Void
+  /// False when its places can’t be kept.
+  let save: (Bool) async -> Bool
   let credits: () -> Void
 
   /// What a part of a trip says when it is pressed.
@@ -36,6 +39,8 @@ struct PhonePlanSheet: View {
   @State private var told: Told?
   @State private var content = 0.0
   @State private var pinned = 0.0
+  /// What opened the page that is over this one.
+  @State private var pressed: String?
   @AccessibilityFocusState private var focus: String?
   @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -45,7 +50,7 @@ struct PhonePlanSheet: View {
   private var ask: PhonePlanning.Ask { planning.ask }
 
   var body: some View {
-    PhoneSheet(form: form, onTop: true, top: safe.top, height: height, range: nil, dragged: { if !$0 { planning.back() } }, scrolled: page) {
+    PhoneSheet(form: form, onTop: !covered, top: safe.top, height: height, range: nil, dragged: { if !$0 { planning.back() } }, scrolled: page) {
       header
     } content: {
       VStack(alignment: .leading, spacing: 0) {
@@ -72,12 +77,10 @@ struct PhonePlanSheet: View {
     .onChange(of: height, initial: true) { _, height in settled(height) }
     .onChange(of: page, initial: true) { _, _ in
       // Back where the rider was, or to the title of something new. A moment later, when it is on screen.
-      let target = planning.returned ?? "title"
-      Task {
-        try? await Task.sleep(for: .milliseconds(200))
-        focus = target
-      }
+      pressed = nil
+      focusOn(planning.returned ?? "title")
     }
+    .onChange(of: covered) { _, covered in if !covered { focusOn(pressed ?? "title") } }
     .onChange(of: planning.hint) { _, hint in if !hint.isEmpty { AccessibilityNotification.Announcement(hint).post() } }
     .alert(told?.title ?? "", isPresented: Binding(get: { told != nil }, set: { if !$0 { told = nil } }), presenting: told) { told in
       if told.later { Button("Find trips leaving now") { planning.leaveNow() } }
@@ -86,6 +89,18 @@ struct PhonePlanSheet: View {
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("phone-planning")
     .accessibilityAction(.escape) { planning.back() }
+  }
+
+  private func showNotices() {
+    pressed = "notices"
+    notices()
+  }
+
+  private func focusOn(_ target: String) {
+    Task {
+      try? await Task.sleep(for: .milliseconds(200))
+      focus = target
+    }
   }
 
   // MARK: - The top
@@ -193,7 +208,13 @@ struct PhonePlanSheet: View {
           .accessibilityIdentifier("phone-plan-hint")
       }
       PhoneAction("Find trips", symbol: "arrow.right", id: "phone-find", action: find).accessibilityFocused($focus, equals: "find")
-      PhoneMoreRow(symbol: "bookmark", title: "Saved commutes", action: commutes).accessibilityIdentifier("phone-saved").padding(.top, 14)
+      PhoneMoreRow(symbol: "bookmark", title: "Saved commutes") {
+        pressed = "saved"
+        commutes()
+      }
+      .accessibilityFocused($focus, equals: "saved")
+      .accessibilityIdentifier("phone-saved")
+      .padding(.top, 14)
     }
   }
 
@@ -389,7 +410,7 @@ struct PhonePlanSheet: View {
       }
       saver(direct: false)
       PhoneTheme.rule.frame(height: 1)
-      PhoneNotice(summary: service(Set(trips.flatMap(\.rides).map(\.line))), card: false, open: notices).padding(.top, 4)
+      PhoneNotice(summary: service(Set(trips.flatMap(\.rides).map(\.line))), card: false, open: showNotices).accessibilityFocused($focus, equals: "notices").padding(.top, 4)
     }
   }
 
@@ -440,14 +461,18 @@ struct PhonePlanSheet: View {
       PlanLegs(trip: trip, lines: lines, now: now, open: { told = Told(title: $0.title, text: $0.text) })
     }
     saver(direct: trip.rides.count == 1)
-    if !trip.rides.isEmpty { PhoneNotice(summary: service(Set(trip.rides.map(\.line))), card: false, open: notices).padding(.top, 6) }
+    if !trip.rides.isEmpty { PhoneNotice(summary: service(Set(trip.rides.map(\.line))), card: false, open: showNotices).accessibilityFocused($focus, equals: "notices").padding(.top, 6) }
   }
 
   /// A commute ends at a place, and not wherever the rider is.
   @ViewBuilder private func saver(direct: Bool) -> some View {
     if ask.to?.isLocation == false {
       PhoneMoreRow(symbol: "bookmark", title: "Save commute", under: ask.time == nil ? nil : "The chosen time isn’t saved",
-                   spoken: ask.time == nil ? nil : "Save commute. The chosen time isn’t saved") { save(direct) }
+                   spoken: ask.time == nil ? nil : "Save commute. The chosen time isn’t saved") {
+        pressed = "save"
+        Task { if await !save(direct) { told = Told(title: "Couldn’t save this commute", text: "These places can’t be saved. Choose them again in Plan a trip.") } }
+      }
+        .accessibilityFocused($focus, equals: "save")
         .accessibilityIdentifier("phone-save-commute")
     }
   }
