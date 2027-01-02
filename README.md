@@ -6,11 +6,11 @@
 
 [![The front page, "See your train coming", with trains and buses as moving lights across a dark map of the city](web/screenshots/landing.webp)](https://tiny-transit.ethanasm.me)
 
-It covers Muni, BART and Caltrain across the city, in your browser and in an iPhone app. Both are still being tested, so for now only invited people can sign in to the website, and the app isn't on the App Store. You can [run it yourself](#run-it-yourself) with recorded trains.
+It covers Muni, BART, Caltrain, Golden Gate Transit and SamTrans, in your browser and in an iPhone app. Both are still being tested, so for now only invited people can sign in to the website, and the app isn't on the App Store. You can [run it yourself](#run-it-yourself) with recorded trains.
 
 ## What you can do
 
-![The website on a computer, with nearby stops and a saved commute beside a map of every Muni, BART and Caltrain line](web/screenshots/home.webp)
+![The website on a computer, with nearby stops and a saved commute beside a map of Muni, BART and Caltrain trains](web/screenshots/home.webp)
 
 | See what's leaving near you | Compare both directions | Plan a trip |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ The app looks different from the website for now. Its trips use trains, cable ca
 
 ### Market Street, up close
 
-The iPhone app and the website's [older page](https://tiny-transit.ethanasm.me/?home=old) also have a detailed map of **Market Street**, from Castro to the Ferry Building. Slide along it to see what's leaving each station, including the trains running underground. Golden Gate Transit and SamTrans buses are on this map only.
+The iPhone app and the website's [older page](https://tiny-transit.ethanasm.me/?home=old) also have a detailed map of **Market Street**, from Castro to the Ferry Building. Slide along it to see what's leaving each station, including the trains running underground.
 
 ![Market Street at night around Embarcadero, with departures beside it and the Ferry Building below](web/screenshots/market-street.webp)
 
