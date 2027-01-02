@@ -510,3 +510,16 @@ test("says where the rider's vehicle is, and takes back a press that came too ea
   await undo.click();
   await expect(seen).toContainText("You’re on the 22");
 });
+
+test("the home is about the rider after a trip that was stopped with the map elsewhere", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 37.77145, longitude: -122.434 });
+  await open(page, { view: "home" });
+  await expect(page.locator(".h-row").first()).toBeVisible();
+  for (let n = 0; n < 4; n++) await page.keyboard.press("ArrowRight");
+  await expect(title(page)).toContainText("Near ");
+  await page.getByRole("button", { name: /Return to your trip/ }).click();
+  await press(page, "Stop trip");
+  await page.locator("#h-yes").click();
+  await expect(title(page)).toContainText("Nearby stops", { timeout: 1000 });
+});

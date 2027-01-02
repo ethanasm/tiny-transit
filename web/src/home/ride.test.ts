@@ -38,11 +38,13 @@ describe("where the rider is along a trip", () => {
     const presses = [at(0)];
     for (let n = 0; n < 4; n++) presses.push(advance(presses.at(-1)!, say(presses.at(-1)!).does, T) as Active);
     const words = (a: Active) => say(a).title;
-    expect(canUndo(presses[0]!)).toBe(false);
+    expect(canUndo(presses[0]!, T)).toBe(false);
+    // Once it has left, the clock has them on board whatever they said.
+    expect(canUndo(at(1, true), bus.startAt! + 300)).toBe(false);
     // The walk to the stop isn't over yet, so the rider is on that again.
     expect(undo(presses[1]!, T)).toMatchObject({ step: 0, on: false });
     for (let n = 2; n < 5; n++) {
-      expect(canUndo(presses[n]!)).toBe(true);
+      expect(canUndo(presses[n]!, T)).toBe(true);
       expect(words(undo(presses[n]!, T))).toBe(words(presses[n - 1]!));
     }
   });

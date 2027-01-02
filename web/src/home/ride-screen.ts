@@ -272,8 +272,9 @@ export function rideScreen(host: Host) {
       ${own && next ? row("h-own", "both", off ? `Take another ${noun(ride!)}` : `Missed the ${noun(ride!)}?`, `Next ${noun(next)} · ${clockAndHalf(next.startAt!)}`, () => host.go({ is: "change", of: "own", next: false }, "h-own")) : ""}
       ${connection ? row("h-change", "both", "Check my connection", !later ? `New arrival · ${clockAndHalf(connection.arrive!)}` : after ? `Next ${noun(after)} · ${clockAndHalf(after.startAt!)}` : "No later one in sight yet", () => host.go({ is: "change", of: "connection", next: false }, "h-change")) : ""}
       ${words.stage !== "off" && !off && share?.isOn() ? row("h-share", "share", "Watch My Train", "", () => share!.open("h-share")) : ""}
-      ${canUndo(active) ? row("h-undo", "back", "Undo last step", "", () => {
-        if (!active || !canUndo(active) || performance.now() - pressedAt < TWICE) return;
+      ${canUndo(active, now) ? row("h-undo", "back", "Undo last step", "", () => {
+        if (performance.now() - pressedAt < TWICE) return;
+        if (!isStill(id) || !active) return host.update();
         [pressedAt, turned, said] = [performance.now(), -Infinity, undefined];
         changes = {};
         set(undo(active, host.known().now));

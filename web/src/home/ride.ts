@@ -251,8 +251,8 @@ export function advance(active: Active, does: Does, now: number): Active | "fini
   return { ...active, trip: { ...active.trip, legs }, step, on: false };
 }
 
-/** Whether there is a press to take back. The walks move on by themselves. */
-export const canUndo = ({ on, step, trip }: Active) => on || trip.legs[step - 1]?.kind === "ride";
+/** Whether there is a press to take back. The walks move on by themselves, and the clock takes the rider along on what has left. */
+export const canUndo = (active: Active, now: number) => active.on ? !aboard(undo(active, now), now) : active.trip.legs[active.step - 1]?.kind === "ride";
 /** Takes back the last press: not on board yet, or still on the one that the rider said they were off. */
 export function undo(active: Active, now: number): Active {
   const { on, step, trip } = active, before = trip.legs[step - 1];

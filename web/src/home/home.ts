@@ -216,6 +216,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   let framing = false;
   let expanded = false;
   let stops: ListedStop[] = [];
+  /** Those near the rider, also while the list is about another place. */
+  let mine: ListedStop[] = [];
   /** The open stop's. */
   let rows: Row[] = [];
   let ways = new Map<string, Way>();
@@ -263,6 +265,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
         city.timetabled(near, muni, now).map((list, i) => list.filter(leavesFrom(near[i]!))), fresh,
         (i) => city.board(near[i]!, vehicles, now).arrivals.filter(leavesFrom(near[i]!)),
       ).map((s) => ({ ...s, rows: looking ? s.rows : s.rows.map((r) => walked(s, r)) }));
+      if (!looking) mine = stops;
       listedAt = me;
     }
     rows = [];
@@ -300,7 +303,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     // The server's clock here may have stood still, and would call the last notices new.
     if (service) service = { ...service, generatedAt: -Infinity };
     const now = serverNow(), planned = (r: Row): Row => ({ ...r, times: r.times[0]?.scheduled ? r.times.filter((a) => a.at > now) : [] });
-    stops = stops.map((s) => ({ ...s, rows: s.rows.map(planned) }));
+    [stops, mine] = [stops, mine].map((all) => all.map((s) => ({ ...s, rows: s.rows.map(planned) }))) as [ListedStop[], ListedStop[]];
     rows = rows.map(planned);
   }
   const after = (row: Row) => checking && !row.times.length ? "Checking…" : note(row, serverNow());
@@ -400,9 +403,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       const fix = a?.id ? fixes.find((f) => f.id === a.id) : undefined;
       return fix ? `<button class="${look}" ${act(id, () => {
         go({ is: "vehicle", id: fix.id, line: fix.line }, id);
-        map.free();
-        map.camera.close(fix, BESIDE);
-        map.queue();
+        page.close(fix, BESIDE);
       })}>${html}${icon("chevron", 16, 2.5)}</button>` : `<div class="${look}">${html}</div>`;
     };
     return `${opens(first, "h-next", "h-next-v", `${badge(row)}<div class="h-copy"><h2 class="h-dest">${esc(row.sign)}</h2>${row.mode === "bart" ? `<span class="h-way">${trains.under(row)}</span>` : way ? `<span class="h-way">${icon(way, 17, 2.4)} ${bound(way)}</span>` : ""}</div>
@@ -445,7 +446,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   }
 
   function nothing(): string {
-    if ((whereabouts === "finding" && !looking) || ((gathering || waiting || checking) && (!whereabouts || looking))) return '<p class="h-empty h-finding">Finding what’s leaving near you…</p>';
+    if ((whereabouts === "finding" && !looking) || ((gathering || waiting || checking) && (!whereabouts || looking))) return `<p class="h-empty h-finding">Finding what’s leaving ${looking ? "there" : "near you"}…</p>`;
     const words = { ask: "See what’s leaving near you.", off: "Location is off. Move the map to see what’s leaving there.",
       outside: "You’re outside San Francisco. Move the map to look around.", unknown: "Your location isn’t available. Move the map to see what’s leaving there." };
     const stations = `<div class="h-stations">${everyStation(page).map((s) => stopRow(page, s, "h-a")).join("")}</div>`;
@@ -512,7 +513,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   }
   /** Where the rider is has just become known, by their own doing. */
   function arrive() {
-    whereabouts = looking = undefined;
+    whereabouts = undefined;
     if (arriving !== undefined) return;
     // The pages that led here aren't worth going back to, so the home takes the place of the first.
     const led = (v: View | undefined) => !!v && ["permit", "nowhere", "manual", "search"].includes(v.is);
@@ -525,6 +526,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     }
     swap({ is: "home" });
     if (me) map.camera.near(me);
+    if (settle()) update();
     map.queue();
     focusOn("");
     replan();
@@ -571,7 +573,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     },
     get guest() { return guest; },
     get finder() { return finder; },
-    get near() { return guest ? near : looking ? [] : stops.map((s) => ({ ...s, lines: [...new Set(s.rows.map((r) => r.line))] })); },
+    get near() { return guest ? near : mine.map((s) => ({ ...s, lines: [...new Set(s.rows.map((r) => r.line))] })); },
     get middle() { return map.camera.spot; },
     list(stop) {
       listRows(stop);
@@ -633,7 +635,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     scene: around,
     pressPin() {
       // Their own stops, and not those of the place that the map is on.
-      if (looking) return fixed["h-locate"]!();
+      if (looking && me) return toRider(me);
       const [nearest] = guest ? near : stops;
       if (nearest) openStop(nearest, "h-pin");
     },
@@ -750,9 +752,9 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     history.replaceState(saved(stepNow("")), "");
     steps = [];
     framing = next.is === "ride";
+    if (next.is === "home") opening();
     open(next);
     replan();
-    if (next.is === "home") opening();
     focusOn("");
     history.pushState(saved(stepNow("")), "");
   }
@@ -779,7 +781,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       comeNear();
     }
     [panel.scrollTop, sheet.scrollTop] = now.scroll;
-    if (view.is === "home" && map.touches) rest();
+    // Until the rider is found there is no telling whether the map is where they are.
+    if (view.is === "home" && map.touches && whereabouts !== "finding") rest();
     replan();
   }
   function back() {
@@ -953,8 +956,22 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       const next = me && (all || away(me) <= Math.max(AT_RIDER, AT_RIDER_PX / map.camera.scale)) ? undefined : city.placeAt(at);
       if (!next && !looking) return;
       looking = next;
+      // What is listed without the feed is of the other place.
+      if (checking) stops = [];
       update();
     }, REST_MS);
+  }
+  /** The rider's place has become known, or won't. A map that they moved before is judged by that. */
+  function judge() {
+    if (!map.touches) return;
+    settled = undefined;
+    rest();
+  }
+  function toRider(at: Point) {
+    lookTo(() => map.camera.near(at));
+    if (!settle()) return;
+    if (checking) stops = mine;
+    update();
   }
   const whole = () => lookTo(() => map.camera.reset());
 
@@ -970,9 +987,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       if (Object.hasOwn(TIMED, view.is) && (!me || byHand)) return watch();
       // From a place chosen by hand it leads to the real one.
       if (!me || byHand) return view.is === "permit" ? undefined : go({ is: "permit" }, "h-locate");
-      const at = me;
-      lookTo(() => map.camera.near(at));
-      if (settle()) update();
+      toRider(me);
     },
   };
   app.addEventListener("click", (e) => {
@@ -1047,7 +1062,10 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
       if (view.is === "permit" || view.is === "nowhere") return arrive();
       whereabouts = undefined;
       comeNear();
-      if (first) plans.placed();
+      if (first) {
+        plans.placed();
+        judge();
+      }
       // Every fix moves the dot. The list waits for a few steps.
       if (!listedAt || Math.hypot(place.x - listedAt.x, place.y - listedAt.y) > MOVED) {
         update();
@@ -1072,7 +1090,10 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     }
     update();
     replan();
-    if (now !== "finding") plans.placed();
+    if (now !== "finding") {
+      plans.placed();
+      if (!me && !settled) judge();
+    }
   }
 
   // ---------- keeping up ----------
