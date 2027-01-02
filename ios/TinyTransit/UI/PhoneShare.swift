@@ -17,6 +17,8 @@ struct PhoneShare: View {
         words("Sharing to \(link.stop) · Ends by \(clockAndHalf(link.made.expiresAt))")
         PhoneAction("Copy existing link", id: "phone-copy") {
           UIPasteboard.general.string = share.address(link.made).absoluteString
+          // Pressed again, the words stay the same, so nothing else would say them.
+          if share.said == "Link copied" { AccessibilityNotification.Announcement(share.said).post() }
           share.copied()
         }
         said
@@ -65,9 +67,9 @@ struct PhoneShare: View {
   private func recipient(_ address: URL) -> some View {
     Link(destination: address) {
       HStack(spacing: 13) {
-        Image(systemName: "eye").phoneType(18, .semibold).foregroundStyle(PhoneTheme.action).frame(minWidth: 22)
+        Image(systemName: "eye").phoneType(18, .semibold).foregroundStyle(PhoneTheme.action).frame(minWidth: 22).accessibilityHidden(true)
         Text("View as recipient").phoneType(17, .bold, tight: 0.019).foregroundStyle(PhoneTheme.ink).frame(maxWidth: .infinity, alignment: .leading)
-        Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(PhoneTheme.chevron)
+        Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(PhoneTheme.chevron).accessibilityHidden(true)
       }
       .padding(.vertical, 12)
       .frame(maxWidth: .infinity, minHeight: 64)
@@ -82,8 +84,10 @@ struct PhoneShare: View {
 /// Keeps the links with the trip: they end with its ride, and the server hears of it when it can.
 struct PhoneShareChanges: ViewModifier {
   let share: RideShare
-  /// The app is open with the phone's new home.
-  let on: Bool
+  /// The app is open, and the trip under way is known.
+  let awake: Bool
+  /// The phone's new home is shown, which alone has the row for sharing.
+  let asks: Bool
   /// It is known which trip is under way, if any.
   let known: Bool
   let ride: String?
@@ -100,11 +104,11 @@ struct PhoneShareChanges: ViewModifier {
     content
       .onChange(of: Ride(known: known, id: ride), initial: true) { _, ride in if ride.known { share.moved(to: ride.id) } }
       .onChange(of: page) { _, page in if page == .share { share.opened() } }
-      .task(id: Asks(on: on, trip: ride != nil)) {
-        guard on else { return }
+      .task(id: Asks(awake: awake, trip: asks && ride != nil)) {
+        guard awake else { return }
         while !Task.isCancelled {
-          await share.retry()
-          if ride != nil { await share.askIfOn(at: now()) }
+          await share.retry(at: now())
+          if asks, ride != nil { await share.askIfOn(at: now()) }
           try? await Task.sleep(for: .seconds(60))
         }
       }
@@ -114,5 +118,5 @@ struct PhoneShareChanges: ViewModifier {
       } message: { _ in Text("Recipients can no longer follow this trip.") }
   }
 
-  private struct Asks: Equatable { let on, trip: Bool }
+  private struct Asks: Equatable { let awake, trip: Bool }
 }

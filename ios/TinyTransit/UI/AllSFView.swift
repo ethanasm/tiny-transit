@@ -289,7 +289,7 @@ struct AllSFView: View {
           journey.restore(now: store.serverNow)
           restored = true
         }, draw: drawTrip, fit: { if tripShown { fitMap(to: mapRoom) } }, answer: answer, ended: { refused = false }))
-      .modifier(PhoneShareChanges(share: share, on: phone && restored && phase == .active, known: restored, ride: sharedID, page: $tripPage) { store.serverNow })
+      .modifier(PhoneShareChanges(share: share, awake: restored && phase == .active, asks: phone, known: restored, ride: sharedID, page: $tripPage) { store.serverNow })
   }
 
   // Apart from what follows the map: the compiler gives up on one expression for all of it.

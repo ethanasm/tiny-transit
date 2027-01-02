@@ -15,6 +15,8 @@ struct RideShareTests {
     var ends: [String] = []
     var error: (any Error)?
     var offline = false
+    /// Sharing is switched off.
+    var off = false
     var on: Bool? = true
     var asked = 0
     /// Holds the answer to a request for a link until `answer`.
@@ -38,6 +40,7 @@ struct RideShareTests {
         end: { key in
           self.ends.append(key)
           if self.offline { throw URLError(.notConnectedToInternet) }
+          if self.off { throw HTTPError(status: 404) }
           if self.open.remove(key) == nil { throw HTTPError(status: 410) }
         },
         isOver: { !self.open.contains($0) })
@@ -172,6 +175,35 @@ struct RideShareTests {
     #expect(share.link(at: Self.start) == nil)
   }
 
+  @Test("stops asking for the end of a link once its time is up")
+  func timeIsUp() async {
+    let share = share()
+    await make(share)
+    worker.off = true
+    share.moved(to: nil)
+    await worker.settle()
+    await share.retry(at: Self.start + 7199)
+    #expect(worker.ends.count == 2)
+    await share.retry(at: Self.start + 7200)
+    await share.retry(at: Self.start + 7260)
+    #expect(worker.ends.count == 2)
+  }
+
+  @Test("ends the links later when the rider signed out without a signal")
+  func signOutOffline() async {
+    let share = share()
+    await make(share)
+    worker.offline = true
+    share.forget()
+    await worker.settle()
+    #expect(share.link(at: Self.start) == nil)
+    worker.offline = false
+    let again = self.share()
+    #expect(again.link(at: Self.start) == nil)
+    await again.retry(at: Self.start)
+    #expect(worker.open.isEmpty)
+  }
+
   @Test("says what went wrong", arguments: [
     (402, "needs Commuter Pro"), (401, "Sign in again"), (409, "isn’t on its way"), (429, "ten open links"), (404, "isn’t available"), (503, "couldn’t create"),
   ])
@@ -207,5 +239,8 @@ struct RideShareTests {
     await share.askIfOn(at: Self.start + 600)
     #expect(worker.asked == 2)
     #expect(!share.isOn)
+    worker.on = true
+    await share.askIfOn(at: Self.start + 3660)
+    #expect(share.isOn)
   }
 }
