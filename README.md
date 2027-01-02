@@ -15,7 +15,7 @@ It covers Muni, BART, Caltrain, Golden Gate Transit and SamTrans, in your browse
 | See what's near you | Follow a train or bus | Plan a trip | Ride at night |
 | --- | --- | --- | --- |
 | <img src="web/screenshots/nearby.webp" alt="Stops near Haight and Pierce, each with its next buses and when to leave, under a saved commute with a Start button" width="190"> | <img src="web/screenshots/line.webp" alt="An N train with its line lit in blue and the time it reaches each stop" width="190"> | <img src="web/screenshots/trip.webp" alt="A trip to Embarcadero with one transfer, three minutes to spare and its route on the map" width="190"> | <img src="web/screenshots/night-phone.webp" alt="The same nearby stops with the map, list and buttons dark" width="190"> |
-| Share your location and the map opens around you, with the closest stops and when to leave for them. | Tap one to light up its line and see when it reaches every stop. | Trips use trains and buses, and say when to leave, where to change and whether that's tight. | The map turns dark by itself after sunset, or whenever you like. |
+| Share your location and the map opens around you, with the closest stops and when to leave for them. | Tap one to light up its line and see when it reaches every stop. | Trips use trains and Muni buses, and say when to leave, where to change and whether that's tight. | The map turns dark by itself after sunset, or whenever you like. |
 
 It works on a big screen too:
 
@@ -26,20 +26,20 @@ It works on a big screen too:
 - **Follow your trip.** Start one and it tells you where to board, when to get off and where to change.
 - **Save a commute** and the next trip is waiting at the top of the page, ready to start.
 - **Share your ride.** Anyone you send the link to can watch your Muni vehicle or BART train until it reaches your stop.
-- **Check for trouble.** See Muni's and BART's service notices, canceled and skipped stops, and BART elevators that are out.
+- **Check for trouble.** See Muni's and BART's service notices, canceled trips, skipped stops, and BART elevators that are out.
 - **Zoom in** for cable cars and streetcars, then buses, then station entrances.
 - **Pick what's on the map.** The map menu has a switch for each service.
 - **Learn the shapes:** Muni Metro is a circle, BART a square, Caltrain a pill, a bus a rounded rectangle, a streetcar a diamond and a cable car a dome.
 
 ### Put it on a big screen
 
-**Metro Board** turns a TV, tablet or spare computer into a departure board over the moving map. Open [`/?board`](https://tiny-transit.ethanasm.me/?board) on that screen, then type its code where you're signed in.
+**Metro Board** turns a TV, tablet or spare computer into a departure board over the moving map. Open [`/?board`](https://tiny-transit.ethanasm.me/?board) on that screen. Then, where you're signed in, pick **Pair a display** in your account and type the code.
 
 ![Metro Board showing the next trains at Embarcadero over the map, with a large clock](web/screenshots/metro-board.webp)
 
 ### On your iPhone
 
-The new home screen, pictured here, reaches testers with the first TestFlight build after version 0.74, for iPhone and iPad. During a trip, the Lock Screen counts down to when you need to be at the station.
+The new home screen, pictured here, reaches testers with the first TestFlight build after version 0.74, for iPhone and iPad. Its trips don't use buses yet. During one, the Lock Screen counts down to when you need to be at the station.
 
 | See what's near you | Follow a train or bus | Count down on the Lock Screen |
 | --- | --- | --- |
@@ -59,7 +59,7 @@ All the pictures here play back recorded trains.
 - **BART trains are placed by their arrival times,** because BART doesn't share where they are. The other agencies report GPS positions.
 - **Caltrain badges show the service:** CT• is Local, CT› is Limited and CT» is Express.
 - **A faded vehicle hasn't reported for a few minutes.** On Market Street, a see-through one is underground or behind a building.
-- **Trips have one transfer at most.**
+- **Trips have one transfer at most,** and use Muni's buses but not Golden Gate Transit's or SamTrans's. Those two are on the map without stop times.
 - **Walking routes follow the streets,** so they can miss a crossing, some stairs or a closure.
 - **Live times need a connection.** Parts of the map you've already seen can still open without one.
 
