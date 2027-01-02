@@ -331,6 +331,33 @@ test("a try for the real location that fails leaves the chosen point", async ({ 
   await expect(page.locator(".h-panel")).toContainText("Near you");
 });
 
+test("a point being chosen stays the same when the list is pulled down and comes back", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await free(page);
+  await row(page, "Use my location").click();
+  await button(page, "Choose a stop instead").click();
+  await row(page, "Choose a point on the map").click();
+  await expect(page.locator("#h-start")).toBeVisible();
+  const chosen = async () => {
+    await page.waitForTimeout(300);
+    const mark = (await page.locator("#h-start").boundingBox())!, [scale, ox, oy] = (await camera(page)).split(",").map(Number) as [number, number, number];
+    return [(mark.x + mark.width / 2 - ox) / scale, (mark.y + mark.height / 2 - oy) / scale];
+  };
+  const same = (now: number[], was: number[]) => now.forEach((n, i) => expect(Math.abs(n - was[i]!)).toBeLessThan(1));
+  const first = await chosen();
+  await page.locator("#h-layers").click();
+  await button(page, "Show more of the map").click();
+  same(await chosen(), first);
+  await page.mouse.move(150, 400);
+  await page.mouse.down();
+  await page.mouse.move(190, 300, { steps: 5 });
+  await page.mouse.up();
+  const moved = await chosen();
+  expect(Math.abs(moved[1]! - first[1]!)).toBeGreaterThan(10);
+  await page.locator("#h-strip").click();
+  same(await chosen(), moved);
+});
+
 test("planning and commutes lead to the offer", async ({ page }) => {
   const state = await free(page);
   for (const name of ["Plan a trip", "Saved commutes"]) {

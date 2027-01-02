@@ -103,7 +103,7 @@ test("another nearby stop adds to the way back", async ({ page }) => {
   await expect(title(page)).toHaveText("Haight St & Pierce St");
 });
 
-test("pulling the list up gives it more room, and a stop's down closes it", async ({ page }) => {
+test("pulling the list up gives it more room, and down makes it a strip", async ({ page }) => {
   await open(page);
   const pull = async (y: number, by: number) => {
     await page.mouse.move(60, y);
@@ -121,6 +121,14 @@ test("pulling the list up gives it more room, and a stop's down closes it", asyn
   await page.locator(".h-stop").first().click();
   await expect(ocean(page)).toBeVisible();
   await pull((await head()).y + 10, 60);
+  // It stays open, behind a strip with its name.
+  const strip = page.locator("#h-strip");
+  await expect(strip).toHaveAccessibleName("Show the list: Haight St & Pierce St");
+  await expect(ocean(page)).toBeHidden();
+  await strip.click();
+  await expect(ocean(page)).toBeVisible();
+  await expect(title(page)).toBeFocused();
+  await page.locator("#h-back").click();
   await expect(title(page)).toContainText("Nearby stops");
 });
 

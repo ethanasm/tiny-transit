@@ -106,7 +106,10 @@ export class HomeMap {
     // Those coming to an open stop show at any zoom. All else is as on today's map.
     fleet.focusBuses = true;
     void this.loadVehicles();
-    new ResizeObserver(() => this.fit()).observe(root);
+    new ResizeObserver(() => {
+      // The list may have given the map this size itself, and then it is as it should be.
+      if (root.clientWidth !== this.camera.width || root.clientHeight !== this.camera.height) this.fit();
+    }).observe(root);
     this.fit();
     gestures(root, this.camera, (panned) => {
       this.free();
@@ -167,17 +170,18 @@ export class HomeMap {
     this.queue();
   }
 
-  /** Takes up the size that the page gives it now. */
-  fit() {
+  /** Takes up the size that the page gives it now. `held` keeps what it shows where that is on the screen, a whole trip too. */
+  fit(held = false) {
     const { clientWidth, clientHeight } = this.root;
     if (!clientWidth || !clientHeight) return;
     this.beside = getComputedStyle(this.root).getPropertyValue("--layout").trim() === "rail";
     this.wide = innerWidth >= 680;
     const { pin } = this.scene, seen = pin && this.inside(this.camera.screen(pin.at), 22);
-    this.camera.resize(clientWidth, clientHeight, this.beside);
+    if (held) this.camera.hold(clientWidth, clientHeight, this.beside);
+    else this.camera.resize(clientWidth, clientHeight, this.beside);
     const dpr = Math.min(devicePixelRatio, 3);
     for (const c of [...this.canvases, this.stops, this.live]) [c.width, c.height] = [Math.round(clientWidth * dpr), Math.round(clientHeight * dpr)];
-    if (this.framed) this.frame();
+    if (this.framed && !held) this.frame();
     // Where the rider has moved an open stop out of sight, it stays out.
     if (seen) this.reveal();
     // A canvas is empty once its size is set, so not a frame later.
@@ -188,6 +192,18 @@ export class HomeMap {
   reveal() {
     const { pin } = this.scene;
     if (pin && this.camera.zoom > 1 && !this.inside(this.camera.screen(pin.at), 22)) this.camera.centre(pin.at);
+  }
+
+  /** A vehicle is where the list and the page's edges leave it in sight. */
+  sees(id: string) {
+    const at = this.where(id);
+    return !!at && this.inside(this.camera.screen(at), 22);
+  }
+  /** Brings a vehicle to the middle. */
+  show(id: string) {
+    const at = this.where(id);
+    if (at) this.camera.centre(at);
+    this.queue();
   }
 
   /** Brings the next vehicles to an open stop into sight with it, on a map that the rider hasn't moved. */
