@@ -357,8 +357,8 @@ struct PhoneHomeTests {
   @Test func onlyAFingersOwnPullLowersTheSheet() {
     var pull = ListPull()
     // From rest, whichever of the two is told first.
-    pull.touch(from: .rest, held: false)
-    pull.touch(from: .finger, held: true)
+    pull.phase(glided: false, rests: false, held: false)
+    pull.phase(glided: false, rests: false, held: true)
     pull.past = 20
     #expect(!pull.isPull)
     pull.past = 25
@@ -366,27 +366,39 @@ struct PhoneHomeTests {
     pull = ListPull()
     pull.past = 30
     #expect(!pull.isPull)
-    pull.touch(from: .rest, held: true)
+    pull.phase(glided: false, rests: false, held: true)
     #expect(pull.isPull)
     // Let go, it glides back.
-    pull.touch(from: .finger, held: false)
+    pull.phase(glided: false, rests: true, held: false)
     #expect(!pull.isPull)
     // Caught in its bounce, it takes as long a pull from there.
-    pull.touch(from: .glide, held: false)
+    pull.phase(glided: true, rests: false, held: false)
     pull.past = 40
-    pull.touch(from: .glide, held: true)
+    pull.phase(glided: true, rests: false, held: true)
     pull.past = 52
     #expect(!pull.isPull)
     pull.past = 70
     #expect(pull.isPull)
     // And again after another catch.
-    pull.touch(from: .finger, held: false)
-    pull.touch(from: .glide, held: true)
+    pull.phase(glided: false, rests: true, held: false)
+    pull.phase(glided: true, rests: false, held: true)
     #expect(!pull.isPull)
     // Back at its top, the next pull is like any other, whatever was told of the touches between.
     pull.past = 0
     pull.past = 30
     #expect(pull.isPull)
+    // iOS can call the list at rest past its top, before the finger.
+    for past in [23.0, 24, 51, 73] {
+      pull = ListPull()
+      pull.past = past
+      pull.phase(glided: true, rests: true, held: false)
+      pull.phase(glided: false, rests: false, held: false)
+      pull.phase(glided: false, rests: false, held: true)
+      pull.past = past + 10
+      #expect(!pull.isPull)
+      pull.past = past + 30
+      #expect(pull.isPull)
+    }
   }
 
   @Test func aListScrollsInItsTallestSheet() {

@@ -52,8 +52,6 @@ func settle(_ now: Snap, pulled: Double, velocity: Double, _ snaps: SheetSnaps) 
 
 /// A list that a finger pulls down past its top, rather than one that bounces there after a flick.
 struct ListPull: Equatable, Sendable {
-  enum Before: Sendable { case rest, glide, finger }
-
   /// How far the list is past its top, in points. It follows the finger about half as far.
   var past = 0.0 { didSet { caught = min(caught, past) } }
   /// How far it was when the finger caught it, or less once it has come back since. At its top nothing is left of that.
@@ -62,13 +60,10 @@ struct ListPull: Equatable, Sendable {
 
   var isPull: Bool { held && past - caught > 24 }
 
-  mutating func touch(from before: Before, held: Bool) {
-    switch before {
-    // A list at rest may have told its first points before this.
-    case .rest: caught = 0
-    case .glide: caught = past
-    case .finger: break
-    }
+  /// The list glides or comes to rest, which can be past its top too, or a finger is on it. A pull counts from where either
+  /// left the list. One from rest may tell its first points before its touch, so that doesn't set the mark again.
+  mutating func phase(glided: Bool, rests: Bool, held: Bool) {
+    if glided || rests { caught = past }
     self.held = held
   }
 }

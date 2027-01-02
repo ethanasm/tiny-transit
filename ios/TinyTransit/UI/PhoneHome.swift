@@ -649,7 +649,7 @@ struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
     // Pulled down from its top, the list hands the drag on to the sheet.
     .onScrollGeometryChange(for: Double.self) { max(0, -($0.contentOffset.y + $0.contentInsets.top)).rounded() } action: { pulled.past = $1 }
     .onScrollPhaseChange { was, phase in
-      pulled.touch(from: was == .idle ? .rest : was == .decelerating ? .glide : .finger, held: phase == .interacting)
+      pulled.phase(glided: was == .decelerating, rests: phase == .idle, held: phase == .interacting)
     }
     // Either can be told first.
     .onChange(of: pulled.isPull) { _, now in
