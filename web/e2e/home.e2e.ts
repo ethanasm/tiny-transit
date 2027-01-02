@@ -206,9 +206,15 @@ test("coming back keeps the list and its place while the feed is asked again", a
   await expect(page.locator(".h-row", { hasText: "scheduled" }).first()).toBeAttached();
   const panel = page.locator(".h-panel"), names = () => page.locator(".h-stop").allTextContents(), stops = await names();
   await panel.evaluate((e) => { e.scrollTop = 200; });
-  let fail = () => {};
-  const asked = new Promise<void>((done) => { fail = done; });
-  await page.route("**/api/sf-vehicles?buses=1", async (r) => { await asked; await r.fulfill({ status: 503, json: {} }); });
+  const scheduled = () => page.locator(".h-row:has(.h-when.clock)").evaluateAll((all) => all.map((e) => e.id)), planned = await scheduled();
+  const fails: (() => void)[] = [];
+  await page.route("**/api/sf-vehicles?buses=1", async (r) => {
+    await new Promise<void>((done) => fails.push(done));
+    await r.fulfill({ status: 503, json: {} });
+  });
+  // One is asked before the page is hidden.
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect.poll(() => fails.length).toBe(1);
   await page.evaluate(() => {
     const real = Date.now, mono = performance.now.bind(performance);
     let away = true;
@@ -220,13 +226,17 @@ test("coming back keeps the list and its place while the feed is asked again", a
     document.dispatchEvent(new Event("visibilitychange"));
   });
   await expect(page.locator(".h-fresh")).toHaveText("Checking live times…");
+  await expect.poll(() => fails.length).toBe(2);
+  fails[0]!();
   // Longer than the page goes between updates.
   await page.waitForTimeout(5500);
   expect(await names()).toEqual(stops);
   expect(await panel.evaluate((e) => e.scrollTop)).toBe(200);
   await expect(page.locator(".h-when:not(.clock)")).toHaveCount(0);
+  // A later time in the timetable doesn't pass for the next one.
+  for (const id of await scheduled()) expect(planned).toContain(id);
   // Only now is it known that there are none.
-  fail();
+  fails[1]!();
   await expect(page.locator(".h-sheet")).toContainText(/[Ll]ive (times|departures are) unavailable/);
 });
 

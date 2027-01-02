@@ -202,7 +202,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     checking = true;
     answered = undefined;
     fresh = new Fresh(fixes, serverNow());
-    const now = serverNow(), planned = (r: Row): Row => ({ ...r, times: r.times.filter((a) => a.scheduled && a.at > now) });
+    const now = serverNow(), planned = (r: Row): Row => ({ ...r, times: r.times[0]?.scheduled ? r.times.filter((a) => a.at > now) : [] });
     stops = stops.map((s) => ({ ...s, rows: s.rows.map(planned) }));
     rows = rows.map(planned);
   }
@@ -531,10 +531,15 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     fleet.update(fixes, serverNow(), performance.now(), calm.matches);
     update();
   };
-  /** Runs `work` now and then again, for as long as the page is looked at. */
+  let asks = 0;
+  /** Asks now and then again, for as long as the page is looked at. */
   const poll = async () => {
     clearTimeout(polling);
-    await look().then(() => { checking = false; seen(); }, () => { checking = false; update(); });
+    const own = ++asks, answer = await look().then(() => seen, () => update);
+    // One from before the page was hidden says nothing about now.
+    if (own !== asks) return;
+    checking = false;
+    answer();
     if (!document.hidden) polling = setTimeout(poll, POLL_MS);
   };
   const askService = async () => {
