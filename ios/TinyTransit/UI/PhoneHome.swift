@@ -279,10 +279,10 @@ struct PhoneSheets: View {
         .accessibilityFocused($focus, equals: PhoneOrigin.stop(stop))
         .accessibilityIdentifier("phone-stop")
       ForEach(stop.rows) { row in
-        Button { openHomeRow(stop, row) } label: { PhoneHomeRow(row: row, badge: badge(row), form: form) }
+        Button { openHomeRow(stop, row) } label: { PhoneHomeRow(row: row, note: row.note(stop.leave(row)), badge: badge(row), form: form) }
           .buttonStyle(PressScale())
           .accessibilityElement(children: .ignore)
-          .accessibilityLabel(spoken(row, nil))
+          .accessibilityLabel("\(row.key.line) to \(row.key.sign), \(row.spokenTimes(stop.leave(row)))")
           .accessibilityAddTraits(.isButton)
           .accessibilityFocused($focus, equals: PhoneOrigin.row(stop, row))
           .accessibilityIdentifier("phone-row")
@@ -630,6 +630,7 @@ private struct PhoneWalk: View {
 
 private struct PhoneHomeRow: View {
   let row: PhoneRow
+  let note: String
   let badge: CityBadge
   let form: PhoneLayout.Form
 
@@ -642,7 +643,7 @@ private struct PhoneHomeRow: View {
       SideBySide(spacing: 8, stackedSpacing: 2) {
         VStack(alignment: .leading, spacing: 1) {
           Text(row.key.sign).phoneType(17.4, .bold, tight: 0.025)
-          if !row.note.isEmpty { Text(row.note).phoneType(14).foregroundStyle(PhoneTheme.sub) }
+          if !note.isEmpty { Text(note).phoneType(14).foregroundStyle(PhoneTheme.sub) }
         }
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)

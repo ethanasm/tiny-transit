@@ -568,8 +568,8 @@ struct AllSFView: View {
 
   private var note: String? {
     if fixture != nil { return "Recorded data" }
-    // The phone's sheets say how old their times are.
-    if phoneShown || tripShown { return nil }
+    // The phone's sheets say how old their times are. At home, a feed that is behind is said too, as others can be fine.
+    if phoneShown || tripShown { return phoneShown && flow.isHome && !reconnecting ? hiddenAgencies.behindNote(journey.stale) : nil }
     return reconnecting ? "Reconnecting…" : hiddenAgencies.behindNote(journey.stale)
   }
 
@@ -889,7 +889,7 @@ struct AllSFView: View {
 
   private var fresh: PhoneFresh { PhoneFresh(listed, now: store.serverNow, answered: journey.reportedAt, stale: journey.stale) }
   private var homeStops: [PhoneStop] {
-    phoneStops(journey.nearby ?? [], planned: journey.nearbyPlanned, live: journey.nearbyMore, fresh: fresh).filter { !$0.rows.isEmpty }
+    phoneStops(journey.nearby ?? [], planned: journey.nearbyPlanned, live: journey.nearbyMore, leaves: journey.nearbyLeaves, fresh: fresh).filter { !$0.rows.isEmpty }
   }
   private var detailKey: PhoneRow.Key? {
     if case .detail(let key) = flow.screen { return key }

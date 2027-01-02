@@ -229,6 +229,8 @@ final class CityJourney {
   /// What is coming at each of them on lines that only its timetable had.
   private(set) var nearbyMore: [[CityPlanner.Arrival]] = []
   private(set) var boardPlanned: [CityPlanner.Arrival] = []
+  /// When to set off for the lines of `nearby`. None for a place that the rider only looks at.
+  private(set) var nearbyLeaves: [PhoneRow.Leave] = []
 
   func useTimetable() async {
     try? await planner.setTimetable()
@@ -341,8 +343,10 @@ final class CityJourney {
       let board = ways.isEmpty ? nil : try? await planner.board(here, vehicles: vehicles, now: now, hidden: hidden)
       more.append(board?.arrivals.filter { ways.contains(wayID($0)) && !endsHere($0.destination, stop: stop.name) } ?? [])
     }
+    let leaves = !departures || looking != nil ? [] : (try? await planner.nearby(here, vehicles: vehicles, now: now, hidden: hidden)) ?? []
     guard !Task.isCancelled, hidden == hiddenAgencies, looking == look.place else { return }
     nearby = next ?? []
+    nearbyLeaves = leaves.flatMap(\.lines).compactMap(PhoneRow.Leave.init)
     nearbyDepartures = departures
     nearbyFrom = from
     nearbyPlanned = planned
@@ -355,6 +359,7 @@ final class CityJourney {
     nearby = nil
     nearbyPlanned = []
     nearbyMore = []
+    nearbyLeaves = []
     look = CityLook()
   }
 
