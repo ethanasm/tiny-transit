@@ -229,6 +229,39 @@ struct PhoneHomeTests {
     #expect(steps > 50)
   }
 
+  @Test func aPinchKeepsItsPlaceBothWays() {
+    let layout = PhoneLayout(screen: size, safeTop: 59)
+    var camera = CityCamera()
+    camera.resize(size)
+    camera.cover(layout.map)
+    let finger = CGPoint(x: 190, y: 230)
+    let held = camera.world(finger)
+    var names = 1.0, stations = 0.0
+    while camera.scale < 3 {
+      camera.zoom(1.01, at: finger)
+      #expect(hypot(camera.screen(held.x, held.y).x - finger.x, camera.screen(held.x, held.y).y - finger.y) < 1)
+      // Nothing comes or goes at once, and the two sets never show together.
+      #expect(abs(camera.overviewNames - names) < 0.1 && abs(camera.stationNames - stations) < 0.1)
+      (names, stations) = (camera.overviewNames, camera.stationNames)
+      #expect(names == 0 || stations == 0)
+    }
+    #expect(names == 0 && stations == 1)
+    while camera.scale > camera.least {
+      camera.zoom(0.99, at: finger)
+      #expect(hypot(camera.screen(held.x, held.y).x - finger.x, camera.screen(held.x, held.y).y - finger.y) < 1)
+    }
+  }
+
+  @Test(arguments: stride(from: 0.0, to: 360, by: 15).map { $0 })
+  func aVehicleAtThePinStandsBesideIt(_ angle: Double) {
+    let pin = CGPoint(x: 200, y: 200), turn = angle * .pi / 180
+    let item = CityMarkers.Item(centre: pin, forward: CGPoint(x: sin(turn), y: -cos(turn)), isBus: false,
+                                full: CGRect(x: 185, y: 185, width: 30, height: 30), small: CGSize(width: 17, height: 17))
+    let taken = CGRect(x: 183, y: 183, width: 34, height: 34)
+    let placed = CityMarkers.place([item], bounds: CGRect(x: 0, y: 0, width: 400, height: 400), blocked: [taken]) { _ in true }
+    #expect(placed.first.map { !$0.frame.intersects(taken) } == true)
+  }
+
   @Test(arguments: [CGSize(width: 375, height: 667), CGSize(width: 390, height: 844), CGSize(width: 440, height: 956)])
   func theControlsAndTheMapFitEveryPhone(_ size: CGSize) {
     let layout = PhoneLayout(screen: size, safeTop: size.height < 700 ? 20 : 59)

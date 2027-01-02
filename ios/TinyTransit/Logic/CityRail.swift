@@ -333,6 +333,9 @@ struct CityCamera: Equatable {
   var least: Double { cover == nil ? fitScale : max(0.284, size.width / (cover?.span ?? Self.extent.width)) }
   /// The whole city is in view, or nearly, where there is only room for a few names and vehicles.
   var isOverview: Bool { cover != nil && scale < least * 1.6 }
+  /// The city's names fade out before that ends, and the stations fade in after it.
+  var overviewNames: Double { max(0, min(1, (1.6 - scale / least) / 0.25)) }
+  var stationNames: Double { cover == nil ? 1 : max(0, min(1, (scale / least - 1.6) / 0.25)) }
 
   /// Show the whole city over the phone's list, or let the map go back to how the others work.
   mutating func cover(_ next: CityCover?) {

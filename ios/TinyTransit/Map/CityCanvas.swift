@@ -231,6 +231,7 @@ final class CityCanvas: UIView {
     layer.addSublayer(fleet.pulses.layer)
     addSubview(phoneMarks)
     addSubview(fleet)
+    addSubview(phoneMarks.pinView)
     fleet.onSelectedMove = { [weak self] in self?.follow($0) }
     Task.detached(priority: .utility) { [weak self] in
       await self?.installClouds(Fog.cloud)
@@ -287,15 +288,20 @@ final class CityCanvas: UIView {
   @objc private func tap(_ g: UITapGestureRecognizer) {
     guard trip == nil else { return }
     let point = g.location(in: self)
-    if phoneMarked {
-      if let hit = phoneMarks.hit(at: point, within: 12) ?? fleet.hit(at: point).map({ PhoneTap.vehicle($0) }) ?? phoneMarks.hit(at: point) { state.phoneTap = hit }
-      return
+    let id = fleet.hit(at: point)
+    // A vehicle beside the rider's dot or the pin can be meant. With both ways open the pin has nothing to do.
+    if phone != nil, !vehicleSelected {
+      let near = phoneMarks.hit(at: point, within: 12).flatMap { $0 == .pin && phone?.oneWay != true ? nil : $0 }
+      if let hit = near ?? (id == nil ? phoneMarks.hit(at: point) : nil) {
+        state.phoneTap = hit
+        return
+      }
+      if phoneMarked {
+        if let id { state.phoneTap = .vehicle(id) }
+        return
+      }
     }
-    if phone != nil, !vehicleSelected, phoneMarks.hit(at: point) == .here {
-      state.phoneTap = .here
-      return
-    }
-    if let id = fleet.hit(at: point) {
+    if let id {
       // With a card open, another vehicle of its line is a step along it.
       let line = fleet.line(of: id)
       state.openCard(id, from: id == state.vehicleID ? state.board : nil,
@@ -509,6 +515,7 @@ final class CityCanvas: UIView {
     fleet.frame = bounds
     fleet.pulses.layer.frame = bounds
     phoneMarks.frame = bounds
+    phoneMarks.pinView.frame = bounds
     updateStationButtons()
     loadTiles()
   }
@@ -597,6 +604,13 @@ final class CityCanvas: UIView {
     if phoneMarked {
       hitLabels.removeAll(keepingCapacity: true)
       fleet.reserved = phoneMarks.reserved
+    } else if phone != nil, camera.stationNames < 1 {
+      ctx.saveGState()
+      ctx.setAlpha(camera.stationNames)
+      ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+      drawStops(ctx)
+      ctx.endTransparencyLayer()
+      ctx.restoreGState()
     } else { drawStops(ctx) }
     drawPins(ctx)
   }

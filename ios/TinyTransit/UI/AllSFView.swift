@@ -889,7 +889,7 @@ struct AllSFView: View {
     state.camera.focus([.init(x: stop.x, y: stop.y)], in: open, maxScale: state.camera.scale)
   }
 
-  /// With a stop open, all that are coming to it.
+  /// With a stop open, those that its rows have times of.
   private var mapVehicles: [CitySnapshot.Vehicle] {
     let shown = hiddenAgencies.visible(journey.visibleVehicles(vehicles))
     guard phoneShown, !flow.isHome else { return shown }
