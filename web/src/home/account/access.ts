@@ -164,7 +164,7 @@ export class Access {
       if (isClosed()) this.ask = { onDismiss: () => location.reload() };
       return;
     }
-    if (access && isClosed() && (signin || subscribe)) return this.passed();
+    if (access && isClosed() && (signin || subscribe)) return this.passed(() => this.show("account", "h-account"));
     if (subscribe) {
       // The address can say anything, so only the server's answer decides what is said about money.
       if (access) return;
@@ -338,12 +338,13 @@ export class Access {
     }, "Couldn’t open the billing page. Please try again.");
   }
 
-  /** They have access: the live times open, or else the reason why not. */
-  private async passed(): Promise<void> {
+  /** They have access: the live times open, or else the reason why not, on what is open or what `refused` opens. */
+  private async passed(refused?: () => void): Promise<void> {
     const { turn } = this;
     const open = await wouldOpen().catch(() => "trouble" as const);
     if (turn !== this.turn) return;
     if (open !== "yes") {
+      refused?.();
       return this.say(open === "no cookie" ? "You have access, but this browser isn’t letting live times open. Allow cookies for this site, then reload the page."
         : "You have access, but live times aren’t available right now. Please reload the page in a few minutes.");
     }

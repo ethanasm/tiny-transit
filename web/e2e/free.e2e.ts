@@ -235,6 +235,14 @@ test("live times open for someone whose payment came through just after the page
   await expect(page.locator(".h-panel")).toContainText("Nearby stops");
 });
 
+test("access without live times is explained, and not passed over", async ({ page }) => {
+  await free(page);
+  await signedIn(page, true);
+  await page.goto("/?home=new&signin=ok");
+  await expect(title(page)).toHaveText("Account & settings");
+  await expect(page.locator(".h-panel")).toContainText("You have access, but");
+});
+
 test("the offer opens over the stop", async ({ page }) => {
   await free(page);
   await row(page, "Haight St & Pierce St").click();

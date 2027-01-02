@@ -889,6 +889,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
         else history.replaceState(state, "", url);
       });
       if (steps.length) history.pushState(saved(stepNow("")), "", url);
+      else history.replaceState(saved(stepNow("")), "", url);
     }
   } else {
     update();
