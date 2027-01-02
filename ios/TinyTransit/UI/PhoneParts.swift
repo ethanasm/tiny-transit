@@ -250,7 +250,7 @@ struct PhoneControls: View {
         PhoneButton(symbol: "location.fill", label: "Show where I am", tint: PhoneTheme.locate, size: size, action: locate)
           .accessibilityIdentifier("locate")
       }
-      if let zoom { PhoneZoom(size: size, zoom: zoom) }
+      if let zoom { PhoneZoom(size: size, zoom: zoom, whole: true) }
     }
   }
 }
@@ -258,12 +258,18 @@ struct PhoneControls: View {
 struct PhoneZoom: View {
   let size: Double
   let zoom: MapControls.Zoom
+  /// With a button for the whole city.
+  var whole = false
 
   var body: some View {
     PhoneButtons {
       PhoneButton(symbol: "plus", label: "Zoom in", size: size, action: zoom.zoomIn).disabled(!zoom.canZoomIn)
       PhoneButtonRule(size: size)
       PhoneButton(symbol: "minus", label: "Zoom out", size: size, action: zoom.zoomOut).disabled(!zoom.canZoomOut)
+      if whole {
+        PhoneButtonRule(size: size)
+        PhoneButton(symbol: "arrow.up.left.and.arrow.down.right", label: "Fit San Francisco", size: size, action: zoom.fit)
+      }
     }
   }
 }

@@ -21,6 +21,11 @@ struct PhoneHomeContent {
   var trip: Trip? = nil
   /// The saved commute that matters now.
   var commute: PhoneCommutes.Line?
+  /// Where the rider has moved the map to, when the list is about that.
+  var place: String? = nil
+  /// Every station, while there is no place to list.
+  var stations: [CityRail.Station] = []
+  var openStation: (CityRail.Station) -> Void = { _ in }
 }
 
 /// What the sheets about one stop show.
@@ -43,6 +48,8 @@ struct PhoneStopContent {
   let unpredicted: (PhoneRow) -> PhoneFact?
   /// Turns hidden services back on, when that could be why nothing is listed.
   let showHidden: (() -> Void)?
+  /// Opens the card of a vehicle that the map has: its line in its color, and its stops with their times.
+  let vehicle: (String) -> (() -> Void)?
 }
 
 /// Home, a stop both ways and one way from it. Those the rider came through stay as they were under the top one.
@@ -188,7 +195,7 @@ struct PhoneSheets: View {
   }
 
   @ViewBuilder private var homeTitle: some View {
-    let words = Text("Nearby stops").phoneType(form == .phone ? 28.3 : form == .tall ? 30.9 : 25.6, .bold, tight: 0.035, as: .title)
+    let words = Text(home.place.map { "Near \($0)" } ?? "Nearby stops").phoneType(form == .phone ? 28.3 : form == .tall ? 30.9 : 25.6, .bold, tight: 0.035, as: .title)
       .multilineTextAlignment(.leading).frame(minHeight: 44)
     if form == .side {
       words.accessibilityAddTraits(.isHeader)
@@ -228,8 +235,36 @@ struct PhoneSheets: View {
       }
       .padding(.bottom, 8)
     case .wait(let text): EmptyState(text: text, busy: true)
-    case .ask(let text): EmptyState(text: text, action: "Use my location", perform: locate)
-    case .note(let text): EmptyState(text: text)
+    case .ask(let text):
+      EmptyState(text: text, action: "Use my location", perform: locate)
+      stationList
+    case .note(let text):
+      EmptyState(text: text)
+      stationList
+    }
+  }
+
+  @ViewBuilder private var stationList: some View {
+    if !home.stations.isEmpty {
+      Text("Stations").phoneType(18.9, .bold, tight: 0.03).padding(.top, 14).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
+      LazyVStack(alignment: .leading, spacing: 0) {
+        ForEach(home.stations) { station in
+          PhoneTheme.rule.frame(height: 1)
+          Button { home.openStation(station) } label: {
+            HStack(spacing: 8) {
+              Text(station.id).phoneType(16.3, .semibold, tight: 0.014).multilineTextAlignment(.leading)
+              Spacer(minLength: 0)
+              Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(PhoneTheme.chevron)
+            }
+            .frame(maxWidth: .infinity, minHeight: 49)
+            .contentShape(.rect)
+          }
+          .buttonStyle(PressScale())
+          .accessibilityLabel(station.id)
+          .accessibilityValue(station.lines.joined(separator: ", "))
+          .accessibilityIdentifier("home-station")
+        }
+      }
     }
   }
 
@@ -238,7 +273,7 @@ struct PhoneSheets: View {
       Button { openStop(stop, PhoneOrigin.stop(stop)) } label: { heading(stop) }
         .buttonStyle(PressScale())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(stop.stop.name), \(stop.stop.walk) minute walk")
+        .accessibilityLabel(stop.stop.name + walk(stop))
         .accessibilityHint("Shows both directions")
         .accessibilityAddTraits([.isButton, .isHeader])
         .accessibilityFocused($focus, equals: PhoneOrigin.stop(stop))
@@ -255,6 +290,9 @@ struct PhoneSheets: View {
     }
   }
 
+  /// From where the rider is, and not from a place that they only look at.
+  private func walk(_ stop: PhoneStop) -> String { home.place == nil ? ", \(stop.stop.walk) minute walk" : "" }
+
   private func heading(_ stop: PhoneStop) -> some View {
     SideBySide(spacing: 6, stackedSpacing: 2) {
       HStack(spacing: 6) {
@@ -263,7 +301,7 @@ struct PhoneSheets: View {
       }
       .foregroundStyle(PhoneTheme.stop)
       .frame(maxWidth: .infinity, alignment: .leading)
-      PhoneWalk(minutes: stop.stop.walk)
+      if home.place == nil { PhoneWalk(minutes: stop.stop.walk) }
     }
     .padding(.vertical, typeSize.isAccessibilitySize ? 8 : 0)
     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -314,13 +352,15 @@ struct PhoneSheets: View {
     return stopSheet(stop, shown: over == nil, height: $detailHeight) {
       title(stop, shown: true, leading: PhoneRound(symbol: "chevron.left", label: label, action: back)) { EmptyView() }
     } rows: {
-      PhoneNext(row: row, badge: badge(row), way: stop.way(key), under: train?.under, silent: unpredicted != nil, form: form)
+      OpensVehicle(open: row.times.first.flatMap { stop.vehicle($0.id) }, id: "phone-next") {
+        PhoneNext(row: row, badge: badge(row), way: stop.way(key), under: train?.under, silent: unpredicted != nil, form: form)
+      }
       cards(unpredicted.map { [$0] })
       if let train { PhoneTrainStats(train: train, color: Color(hex: badge(row).color), form: form) { words = $0 } }
       cards(stop.facts([row])[key])
       ForEach(row.listed.dropFirst()) { time in
         PhoneTheme.rule.frame(height: 1)
-        PhoneLater(time: time)
+        OpensVehicle(open: stop.vehicle(time.arrival.id), id: "phone-later") { PhoneLater(time: time) }
       }
       if let train {
         if let next = train.next, let calls = train.calls { PhoneMore(symbol: "tram", text: next, form: form) { words = calls } }
@@ -391,7 +431,7 @@ struct PhoneSheets: View {
               SideBySide(spacing: 8, stackedSpacing: 2) {
                 Text(stop.stop.name).phoneType(form == .side ? 14.7 : 16, .semibold, tight: 0.02).multilineTextAlignment(.leading)
                   .frame(maxWidth: .infinity, alignment: .leading)
-                PhoneWalk(minutes: stop.stop.walk)
+                if home.place == nil { PhoneWalk(minutes: stop.stop.walk) }
               }
               Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(PhoneTheme.chevron)
             }
@@ -400,7 +440,7 @@ struct PhoneSheets: View {
           }
           .buttonStyle(PressScale())
           .accessibilityElement(children: .ignore)
-          .accessibilityLabel("\(stop.stop.name), \(stop.stop.walk) minute walk")
+          .accessibilityLabel(stop.stop.name + walk(stop))
           .accessibilityAddTraits(.isButton)
           .accessibilityFocused($focus, equals: PhoneOrigin.other(stop))
           .accessibilityIdentifier("phone-other")
@@ -703,6 +743,30 @@ private struct PhoneNext: View {
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(PhoneRow.spoken(time) + (time.tone == .scheduled ? "" : ", at \(clockAndHalf(time.at))"))
+  }
+}
+
+/// A departure whose vehicle is on the map opens its card, as a row of a station's board does.
+private struct OpensVehicle<Content: View>: View {
+  let open: (() -> Void)?
+  let id: String
+  @ViewBuilder let content: () -> Content
+
+  var body: some View {
+    if let open {
+      Button(action: open) {
+        HStack(spacing: 10) {
+          content()
+          Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(PhoneTheme.chevron).accessibilityHidden(true)
+        }
+        .contentShape(.rect)
+      }
+      .buttonStyle(PressScale())
+      .accessibilityHint("Shows this vehicle on the map, with its next stops")
+      .accessibilityIdentifier(id)
+    } else {
+      content()
+    }
   }
 }
 

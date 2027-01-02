@@ -337,6 +337,35 @@ final class Shots: XCTestCase {
     sleep(4); shot("vehicle-card"); say("card: \(one("vehicle-card").exists) follow \(one("vehicle-card-follow").exists)")
   }
 
+  /// What today's home does with a press: a vehicle's line lights up and its stops are listed with times, from the map, from a
+  /// stop's map and from a departure. The list follows the map.
+  func testD7Parity() {
+    start(["-zoomButtons", "1"])
+    let any = app.descendants(matching: .any)
+    func car(_ n: String) {
+      let all = any.matching(NSPredicate(format: "identifier BEGINSWITH 'phone-vehicle-' OR identifier BEGINSWITH 'city-vehicle-'")).allElementsBoundByIndex
+      guard let it = all.first(where: { $0.isHittable && $0.frame.minY > 150 && $0.frame.maxY < app.frame.height * 0.45 }) else { say("MISSING vehicle \(n)"); shot(n); return }
+      say("\(n) presses \(it.label)"); it.tap(); card(n)
+    }
+    func card(_ n: String) {
+      sleep(4); shot(n); say("\(n) card \(one("vehicle-card").exists) follow \(one("vehicle-card-follow").exists)")
+      if tap("line-stops") { app.swipeUp(velocity: .slow); sleep(1); shot("\(n)-stops") }
+      tap("vehicle-card-close"); shot("\(n)-closed")
+    }
+    car("parity-home")
+    tap("phone-stop", "Haight St & Pierce St"); car("parity-stop"); say("after it: \(one("phone-title").label)")
+    let way = one("phone-way"); if way.exists { way.tap(); sleep(3) } else { say("MISSING phone-way") }
+    shot("parity-list")
+    if tap("phone-next") { card("parity-next") }
+    if one("phone-later").exists { tap("phone-later"); card("parity-later") } else { say("no later vehicle on the map") }
+    for _ in 1...3 where one("phone-back").exists { tap("phone-back") }
+    let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.34))
+    a.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.2))); sleep(5)
+    shot("parity-moved"); say("moved: \(one("phone-nearby").label)")
+    tap("locate"); sleep(3); shot("parity-back"); say("back: \(one("phone-nearby").label)")
+    app.buttons["Fit San Francisco"].tap(); sleep(2); shot("parity-whole")
+  }
+
   /// Last: it takes the location away.
   func testE9NoLocation() {
     app.resetAuthorizationStatus(for: .location)
@@ -345,7 +374,7 @@ final class Shots: XCTestCase {
     if ask.exists { ask.tap(); sleep(2) }
     let no = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Don'")).firstMatch
     if no.waitForExistence(timeout: 6) { no.tap(); sleep(3) } else { say("MISSING location question") }
-    shot("no-location-home")
+    shot("no-location-home"); say("home stations \(app.descendants(matching: .any).matching(identifier: "home-station").count)")
     tap("phone-search"); app.swipeUp(velocity: .slow); shot("no-location-stations")
     say("stations \(app.descendants(matching: .any).matching(identifier: "phone-station").count)")
     app.swipeDown(); if tap("phone-station") { sleep(5); shot("no-location-station"); say("opened \(one("phone-title").label)") }
