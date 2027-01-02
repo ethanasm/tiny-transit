@@ -1,5 +1,5 @@
 // What the home's map draws for an open stop, and where things go so that nothing covers anything else.
-import type { Point } from "@tms/shared/city-planner";
+import type { Leg, Point, Trip } from "@tms/shared/city-planner";
 import type { BusRoute, Network } from "../map/sf";
 import { HERE, type Row, routeDirection } from "./times";
 
@@ -86,6 +86,54 @@ export function routesFor(rows: readonly Row[], rail: Network, buses: readonly B
     }
     return route.paths.length ? [route] : [];
   });
+}
+
+/** A trip as the map has it. */
+export interface Journey {
+  walks: Path[];
+  rides: { line: string; mode: string; path: Path; stops: Point[] }[];
+  /** Where to board, change and get off. The names on the way matter less. */
+  places: (Call & { way?: true })[];
+  /** The one that the rider is on or waits for. */
+  vehicle?: { id: string; label: string };
+}
+/** Map units from a line within which a station is on it. */
+const ON_LINE = 6;
+
+/** `now` is the ride that the rider is on or waits for. */
+export function journeyOf({ legs }: Trip, now: Leg | undefined, rail: Network): Journey {
+  const path = (l: Leg): Path => l.path.map(({ x, y }) => [x, y]);
+  const rides = legs.filter((l) => l.kind === "ride" && l.path.length > 1);
+  const places: Journey["places"] = [];
+  const add = (name: string, at: Point, way?: true) => {
+    if (!places.some((p) => fold(p.name) === fold(name) || Math.hypot(p.x - at.x, p.y - at.y) < ON_LINE)) places.push({ name, x: at.x, y: at.y, ...(way && { way }) });
+  };
+  for (const l of rides) for (const [name, at] of [[l.from, l.path[0]!], [l.to, l.path.at(-1)!]] as const) add(name, at);
+  const last = legs.at(-1)!;
+  if (last.kind === "walk") add(last.to, last.path.at(-1)!);
+  const drawn = rides.map((l) => {
+    const own = path(l), ends = [l.path[0]!, l.path.at(-1)!];
+    const stops = l.mode === "bus" ? [] : rail.stops.filter((s) => s.lines.includes(l.line) && own.some(([x, y]) => Math.hypot(x - s.x, y - s.y) < ON_LINE) &&
+      ends.every((e) => Math.hypot(e.x - s.x, e.y - s.y) >= ON_LINE));
+    for (const s of stops) add(s.name, s, true);
+    return { line: l.line, mode: l.mode, path: own, stops };
+  });
+  return { walks: legs.filter((l) => l.kind === "walk" && l.path.length > 1).map(path), rides: drawn, places,
+    ...(now?.vehicleId && { vehicle: { id: now.vehicleId, label: `${now.line} to ${now.destination}` } }) };
+}
+
+/** Halfway along a line. */
+export function middleOf(path: Path): Point {
+  const lengths = path.slice(1).map(([x, y], i) => Math.hypot(x - path[i]![0], y - path[i]![1]));
+  let left = lengths.reduce((a, b) => a + b, 0) / 2;
+  for (const [i, length] of lengths.entries()) {
+    if (left <= length && length) {
+      const [a, b] = [path[i]!, path[i + 1]!], t = left / length;
+      return { x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t };
+    }
+    left -= length;
+  }
+  return { x: path[0]![0], y: path[0]![1] };
 }
 
 /** Lines in the order that they get a place on the map. */
