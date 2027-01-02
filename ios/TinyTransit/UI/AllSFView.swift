@@ -842,7 +842,7 @@ struct AllSFView: View {
 
   private func train(_ row: PhoneRow, at stop: CityRail.Stop, _ fresh: PhoneFresh) -> PhoneTrain? {
     guard let places, TransitFeed(line: row.key.line) == .bart else { return nil }
-    return PhoneTrain(row, at: stop, answer: news.trains, got: news.trainsAt, failed: news.trainsFailed,
+    return PhoneTrain(row, at: stop, answer: news.trains, got: news.trainsAt, failed: news.trainsFailed && journey.feed != .waiting,
                       fresh: fresh.isFresh(row.key.line) || journey.feed == .waiting, places: places,
                       now: store.serverNow)
   }
