@@ -42,7 +42,7 @@ export function position(route, distance) {
   return here;
 }
 
-function match(route, x, y) {
+export function match(route, x, y) {
   let error = Infinity,
     distance;
   for (let i = 1; i < route.points.length; i++) {

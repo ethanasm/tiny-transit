@@ -1,0 +1,25 @@
+Tiny Transit  /  Downtown San Francisco
+Private preview for independent review
+
+Unzip the folder. In Terminal, inside Downtown, run
+
+    python3 launch.py
+
+The Mac map opens automatically. Leave Terminal open. For iPhone,
+join the same trusted Wi-Fi and scan the code under Phone on the Mac.
+Allow local network access if asked. Use --local for Mac only.
+
+Drag, pinch or scroll. Try F turn, Follow, Exit Follow, 4th & Market,
+Tower and Dusk. N↑ returns to the overview. Simple switches off the
+neighborhood finishes. Landmarks stay identical for comparison.
+This is a recorded fix with estimated motion to recorded stop forecasts
+at 2× speed. Held vehicles have no further supported positions.
+Overlaid badges at the crossing label route levels, not a meeting of trains.
+
+For a combined check after review, use Compare, then Start comparison.
+Keep the screen awake and the viewport unchanged. Save results once on
+each device. An interrupted run is marked incomplete. Reduce Motion keeps
+the map flat and disables automatic camera moves and comparisons.
+
+Stop with Control-C on the Mac. No app install, account or live transit
+connection. Only the packaged map files are shared. Results stay local.

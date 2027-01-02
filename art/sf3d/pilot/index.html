@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Tiny Transit · Downtown San Francisco</title>
+  <link rel="icon" href="data:," /><link rel="stylesheet" href="base.css" /><link
+    rel="stylesheet"
+    href="pilot.css"
+  />
+  <main>
+    <div id="surface">
+      <canvas
+        tabindex="0"
+        aria-label="San Francisco map. Drag to pan, pinch or use plus and minus to zoom. Arrow keys rotate. Home resets."
+      ></canvas>
+      <div id="labels"></div>
+    </div>
+    <header>
+      <div class="brand"><span>SF</span> Tiny Transit</div>
+      <select id="search" aria-label="Find a stop or vehicle">
+        <option value="">Find on map</option>
+      </select>
+    </header>
+    <nav aria-label="Map controls">
+      <button id="home" aria-label="Fit downtown, north up" title="Fit downtown">N↑</button>
+      <button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button>
+      <button id="left" aria-label="Turn left">↶</button
+      ><button id="right" aria-label="Turn right">↷</button> <button hidden id="phone">Phone</button>
+    </nav>
+    <dialog id="pair">
+      <h2>Open on iPhone</h2>
+      <p>Scan with Camera on the same Wi-Fi.</p>
+      <img id="code" alt="Local preview QR code" width="228" height="228" />
+      <form method="dialog"><button>Done</button></form>
+    </dialog>
+    <section>
+      <div id="selection" hidden>
+        <strong id="name"></strong><button id="follow">Follow</button
+        ><button id="clear" aria-label="Clear selection">×</button>
+      </div>
+      <div class="row places">
+        <button id="ferry">Ferry</button><button id="streetcar">F turn</button
+        ><button id="cross">4th &amp; Market</button><button id="tower">Tower</button>
+      </div>
+      <div class="row">
+        <button id="play">Pause</button><button id="light">Dusk</button><button id="look">Simple</button
+        ><button id="test">Compare</button>
+      </div>
+      <div class="row note">
+        <span id="source">Recording · estimated motion 2×</span><output id="time"></output>
+      </div>
+      <div role="status" id="status">Loading downtown…</div>
+      <div class="row" id="results" hidden>
+        <button id="save">Save results</button><span id="score"></span>
+      </div>
+    </section>
+    <div id="progress" hidden>
+      <strong id="trial"></strong><progress max="1"></progress><button id="cancel">Cancel</button>
+    </div>
+    <dialog id="about">
+      <h2>Compare building finishes</h2>
+      <p>
+        Day and dusk, three pairs each. Keep this tab visible and the screen awake for about four minutes. The
+        camera will move. Your view will return afterward.
+      </p>
+      <p>Results stay on this device. Save one JSON file when done.</p>
+      <form method="dialog"><button>Back</button><button id="run" value="run">Start comparison</button></form>
+    </dialog>
+    <footer>DataSF · USGS · © OpenStreetMap · Powered by 511.org · BART</footer>
+  </main>
+  <script src="app.js"></script>
+</html>

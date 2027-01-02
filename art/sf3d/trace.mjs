@@ -126,5 +126,34 @@ export function overlay() {
     ctx.setLineDash([]);
     return paths.some((path) => ctx.isPointInStroke(path, x, y));
   }
-  return { clear, clearStems, stem, path, hit };
+  // The route overlay can cover a small rigid car. Repeat its roof on
+  // the same display plane with the actual projected chord and heading.
+  function streetcar(view, car) {
+    const angle = (car.heading * Math.PI) / 180;
+    const [e, n, h] = car.at;
+    const end = (d) => view.projectGround([e + Math.sin(angle) * d, n + Math.cos(angle) * d, h + 4.4]);
+    const a = end(-7),
+      b = end(7);
+    if (!stems) {
+      stems = surface("stems");
+      reset(stems);
+    }
+    used = true;
+    stems.save();
+    stems.lineCap = "round";
+    stems.beginPath();
+    stems.moveTo(a[0], a[1]);
+    stems.lineTo(b[0], b[1]);
+    for (const [color, width] of [
+      ["#183932", 7],
+      ["#fff2d5", 5],
+      ["#b44121", 2.5],
+    ]) {
+      stems.strokeStyle = color;
+      stems.lineWidth = width;
+      stems.stroke();
+    }
+    stems.restore();
+  }
+  return { clear, clearStems, stem, path, hit, streetcar };
 }

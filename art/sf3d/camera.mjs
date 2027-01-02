@@ -64,8 +64,9 @@ export class View {
   projection = new T.Matrix4();
   sites = [];
   motion = matchMedia("(prefers-reduced-motion: reduce)");
-  constructor({ maximum = 46, lab = false } = {}) {
+  constructor({ maximum = 46, lab = false, pitchScale = 1 } = {}) {
     this.maximum = maximum;
+    this.pitchScale = pitchScale;
     this.lab = lab;
   }
   reset() {
@@ -83,7 +84,7 @@ export class View {
   }
   revision = 0;
   update() {
-    if (!this.manual) this.tilt = this.motion.matches ? 0 : pitch(this.zoom, this.maximum);
+    if (!this.manual) this.tilt = this.motion.matches ? 0 : pitch(this.zoom ** this.pitchScale, this.maximum);
     this.revision++;
     const c = this.camera;
     const b = this.bearing * rad,

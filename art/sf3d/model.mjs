@@ -195,6 +195,7 @@ export function landmarks(scene, sites) {
   taper(salesforce, 17, 13, 315, 11, "#e6f1ef");
   taper(pyramid, 38, 5, -2, 205, "#ede5d5", 4).rotation.z = Math.PI / 4;
   taper(pyramid, 5, 0, 203, 57, "#f7f4ec", 4).rotation.z = Math.PI / 4;
+  return { ferry, salesforce, pyramid };
 }
 
 // One instanced box per rigid body, second batch for the roof.

@@ -169,6 +169,7 @@ export async function surfaces(renderer, pick, dusk, variant = "sample") {
   };
   const array = fast ? prepareArray(textures, dusk, report) : null;
   const residency = fast ? lifetime(array, renderer, report) : null;
+  const night = { value: Number(dusk) };
   const center = { value: new T.Vector2() };
   const ray = new T.Ray(new T.Vector3(), new T.Vector3(0, 0, -1)),
     floor = new T.Vector3();
@@ -180,6 +181,9 @@ export async function surfaces(renderer, pick, dusk, variant = "sample") {
   return {
     report,
     residency,
+    lighting(enabled) {
+      night.value = Number(enabled);
+    },
     within(distance) {
       return !fast || (weight.value > 0 && (!local || distance < 170));
     },
@@ -192,7 +196,7 @@ export async function surfaces(renderer, pick, dusk, variant = "sample") {
       const m = plain.clone();
       m.customProgramCacheKey = () => variant + "-" + dusk;
       if (fast) {
-        m.onBeforeCompile = (s) => arrayShader(s, array, center, weight, dusk, local);
+        m.onBeforeCompile = (s) => arrayShader(s, array, center, weight, dusk, local, night);
         return m;
       }
       m.onBeforeCompile = (s) => {
@@ -283,8 +287,8 @@ export function lifetime(array, renderer, report) {
   };
 }
 
-function arrayShader(s, array, center, weight, dusk, local) {
-  Object.assign(s.uniforms, { pages: { value: array }, focus: center, weight });
+function arrayShader(s, array, center, weight, dusk, local, night) {
+  Object.assign(s.uniforms, { pages: { value: array }, focus: center, weight, night });
   const vars = "varying vec2 vLocal; varying vec3 vSurface; varying vec2 vMix;\n";
   s.vertexShader =
     vars +
@@ -308,12 +312,12 @@ function arrayShader(s, array, center, weight, dusk, local) {
     h=(h^(h>>16u))*2246822519u;
     float hash=float((h^(h>>13u))&65535u)/65536.;
     float on=step(.876,hash)*(1.-smoothstep(.10,.34,size));
-    totalEmissiveRadiance+=vec3(.54,.30,.11)*on*texel.a*panes*vMix.x;
+    totalEmissiveRadiance+=vec3(.54,.30,.11)*on*texel.a*panes*vMix.x*night;
  `
     : "";
   s.fragmentShader =
     vars +
-    "uniform highp sampler2DArray pages;\n" +
+    "uniform highp sampler2DArray pages; uniform float night;\n" +
     s.fragmentShader.replace(
       "#include <color_fragment>",
       `
