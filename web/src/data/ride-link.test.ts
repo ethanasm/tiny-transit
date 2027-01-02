@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ACCOUNT_KEY, FORGOTTEN_KEY, PLACE_KEYS, RIDES_KEY } from "../ui/account-key";
-import { endRide, linkIn, look, offline, rideAddress, sharedRides, shareRide, type Watching, watchRide } from "./ride-link";
+import { endRide, linkIn, look, offline, rideAddress, sharingIsOn, sharedRides, shareRide, type Watching, watchRide } from "./ride-link";
 
 const LINK = "a".repeat(22), KEY = "b".repeat(22), T = 1_800_000_000;
 const N = { vehicle: "muni:2004", line: "N", direction: 1 as const, stop: "Powell" };
@@ -41,7 +41,7 @@ describe("sharing a ride", () => {
   it("keeps the key here, to end it with later", async () => {
     const store = memory();
     gives(201, { link: LINK, key: KEY, expiresAt: T + 7200 });
-    const shared = { link: LINK, key: KEY, expiresAt: T + 7200, line: "N", stop: "Powell" };
+    const shared = { link: LINK, key: KEY, expiresAt: T + 7200, line: "N", stop: "Powell", leg: "" };
     expect(await shareRide(N, store, T)).toEqual(shared);
     expect(JSON.parse(calls[0]![1].body as string)).toEqual(N);
     expect(sharedRides(store, T)).toEqual([shared]);
@@ -177,6 +177,17 @@ describe("sharing a ride", () => {
   });
 
   it("is forgotten with the rider's places when they sign out", () => expect(PLACE_KEYS).toContain(RIDES_KEY));
+});
+
+describe("whether sharing is on", () => {
+  it("is what the server says, or not known", async () => {
+    for (const [status, on] of [[400, true], [404, false], [200, false], [503, undefined]] as const) {
+      gives(status);
+      expect(await sharingIsOn()).toBe(on);
+    }
+    fails();
+    expect(await sharingIsOn()).toBeUndefined();
+  });
 });
 
 describe("watching one", () => {
@@ -356,6 +367,65 @@ describe("watching one", () => {
     expect(calls).toHaveLength(3);
     stop();
     vi.restoreAllMocks();
+  });
+
+  describe("when the link's time is up", () => {
+    /** Four seconds left, and what it was then. */
+    const start = async (more: object = {}) => {
+      let shown = () => {};
+      const page = { hidden: false, addEventListener: (_: string, run: () => void) => void (shown = run), removeEventListener() {} };
+      const seen: Watching[] = [];
+      gives(200, { ...answered, expiresAt: T + 4, ...more });
+      const watch = watchRide(LINK, (w) => seen.push(w), page as unknown as Document);
+      await vi.advanceTimersByTimeAsync(0);
+      return { page, seen, watch, show: () => shown() };
+    };
+    const expired = { state: "ended", why: "expired" };
+
+    it.each([["live", {}], ["coming", { state: "coming", vehicle: null }], ["unavailable", { state: "unavailable", vehicle: null }]])("ends by the clock, without another look (%s)", async (state, more) => {
+      const { seen } = await start(more);
+      fails();
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(seen.map((w) => w.state)).toEqual([state]);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(seen.at(-1)).toEqual(expired);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect([seen.length, calls.length]).toEqual([2, 1]);
+    });
+
+    it("also while it is offline, and hears nothing of a look that is under way", async () => {
+      const { seen, watch } = await start();
+      fails();
+      watch.again();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(seen.at(-1)!.state).toBe("offline");
+      let late = (_: Response) => {};
+      answer = () => new Promise((done) => (late = done));
+      watch.again();
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(seen.at(-1)).toEqual(expired);
+      late(Response.json(answered));
+      watch.again();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect([seen.length, seen.at(-1), calls.length]).toEqual([3, expired, 3]);
+    });
+
+    it("shows nothing old to whoever comes back after it", async () => {
+      const { page, seen, show } = await start();
+      page.hidden = true;
+      show();
+      // The device slept, so no timer ran.
+      vi.setSystemTime((T + 3600) * 1000);
+      page.hidden = false;
+      show();
+      expect(seen.at(-1)).toEqual(expired);
+      expect(calls).toHaveLength(1);
+    });
+
+    it("isn't put off by a slow answer", async () => {
+      answer = after(65, answered);
+      expect(await look(LINK, live)).toMatchObject({ state: "offline", known: { until: known.until } });
+    });
   });
 
   it("tells nothing more once it is stopped", async () => {

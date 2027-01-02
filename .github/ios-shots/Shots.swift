@@ -146,9 +146,28 @@ final class Shots: XCTestCase {
       tap("phone-stop", "Haight St & Pierce St"); say("offline tap \(n): open \(one("phone-way").exists) title \(one("phone-title").exists)")
     }
     shot("offline-both")
+    tap("phone-back"); sleep(90); shot("offline-long"); say("offline longer: rows \(app.descendants(matching: .any).matching(identifier: "phone-row").count)")
     server("up"); sleep(20)
     shot("offline-recovered"); say("recovered: \(one("phone-status").label)")
     server("stale"); sleep(18); shot("stale-both"); server("up")
+  }
+
+  /// Closed on its side, where the other sheets are, and opened there.
+  func testB3Turn() {
+    start()
+    let dot = place("phone-here")
+    tap("phone-stop", "Haight St & Pierce St")
+    XCUIDevice.shared.orientation = .landscapeLeft; sleep(3); shot("side-open")
+    let close = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Close' OR label BEGINSWITH 'Back'")).firstMatch
+    say("side close \(close.exists ? close.label : "none")")
+    if close.exists { close.tap(); sleep(2) }
+    shot("side-closed")
+    XCUIDevice.shared.orientation = .portrait; sleep(3); shot("side-back")
+    say("turned back: home \(one("phone-nearby").exists) stop \(one("phone-back").exists) dot \(dot) \(place("phone-here"))")
+    tap("phone-stop", "Haight St & Pierce St"); tap("phone-way", "Ocean Beach")
+    XCUIDevice.shared.orientation = .landscapeLeft; sleep(3); XCUIDevice.shared.orientation = .portrait; sleep(3); shot("side-kept")
+    say("kept: \(one("phone-back").exists ? one("phone-back").label : "none")")
+    tap("phone-back"); tap("phone-back"); say("home after: \(one("phone-nearby").exists) dot \(place("phone-here"))")
   }
 
   func testA7Locked() {
