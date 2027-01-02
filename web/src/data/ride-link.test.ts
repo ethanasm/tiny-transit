@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ACCOUNT_KEY, FORGOTTEN_KEY, PLACE_KEYS, RIDES_KEY } from "../ui/account-key";
-import { endRide, linkIn, look, offline, rideAddress, sharedRides, shareRide, type Watching, watchRide } from "./ride-link";
+import { endRide, linkIn, look, offline, rideAddress, sharingIsOn, sharedRides, shareRide, type Watching, watchRide } from "./ride-link";
 
 const LINK = "a".repeat(22), KEY = "b".repeat(22), T = 1_800_000_000;
 const N = { vehicle: "muni:2004", line: "N", direction: 1 as const, stop: "Powell" };
@@ -41,7 +41,7 @@ describe("sharing a ride", () => {
   it("keeps the key here, to end it with later", async () => {
     const store = memory();
     gives(201, { link: LINK, key: KEY, expiresAt: T + 7200 });
-    const shared = { link: LINK, key: KEY, expiresAt: T + 7200, line: "N", stop: "Powell" };
+    const shared = { link: LINK, key: KEY, expiresAt: T + 7200, line: "N", stop: "Powell", vehicle: N.vehicle };
     expect(await shareRide(N, store, T)).toEqual(shared);
     expect(JSON.parse(calls[0]![1].body as string)).toEqual(N);
     expect(sharedRides(store, T)).toEqual([shared]);
@@ -177,6 +177,17 @@ describe("sharing a ride", () => {
   });
 
   it("is forgotten with the rider's places when they sign out", () => expect(PLACE_KEYS).toContain(RIDES_KEY));
+});
+
+describe("whether sharing is on", () => {
+  it("is what the server says, or not known", async () => {
+    for (const [status, on] of [[400, true], [404, false], [200, false], [503, undefined]] as const) {
+      gives(status);
+      expect(await sharingIsOn()).toBe(on);
+    }
+    fails();
+    expect(await sharingIsOn()).toBeUndefined();
+  });
 });
 
 describe("watching one", () => {

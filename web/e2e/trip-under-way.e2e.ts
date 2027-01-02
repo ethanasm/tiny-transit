@@ -167,3 +167,48 @@ test("a sign-out takes the trip along, in every tab", async ({ page, context }) 
   await other.waitForTimeout(6000);
   expect(await kept(other)).toBeNull();
 });
+
+test("shares the ride while sharing is on, and ends the link with the trip", async ({ page, context }) => {
+  const LINK = "a".repeat(22), KEY = "b".repeat(22), asked: string[] = [];
+  const server = { on: false, ended: false };
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.route("**/api/ride", async (r) => {
+    const method = r.request().method(), token = r.request().headers()["ride-token"];
+    asked.push(method === "GET" ? token ? "look" : "on?" : method === "POST" ? r.request().postData()! : `end ${r.request().headers()["ride-key"]}`);
+    if (!server.on) return r.fulfill({ status: 404 });
+    if (method === "DELETE") server.ended = true;
+    if (method === "POST") {
+      server.ended = false;
+      return r.fulfill({ status: 201, json: { link: LINK, key: KEY, expiresAt: recording.recordedAt + 7200 } });
+    }
+    if (method === "GET" && !token) return r.fulfill({ status: 400 });
+    return server.ended && method === "GET" ? r.fulfill({ status: 410, json: { error: "ended" } }) : r.fulfill({ json: { ended: true } });
+  });
+  const row = page.getByRole("button", { name: "Watch My Train" });
+  await open(page);
+  await expect.poll(() => asked).toEqual(["on?"]);
+  await expect(row).toHaveCount(0);
+
+  server.on = true;
+  await page.reload();
+  await row.click();
+  await expect(title(page)).toHaveText("Watch My Train");
+  await press(page, "Create ride link");
+  await expect(page.locator(".s-share")).toContainText(/Sharing to 16th St & Mission St · Ends by \d+:\d\d/);
+  expect(JSON.parse(asked.find((a) => a.startsWith("{"))!)).toMatchObject({ vehicle: bus.vehicleId, line: "22", stop: "16th St & Mission St" });
+  await press(page, "Copy existing link");
+  await expect(page.getByRole("status")).toHaveText("Link copied");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${new URL(page.url()).origin}/r#${LINK}`);
+
+  await press(page, "Revoke link");
+  await expect(page.getByRole("dialog")).toContainText("Recipients can no longer follow this trip.");
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await press(page, "Create ride link");
+  await press(page, "Close sharing");
+  await expect(row).toBeFocused();
+  asked.length = 0;
+  await press(page, "Stop trip");
+  await page.getByRole("dialog").getByRole("button", { name: "Stop trip" }).click();
+  await expect.poll(() => asked).toContain(`end ${KEY}`);
+  expect(await page.evaluate(() => localStorage.getItem("tiny-transit:shared-rides"))).toBe("[]");
+});

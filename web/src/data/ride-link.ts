@@ -1,5 +1,5 @@
 // Shared rides, as the page sees them: making a link, ending it, and watching the vehicle that one is for. The
-// server is in worker/src/share.ts, switched off, and no screen uses this yet. A link opens /r#<link>: what comes
+// server is in worker/src/share.ts, switched off. The new home makes them (home/share.ts), and ride/page.ts shows them. A link opens /r#<link>: what comes
 // after the # stays in the browser, so it is never in an address that the server or Cloudflare keeps.
 import { ACCOUNT_KEY, FORGOTTEN_KEY, isAway, RIDES_KEY } from "../ui/account-key";
 import type { KeyValue } from "../ui/places";
@@ -26,6 +26,7 @@ export interface Shared {
   expiresAt: number;
   line: string;
   stop: string;
+  vehicle: string;
 }
 
 /** Why there is no link. `passed`: that vehicle isn't on its way there, or has been. `unsure`: it can't be known whether one was made. */
@@ -88,7 +89,7 @@ export async function shareRide(ride: Ride, store: KeyValue | null, now: number)
   try {
     const made = await ask(ride);
     if (typeof made === "string") return made;
-    const shared = { ...made, line: ride.line, stop: ride.stop };
+    const shared = { ...made, line: ride.line, stop: ride.stop, vehicle: ride.vehicle };
     // Made for someone who has left since. Whoever is here now can't be shown it, and nobody else could end it.
     // The stamp tells it too when there was no room for a mark.
     if (isAway() || (mark && !holds(store, mark)) || (known && !valueOf(store, ACCOUNT_KEY)) || valueOf(store, FORGOTTEN_KEY) !== forgotten) {
@@ -150,9 +151,9 @@ function read(store: KeyValue | null): (Shared | Mark)[] {
   try {
     const kept: unknown = JSON.parse(store?.getItem(RIDES_KEY) ?? "[]");
     return (Array.isArray(kept) ? kept : []).filter((r): r is Shared | Mark => {
-      const { link, key, expiresAt, line, stop, mark, at } = Object(r) as Partial<Record<keyof Shared | keyof Mark, unknown>>;
+      const { link, key, expiresAt, line, stop, vehicle, mark, at } = Object(r) as Partial<Record<keyof Shared | keyof Mark, unknown>>;
       if (typeof mark === "string" && typeof at === "number") return true;
-      return [link, key].every((x) => typeof x === "string" && LINK.test(x)) && typeof expiresAt === "number" && typeof line === "string" && typeof stop === "string";
+      return [link, key].every((x) => typeof x === "string" && LINK.test(x)) && typeof expiresAt === "number" && [line, stop, vehicle].every((x) => typeof x === "string");
     });
   } catch {
     return [];
@@ -182,6 +183,24 @@ export async function endRide(key: string, store: KeyValue | null, now: number):
   if (left.length < read(store).length) keep(store, left);
   return true;
 }
+
+/** Whether the server makes ride links. While that is switched off, the address doesn't exist. Undefined when it doesn't say. */
+export async function sharingIsOn(): Promise<boolean | undefined> {
+  try {
+    const { status } = await fetch(PATH, { cache: "no-store", signal: AbortSignal.timeout(TIMEOUT) });
+    // 400, as no link was named.
+    return status === 400 || (status >= 500 ? undefined : false);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Ends every link made here, as when the trip that they are for is over. One that the server didn't hear about stays
+ * in the list, so that calling this again once there is a connection ends it. Otherwise it ends by itself.
+ */
+export const endRides = async (store: KeyValue | null, now: number): Promise<boolean> =>
+  (await Promise.all(sharedRides(store, now).map((r) => endRide(r.key, store, now)))).every(Boolean);
 
 /** Seconds for which a vehicle is still shown after the server was last heard. */
 const SHOWN_FOR = 180;

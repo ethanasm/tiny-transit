@@ -22,6 +22,19 @@ describe("what a rider leaves behind", () => {
     expect(Object.keys(store.values)).toEqual(["tt-forgotten"]);
   });
 
+  it("ends the ride links first, as nobody has their keys any more", async () => {
+    const store = memory(), asked = vi.fn(async (..._: unknown[]) => new Response());
+    vi.stubGlobal("localStorage", store);
+    vi.stubGlobal("fetch", asked);
+    const { forgetPlaces } = await import("./account-key");
+    const key = "b".repeat(22);
+    store.setItem("tiny-transit:shared-rides", JSON.stringify([{ link: "a".repeat(22), key, expiresAt: Date.now() / 1000 + 60, line: "N", stop: "Powell", vehicle: "muni:1" }]));
+    forgetPlaces();
+    expect(asked.mock.calls).toEqual([["/api/ride", expect.objectContaining({ method: "DELETE", headers: { "ride-key": key }, keepalive: true })]]);
+    await new Promise((done) => setTimeout(done, 0));
+    expect(Object.keys(store.values)).toEqual(["tt-forgotten"]);
+  });
+
   it("isn't added to by a page on its way out", async () => {
     vi.stubGlobal("document", { body: { style: {} } });
     const store = memory(), key = await import("./account-key"), { saveRecents } = await import("./places"), { saveCommute } = await import("./commutes");

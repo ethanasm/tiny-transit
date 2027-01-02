@@ -322,7 +322,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   });
 
   const page: Page = {
-    go, back, act, head, pop, live, city, network, update: () => update(), now: serverNow,
+    go, back, act, head, pop, live, store, city, network, update: () => update(), now: serverNow,
     get buses() { return buses; },
     get fixes() { return fixes; },
     get fresh() { return fresh; },

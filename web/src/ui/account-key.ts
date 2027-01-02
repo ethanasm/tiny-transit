@@ -1,3 +1,5 @@
+import { endRides } from "../data/ride-link";
+
 /** Set once someone has signed in here, so that the page knows to offer their account. */
 export const ACCOUNT_KEY = "tt-account";
 /** Where both maps keep the places used last. They go when someone signs out, as the next rider here may be someone else. */
@@ -15,6 +17,8 @@ export const FORGOTTEN_KEY = "tt-forgotten";
 /** Where someone has been is not for whoever uses this browser next. Pages already open start again once they see it. */
 export function forgetPlaces(): void {
   try {
+    // Nobody could end them once their keys are gone.
+    void endRides(localStorage, Date.now() / 1000);
     for (const key of PLACE_KEYS) localStorage.removeItem(key);
     localStorage.setItem(FORGOTTEN_KEY, String(Date.now()));
   } catch {
