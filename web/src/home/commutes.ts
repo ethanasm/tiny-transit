@@ -97,11 +97,12 @@ export class Commutes {
   constructor(private readonly host: Host) {
     this.list = loadCommutes(host.store);
     [this.shown] = this.list;
-    addEventListener("storage", ({ key }) => {
+    addEventListener("storage", ({ key, newValue }) => {
       if (key !== COMMUTES_KEY && key !== null) return;
       this.reload();
       const was = this.draft?.was;
-      if (was && !this.list.some((c) => sameCommute(c, was))) this.changed(was);
+      // A sign-out takes the whole list away, and this page with it: going back would get in its way.
+      if (was && newValue !== null && !this.list.some((c) => sameCommute(c, was))) this.changed(was);
       host.render();
     });
   }
@@ -170,6 +171,8 @@ export class Commutes {
 
   /** The row above the nearby stops, or nothing without a commute to show. `checking` is until the feed answers. */
   home(checking: boolean): string {
+    // The rider has left the list.
+    this.note = "";
     const { shown, host } = this;
     if (!shown) return "";
     const { text, press, going } = checking ? { text: "Checking times…", press: "none" as const, going: undefined } : this.state();

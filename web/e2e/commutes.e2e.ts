@@ -184,6 +184,26 @@ test("doesn't bring back what another tab has deleted", async ({ page }) => {
   await page.goForward();
   await expect(page.getByRole("button", { name: "Save commute" })).toHaveCount(0);
   expect(await stored(page)).toEqual([]);
+  // Said once.
+  await page.goBack();
+  await expect(title(page)).toHaveText("Saved commutes");
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(title(page)).toContainText("Nearby stops");
+  await page.goForward();
+  await expect(title(page)).toHaveText("Saved commutes");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("leaves with a sign-out in another tab, whatever is open", async ({ page }) => {
+  const other = await twoTabs(page);
+  await page.getByRole("button", { name: "Delete commute" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  // What signing out does to what the browser keeps.
+  await other.evaluate((key) => {
+    localStorage.removeItem(key);
+    localStorage.setItem("tt-forgotten", String(Date.now()));
+  }, KEY);
+  await expect(page).not.toHaveURL(/home=new/);
 });
 
 test("asks again about what another tab has edited", async ({ page }) => {
