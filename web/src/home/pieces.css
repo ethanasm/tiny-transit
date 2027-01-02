@@ -3,8 +3,8 @@
   display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 8px 0; border-top: 1px solid var(--rule); border-radius: 0;
   font-size: 1.03rem; font-weight: 690; letter-spacing: -0.02em; text-align: left;
 }
-.h-more > svg:first-child { color: #005b95; }
-.h-more > span { flex: 1; min-width: 0; }
+.h-more > svg:first-child { color: var(--n-link, #005b95); }
+.h-more > span:not(.h-badge) { flex: 1; min-width: 0; }
 .h-more small { display: block; margin-top: 3px; color: var(--sub); font-size: 0.91rem; font-weight: 530; letter-spacing: -0.012em; }
 #app[data-home] .h-do {
   display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 54px; margin: 12px 0; padding: 14px;
@@ -14,10 +14,10 @@
 .h-field label { display: block; margin-bottom: 6px; color: var(--sub); font-size: 0.91rem; font-weight: 650; }
 .h-field input {
   display: block; width: 100%; min-width: 0; min-height: 52px; padding: 13px 15px; border: 1px solid transparent; border-radius: 15px;
-  background: #eef2f5; color: inherit; font: inherit; font-size: max(16px, 1.04rem); font-weight: 560;
+  background: var(--n-tint, #eef2f5); color: inherit; font: inherit; font-size: max(16px, 1.04rem); font-weight: 560;
 }
 .h-field input::placeholder { color: var(--sub); opacity: 1; }
-.h-times { display: flex; flex-wrap: wrap; gap: 5px; margin: 12px 0 0; padding: 4px; border-radius: 18px; background: #eef2f5; }
+.h-times { display: flex; flex-wrap: wrap; gap: 5px; margin: 12px 0 0; padding: 4px; border-radius: 18px; background: var(--n-tint, #eef2f5); }
 .h-times button { flex: 1; min-height: 46px; padding: 9px 13px; border-radius: 14px; color: var(--sub); font-weight: 675; letter-spacing: -0.018em; text-align: center; }
 .h-times [aria-pressed="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 2px 7px #142d4b1a; }
 .h-switch {
@@ -31,7 +31,7 @@
 .h-switch input:checked::before { left: 21px; }
 #app[data-home] .h-danger {
   display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px; margin: 12px 0; padding: 11px; border: 0; border-radius: 16px;
-  background: #eef2f5; color: #992d32; font-size: 1.03rem; font-weight: 690; letter-spacing: -0.015em;
+  background: var(--n-tint, #eef2f5); color: var(--n-danger, #992d32); font-size: 1.03rem; font-weight: 690; letter-spacing: -0.015em;
 }
 @media (prefers-reduced-motion: no-preference) {
   .h-switch input::before { transition: left 160ms ease-out; }

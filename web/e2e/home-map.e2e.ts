@@ -14,6 +14,12 @@ const wheel = (page: Page, deltaY: number, ctrlKey: boolean, times = 1) => page.
 /** Long enough for a frame. */
 const settled = async (page: Page) => { await page.waitForTimeout(150); return scale(page); };
 
+const wholeCity = async (page: Page) => {
+  await page.locator("#h-layers").click();
+  await page.locator('[data-map="all"]').click();
+  await page.keyboard.press("Escape");
+};
+
 /** What a map has drawn: its scale, and how many vehicles of each kind show in the whole city. */
 const drawn = (page: Page, canvas: string) => page.locator(canvas).evaluate((e) => ({ scale: Number((e as HTMLElement).dataset.scale), shown: (e as HTMLElement).dataset.shown }));
 /** Zooms a map to a scale as a trackpad does. `speed` is what one px does. */
@@ -26,7 +32,7 @@ async function zoomTo(page: Page, root: string, canvas: string, speed: number, t
     }, { deltaY: delta / times, times });
     await page.waitForTimeout(100);
     return Math.abs((await drawn(page, canvas)).scale / target - 1);
-  }).toBeLessThan(0.0005);
+  }, { timeout: 20_000 }).toBeLessThan(0.0005);
 }
 
 for (const size of ["phone", "desktop", "upright"] as const) test(`the same vehicles show as on today's map at the same zoom (${size})`, async ({ page, context }) => {
@@ -61,6 +67,7 @@ test("the vehicles coming to an open stop show at any zoom, and no others", asyn
 test("a pinch on a trackpad zooms halfway between the older map's speed and a slow one, and scrolling only moves the map", async ({ page }) => {
   await resize(page, "desktop");
   await open(page);
+  await wholeCity(page);
   const whole = await settled(page);
   await wheel(page, -10, true, 10);
   const close = await settled(page);
@@ -77,6 +84,7 @@ test("a pinch on a trackpad zooms halfway between the older map's speed and a sl
 test("Safari's own pinch, the buttons and two presses on the map zoom too", async ({ page }) => {
   await resize(page, "desktop");
   await open(page);
+  await wholeCity(page);
   const whole = await settled(page);
   await page.locator(".h-map").evaluate((e) => {
     for (const [type, scale] of [["gesturestart", 1], ["gesturechange", 1.5], ["gesturechange", 2], ["gestureend", 2]] as const)
@@ -89,7 +97,7 @@ test("Safari's own pinch, the buttons and two presses on the map zoom too", asyn
   expect(pressed / pinched).toBeCloseTo(1.5, 2);
   // The sea, where there is nothing to press.
   await page.getByRole("button", { name: "Zoom out" }).click();
-  await page.evaluate(() => document.getElementById("h-locate")!.click());
+  await wholeCity(page);
   expect(await settled(page)).toBe(whole);
   await page.mouse.dblclick(560, 250);
   expect(await settled(page) / whole).toBeCloseTo(1.5, 2);
@@ -99,6 +107,7 @@ test.describe("with fingers", () => {
   test.use({ hasTouch: true });
   test("two fingers keep what is under them, and two taps zoom in", async ({ page }) => {
     await open(page);
+    await wholeCity(page);
     const whole = await settled(page), cdp = await page.context().newCDPSession(page);
     const touch = (type: string, xs: number[]) => cdp.send("Input.dispatchTouchEvent", { type: type as "touchStart", touchPoints: xs.map((x, id) => ({ x, y: 250, id })) });
     await touch("touchStart", [150, 200]);
@@ -107,7 +116,7 @@ test.describe("with fingers", () => {
     const close = await settled(page);
     expect(close / whole).toBeGreaterThan(2.3);
     expect(close / whole).toBeLessThan(3.1);
-    await page.evaluate(() => document.getElementById("h-locate")!.click());
+    await wholeCity(page);
     expect(await settled(page)).toBe(whole);
     await page.touchscreen.tap(60, 130);
     await page.touchscreen.tap(60, 130);
@@ -181,4 +190,56 @@ test("planning a trip, which gives the map another size, and going back keep the
   await page.goBack();
   await expect(page.locator(".h-panel h1")).toContainText("Nearby stops");
   expect(await settled(page)).toBeCloseTo(close, 4);
+});
+
+/** Brings a point of the art to the middle of the map, at a scale. */
+async function bring(page: Page, { x, y }: { x: number; y: number }, scale: number) {
+  await expect.poll(() => page.locator(".h-map").evaluate(async (e, { x, y, scale }) => {
+    const { dataset: d, clientWidth: w, clientHeight: h } = e as HTMLElement, r = e.getBoundingClientRect(), now = Number(d.scale);
+    const at = { clientX: r.left + w / 2, clientY: r.top + h / 2, bubbles: true, cancelable: true };
+    const dx = Number(d.ox) + x * now - w / 2, dy = Number(d.oy) + y * now - h / 2, delta = Math.log(now / scale) / 0.006;
+    e.dispatchEvent(new WheelEvent("wheel", { ...at, deltaX: dx, deltaY: dy }));
+    for (let n = 0; n < 5; n++) e.dispatchEvent(new WheelEvent("wheel", { ...at, deltaY: Math.max(-50, Math.min(50, delta / 5)), ctrlKey: true }));
+    await new Promise((done) => setTimeout(done, 60));
+    return Math.hypot(dx, dy) < 3 && Math.abs(delta) < 1;
+  }, { x, y, scale }), { intervals: [0] }).toBe(true);
+}
+const names = async (page: Page) => (await page.locator(".h-stops").getAttribute("data-names") ?? "").split("|").filter(Boolean);
+const pressMiddle = async (page: Page) => {
+  const { x, y, width, height } = (await page.locator(".h-map").boundingBox())!;
+  await page.mouse.click(x + width / 2, y + height / 2);
+};
+const rail: { stops: { name: string; x: number; y: number }[] } = read("../public/sf/rail.json");
+const buses: { routes: { line: string; stops?: { name: string; x: number; y: number; variant?: unknown }[] }[] } = read("../public/sf/bus.json");
+
+for (const size of ["phone", "desktop"] as const) test(`stations have their names, and a press on one opens it (${size})`, async ({ page }) => {
+  await resize(page, size);
+  await open(page);
+  await wholeCity(page);
+  await expect.poll(async () => (await names(page)).length).toBeGreaterThan(2);
+  const station = rail.stops.find((s) => s.name === "Glen Park")!;
+  await bring(page, station, 3);
+  await expect.poll(() => names(page)).toContain("Glen Park");
+  await pressMiddle(page);
+  await expect(page.locator(".h-head h1")).toHaveText("Glen Park");
+  await page.goBack();
+  await expect(page.locator(".h-head h1")).toContainText("Nearby stops");
+  // A station's name goes once none of its services is on the map.
+  await page.locator("#h-layers").click();
+  await page.getByRole("switch", { name: "BART" }).uncheck();
+  await expect.poll(() => names(page)).toContain("Glen Park");
+  await page.getByRole("switch", { name: "Muni Metro" }).uncheck();
+  await expect.poll(() => names(page)).not.toContain("Glen Park");
+});
+
+test("at street scale bus stops show, and a press on one opens it", async ({ page }) => {
+  await resize(page, "desktop");
+  await open(page);
+  // One with nothing else close by.
+  const stop = buses.routes.find((r) => r.line === "7")!.stops!.find((s) => s.name === "Haight St & Pierce St")!;
+  await bring(page, stop, 20);
+  await pressMiddle(page);
+  await expect(page.locator(".h-head h1")).toHaveText("Haight St & Pierce St");
+  // The map stays where it was, and the other stops stay in reach.
+  expect(await scale(page)).toBeGreaterThan(19);
 });

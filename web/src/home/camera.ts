@@ -1,5 +1,5 @@
 // The home's map: the whole city fills its part of the page, and zooms in from there.
-import { SF_ART, clamp } from "../map/sf";
+import { SF_ART, clamp, openingScale } from "../map/sf";
 import type { Pt } from "../map/view";
 
 /** The middle of the city in the art. */
@@ -8,6 +8,10 @@ const MIDDLE: Pt = { x: 724, y: 540 };
 const CLOSEST = 64;
 /** A trip is shown no closer than this many times the whole city. */
 const FRAMED = 5;
+/** How close the map opens on the rider, and comes to them on the location button, in CSS px for each unit of the art. Buses show from 2.5. */
+const NEAR = 3;
+/** What is in the middle as the map opens without the rider's place, as on today's map. */
+const OPENING = { upright: { x: 865, y: 587 }, wide: { x: 750, y: 587 } };
 
 export interface Spot { zoom: number; x: number; y: number }
 
@@ -21,6 +25,15 @@ export class HomeCamera {
   private y = MIDDLE.y;
   /** The list stands beside the map, not below it. */
   private beside = false;
+  private loose = false;
+  /** Any point of the map can come to the middle, to choose one. */
+  set free(free: boolean) {
+    if (free === this.loose) return;
+    this.loose = free;
+    this.bound();
+  }
+  /** The middle of what the list leaves to the map, on the screen. */
+  get middle(): Pt { return this.fit.middle; }
 
   /** Zoomed in, things stay the size that the rider made them. */
   resize(width: number, height: number, beside: boolean) {
@@ -58,6 +71,12 @@ export class HomeCamera {
     const { least } = this.fit;
     this.spot = { ...spot, zoom: spot.zoom > 1 && scale && least ? scale / least : spot.zoom };
   }
+  /** To the rider, and never further out. */
+  near(p: Pt) { this.spot = { zoom: Math.max(NEAR / (this.fit.least || 1), this.zoom), x: p.x, y: p.y }; }
+  /** Where today's map opens in a window of this size. */
+  open(width: number, height: number) {
+    this.spot = { zoom: openingScale(width, height) / (this.fit.least || 1), ...(height > width ? OPENING.upright : OPENING.wide) };
+  }
   reset() { this.spot = { zoom: 1, ...MIDDLE }; }
 
   /** The same point of the art stays at `at`. */
@@ -72,6 +91,10 @@ export class HomeCamera {
     this.y -= dy / this.scale;
     this.bound();
   }
+  /** A stop that was picked from a list, as close as today's map shows one. */
+  find(p: Pt) { this.spot = { zoom: Math.max(6 / this.fit.least, this.zoom), x: p.x, y: p.y }; }
+  /** Zooms in to a point, and never out. */
+  close(p: Pt, zoom: number) { this.spot = { zoom: Math.max(zoom, this.zoom), x: p.x, y: p.y }; }
   /** As close as all of these fit, with this much room to leave at each edge. */
   frame(points: readonly Pt[], { top, right, bottom, left }: { top: number; right: number; bottom: number; left: number }) {
     const xs = points.map((p) => p.x), ys = points.map((p) => p.y), west = Math.min(...xs), east = Math.max(...xs), north = Math.min(...ys), south = Math.max(...ys);
@@ -86,7 +109,7 @@ export class HomeCamera {
   private bound() {
     const { least, middle } = this.fit;
     if (!least) return;
-    const slack = 1 - 1 / this.zoom;
+    const slack = 1 - (this.loose ? 0 : 1) / this.zoom;
     const across = middle.x / least * slack;
     this.x = clamp(this.x, MIDDLE.x - across, MIDDLE.x + across);
     this.y = clamp(this.y, MIDDLE.y - Math.min(middle.y / least, MIDDLE.y) * slack, MIDDLE.y + (this.height - middle.y) / least * slack);

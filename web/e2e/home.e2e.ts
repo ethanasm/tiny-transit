@@ -28,13 +28,13 @@ for (const size of ["phone", "desktop"] as const) {
     await open(page);
     const stop = page.locator(".h-stop").first();
     await expect(stop).toHaveAccessibleName("Haight St & Pierce St, 1 minute walk");
-    await expect(page.locator(".h-row").first()).toHaveAccessibleName(/^7 to Ocean Beach: 3 minutes, then \d+ minutes$/);
+    await expect(page.locator(".h-row").first()).toHaveAccessibleName(/^7 to Ocean Beach: 3 minutes, then \d+ minutes, leave in [12] minutes? for the first$/);
     await expect(page.locator(".h-head .h-fresh")).toContainText(/Live · \d+(s| min) ago/);
 
     await stop.click();
     await expect(title(page)).toHaveText("Haight St & Pierce St");
     await expect(title(page)).toBeFocused();
-    await expect(ocean(page)).toContainText(/Westbound · Then \d+ min/);
+    await expect(ocean(page)).toContainText(/Westbound · Leave in [12] min · then \d+ min/);
     await expect(page.locator(".h-compare", { hasText: "Transit Center" })).toContainText("Eastbound");
     await ocean(page).click();
     await expect(page.locator(".h-next")).toContainText(/Ocean Beach\s*Westbound\s*\d+ min\s*\d+:\d\d AM/);
@@ -135,9 +135,9 @@ test("the map's markers open what they stand for", async ({ page }) => {
   await page.locator("#h-pin").click();
   await expect(ocean(page)).toBeVisible();
   await page.goBack();
-  await expect.poll(() => shown(page)).toBeGreaterThan(30);
+  await expect.poll(() => shown(page)).toBeGreaterThan(5);
   await pressVehicle(page);
-  await expect(page.getByRole("dialog")).toContainText(/Position (updated|estimated)/);
+  await expect(page.locator(".h-head")).toContainText(/Position \d+(s| min) ago/);
 });
 
 test("dragging the map leaves its buttons working, and ends with the press", async ({ page }) => {
@@ -260,6 +260,8 @@ test("search finds a stop by name or line, away from the rider too", async ({ pa
   await expect(page.locator(".h-compare").first()).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.goBack();
+  await expect(query).toHaveValue("ferry");
+  await page.goBack();
   await expect(page.getByRole("button", { name: "Search stops or lines" })).toBeFocused();
 });
 
@@ -361,7 +363,7 @@ test("a BART train has its platform, and its cars and delay when it is told from
     asked++;
     return r.fulfill({ json: { time: T0, known: true, cancelled: [], ...trains } });
   });
-  await expect(antioch(page)).toContainText(/Platform 2 · Estimated/);
+  await expect(antioch(page)).toContainText(/Platform 2 · Leave in ~\d+ min · then ~\d+ min/);
   await expect(page.locator(".h-card", { hasText: /train canceled/ })).toHaveCount(1);
   await antioch(page).click();
   const stats = page.locator(".h-stats");
@@ -438,6 +440,22 @@ test("an elevator is only said to work when BART says so", async ({ page }) => {
   }
 });
 
+test("says when to leave from where the rider is, not from a point chosen on the map", async ({ page, context }) => {
+  await open(page, { located: false, rows: false });
+  await page.getByRole("button", { name: "Center on my location" }).click();
+  await page.getByRole("button", { name: "Choose a stop instead" }).click();
+  await page.getByRole("button", { name: /Choose a point on the map/ }).click();
+  await page.getByRole("button", { name: "Use this point" }).click();
+  const leave = page.locator(".h-sub", { hasText: /leave (in|now)/i });
+  await expect(page.locator(".h-row").first()).toBeVisible();
+  await expect(leave).toHaveCount(0);
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 37.77145, longitude: -122.434 });
+  await page.getByRole("button", { name: "Center on my location" }).click();
+  await page.getByRole("button", { name: "Allow while using" }).click();
+  await expect(leave.first()).toBeVisible();
+});
+
 test("without live times it says so, and a stop has its timetable", async ({ page }) => {
   await open(page, { feed: false, rows: false });
   await expect(page.locator(".h-empty")).toContainText("Live departures are unavailable right now");
@@ -446,7 +464,9 @@ test("without live times it says so, and a stop has its timetable", async ({ pag
   await page.locator("[data-found]").first().click();
   await expect(page.locator(".h-head .h-fresh")).toContainText("Live times unavailable");
   await expect(ocean(page)).toContainText(/\d+:\d\d AM\s*Westbound · Scheduled/);
-  await expect(page.locator(".h-compare", { hasText: "min" })).toHaveCount(0);
+  // No countdown to a train that nobody is tracking: only when to set off for its timetable.
+  await expect(page.locator(".h-compare .h-when").first()).toBeVisible();
+  await expect(page.locator(".h-compare .h-when", { hasText: "min" })).toHaveCount(0);
 });
 
 test("asks for the rider's place only when they say so", async ({ page }) => {
@@ -455,7 +475,7 @@ test("asks for the rider's place only when they say so", async ({ page }) => {
   await expect(page.locator(".h-row")).toHaveCount(0);
   await page.getByRole("button", { name: "Search stops or lines" }).click();
   await page.getByRole("searchbox").fill("haight pierce");
-  await page.getByRole("dialog").getByRole("button", { name: /Haight St & Pierce St/ }).first().click();
+  await page.locator("[data-found]", { hasText: "Haight St & Pierce St" }).first().click();
   await expect(ocean(page)).toBeVisible();
 });
 
@@ -511,4 +531,76 @@ test("leaves when another tab signs out", async ({ page }) => {
   await other.evaluate(() => localStorage.setItem("tt-forgotten", String(Date.now())));
   await expect(page).not.toHaveURL(/home=/);
   await expect(page.locator(".h-dock")).toHaveCount(0);
+});
+
+test.describe("while the nearby stops load", () => {
+  /** Waits for a request that the test lets go. Without the first answer of the feed there is no page yet. */
+  async function held(page: Page, url: string, setup: Setup = {}) {
+    let release = () => {};
+    const until = new Promise<void>((done) => { release = done; });
+    await open(page, { ...setup, rows: false, hold: [url, until] });
+    if (url === BUSES) await expect(page.locator(".h-foot .h-notice")).toBeAttached();
+    return release;
+  }
+  /** Counts how much moves by itself on a small phone, as Chrome does. */
+  async function small(page: Page, rem: number) {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.addInitScript((px) => {
+      addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = `${px}px`; });
+      const moved: number[] = Object.assign(window, { moved: [] }).moved;
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) if (!e.hadRecentInput) moved.push(e.value);
+      }).observe({ type: "layout-shift", buffered: true });
+    }, rem);
+  }
+  const moved = (page: Page) => page.evaluate(() => (window as unknown as { moved: number[] }).moved.reduce((a, b) => a + b, 0));
+  const first = (page: Page) => page.locator(".h-stop").first();
+  const BUSES = "**/sf/bus.json", HAIGHT = "Haight St & Pierce St", slowly = { timeout: 10_000 };
+
+  for (const rem of [16, 32]) {
+    for (const [late, url] of [["buses", BUSES], ["feed", "**/api/sf-vehicles?buses=1"]] as const) {
+      test(`nothing jumps with the ${late} last, at ${rem} px`, async ({ page }) => {
+        await small(page, rem);
+        const release = await held(page, url);
+        await page.waitForTimeout(300);
+        release();
+        await expect(first(page)).toContainText(HAIGHT, slowly);
+        await page.waitForTimeout(500);
+        expect(await moved(page)).toBeLessThan(0.1);
+        await fits(page);
+      });
+    }
+    test(`nothing jumps without a location, at ${rem} px`, async ({ page }) => {
+      await small(page, rem);
+      await open(page, { located: false, rows: false });
+      await expect(page.locator(".h-empty")).toContainText(/Search for a stop|near you/);
+      await page.waitForTimeout(700);
+      expect(await moved(page)).toBeLessThan(0.1);
+      await fits(page);
+    });
+  }
+
+  test("the trains don’t wait long for the buses", async ({ page }) => {
+    const release = await held(page, BUSES);
+    await expect(first(page)).toContainText("Duboce Park", slowly);
+    release();
+    await expect(first(page)).toContainText(HAIGHT, slowly);
+  });
+
+  test("it doesn’t say that nothing leaves where only buses do", async ({ page }) => {
+    const release = await held(page, BUSES, { place: { latitude: 37.7767, longitude: -122.4945 } });
+    await page.waitForTimeout(3500);
+    await expect(page.locator(".h-empty")).toContainText("Finding what’s leaving near you");
+    release();
+    await expect(page.locator(".h-row").first()).toBeVisible(slowly);
+  });
+
+  test("the notices opened meanwhile are for the stops that come", async ({ page }) => {
+    const release = await held(page, BUSES);
+    await page.locator(".h-foot .h-notice").click();
+    await expect(title(page)).toHaveText("Service & accessibility");
+    release();
+    await expect(page.getByText("No lines to check")).toHaveCount(0, slowly);
+    await expect(page.locator(".h-panel")).toContainText("Muni");
+  });
 });

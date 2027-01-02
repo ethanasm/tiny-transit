@@ -115,6 +115,8 @@ export class BottomSheet {
   /** Where it stands or is on its way to, in CSS px of its parent. */
   get box(): { x: number; y: number; w: number; h: number } {
     const { root } = this, x = root.offsetLeft, w = root.offsetWidth;
+    // Put away, as while the demo takes over.
+    if (!root.offsetParent) return { x: 0, y: 0, w: 0, h: 0 };
     if (BESIDE.matches) return { x, y: root.offsetTop, w, h: root.offsetHeight };
     const { at, under } = this.measure(), h = at[this.level];
     return { x, y: root.offsetParent!.clientHeight - under - h, w, h };

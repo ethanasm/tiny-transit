@@ -2,7 +2,7 @@
 // people the server turned away or who have signed in here before (main.ts).
 import "./account.css";
 import { isClosed, wouldOpen } from "../data/access";
-import { type Account, APPLE_SUBSCRIPTIONS, cost, day, FIX_PAYMENT, forget, lastAccount, LOGO, type Member, NAME, note, type Outcome, PAYING_KEY, planTerms, type Provider, readAccount, type Said, send, SIGN_IN_RESULT, signedInWith, type Subscription, subscriptionText, thanksText, toThank, unsoldText, whenLearned } from "./account-api";
+import { type Account, APPLE_SUBSCRIPTIONS, cost, day, FIX_PAYMENT, forget, lastAccount, LOGO, type Member, NAME, note, openingAccount, type Outcome, PAYING_KEY, planTerms, type Provider, readAccount, type Said, send, SIGN_IN_RESULT, signedInWith, type Subscription, subscriptionText, thanksText, toThank, unsoldText, whenLearned } from "./account-api";
 import { type Currency, type Plan, moneyText, PRICES, priceText, TRIAL_DAYS } from "../../../shared/src/prices";
 
 /** Under a plan's name. */
@@ -452,7 +452,7 @@ export function demo(app: HTMLElement, outcome: Outcome): void {
   const offer = bar;
   new ResizeObserver(() => app.style.setProperty("--demo-h", `${Math.ceil(offer.getBoundingClientRect().height)}px`)).observe(offer);
   // Someone signed in without a subscription came here to get one. Someone who had the live map may be signed out.
-  if ((!last || (last.signedIn && last.access)) && !outcome.signin && !outcome.subscribe) void readAccount().catch(() => {});
+  if ((!last || (last.signedIn && last.access)) && !outcome.signin && !outcome.subscribe) void openingAccount().catch(() => {});
   // Their payment came through while the page was loading, too late for the pass.
   if (last?.signedIn && last.access) void reopen().catch(() => {});
   // They may have paid in another tab, or on their iPhone.
@@ -475,7 +475,7 @@ export async function start(app: HTMLElement, { signin, subscribe }: Outcome): P
   if (last && !signin && !subscribe && !toThank(last)) return;
   let account: Account | null;
   try {
-    account = await readAccount({ signin, subscribe });
+    account = await openingAccount({ signin, subscribe });
   } catch {
     // It says so, and offers another try.
     if (signin || subscribe) void ready().open();

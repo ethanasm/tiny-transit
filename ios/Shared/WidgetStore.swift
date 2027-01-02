@@ -48,6 +48,11 @@ struct WidgetStore: Sendable {
     get { get(files, "boards") ?? [] }
     nonmutating set { put(files, "boards", newValue.isEmpty ? nil : newValue) }
   }
+  /// Whether the widget only says to unlock the iPhone while that is locked.
+  var hidesWhenLocked: Bool {
+    get { get(files, "hides") ?? true }
+    nonmutating set { put(files, "hides", newValue ? nil : false) }
+  }
   var key: WidgetKey? {
     get { get(secrets, "key") }
     nonmutating set { put(secrets, "key", newValue) }

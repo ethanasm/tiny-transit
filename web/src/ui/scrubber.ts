@@ -8,6 +8,7 @@
 // Embarcadero, or a few blocks off Market), dragging the slider and gliding with the arrows keep
 // that offset and travel parallel to Market. Going to a station (a label, Page Up or Down, Shift
 // and an arrow, the slider's own keys) always centres on it.
+import { keysBelongElsewhere } from "./keys";
 import type { MapManifest, StaticData } from "@tms/shared";
 import type { MapView } from "../map/view";
 import {
@@ -56,14 +57,6 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: s
   e.className = cls;
   if (text !== undefined) e.textContent = text;
   return e;
-}
-
-/** Keys typed into a field, or meant for an open dialog, are not ours. */
-export function keysBelongElsewhere(e: KeyboardEvent): boolean {
-  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return true;
-  const t = e.target instanceof Element ? e.target : null;
-  if (t && (t.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])") || t.closest("[role='dialog'], dialog"))) return true;
-  return document.querySelector(".picker-back") !== null;
 }
 
 export function marketScrubber(app: HTMLElement, view: MapView, staticData: StaticData, manifest: MapManifest, opts: ScrubberOptions): HTMLElement | null {

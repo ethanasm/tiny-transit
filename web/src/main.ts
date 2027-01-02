@@ -30,7 +30,7 @@ import { locate, resolveOrigin } from "./ui/locate";
 import { type Located, type SearchRequest, openPicker, type Step } from "./ui/picker";
 import { type Endpoint, placeList as buildPlaceList, inCity, loadRecents, onCorridor, rideMinutes, sameEnd, saveRecents } from "./ui/places";
 import { marketScrubber } from "./ui/scrubber";
-import { account, leaveWhenForgotten, offerAccount, openSession, returned } from "./ui/session";
+import { HANDED_OVER, account, getsNewHome, leaveWhenForgotten, offerAccount, openSession, returned } from "./ui/session";
 import { type ResultRow, resultsNote, resultsTitle, rowModel, stopsBefore } from "./ui/results";
 import { Sheet, type StripModel } from "./ui/sheet";
 import { button, el } from "./ui/sf-elements";
@@ -77,9 +77,12 @@ interface State {
 
 async function start(): Promise<void> {
   const app = document.getElementById("app")!;
-  // The new home is unfinished, so only someone who asks for it gets it. It hands over to this page without a subscription.
-  if (params.get("home") === "new" && !["fixture", "from", "to"].some((key) => params.has(key))) {
-    return (await import("./home/home")).start(app, outcome);
+  // When both feeds deny access at startup, open the demo here using the same session.
+  let demo: { forgotten: string } | void = undefined;
+  if (getsNewHome(params)) {
+    demo = await (await import("./home/home")).start(app, outcome);
+    if (!demo) return;
+    params.set("home", HANDED_OVER);
   }
   // Metro Board, which goes on to this page while the server has it switched off.
   if (params.has("board") && await (await import("./board/board")).start(app, outcome)) return;
@@ -116,7 +119,7 @@ async function start(): Promise<void> {
       return null;
     }
   })();
-  const forgotten = openSession(store, outcome);
+  const forgotten = demo?.forgotten ?? openSession(store, outcome);
   // A trip on Market Street is in the address, where Back or a tab that sleeps finds it again. A link that
   // someone was sent has no mark on it yet.
   const address = new URL(location.href);
@@ -124,6 +127,8 @@ async function start(): Promise<void> {
     params.delete(key);
     address.searchParams.delete(key);
   }
+  // Handed over by the new home, which gets another try the next time.
+  if (params.get("home") === HANDED_OVER) address.searchParams.delete("home");
   history.replaceState({ forgotten }, "", address);
 
   const me = params.get("me")?.split(",").map(Number);
@@ -660,7 +665,11 @@ async function start(): Promise<void> {
     showNote();
   }
   const coverage = coverageControl({ app, sprites, fixture: !!fixture, lineOf, hidden: hiddenAgencies, controls, search, recents: () => recents });
-  mapSettings(app, { controls, hidden: hiddenAgencies, show: coverage.show, onChange: () => {
+  mapSettings(app, { controls, hidden: hiddenAgencies, show: (city) => {
+    // Opened from the new home, which has the other map.
+    if (city && params.get("home") === "market") location.assign("/");
+    else coverage.show(city);
+  }, onChange: () => {
     try { store?.setItem(hiddenAgenciesKey, JSON.stringify([...hiddenAgencies])); } catch { /* Session only. */ }
     coverage.agenciesChanged();
     updateServices();
@@ -1172,7 +1181,8 @@ async function start(): Promise<void> {
 
   // A shared corridor trip and a recording still open on Market Street.
   // Never let a hidden Market location prompt replace the city map's URL.
-  if (!fixture && !state.origin && !state.dest) {
+  const market = params.get("home") === "market";
+  if (!fixture && !market && !state.origin && !state.dest) {
     coverage.show(true);
     app.addEventListener("coveragechange", () => {
       if (!state.origin) void useLocation();
@@ -1190,7 +1200,7 @@ async function start(): Promise<void> {
       keepClear(app.querySelector(".demo-label")!);
     });
   });
-  leaveWhenForgotten(store, forgotten);
+  if (!demo) leaveWhenForgotten(store, forgotten);
   offerAccount(app, store, outcome);
 }
 

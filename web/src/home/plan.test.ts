@@ -17,17 +17,18 @@ const two = trip(ride("J", "Church", "Van Ness", 600, { later: [{ line: "J", veh
 /** The same lines, changing somewhere else. */
 const elsewhere = trip(ride("J", "Church", "Powell", 600), ride("N", "Powell", "Embarcadero", 1300, { margin: 240 }));
 
+let feed = true, ridden: { trip: Trip | null; next: string | null; direction: number | null }, rode: unknown[], vehicles: { id: string }[] = [];
 let now: number, me: Place | undefined, lost: string | undefined, view: PlanView;
 let asks: { args: unknown[]; answer: (trips: Trip[]) => void; fail: () => void }[];
 let presses: Map<string, () => void>, dialog = "";
 function host(): Host {
-  const city = { search: (q: string) => q === "work" ? [work] : [], working: () => ({ muni: true, bart: true }), routeKey: (t: Trip) => JSON.stringify(t.legs.map((l) => [l.line, l.from, l.to])) };
+  const city = { ride: (...args: unknown[]) => { rode = args; return ridden; }, search: (q: string) => q === "work" ? [work] : [], working: () => ({ muni: true, bart: true }), routeKey: (t: Trip) => JSON.stringify(t.legs.map((l) => [l.line, l.from, l.to])) };
   return {
     city: city as unknown as Host["city"], network: { stops: [], routes: [], labels: [] },
     search: async () => ({ ask: (_lane: string, _kind: string, ...args: unknown[]) => new Promise((answer, no) => asks.push({ args, answer: answer as never, fail: () => no(new Error("broken")) })) }) as never,
-    now: () => now, vehicles: () => [], stale: () => undefined, me: () => me, lost: () => lost, locate() {},
+    now: () => now, vehicles: () => vehicles as never, stale: () => undefined, answers: () => feed, me: () => me, lost: () => lost, locate() {},
     act: (id, press) => { presses.set(id, press); return `id="${id}"`; },
-    view: () => view, go: (v) => { view = v; }, back() {}, before: () => "trips", pop: (_title, body) => (dialog = body) as never, update() {}, remember() {},
+    view: () => view, go: (v) => { view = v; }, back() {}, chosen() {}, before: () => "trips", pop: (_title, body) => (dialog = body) as never, update() {}, remember() {},
     status: () => "STATUS", notices: () => "", hooks: { start() {} },
   };
 }
@@ -35,6 +36,8 @@ const shown = (plans: ReturnType<typeof planning>) => (plans.screens[view.is] as
 const settle = () => new Promise((done) => setTimeout(done));
 beforeEach(() => {
   now = T;
+  feed = true;
+  vehicles = [];
   me = lost = undefined;
   asks = [];
   presses = new Map();
@@ -191,5 +194,63 @@ describe("trips for a commute that prefers no transfers", () => {
     asks[0]!.answer([two, trip(ride("7", "Haight", "Embarcadero", 700))]);
     await settle();
     expect(shown(plans)).toMatch(/h-p-t-7.*h-p-t-J-N/s);
+  });
+});
+
+describe("the ride on one vehicle", () => {
+  const on = trip(ride("N", "Powell", "Embarcadero", 60)), later = trip(ride("N", "Montgomery", "Embarcadero", 60));
+  const begin = () => {
+    vehicles = [{ id: "N" }];
+    ridden = { trip: on, next: "Powell", direction: 1 };
+    const plans = planning(host());
+    plans.ride("N", work, "");
+    return plans;
+  };
+
+  it("goes on from where the vehicle is, the same way, and the other trips do too", async () => {
+    const plans = begin();
+    expect(shown(plans)).toContain("From Powell");
+    ridden = { trip: later, next: "Montgomery", direction: 1 };
+    await plans.refresh();
+    expect(rode[3]).toBe(1);
+    expect(shown(plans)).toContain("From Montgomery");
+    presses.get("h-p-others")!();
+    expect(view).toMatchObject({ is: "trips", ask: { from: { name: "Montgomery" } } });
+  });
+
+  it("ends when the vehicle has turned round, and doesn't come back", async () => {
+    const plans = begin();
+    ridden = { trip: null, next: "", direction: null };
+    await plans.refresh();
+    expect(shown(plans)).toContain("can’t be made any more");
+    ridden = { trip: on, next: "Powell", direction: 0 };
+    await plans.refresh();
+    expect(shown(plans)).toContain("can’t be made any more");
+  });
+
+  it("waits for a vehicle that stops reporting, and gives up after a while", async () => {
+    const plans = begin();
+    vehicles = [];
+    now = T + 100;
+    await plans.refresh();
+    expect(shown(plans)).toContain("This vehicle isn’t reporting.");
+    now = T + 500;
+    await plans.refresh();
+    expect(shown(plans)).toContain("can’t be made any more");
+  });
+
+  it("says nothing of the vehicle while there is no feed", async () => {
+    const plans = begin(), again = planning(host());
+    vehicles = [];
+    feed = false;
+    now = T + 1000;
+    await plans.refresh();
+    expect(shown(plans)).toContain("Live departures are unavailable right now.");
+    expect(shown(plans)).not.toContain("can’t be made");
+    await again.refresh();
+    expect(shown(again)).toContain("Live departures are unavailable right now.");
+    feed = true;
+    await again.refresh();
+    expect(shown(again)).toContain("That vehicle can no longer take you there.");
   });
 });

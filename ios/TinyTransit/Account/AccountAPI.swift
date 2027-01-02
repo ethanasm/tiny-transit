@@ -33,11 +33,14 @@ struct AccountAPI: Sendable {
     let access: Bool?
     let free: Bool?
     let subscriptions: [Subscription]?
+    /// Whether the server has Metro Board switched on. It says nothing while it hasn't.
+    var board: Bool? = nil
   }
 
   private struct Session: Decodable { let token: String }
   private struct AccessAnswer: Decodable { let access: Bool }
   private struct Nothing: Decodable {}
+  private struct Displays: Decodable { let displays: [Display] }
 
   /// Who is asking, where a pass isn't enough because it doesn't say.
   enum Credential: Sendable {
@@ -100,6 +103,51 @@ struct AccountAPI: Sendable {
 
   func endTripUpdates(key: String) async throws { let _: Nothing = try await call("DELETE", "trip-updates", headers: ["trip-key": key]) }
 
+  /// The screens that show departures for this account.
+  func displays(token: String) async throws -> [Display] {
+    let answer: Displays = try await call("GET", "board/displays", token: token)
+    return answer.displays
+  }
+
+  /// The screen that shows this code now.
+  func findDisplay(code: String, token: String) async throws -> WaitingDisplay {
+    try await call("POST", "board/find", token: token, body: ["code": code])
+  }
+
+  func confirmDisplay(_ id: String, token: String) async throws { let _: Nothing = try await call("POST", "board/confirm", token: token, body: ["id": id]) }
+  func removeDisplay(_ id: String, token: String) async throws { let _: Nothing = try await call("POST", "board/remove", token: token, body: ["id": id]) }
+
+  /// The body of `POST /api/ride`. Someone who never signed in shows what they bought.
+  private struct RideRequest: Encodable {
+    let ride: SharedRide
+    let transaction: String?
+
+    private enum CodingKeys: CodingKey { case transaction }
+
+    func encode(to encoder: any Encoder) throws {
+      try ride.encode(to: encoder)
+      var container = encoder.container(keyedBy: CodingKeys.self)
+      try container.encodeIfPresent(transaction, forKey: .transaction)
+    }
+  }
+
+  func shareRide(_ ride: SharedRide, _ credential: Credential) async throws -> RideLink {
+    switch credential {
+    case .session(let token): try await call("POST", "ride", token: token, body: RideRequest(ride: ride, transaction: nil))
+    case .record(let record): try await call("POST", "ride", body: RideRequest(ride: ride, transaction: record.transaction))
+    }
+  }
+
+  func endRide(key: String) async throws { let _: Nothing = try await call("DELETE", "ride", headers: ["ride-key": key]) }
+
+  /// What the server says about a link, or about none: 400 then, and 404 while sharing is switched off. Nil when it can't be reached.
+  func rideStatus(link: String? = nil) async -> Int? {
+    do {
+      let _: Nothing = try await call("GET", "ride", headers: link.map { ["ride-token": $0] } ?? [:])
+      return 200
+    } catch { return (error as? HTTPError)?.status }
+  }
+
   /// Google signs people in on a web page, which ends at `/signed-in`.
   func googlePage(challenge: String) -> URL {
     baseURL.appending(path: "api/auth/google").appending(queryItems: [URLQueryItem(name: "app", value: challenge)])
@@ -114,4 +162,21 @@ enum SignInProvider: String, Sendable {
 /// The App Store's signed proof of a subscription, which the server checks by itself.
 struct PurchaseRecord: Sendable, Equatable {
   let transaction: String
+}
+
+extension RideShare {
+  convenience init(access: Access, defaults: UserDefaults) {
+    let api = access.api
+    self.init(server: Server(
+      isOn: {
+        switch await api.rideStatus() {
+        case 400: true
+        case 404: false
+        default: nil
+        }
+      },
+      make: { ride in try await access.asSubscriber { try await api.shareRide(ride, $0) } },
+      end: { try await api.endRide(key: $0) },
+      isOver: { [410, 404].contains(await api.rideStatus(link: $0)) }), site: api.baseURL, defaults: defaults)
+  }
 }

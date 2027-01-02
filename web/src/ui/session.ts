@@ -54,6 +54,22 @@ export function returned(): URLSearchParams {
   }
 }
 
+/** What the new home puts in the address's `home` when it sends someone without a subscription to the older page. */
+export const HANDED_OVER = "demo";
+/** Everyone who has signed in here gets the new home, where the browser keeps that they did. /?home=old is the older one, /?home=market its map of Market Street, and so is the demo. */
+export function getsNewHome(params: URLSearchParams): boolean {
+  if (params.has("fixture")) return false;
+  const home = params.get("home");
+  if (home === "new" || home === "free") return true;
+  if (home !== null || params.has("demo") || params.has("board")) return false;
+  if (["ok", "new"].includes(params.get("signin") ?? "")) return true;
+  try {
+    return localStorage.getItem(ACCOUNT_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
 /** Its script loads only for someone who has signed in here before, or is turned away. */
 export const account = () => import("./account");
 

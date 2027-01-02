@@ -50,7 +50,7 @@ export class TrainDetails {
   /** For a stop that BART calls at, or one BART row of it. */
   readonly ask: Ask<View<"both"> | View<"detail">, Trains> = {
     every: EVERY,
-    when: (view) => !!this.station(view.stop) && (view.is === "both" || view.row.mode === "bart"),
+    when: (view) => !this.page.guest && !!this.station(view.stop) && (view.is === "both" || view.row.mode === "bart"),
     ask: () => this.page.live<Trains>("/api/bart-trains"),
     answered: (answer) => {
       this.failed = !answer?.trains;

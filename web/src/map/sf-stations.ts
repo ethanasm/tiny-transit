@@ -2,8 +2,8 @@
 // them in the city artwork, from the same coordinates as the Market Street map.
 import stations from "../../../shared/data/city-stations.json" with { type: "json" };
 import { StationLayer } from "./market-stations";
-import type { SfCamera } from "./sf";
 import type { Box } from "./sf-draw";
+import type { CityView } from "./sf-tiles";
 
 /** Below these zooms a station is a few pixels long, and its exits are on top of each other. */
 export const HALLS = 4;
@@ -25,12 +25,12 @@ export class CityStations {
   })), 12, Infinity);
 
   /** Under the tracks. */
-  drawHalls(ctx: CanvasRenderingContext2D, cam: SfCamera) {
+  drawHalls(ctx: CanvasRenderingContext2D, cam: CityView) {
     if (cam.scale >= HALLS) this.layer.drawHalls(ctx, cam);
   }
 
   /** Under the names and vehicles, which keep clear of the boxes returned. */
-  drawExits(ctx: CanvasRenderingContext2D, cam: SfCamera): Box[] {
+  drawExits(ctx: CanvasRenderingContext2D, cam: CityView): Box[] {
     if (cam.scale < EXITS) return [];
     const signs: { x: number; y: number; halfWidth: number; halfHeight: number }[] = [];
     this.layer.drawExits(ctx, cam, signs);

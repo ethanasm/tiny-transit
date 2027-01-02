@@ -159,6 +159,13 @@ export function thanksText(s: Pick<Subscription, "store" | "trial" | "willRenew"
   return `Your subscription is running and renews on ${day(s.expiresAt)}.`;
 }
 
+// The home and the demo can open in the same document. Share only the in-flight
+// startup check. User actions and later refreshes always ask for a fresh answer.
+let opening: Promise<Account | null> | undefined;
+export function openingAccount(outcome?: Outcome): Promise<Account | null> {
+  return opening ??= readAccount(outcome).finally(() => { opening = undefined; });
+}
+
 /** `outcome` is said again if the page has to start over. */
 export async function readAccount(outcome?: Outcome): Promise<Account | null> {
   const res = await fetch("/api/account", { cache: "no-store", signal: AbortSignal.timeout(20_000) });
@@ -203,7 +210,7 @@ export function forget(closed = false, outcome?: Outcome): void {
   note(ACCOUNT_KEY, false);
   note(PAYING_KEY, false);
   const said = Object.entries(outcome ?? {}).filter((e): e is [string, string] => !!e[1]);
-  // Whoever asked for the new home gets it again, until it is everyone's.
+  // Whoever asked for the new home gets it again.
   if (new URLSearchParams(location.search).get("home") === "new") said.unshift(["home", "new"]);
   const address = said.length ? `/?${new URLSearchParams(said)}` : "/";
   putAway();

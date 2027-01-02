@@ -3,7 +3,7 @@
 import { marketLanes, marketPoint, strokeTrack, trackInk, trackStrokes, trackUnit } from "./sf-tracks";
 import { EdgeFog } from "./fog";
 import { gradeNight } from "./lighting";
-import { type BusNetwork, type Label, type Mode, type Network, type RailRoute, type Stop, BUS_ROUTES, VEHICLE_DETAIL, SF, SF_ART, SF_DRAWN, SfCamera, clamp, isStreetRail, nameScale } from "./sf";
+import { type BusNetwork, type Label, type Mode, type Network, type RailRoute, type Stop, BUS_ROUTES, VEHICLE_DETAIL, SF, SF_ART, SF_DRAWN, clamp, isStreetRail, nameScale } from "./sf";
 import { BASE_LEVEL, type CityTile, type CityView, type DetailIndex, cityTiles, detailIndex } from "./sf-tiles";
 import type { CityStations } from "./sf-stations";
 import type { Pt } from "./view";
@@ -54,7 +54,7 @@ export class CityArt {
     }
   }
 
-  draw(ctx: CanvasRenderingContext2D, cam: SfCamera, dpr: number, night: boolean, rail?: RailLayer, stations?: CityStations) {
+  draw(ctx: CanvasRenderingContext2D, cam: CityView, dpr: number, night: boolean, rail?: RailLayer, stations?: CityStations) {
     ctx.fillStyle = night ? "#283c60" : "#eaeef3";
     ctx.fillRect(0, 0, cam.width, cam.height);
     ctx.save();
@@ -199,7 +199,7 @@ class TrackPath {
     }
   }
 
-  crosses(cam: SfCamera, box: Box, width: number) {
+  crosses(cam: CityView, box: Box, width: number) {
     const centre = cam.world({ x: box.x + box.w / 2, y: box.y + box.h / 2 });
     const rx = (box.w + width + 4) / (2 * cam.scale);
     const ry = (box.h + width + 4) / (2 * cam.scale);
@@ -239,8 +239,18 @@ export class RailLayer {
   /** Every Muni bus stop, once for all its lines. */
   private busStops: Stop[] = [];
   busesHidden = false;
+  /** Whether the bus lines are drawn, when none is picked out. */
+  busRoutes = true;
   /** Whether streetcar and cable car tracks are drawn. They come and go with their vehicles. */
   streetRail = true;
+  /** What the page has over the map, which names keep clear of. */
+  controls: Box[] = [{ x: 8, y: 8, w: 49, h: 178 }];
+  /** The new home draws the tracks and the names of neighborhoods itself. */
+  tracksAndAreas = true;
+  /** Whether stops have their names beside them. */
+  names = true;
+  /** Whether a station has a service that the rider has not switched off. */
+  shows: (stop: Stop) => boolean = () => true;
   private drawn: { track: TrackPath; width: number }[] = [];
   private platforms = new Map<Stop, Pt>();
   private readonly stops: { stop: Stop; scale: number }[];
@@ -291,6 +301,11 @@ export class RailLayer {
     this.highlight = { line, color, direction, path, stops };
   }
 
+  /** A picked line that there is something to draw of. */
+  get lit(): boolean {
+    return !!this.highlight && !!(this.highlight.path ?? this.lines.get(this.highlight.line));
+  }
+
   setBuses(data: BusNetwork) {
     const path = new TrackPath();
     const poles = new Map<string, Stop>();
@@ -317,11 +332,11 @@ export class RailLayer {
   }
 
   /** The bus stops on show: at street scale, unless a line or a kind of train is picked out. */
-  private corners(cam: SfCamera) {
+  private corners(cam: CityView) {
     return this.highlight || this.filter || this.busesHidden || cam.scale < BUS_ROUTES ? [] : this.busStops;
   }
 
-  private stopPoint(cam: SfCamera, stop: Stop) {
+  private stopPoint(cam: CityView, stop: Stop) {
     const mode = this.byLine.get(stop.lines[0]!);
     const point = this.platforms.get(stop) ?? stop;
     return cam.screen(this.filter || this.highlight || !mode ? point : marketPoint(point, mode, cam.scale));
@@ -329,10 +344,10 @@ export class RailLayer {
 
   includes(stop: Stop) {
     if (this.highlight && this.lines.has(this.highlight.line)) return stop.lines.includes(this.highlight.line);
-    return !this.filter || stop.lines.some(line => this.byLine.get(line) === this.filter);
+    return (!!this.highlight || this.shows(stop)) && (!this.filter || stop.lines.some(line => this.byLine.get(line) === this.filter));
   }
 
-  hit(cam: SfCamera, tap: Pt, radius = 22) {
+  hit(cam: CityView, tap: Pt, radius = 22) {
     const label = this.labels.find((l) => l.stop && tap.x >= l.x && tap.y >= l.y && tap.x <= l.x + l.w && tap.y <= l.y + l.h);
     if (label) return label.stop;
     let closest: Stop | undefined;
@@ -350,7 +365,7 @@ export class RailLayer {
     return closest;
   }
 
-  draw(ctx: CanvasRenderingContext2D, cam: SfCamera, night: boolean) {
+  draw(ctx: CanvasRenderingContext2D, cam: CityView, night: boolean) {
     const s = cam.scale;
     const unit = lineUnit(s);
     ctx.lineCap = ctx.lineJoin = "round";
@@ -367,7 +382,7 @@ export class RailLayer {
     // Bus geometry loads on demand. Keep the network until we can
     // actually draw the selected service, including during retries.
     const line = active && (active.path ?? this.lines.get(active.line));
-    if (!line && !this.filter && this.buses && s >= BUS_ROUTES) {
+    if (!line && !this.filter && this.busRoutes && this.buses && s >= BUS_ROUTES) {
       ctx.save();
       ctx.globalAlpha = .84;
       ctx.lineWidth = 1.25 * unit / s;
@@ -407,7 +422,7 @@ export class RailLayer {
       const strokes = trackStrokes(mode, night);
       const weight = trackUnit(s);
       this.drawn.push({ track: path, width: strokes[0]![0] * weight });
-      paint(mode === "bart", () => {
+      if (this.tracksAndAreas) paint(mode === "bart", () => {
         // Over the bay leave the bridge visible through a single faint stroke.
         strokeTrack(ctx, path.path, ctx.globalAlpha < 1 ? [strokes[1]!] : strokes, weight / s);
       });
@@ -431,7 +446,7 @@ export class RailLayer {
     ctx.restore();
   }
 
-  drawStops(ctx: CanvasRenderingContext2D, cam: SfCamera, night: boolean, vehicles: Box[], selected?: Stop, panel?: Box) {
+  drawStops(ctx: CanvasRenderingContext2D, cam: CityView, night: boolean, vehicles: Box[], selected?: Stop, panel?: Box) {
     const s = cam.scale;
     const unit = lineUnit(s);
     const paper = night ? "#14273f" : "#fffef8";
@@ -470,7 +485,7 @@ export class RailLayer {
 
     // Labels and vehicle badges share these exclusions. Try another side
     // of the stop or omit its name if the whole label cannot fit.
-    this.labels = [{ x: 8, y: 8, w: 49, h: 178 }, ...this.signs];
+    this.labels = [...this.controls, ...this.signs];
     if (panel) this.labels.push(panel);
     const names = new Set<string>();
     const occupied = this.labels;
@@ -542,8 +557,8 @@ export class RailLayer {
       }
     };
     if (selected) label(selected, false, selected);
-    for (const { stop, scale } of visible) if (s >= scale) label(stop, false, stop);
-    if (!this.filter && !this.highlight) {
+    if (this.names) for (const { stop, scale } of visible) if (s >= scale) label(stop, false, stop);
+    if (this.tracksAndAreas && !this.filter && !this.highlight) {
       for (const l of this.data.labels) if (l.name === l.name.toUpperCase()) label(l, true);
     }
     if (selected) {
