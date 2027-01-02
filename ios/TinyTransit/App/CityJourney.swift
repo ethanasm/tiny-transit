@@ -125,6 +125,8 @@ final class CityJourney {
     guard let change = change(of, now: now), let trip = change.trip else { return }
     selected = trip
     progress.changed(change.step)
+    // The one that they take isn't the one that was called off, also when the timetable has both at the same minute.
+    calledOff.removeAll { $0.step == change.step }
     changes = [:]
     keep()
   }
@@ -542,6 +544,8 @@ final class CityJourney {
     changes = changes.filter { !$0.value.off }
     guard let step else { return }
     let own = trip.legs[progress.step..<step].allSatisfy(\.walking)
+    // Theirs comes before any change further on.
+    if own { changes = [:] }
     changes[own ? .own : .connection] = TripChange(step: step, arrive: own ? nil : trip.legs[step - 1].endAt, missed: true, off: true, trip: before?.trip)
   }
 

@@ -177,6 +177,9 @@ struct PhoneTripSheet: View {
     .frame(minHeight: 78)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel([words.ride.map { "\(lines.name($0)) to \(shortSign($0.destination))" } ?? name, small].joined(separator: ", "))
+    // Here rather than on the box below, which is another view for each thing it says.
+    .onChange(of: journey.offWords) { _, said in if let said { AccessibilityNotification.Announcement(said).post() } }
+    .onChange(of: words.title) { _, title in AccessibilityNotification.Announcement(title).post() }
     Group {
       if let passes {
         TripFact(kind: .warn, title: "This \(noun) skips \(passes)", lines: ["Ask the driver for the closest stop", old ? "Using saved times" : "Tracking this trip"])
@@ -193,8 +196,6 @@ struct PhoneTripSheet: View {
         ])
       }
     }
-    .onChange(of: journey.offWords) { _, said in if let said { AccessibilityNotification.Announcement(said).post() } }
-    .onChange(of: words.title) { _, title in AccessibilityNotification.Announcement(title).post() }
     if old {
       if tried != .no {
         Text(tried == .waiting ? "Reconnecting…" : "Still no live times. Your trip goes on by the saved ones.").phoneType(14.6).foregroundStyle(PhoneTheme.sub)
@@ -252,7 +253,7 @@ struct PhoneTripSheet: View {
         }
         ChangeBox(look: next ? .next : change.missed ? .missed : .unsure, place: ride.from, arrive: change.arrive.map(clockAndHalf),
                   title: title(change, next: next, ride: ride, board: board, taken: taken), why: why(change, next: next, ride: ride, board: board, first: shown.legs[..<change.step].allSatisfy(\.walking)))
-        leg(taken, next ? "From \(taken.from)" : change.off ? journey.off(change.step)?.skips.map { "Skips \($0)" } ?? "Canceled · \(ride.from)" : change.missed ? (at < now ? "Departed · \(ride.from)" : "Leaves too soon") : "Not confirmed · \(ride.from)")
+        leg(taken, next ? "From \(taken.from)\(taken.scheduled == true ? " · Scheduled" : "")" : change.off ? journey.off(change.step)?.skips.map { "Skips \($0)" } ?? "Canceled · \(ride.from)" : change.missed ? (at < now ? "Departed · \(ride.from)" : "Leaves too soon") : "Not confirmed · \(ride.from)")
         if next, let end = shown.arriveAt {
           HStack(spacing: 11) {
             Circle().strokeBorder(PhoneTheme.spine, lineWidth: 4).background(Circle().fill(.white)).frame(width: 17, height: 17).padding(.horizontal, 12)

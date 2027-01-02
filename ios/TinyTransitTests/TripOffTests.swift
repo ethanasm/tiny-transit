@@ -64,6 +64,13 @@ struct TripOffTests {
     #expect(places.said(try service(cancelled(600, 1200)), bus(), now: now) == .runs)
   }
 
+  @Test func aCancelledBusIsKnownByItsPackedTimesToo() throws {
+    let key = try #require(places.keys["7"])
+    func cancelled(_ at: Double) -> String { ",\"cancelled\":[{\"tripId\":\"1\",\"line\":\"7\",\"serviceDay\":\"d\",\"due\":[\(key),0,\(now + at),30,30]}]" }
+    #expect(places.said(try service(cancelled(600)), bus(id: "", scheduled: true), now: now) == .off)
+    #expect(places.said(try service(cancelled(840)), bus(id: "", scheduled: true), now: now) == .runs)
+  }
+
   @Test func aBusSkipsWhereTheyGetOnOrOff() throws {
     func said(_ trips: String, _ leg: Leg) throws -> RideSaid? { places.said(try service(trips), leg, now: now) }
     #expect(try said(skips("Pierce", 0, at: 200), bus()) == .skips(["Pierce"]))
@@ -78,6 +85,24 @@ struct TripOffTests {
     let metro = ride("N", "metro", ("Duboce", 10, 0), ("Civic Center", 90, 0), id: "muni:1", at: now + 600)
     #expect(try said(skips("Duboce", 0, at: 600, line: "N", direction: 0), metro) == .skips(["Duboce"]))
     #expect(try said(skips("Duboce", 0, at: 600, line: "N", direction: 1), metro) == .runs)
+  }
+
+  @Test func aBusIsDueByItsOwnTimes() throws {
+    let key = try #require(places.keys["7"]).map(Double.init)
+    func vehicle(_ due: [Double?]?, later: [Double?]? = nil) -> CitySnapshot.Vehicle {
+      var it = CitySnapshot.Vehicle(id: "muni:1", destination: nil, mode: "bus", line: "7", x: 0, y: 0, angle: 0, time: now)
+      it.due = due
+      it.later = later.map { CitySnapshot.Vehicle.LaterTrip(direction: 0, due: $0) }
+      return it
+    }
+    // Packed: the line, the first stop's place and time, then tens of seconds to each after it.
+    #expect(places.due(bus(), on: vehicle([key, 0, now + 700, 30])) == now + 700)
+    #expect(places.due(bus(), on: vehicle([key, 1, now + 60])) == nil)
+    // Still on the trip before the rider's.
+    #expect(places.due(bus(), on: vehicle([key, 2, now + 60], later: [key, 0, now + 640])) == now + 640)
+    var metro = CitySnapshot.Vehicle(id: "bart:1", destination: nil, mode: "bart", line: "Green", x: 0, y: 0, angle: 0, time: now)
+    metro.stops = ["16th St": now + 1510]
+    #expect(places.due(train, on: metro) == now + 1510)
   }
 
   private func marked(_ trip: Trip, _ progress: TripProgress, before: [TripOff] = [], at: Double? = nil, due: Double? = nil, _ said: RideSaid?) -> [TripOff] {
@@ -97,6 +122,25 @@ struct TripOffTests {
     #expect(!waits.aboard)
     // They say that they are on it.
     #expect(TripOff.at(0, trip, TripProgress(step: 0, aboard: true, sure: true), off) == nil)
+  }
+
+  @Test func aRideBehindThemIsNeverCalledOff() {
+    let trip = Trip(legs: [bus(), train], minutes: 35, walking: 0, live: true), off = marked(trip, TripProgress(), .off)
+    #expect(TripOff.first(trip, TripProgress(), off) == 0)
+    #expect(TripOff.first(trip, TripProgress(step: 1, aboard: false, sure: false), off) == nil)
+  }
+
+  /// They say that they are on one that was called off, and get off it, before the next look at the trip.
+  @Test @MainActor func theTripGoesOnFromARideThatRanAfterAll() throws {
+    let defaults = try #require(UserDefaults(suiteName: "off \(UUID().uuidString)")), journey = CityJourney(defaults: defaults)
+    let trip = Trip(legs: [bus(), train], minutes: 35, walking: 0, live: true)
+    journey.asks = true
+    KeptTrip(id: "a", from: .init(name: "Pierce", detail: "", x: 40, y: 5), to: .init(name: "Balboa Park", detail: "", x: 50, y: 100), trip: trip, step: 0, aboard: false, sure: false, off: false,
+             calledOff: marked(trip, TripProgress(), .off)).save(defaults)
+    journey.restore(now: now)
+    #expect(journey.offWords == "\(clockAndHalf(now + 600)) bus canceled" && journey.warning?.waits == true)
+    #expect(journey.press(.board, now: now + 600) && journey.offWords == nil && journey.warning == nil)
+    #expect(journey.press(.exit, now: now + 700) && journey.offWords == nil && journey.warning == nil && journey.off(0) == nil)
   }
 
   @Test func aboardOneThatSkipsTheirExit() {
@@ -139,5 +183,6 @@ struct TripOffTests {
     let card = CityActivity(id: "a", trip: trip, progress: TripProgress(), now: now, clock: ServerClock(monotonic: { 0 }, wall: { 0 }), styles: [:], phone: true,
                             warning: .init(first: "9:40 AM bus canceled", second: "Open Tiny Transit for another", waits: true))
     #expect(card?.state.city?.now.first == "9:40 AM bus canceled" && card?.state.city?.next == nil)
+    #expect(card?.state.city?.now.off == true && card?.state.city?.now.badge.isEmpty == false)
   }
 }

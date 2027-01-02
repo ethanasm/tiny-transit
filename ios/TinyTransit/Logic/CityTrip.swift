@@ -64,6 +64,8 @@ extension CityPlanner {
     var endAt: Double? = nil
     /// Minutes from the street to the platform.
     var platform: Int? = nil
+    /// Seconds to spare at the change to this ride, past what the change needs.
+    var margin: Double? = nil
     /// Both times come from the agency's predictions.
     var predicted: Bool? = nil
     /// The stops ahead on a ride, the last being where to get off.

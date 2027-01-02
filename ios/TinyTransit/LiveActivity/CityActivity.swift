@@ -44,11 +44,15 @@ struct CityActivity {
         // What the rider can look up in the app. The Worker's card leaves their connection as it is.
         if phone, unconfirmed { second = "Check your transfer · Off at \(clockTime(end))" }
       }
-      if let warning, step == progress.step, aboard == progress.aboard { (first, second) = (warning.first ?? first, warning.second) }
+      let warned = step == progress.step && aboard == progress.aboard ? warning : nil
+      if let warned { (first, second) = (warned.first ?? first, warned.second) }
+      let gone = warned?.waits == true
       func make(_ walk: Bool, _ kicker: String, _ title: String, _ detail: String, _ until: Double, _ unit: String) -> Stage {
-        Stage(badge: walk ? "" : badge.text, background: walk ? .neutral : RGB(hex: badge.color) ?? .neutral,
+        // Nothing comes after a ride that won't, so its line stays on the card also on the way to it.
+        let walk = walk && !gone
+        return Stage(badge: walk ? "" : badge.text, background: walk ? .neutral : RGB(hex: badge.color) ?? .neutral,
               foreground: walk ? .white : RGB(hex: badge.textColor) ?? .white,
-              kicker: kicker, title: title, detail: detail, until: date(until), unit: unit, leg: step, sign: sign, first: first, second: second)
+              kicker: kicker, title: title, detail: detail, until: date(until), unit: unit, leg: step, sign: sign, first: first, second: second, off: gone ? true : nil)
       }
       guard let ride else {
         return make(true, "Last part", "Walk to \(leg.to)", "\(leg.minutes) min · \(TripStage.miles(leg.metres))", leg.endAt ?? arrive, "to arrive")

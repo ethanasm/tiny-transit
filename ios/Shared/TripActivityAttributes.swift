@@ -23,6 +23,8 @@ struct TripActivityAttributes: ActivityAttributes {
     var sign: String? = nil
     var first: String? = nil
     var second: String? = nil
+    /// The ride has been called off, so there is nothing to count down to. Only the new home's card says so.
+    var off: Bool? = nil
   }
 
   /// An All SF trip on the Lock Screen. `next` takes over by itself at `turn`, with no signal and

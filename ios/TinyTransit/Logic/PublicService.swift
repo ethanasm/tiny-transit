@@ -199,7 +199,7 @@ struct ServicePlaces: Sendable {
   let stops: [CityRail.Stop]
   let modes: [String: String]
   let buses: [String: CityBus.Route]
-  private let keys: [String: Int]
+  let keys: [String: Int]
   /// Where Muni's buses call, by the stop's name.
   private let calls: [String: [(line: String, call: CityBus.Stop)]]
 

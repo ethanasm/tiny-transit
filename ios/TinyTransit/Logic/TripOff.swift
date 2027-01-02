@@ -14,9 +14,9 @@ struct TripOff: Codable, Equatable, Sendable {
     step == i && vehicleId == leg.vehicleId && (!vehicleId.isEmpty || abs(at - (leg.startAt ?? .infinity)) <= 60)
   }
 
-  /// How leg `i` is called off, unless the rider says that they are on it.
+  /// How leg `i` is called off, unless the rider says that they are on it, or has been.
   static func at(_ i: Int, _ trip: CityPlanner.Trip, _ progress: TripProgress, _ all: [TripOff]) -> TripOff? {
-    guard trip.legs.indices.contains(i), !(progress.sure && i == progress.step) else { return nil }
+    guard trip.legs.indices.contains(i), i >= progress.step, !(progress.sure && i == progress.step) else { return nil }
     return all.first { $0.riding != true && $0.isFor(i, trip.legs[i]) }
   }
   static func first(_ trip: CityPlanner.Trip, _ progress: TripProgress, _ all: [TripOff]) -> Int? {
@@ -81,7 +81,9 @@ extension TripChange {
       let same = leg.line == gone.line && abs(at - (gone.startAt ?? .infinity)) <= 60
       return leg.scheduled == true && said(leg)?.isOff != true && !same ? at : .infinity
     }
-    let ready = waits ? now + Double(((step < off ? prior?.minutes ?? 0 : 0) + (gone.platform ?? 0)) * 60) : (prior?.endAt ?? now) + changes
+    // The planner asks for more time where the rider has stairs to take.
+    let needs = prior.flatMap { _ in gone.margin.flatMap { spare in gone.startAt.flatMap { at in before.legs[off - 1].endAt.map { at - $0 - spare } } } }
+    let ready = waits ? now + Double(((step < off ? prior?.minutes ?? 0 : 0) + (gone.platform ?? 0)) * 60) : (prior?.endAt ?? now) + max(changes, needs ?? 0)
     var ask = gone.unseen
     (ask.vehicleId, ask.startAt) = ("none", ready - 1)
     let soonest = leaves(latest.legs[off])
