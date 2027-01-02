@@ -2,7 +2,7 @@
 // picks, from each agency's GTFS. shared/src/city-timetable.ts reads it. Run it after the rail stops in
 // shared/data/city-network.json change, and for each new schedule:
 //
-//   npx tsx tools/city/rail-timetable.ts SF.zip BA.zip CT.zip
+//   npx tsx tools/city/rail-timetable.ts SF.zip BA.zip CT.zip [BA-in-force.zip]
 //
 // BART's file for a new timetable only has the days from its start. Until then, add the one that is still in force,
 // which BART keeps on its page for developers, as a fourth.
@@ -149,7 +149,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!caltrain) throw new Error("Usage: npx tsx tools/city/rail-timetable.ts SF.zip BA.zip CT.zip [the BA.zip until then]");
   const all: RailTimetable = {
     muni: compile(new Gtfs(muni!), (r) => r.route_id!),
-    bart: now ? after(trains(now), trains(bart!), Date.now() / 1000 - 86400) : trains(bart!),
+    bart: now ? after(trains(now), trains(bart!), Date.now() / 1000 - 36 * 3600) : trains(bart!),
     caltrain: compile(new Gtfs(caltrain), () => "Caltrain"),
   };
   writeFileSync(new URL("../../shared/data/rail-timetable.json", import.meta.url), JSON.stringify(all));

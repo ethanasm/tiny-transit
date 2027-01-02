@@ -226,12 +226,10 @@ describe("with vehicles on the map", () => {
   });
 });
 
-it("has BART on the days before and after its new timetable starts", () => {
-  const start = Date.UTC(2027, 0, 11, 8);
-  for (const days of [-5, -1, 0, 1]) {
-    const noon = start / 1000 + days * 86400 + 12 * 3600, found = scheduledTrains(noon, noon + 3600, r => r.mode === "bart");
-    expect(new Set(found.map(t => t.run.line)), `${days}`).toEqual(new Set(["Blue", "Green", "Red", "Yellow"]));
-    // One timetable at a time.
+it("has one BART timetable on each day, also where a new one takes over", () => {
+  for (const [base] of trains.bart.days.slice(0, 14)) {
+    const noon = base + 12 * 3600, found = scheduledTrains(noon, noon + 3600, r => r.mode === "bart");
+    expect(new Set(found.map(t => t.run.line)), `${base}`).toEqual(new Set(["Blue", "Green", "Red", "Yellow"]));
     expect(new Set(found.map(t => `${t.run.line} ${t.run.direction} ${t.at[0]}`)).size).toBe(found.length);
   }
 });
