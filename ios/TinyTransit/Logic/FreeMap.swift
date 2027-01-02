@@ -85,6 +85,7 @@ enum FreeMap {
     case .muni: "Muni"
     case .bart: "BART"
     case .caltrain: "Caltrain"
+    case .regional(let letters): letters == "GG" ? "Golden Gate Transit" : "SamTrans"
     }
   }
 

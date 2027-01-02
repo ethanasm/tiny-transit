@@ -3,8 +3,14 @@ import Foundation
 
 enum TransitFeed: Hashable, Sendable {
   case muni, bart, caltrain
+  /// Another agency's buses, by the letters before the colon in "GG:130".
+  case regional(String)
 
-  init(line: String) { self = line == "Caltrain" ? .caltrain : BadgeShape.bartLabels[line] != nil ? .bart : .muni }
+  init(line: String) {
+    if let colon = line.firstIndex(of: ":") { self = .regional(String(line[..<colon])) } else {
+      self = line == "Caltrain" ? .caltrain : BadgeShape.bartLabels[line] != nil ? .bart : .muni
+    }
+  }
 }
 
 /// Which agencies' times are recent enough to show as minutes.
@@ -207,6 +213,15 @@ func phoneStops(_ stops: [CityPlanner.NearbyStop], planned: [[CityPlanner.Arriva
   }
 }
 
+/// Reports too old to list a stop take its place in the list with them. The timetable still has its buses, so while Muni's
+/// are old the stops from before stay, each where its walk puts it.
+func keeping(_ last: [CityPlanner.NearbyStop], with next: [CityPlanner.NearbyStop]) -> [CityPlanner.NearbyStop] {
+  let gone = last.filter { stop in
+    !next.contains { $0.id == stop.id } && stop.lines.contains { $0.times.contains { TransitFeed(line: $0.line) == .muni } }
+  }
+  return (next + gone).stableSorted { $0.walk < $1.walk }
+}
+
 /// The way a line leaves a stop, to the nearest of four.
 enum PhoneWay: String, Sendable {
   case north, east, south, west
@@ -340,6 +355,14 @@ struct PhoneFlow: Equatable, Sendable {
   mutating func forget(home camera: CityCamera) {
     guard let first = steps.first else { return }
     steps[0] = Step(screen: .home, stop: nil, camera: camera, origin: first.origin)
+  }
+
+  /// What was opened or closed while other sheets were up, as they are when a phone is on its side. `camera` is the map
+  /// that closing what was opened goes back to. Gives the one to restore when what was open has closed.
+  mutating func follow(_ selected: CityRail.Stop?, camera: CityCamera) -> CityCamera? {
+    guard let selected else { return close() }
+    if isHome || selected != stop { openBoth(selected, from: "map", camera: camera) }
+    return nil
   }
 
   /// All the way home.
