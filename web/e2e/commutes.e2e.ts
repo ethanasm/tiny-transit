@@ -146,3 +146,16 @@ test("saves a trip and opens it again from Home", async ({ page }) => {
   await page.getByRole("button", { name: /^Work/ }).click();
   await expect(page.locator(".h-way-to").first()).toBeVisible();
 });
+
+test("starts the trip it shows, and comes back once that has ended", async ({ page }) => {
+  await open(page, { saved: [{ ...WORK, from: "here" }] });
+  await page.getByRole("button", { name: "Start Work" }).click();
+  await expect(page.locator(".h-sheet")).toHaveAttribute("data-view", "ride");
+  await page.goBack();
+  // The trip under way takes the commute's place, and can't be replaced by a slip.
+  await expect(page.locator("#h-trip")).toContainText("Embarcadero");
+  await expect(row(page)).toHaveCount(0);
+  await page.evaluate(() => localStorage.removeItem("tiny-transit:active-trip"));
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Start Work" })).toBeVisible();
+});

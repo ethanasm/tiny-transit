@@ -39,8 +39,7 @@ export interface Host {
   pop: (title: string, body: string) => HTMLDialogElement;
   plan: (origin: string) => void;
   use: (ask: Ask, origin: string, trip?: Trip) => void;
-  /** Nothing takes a trip on from here yet. Until then there is no button for it. */
-  start?: (trip: Trip, ask: Ask) => void;
+  start: (trip: Trip, ask: { from: Place; to: Place; after?: number }, origin: string) => void;
 }
 export type CommuteView = View<"commutes" | "commute">;
 
@@ -173,8 +172,10 @@ export class Commutes {
       else if (press === "locate") host.locate();
       else host.use(this.ask(shown), id, trip);
     });
+    // A trip starts from a place, so "here" is where the rider is now.
+    const asked = this.ask(shown), here = host.here(), from = asked.from !== "here" ? asked.from : typeof here === "string" ? undefined : here.place;
     return `<div class="c-now"><button class="c-answer" ${act}>${icon("save", 21, 2.2)}<span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>${
-      going && rides(going.trip).length && host.start ? `<button class="c-start" ${host.act("h-commute-start", () => host.start!(going.trip, this.ask(shown)))} aria-label="${esc(`Start ${shown.name}`)}">Start</button>` : ""}</div>`;
+      going && from && rides(going.trip).length ? `<button class="c-start" ${host.act("h-commute-start", () => host.start(going.trip, { ...asked, from, to: asked.to as Place }, "h-commute-start"))} aria-label="${esc(`Start ${shown.name}`)}">Start</button>` : ""}</div>`;
   }
 
   // ---------- the list and the form ----------
@@ -219,7 +220,7 @@ export class Commutes {
   };
   private scene(): Scene {
     const here = this.host.here();
-    return { ...NOTHING, ...(typeof here !== "string" && { me: { at: here.place } }) };
+    return { ...NOTHING, ...(typeof here !== "string" && { me: { at: here.place, label: "You are here" } }) };
   }
   private page(title: string, under: string, body: string): string {
     const { host } = this, close = (host.before() ?? "home") === "home";

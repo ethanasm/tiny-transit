@@ -60,14 +60,13 @@ export class HomeCamera {
     this.y -= dy / this.scale;
     this.bound();
   }
-  /** Zooms in until these points just fit inside the view's edges, less `edge` on each side. */
-  frame(points: readonly Pt[], edge: { top: number; right: number; bottom: number; left: number }) {
-    const xs = points.map((p) => p.x), ys = points.map((p) => p.y), { least, middle } = this.fit;
-    if (!xs.length || !least) return;
-    const [l, r, t, b] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const w = Math.max(40, this.width - edge.left - edge.right), h = Math.max(40, this.height - edge.top - edge.bottom);
-    const zoom = clamp(Math.min(w / Math.max(1, r - l), h / Math.max(1, b - t)) / least, 1, CLOSEST), k = least * zoom;
-    this.spot = { zoom, x: (l + r) / 2 + (middle.x - edge.left - w / 2) / k, y: (t + b) / 2 + (middle.y - edge.top - h / 2) / k };
+  /** As close as all of these fit, with this much room to leave at each edge. */
+  frame(points: readonly Pt[], { top, right, bottom, left }: { top: number; right: number; bottom: number; left: number }) {
+    const xs = points.map((p) => p.x), ys = points.map((p) => p.y), west = Math.min(...xs), east = Math.max(...xs), north = Math.min(...ys), south = Math.max(...ys);
+    const room = { x: Math.max(40, this.width - left - right), y: Math.max(40, this.height - top - bottom) };
+    this.zoom = clamp(Math.min(room.x / Math.max(1, east - west), room.y / Math.max(1, south - north)) / this.fit.least, 1, CLOSEST);
+    const { middle } = this.fit;
+    this.spot = { zoom: this.zoom, x: (west + east) / 2 + (middle.x - left - room.x / 2) / this.scale, y: (north + south) / 2 + (middle.y - top - room.y / 2) / this.scale };
   }
   centre(p: Pt) { this.spot = { zoom: this.zoom, x: p.x, y: p.y }; }
 

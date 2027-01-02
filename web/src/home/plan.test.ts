@@ -23,7 +23,7 @@ let presses: Map<string, () => void>, dialog = "";
 function host(): Host {
   const city = { search: (q: string) => q === "work" ? [work] : [], working: () => ({ muni: true, bart: true }), routeKey: (t: Trip) => JSON.stringify(t.legs.map((l) => [l.line, l.from, l.to])) };
   return {
-    city: city as unknown as Host["city"],
+    city: city as unknown as Host["city"], network: { stops: [], routes: [], labels: [] },
     search: async () => ({ ask: (_lane: string, _kind: string, ...args: unknown[]) => new Promise((answer, no) => asks.push({ args, answer: answer as never, fail: () => no(new Error("broken")) })) }) as never,
     now: () => now, vehicles: () => [], stale: () => undefined, me: () => me, lost: () => lost, locate() {},
     act: (id, press) => { presses.set(id, press); return `id="${id}"`; },
