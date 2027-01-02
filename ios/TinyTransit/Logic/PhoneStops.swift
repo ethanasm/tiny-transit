@@ -457,6 +457,8 @@ struct PhoneLayout: Equatable, Sendable {
   }
   /// The tallest any of the sheets gets, with part of the map still over it.
   var tallest: Double { form == .phone ? max(home, screen.height - top - 211) : max(home, screen.height * (form == .tall ? 0.62 : 1)) }
+  /// The rider's saved commutes on an iPad, in a sheet a little taller than the home's or on the page.
+  var commutes: Double { form == .tall ? max(home, screen.height * 0.462) : screen.height }
   /// A stop's sheet with little in it.
   var least: Double { form != .phone ? home : low ? screen.height * 0.5 : screen.height - top - 319 }
   /// Only the phone's follows what is in it. The others scroll.

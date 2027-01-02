@@ -1,13 +1,6 @@
 import StoreKit
 import SwiftUI
 
-extension PhoneTheme {
-  static let action = Theme.adaptive(0x005b95, dark: 0x94d0ff)
-  static let onAction = Theme.adaptive(0xffffff, dark: 0x0d182d)
-  static let soft = Theme.adaptive(0xeef2f5, dark: 0x1e3048)
-  static let danger = Theme.adaptive(0x992d32, dark: 0xffaaa4)
-}
-
 /// The account's pages in the home's sheet, and the offer and its like over everything. What they do is in `PhoneDesk`.
 struct PhoneAccount: View {
   let desk: PhoneDesk
@@ -395,7 +388,7 @@ private struct PhoneDialog: View {
       .foregroundStyle(PhoneTheme.ink)
       .padding(.horizontal, 14).padding(.vertical, 10)
       .frame(minHeight: 50)
-      .background(on ? PhoneTheme.soft : .clear, in: .rect(cornerRadius: 14))
+      .background(on ? PhoneTheme.well : .clear, in: .rect(cornerRadius: 14))
       .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(on ? PhoneTheme.ink : PhoneTheme.rule, lineWidth: on ? 2 : 1) }
       .contentShape(.rect)
     }
@@ -428,7 +421,7 @@ private struct PhoneSaid: View {
     .phoneType(14.5)
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(12)
-    .background(said.wrong ? PhoneTheme.danger.opacity(0.1) : PhoneTheme.soft, in: .rect(cornerRadius: 14))
+    .background(said.wrong ? PhoneTheme.danger.opacity(0.1) : PhoneTheme.well, in: .rect(cornerRadius: 14))
     .onChange(of: said, initial: true) { AccessibilityNotification.Announcement(said.text).post() }
   }
 }
@@ -442,7 +435,7 @@ private struct PhoneAction: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     let (fill, ink) = switch look {
     case .main: (PhoneTheme.action, PhoneTheme.onAction)
-    case .soft: (PhoneTheme.soft, PhoneTheme.action)
+    case .soft: (PhoneTheme.well, PhoneTheme.action)
     case .danger: (PhoneTheme.danger, PhoneTheme.onAction)
     }
     configuration.label

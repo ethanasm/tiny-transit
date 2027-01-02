@@ -312,12 +312,65 @@ actor CityPlanner {
 
   func trips(from: Place, to: Place, vehicles: [CitySnapshot.Vehicle], now: Double, hidden: HiddenAgencies = [],
              stale: Snapshot.Stale? = nil, keeping kept: Trip? = nil) throws -> [Trip] {
-    // See `working` in shared/src/city-planner.ts. The buses it goes by aren't passed on, so it is done here.
+    let known = working(vehicles, now: now, stale: stale)
+    let keep = try kept.map { [try JSONSerialization.jsonObject(with: JSONEncoder().encode($0))] } ?? []
+    return try call("trips", [from.object, to.object, reports(vehicles), now, hidden.excludedModes, known] + keep)
+  }
+
+  /// See `working` in shared/src/city-planner.ts. The buses it goes by aren't always passed on, so it is done here.
+  private func working(_ vehicles: [CitySnapshot.Vehicle], now: Double, stale: Snapshot.Stale?) -> [String: Bool] {
     let muni = stale?.muni != true && vehicles.contains {
       now - $0.time < 600 && $0.line != "Caltrain" && BadgeShape.bartLabels[$0.line] == nil && !$0.line.contains(":")
     }
-    let known = ["muni": muni, "bart": stale?.bart == false]
-    let keep = try kept.map { [try JSONSerialization.jsonObject(with: JSONEncoder().encode($0))] } ?? []
-    return try call("trips", [from.object, to.object, reports(vehicles), now, hidden.excludedModes, known] + keep)
+    return ["muni": muni, "bart": stale?.bart == false]
+  }
+
+  // MARK: - Saved commutes. See shared/src/commutes.ts and city-commute.ts.
+
+  /// As JavaScript reads it. In one order, as the planner compares commutes by their text.
+  private func object(_ value: some Encodable) throws -> Any {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    return try parsed(String(decoding: encoder.encode(value), as: UTF8.self))
+  }
+
+  /// Those in what this iPhone kept that can still be read.
+  func commutes(in text: String?) throws -> [Commute] { try call("readCommutes", [text ?? "[]"]) }
+
+  /// With `commute` added, or in place of the one with its id. Or why it can't be.
+  func put(_ commute: Commute, in commutes: [Commute]) throws -> Commute.Saved {
+    try call("putCommute", [object(commutes), object(commute)])
+  }
+
+  /// Those that start where the rider is come first.
+  func nearestFirst(_ commutes: [Commute], here: LatLon?) throws -> [Commute] {
+    var args = [try object(commutes)]
+    if let here { args.append(["lat": here.lat, "lon": here.lon]) }
+    return try call("nearestFirst", args)
+  }
+
+  /// An end of a commute from a place on the map, and back.
+  func commuteEnd(_ place: Place) throws -> Commute.End {
+    // The rider's own place is kept as a word, never as where it was.
+    if place.isLocation { return .here }
+    return .place(try call("commuteEnd", [place.object]))
+  }
+  func place(of spot: Commute.Spot) throws -> Place { try call("commutePlace", [object(spot)]) }
+
+  /// Unix seconds of a commute's time to leave after, while that is still to come today.
+  func leaveAfter(_ commute: Commute, now: Double) throws -> Double? {
+    guard commute.after != nil else { return nil }
+    let saved = try object(commute)
+    guard let result = module?.invokeMethod("leaveAfter", withArguments: [saved, now]), result.context.exception == nil else { throw Failure.unavailable }
+    return result.isNumber ? result.toDouble() : nil
+  }
+
+  /// How a commute stands now, with Muni's buses. `down` is when the reports can't be had any more, and then
+  /// `before`, its last answer, stands while its vehicle can still be caught.
+  func now(_ commute: Commute, here: Place?, vehicles: [CitySnapshot.Vehicle], now: Double, stale: Snapshot.Stale? = nil,
+           down: Bool = false, before: Commute.Now? = nil) throws -> Commute.Now {
+    var options: [String: Any] = ["known": working(vehicles, now: now, stale: stale), "down": down, "buses": true]
+    if let before { options["before"] = try object(before) }
+    return try call("commuteNow", [object(commute), here.map { $0.object as Any } ?? NSNull(), reports(vehicles, includeBuses: true), now, options])
   }
 }

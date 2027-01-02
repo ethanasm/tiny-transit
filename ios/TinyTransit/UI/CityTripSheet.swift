@@ -22,6 +22,8 @@ struct CityOptionsSheet: View {
   let part: SheetPart
   let close: () -> Void
   let start: () -> Void
+  /// Saves the open trip as a commute, on the phone's new home.
+  var save: (() -> Void)?
   @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
@@ -111,6 +113,9 @@ struct CityOptionsSheet: View {
         }
         .buttonStyle(.action)
         .accessibilityIdentifier("city-start")
+        if let save {
+          Button("Save commute") { save() }.buttonStyle(.quiet).accessibilityIdentifier("save-commute")
+        }
       }
     }
     .padding(14)
