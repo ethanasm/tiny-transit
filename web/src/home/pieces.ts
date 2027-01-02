@@ -13,9 +13,16 @@ export const more = (act: Act, id: string, label: string, mark: Icon, press: () 
 export const primary = (act: Act, id: string, label: string, press: () => void, mark?: Icon) =>
   `<button class="h-do" ${act(id, press)}>${esc(label)}${mark ? icon(mark, 19) : ""}</button>`;
 
-/** A field. The page sets what it holds, as `put` leaves that alone. */
-export const field = (id: string, label: string, placeholder = "") =>
-  `<div class="h-field" id="${id}-field"><label for="${id}">${esc(label)}</label><input type="text" id="${id}" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="${esc(placeholder)}"></div>`;
+/** What can't be taken back. `act` is the button's id and type. */
+export const danger = (act: string, label: string) => `<button class="h-danger" ${act}>${esc(label)}</button>`;
+
+/** A field. `put` leaves what was typed alone, so `value` is only what it starts with. */
+export const field = (id: string, label: string, placeholder = "", { type = "text", hint = "search", value = "", more = "" } = {}) =>
+  `<div class="h-field" id="${id}-field"><label for="${id}">${esc(label)}</label><input type="${type}" id="${id}" autocomplete="off" spellcheck="false" enterkeyhint="${hint}" placeholder="${esc(placeholder)}"${value && ` value="${esc(value)}"`}${more && ` ${more}`}></div>`;
+
+/** On or off. The page hears of it as the input's own event. */
+export const toggle = (id: string, label: string, on: boolean) =>
+  `<label class="h-switch"><span>${esc(label)}</span><input type="checkbox" role="switch" id="${id}"${on ? " checked" : ""}></label>`;
 
 /** Two or more to choose from, one of them pressed. */
 export const segments = (act: Act, label: string, items: { id: string; text: string; on: boolean; press: () => void }[]) =>

@@ -181,3 +181,15 @@ it("isn't searched for again at every report of a rider who is out of the city",
 it("offers the next half hour that is a quarter of an hour away", () => {
   expect([0, 300, 301].map((s) => laterFrom(T + s) - T)).toEqual([1200, 1200, 3000]);
 });
+
+describe("trips for a commute that prefers no transfers", () => {
+  it("lists those first, and the rest in their order", async () => {
+    view = { is: "trips", ask: { from: home, to: work, direct: true } };
+    const plans = planning(host());
+    void plans.refresh();
+    await settle();
+    asks[0]!.answer([two, trip(ride("7", "Haight", "Embarcadero", 700))]);
+    await settle();
+    expect(shown(plans)).toMatch(/h-p-t-7.*h-p-t-J-N/s);
+  });
+});
