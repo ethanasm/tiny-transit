@@ -512,3 +512,47 @@ test("leaves when another tab signs out", async ({ page }) => {
   await expect(page).not.toHaveURL(/home=/);
   await expect(page.locator(".h-dock")).toHaveCount(0);
 });
+
+test.describe("a small phone", () => {
+  const SMALL = { width: 320, height: 568 };
+  /** How much moved by itself while the page loaded, as Chrome counts it. */
+  async function shifts(page: Page, rem: number, setup: Parameters<typeof open>[1], slow: string, wait = 400) {
+    await page.setViewportSize(SMALL);
+    await page.addInitScript((px) => {
+      addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = `${px}px`; });
+      const moved: number[] = Object.assign(window, { moved: [] }).moved;
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) if (!e.hadRecentInput) moved.push(e.value);
+      }).observe({ type: "layout-shift", buffered: true });
+    }, rem);
+    await open(page, { ...setup, rows: false, hold: [slow, wait] });
+  }
+  const moved = (page: Page) => page.evaluate(() => (window as unknown as { moved: number[] }).moved.reduce((a, b) => a + b, 0));
+
+  for (const rem of [16, 32]) {
+    for (const [late, slow] of [["the buses", "**/sf/bus.json"], ["the feed", "**/api/sf-vehicles?buses=1"]] as const) {
+      test(`the list loads in place with ${late} last, at ${rem} px`, async ({ page }) => {
+        await shifts(page, rem, {}, slow);
+        await expect(page.locator(".h-row").first()).toBeVisible();
+        await expect(page.locator(".h-stop").first()).toContainText("Haight St & Pierce St");
+        await page.waitForTimeout(700);
+        expect(await moved(page)).toBeLessThan(0.1);
+        await fits(page);
+      });
+    }
+    test(`without a location, search and the credits are in reach at ${rem} px`, async ({ page }) => {
+      await shifts(page, rem, { located: false }, "**/sf/bus.json");
+      await expect(page.locator(".h-empty")).toContainText(/Search for a stop|near you/);
+      await page.waitForTimeout(900);
+      expect(await moved(page)).toBeLessThan(0.1);
+      await fits(page);
+    });
+  }
+
+  test("the trains don’t wait long for the buses", async ({ page }) => {
+    await shifts(page, 16, {}, "**/sf/bus.json", 6000);
+    await expect(page.locator(".h-row").first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator(".h-stop").first()).toContainText("Duboce Park");
+    await expect(page.locator(".h-stop").first()).toContainText("Haight St & Pierce St", { timeout: 9000 });
+  });
+});

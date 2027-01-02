@@ -35,6 +35,8 @@ import "./alerts.css";
 import "./ride.css";
 
 const SERVICE_MS = 60_000;
+/** The longest that the nearby list waits for the buses and the timetable. After that it shows the trains alone. */
+const GATHER_MS = 2500;
 /** Map units that the rider moves before the list is worked out again. */
 const MOVED = 1;
 
@@ -133,6 +135,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   let finder: Finder | undefined;
   let planner: CityPlanner | undefined;
   let waiting = true;
+  /** Nothing nearby is listed before the buses and the timetable are in, or nearer stops would push the first ones down. */
+  let gathering = true;
   /** The bus lines and the timetable are in. */
   let ready = false;
   /** The rider is back after a while, and the feed hasn't answered yet. What was listed stays, without its old minutes. */
@@ -198,7 +202,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     const vehicles = everything();
     // Without recent reports there is no last live bus to go on from, so the timetable has them all.
     const muni = fresh.has("N") ? vehicles : [];
-    if (!checking) {
+    if (!checking && !gathering) {
       // Everything that leaves is listed, as the timetable's are: what can still be caught is for the rider to judge.
       const near = me ? city.nearby(me, vehicles, now, [], true) : [];
       stops = listStops(
@@ -349,7 +353,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   }
 
   function nothing(): string {
-    if (whereabouts === "finding" || ((waiting || checking) && !whereabouts)) return '<p class="h-empty">Finding what’s leaving near you…</p>';
+    if (whereabouts === "finding" || ((gathering || checking) && !whereabouts)) return '<p class="h-empty h-finding">Finding what’s leaving near you…</p>';
     const words = { ask: "See what’s leaving near you.", off: "Location is off. Search for a stop to see its departures.",
       outside: "You’re outside San Francisco. Search for a stop to see its departures.", unknown: "Your location isn’t available. Search for a stop to see its departures." };
     if (whereabouts) return `<div class="h-empty">${words[whereabouts]}${whereabouts === "ask" || whereabouts === "unknown" ? `<button ${act("h-use", watch)}>Use my location</button>` : ""}</div>`;
@@ -824,7 +828,12 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   if (permission === "granted") watch();
   else found(permission === "denied" ? "off" : "ask");
 
-  // The bus lines and the timetable are large, so the trains don't wait for them.
+  // The bus lines and the timetable are large, so the trains don't wait for them for long.
+  setTimeout(() => {
+    if (!gathering) return;
+    gathering = false;
+    update();
+  }, GATHER_MS);
   const again = async <T>(load: () => Promise<T>): Promise<T> => {
     for (let wait = 2000; ; wait = Math.min(60_000, wait * 2)) {
       try {
@@ -848,6 +857,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   const { default: timetable } = await again(() => import("@tms/shared/data/city-timetable.json"));
   city.setTimetable(timetable as unknown as Parameters<CityPlanner["setTimetable"]>[0]);
   ready = true;
+  gathering = false;
   followed();
   update();
 }
