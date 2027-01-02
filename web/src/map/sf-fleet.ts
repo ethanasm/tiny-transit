@@ -111,9 +111,13 @@ export class CityFleet {
   focus?: ReadonlySet<string>;
   /** The scale streetcars and cable cars appear at. The page keeps it in step with the camera's. */
   streetRail = 1;
+  /** The buses that `focus` picks out show from any scale. */
+  focusBuses = false;
+  /** How many of each kind `frame` showed last, for tests to compare maps by. */
+  shown = "";
   readonly busNames = new Map<string, string>();
 
-  constructor(private readonly data: Network, private readonly hidden: ReadonlySet<MapFilter> = new Set()) { this.addRoutes(data); }
+  constructor(private readonly data: Network, public hidden: ReadonlySet<MapFilter> = new Set()) { this.addRoutes(data); }
 
   addRoutes(data: Network | BusNetwork) {
     for (const route of data.routes) {
@@ -217,8 +221,8 @@ export class CityFleet {
   *frame(now: number, ms: number, scale: number, reduce: boolean, selected?: string, filter?: Mode) {
     // Don't leave an empty city overview when the rider isolates regional buses.
     const regionalOnly = this.hidden.has("bart") && this.hidden.has("caltrain") && muniTypes.every(mode => this.hidden.has(mode));
-    const buses = regionalOnly || scale >= VEHICLE_DETAIL;
-    const streetRail = this.showsStreetRail(scale);
+    const buses = regionalOnly || scale >= VEHICLE_DETAIL || (!!this.focus && this.focusBuses);
+    const streetRail = this.showsStreetRail(scale), shown: Partial<Record<Service, number>> = {};
     for (const journey of this.journeys.values()) {
       const { fix, mode, track } = journey;
       if (this.hidden.has(cityFilter(mode, fix.line))) continue;
@@ -249,7 +253,9 @@ export class CityFleet {
         else cars = carPositions(track.track, s + (onTrack - 1) * spacing, onTrack, spacing)
           .reverse().map((p) => ({ ...p, angle: (p.angle + 180) % 360 }));
       }
+      shown[mode] = (shown[mode] ?? 0) + 1;
       yield { fix, mode, cars, length, alpha, moving };
     }
+    this.shown = Object.entries(shown).sort().map(([mode, n]) => `${mode} ${n}`).join();
   }
 }

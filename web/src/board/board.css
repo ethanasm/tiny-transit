@@ -171,7 +171,6 @@ label.b-line { cursor: pointer; }
   /* A slow move keeps the letters from burning in. */
   #app:not([data-still]) :is(.b-board, .b-clock) { animation: b-drift 900s alternate infinite linear; }
   @keyframes b-drift { to { transform: translate(6px, -6px); } }
-  #app[data-board="display"]:not([data-still]) .h-marks > button { transition: transform 1s linear; }
   #app:not([data-still]) .b-controls { transition: opacity 160ms ease-out; }
 }
 @media (forced-colors: active) {
