@@ -354,6 +354,37 @@ struct PhoneHomeTests {
     #expect(opened.scale == usual.scale && opened.centre == usual.centre)
   }
 
+  @Test func onlyAFingersOwnPullLowersTheSheet() {
+    var pull = ListPull()
+    // From rest, whichever of the two is told first.
+    pull.touch(from: .rest, held: false)
+    pull.touch(from: .finger, held: true)
+    pull.past = 20
+    #expect(!pull.isPull)
+    pull.past = 25
+    #expect(pull.isPull)
+    pull = ListPull()
+    pull.past = 30
+    #expect(!pull.isPull)
+    pull.touch(from: .rest, held: true)
+    #expect(pull.isPull)
+    // Let go, it glides back.
+    pull.touch(from: .finger, held: false)
+    #expect(!pull.isPull)
+    // Caught in its bounce, it takes as long a pull from there.
+    pull.touch(from: .glide, held: false)
+    pull.past = 40
+    pull.touch(from: .glide, held: true)
+    pull.past = 52
+    #expect(!pull.isPull)
+    pull.past = 70
+    #expect(pull.isPull)
+    // And again after another catch.
+    pull.touch(from: .finger, held: false)
+    pull.touch(from: .glide, held: true)
+    #expect(!pull.isPull)
+  }
+
   @Test func aListScrollsInItsTallestSheet() {
     #expect(SheetSnaps(peek: 110, half: 440, full: 760).grows(at: .half) && !SheetSnaps(peek: 110, half: 440, full: 760).grows(at: .full))
     // A small phone's home with a commute is as tall as it gets, and so is an open stop.
