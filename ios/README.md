@@ -166,6 +166,8 @@ stops, under the map menu's "Widget & Live Activities". What it is built on:
   widgets share one answer.
 - **Old times:** minutes count down for 5 minutes, then only clock times show, and after 45 minutes nothing does. When
   the server couldn't be reached, nothing shows after the 5 minutes.
+- **Timetable:** it has no buses from Muni's timetable, as the app's boards do, so it can say "No live departures"
+  when they still list some.
 - **Look:** `Shared/DeparturesFace.swift`, which the app's preview uses too. A favorite is one line one way from a stop.
   "Hide details when locked" goes by whether iOS asks for a private version, which depends on the phone's own Lock
   Screen settings, so check it on a phone.

@@ -76,11 +76,19 @@ struct ContentView: View {
     .onOpenURL { url in
       let stop = model.access.widgets.stop(for: url)
       guard stop != nil || (url == WidgetStop.setup && AppConfig.phoneHome), journey.phase != .active, model.followed == nil else { return }
-      (showMenu, showAccount, showCredits, showWidget, journey.picker) = (false, false, false, stop == nil, nil)
-      guard let stop else { return allSF = true }
+      (showMenu, showAccount, showCredits, showWidget, journey.picker) = (false, false, false, false, nil)
+      city.widgetTaps += 1
+      allSF = true
+      guard let stop else {
+        // Any other sheet has to be gone first, or this one is dropped.
+        Task {
+          try? await Task.sleep(for: .seconds(0.8))
+          showWidget = true
+        }
+        return
+      }
       city.requestedWidget = stop
       city.requested = .init(name: stop.name, detail: "", x: stop.x, y: stop.y)
-      allSF = true
     }
     // Another All SF trip, or none, ends the last one's Live Activity.
     .onChange(of: journey.id) { old, _ in

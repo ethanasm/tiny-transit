@@ -12,6 +12,8 @@ struct WidgetStop: Codable, Sendable, Hashable, Identifiable {
   /// Only these lines, and only this way out of the stop.
   var lines: [String]? = nil
   var toward: String? = nil
+  /// The same way as the app's boards count it, whichever services are hidden there.
+  var way: Int? = nil
   /// Minutes on foot from where the commute starts.
   var walk: Int? = nil
   /// "Yellow Line · Antioch", where the rider chooses between their stops.
@@ -19,9 +21,12 @@ struct WidgetStop: Codable, Sendable, Hashable, Identifiable {
   /// How the app draws its lines. The widget has none of the app's data about them.
   var badges: [String: StopBadge]? = nil
 
+  /// Map units. A place of the same name further away is another stop.
+  static let near = 30.0
+
   /// Whether it is the same way out of the same stop, though the map may have moved a little.
   func isSame(as other: WidgetStop) -> Bool {
-    name == other.name && lines == other.lines && toward == other.toward && hypot(x - other.x, y - other.y) < 30
+    name == other.name && lines == other.lines && toward == other.toward && hypot(x - other.x, y - other.y) < Self.near
   }
 
   /// Opens the stop in the app. iOS hands a widget's address to its own app, so the scheme isn't registered and no

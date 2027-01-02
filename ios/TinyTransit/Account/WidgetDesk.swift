@@ -28,8 +28,13 @@ final class WidgetDesk {
 
   var isFull: Bool { stops.count >= WidgetStore.most }
 
-  /// The stop as it is kept: the one that was there already, or nil when it couldn't be.
-  func add(_ stop: WidgetStop) -> WidgetStop? {
+  /// Goes up when someone's stops are forgotten.
+  private(set) var era = 0
+
+  /// The stop as it is kept: the one that was there already, or nil when it couldn't be. `asked` is the era that the
+  /// rider chose it in, as the next one must not get it.
+  func add(_ stop: WidgetStop, in asked: Int) -> WidgetStop? {
+    guard asked == era else { return nil }
     if let same = stops.first(where: { $0.isSame(as: stop) }) { return same }
     guard !isFull else { return nil }
     save(stops + [stop])
@@ -44,8 +49,10 @@ final class WidgetDesk {
   /// An update can move the map's stops a little, and the widget looks for them where they were.
   func settle(_ known: [CityRail.Stop]) {
     save(stops.map { stop in
-      let here = known.filter { $0.name == stop.name && Set(stop.lines ?? []).isSubset(of: $0.lines) }
-      guard let now = here.min(by: { hypot($0.x - stop.x, $0.y - stop.y) < hypot($1.x - stop.x, $1.y - stop.y) }) else { return stop }
+      func far(_ other: CityRail.Stop) -> Double { hypot(other.x - stop.x, other.y - stop.y) }
+      let named = known.filter { $0.name == stop.name }, serving = named.filter { Set(stop.lines ?? []).isSubset(of: $0.lines) }
+      // Where buses stop beside trains, the map's stop only has the trains.
+      guard let now = (serving.isEmpty ? named.filter { far($0) < WidgetStop.near } : serving).min(by: { far($0) < far($1) }) else { return stop }
       var stop = stop
       (stop.x, stop.y) = (now.x, now.y)
       return stop
@@ -92,6 +99,7 @@ final class WidgetDesk {
   /// Someone signed out, or this is a new install, whose keychain is the old one's.
   func forget() {
     opened = nil
+    era += 1
     let had = store.key != nil || !store.stops.isEmpty
     store.stops = []
     store.hidesWhenLocked = true

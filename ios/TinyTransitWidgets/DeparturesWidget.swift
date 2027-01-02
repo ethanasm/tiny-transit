@@ -83,7 +83,8 @@ private struct DeparturesView: View {
   @Environment(\.redactionReasons) private var redaction
 
   var body: some View {
-    DeparturesFace(content: entry.content, small: family == .systemSmall, hidden: entry.hidesWhenLocked && redaction.contains(.privacy))
+    DeparturesFace(content: entry.content, small: family == .systemSmall, hidden: entry.hidesWhenLocked && redaction.contains(.privacy),
+                   sensitive: entry.hidesWhenLocked)
       .containerBackground(DeparturesFace.paper, for: .widget)
       .widgetURL(link)
   }

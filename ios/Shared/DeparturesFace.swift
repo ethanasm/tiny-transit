@@ -20,6 +20,8 @@ struct DepartureWords: Sendable, Equatable {
   /// "~7 min", "10:07 AM", or a dash when nothing can be said.
   let time: String
   let detail: String
+  /// How old that is, or that there is something wrong with it.
+  let age: String?
   let spoken: String
 
   init(_ stop: WidgetStop, _ moment: StopMoment?) {
@@ -27,28 +29,41 @@ struct DepartureWords: Sendable, Equatable {
     guard let moment, moment.age != .expired else {
       badge = Self.badge(stop, nil)
       time = "—"
-      detail = ["Live times unavailable", moment.map { "Updated " + Self.clock($0.updated) }].compactMap { $0 }.joined(separator: " · ")
-      spoken = [title, detail].joined(separator: ", ")
+      detail = "Live times unavailable"
+      age = moment.map { "Updated " + Self.clock($0.updated) }
+      spoken = [title, detail, age].compactMap { $0 }.joined(separator: ", ")
       return
     }
     let seconds = moment.date.timeIntervalSince(moment.updated)
-    let age = moment.age == .old ? "Updated " + Self.clock(moment.updated) : seconds < 60 ? "Just now" : "\(Int(seconds / 60)) min ago"
+    let since = moment.age == .old ? "Updated " + Self.clock(moment.updated) : seconds < 60 ? "Just now" : "\(Int(seconds / 60)) min ago"
     guard let line = moment.lines.first, let first = line.departures.first else {
       badge = Self.badge(stop, nil)
       time = "—"
-      detail = "No departures listed · " + age
-      spoken = [title, detail].joined(separator: ", ")
+      // The app may still have a bus from the timetable, which the widget doesn't.
+      detail = "No live departures"
+      age = since
+      spoken = [title, detail, since].joined(separator: ", ")
       return
     }
     badge = Self.badge(stop, line.line)
     time = Self.text(first)
-    let next = line.departures.dropFirst().first
-    let then = first.scheduled ? "Scheduled" : next.map { "Then " + Self.text($0).replacingOccurrences(of: "Now", with: "now") }
+    // The next one the same way, also when it is signed for somewhere else.
+    let rest = moment.lines.enumerated().flatMap { i, line in line.departures.dropFirst(i == 0 ? 1 : 0).map { (line: line, departure: $0) } }
+    let next = rest.min { $0.departure.at < $1.departure.at }
+    let other = next.flatMap { next -> String? in
+      if next.line.line != line.line { return "\(next.line.line) to \(next.line.destination)" }
+      return next.line.destination == line.destination ? nil : "to \(next.line.destination)"
+    }
+    let then = next.map { next in
+      ["Then", Self.text(next.departure).replacingOccurrences(of: "Now", with: "now"), next.departure.scheduled && !first.scheduled ? "scheduled" : nil, other]
+        .compactMap { $0 }.joined(separator: " ")
+    }
     // Its agency had stopped reporting, however new the answer is.
     let late = moment.age == .current && first.minutes == nil && !first.scheduled ? "Reports are behind" : nil
-    detail = [line.destination, then, late ?? age].compactMap { $0 }.joined(separator: " · ")
-    let after = next.map { ", then " + Self.spoken($0) } ?? ""
-    spoken = "\(title), \(line.line) to \(line.destination), \(Self.spoken(first))\(after), \(late ?? age)"
+    detail = [line.destination, first.scheduled ? "Scheduled" : then].compactMap { $0 }.joined(separator: " · ")
+    age = late ?? since
+    let after = next.map { ", then " + [Self.spoken($0.departure), other].compactMap { $0 }.joined(separator: " ") } ?? ""
+    spoken = "\(title), \(line.line) to \(line.destination), \(Self.spoken(first))\(after), \(late ?? since)"
   }
 
   private static func badge(_ stop: WidgetStop, _ line: String?) -> StopBadge? { (line ?? stop.lines?.first).flatMap { stop.badges?[$0] } }
@@ -80,6 +95,8 @@ struct DeparturesFace: View {
   let small: Bool
   /// The iPhone is locked, and the rider wants nothing of theirs on it.
   let hidden: Bool
+  /// Whether iOS should treat what it says as the rider's own.
+  var sensitive = false
 
   static let paper = Color(red: 0x0d / 255, green: 0x18 / 255, blue: 0x2d / 255)
   private static let second = Color(red: 0xbf / 255, green: 0xcc / 255, blue: 0xdb / 255)
@@ -92,8 +109,8 @@ struct DeparturesFace: View {
         switch content {
         case .noStop: words("Choose a favorite")
         case .locked: words("Sign in to see departures")
-        case .unreachable(let stop): departures(DepartureWords(stop, nil))
-        case .moment(let stop, let moment): departures(DepartureWords(stop, moment))
+        case .unreachable(let stop): departures(DepartureWords(stop, nil)).privacySensitive(sensitive)
+        case .moment(let stop, let moment): departures(DepartureWords(stop, moment)).privacySensitive(sensitive)
         }
       }
     }
@@ -112,25 +129,45 @@ struct DeparturesFace: View {
   }
 
   private func departures(_ words: DepartureWords) -> some View {
-    VStack(alignment: .leading, spacing: small ? 8 : 12) {
+    Group {
       if small {
-        HStack(spacing: 6) {
-          badge(words)
-          Spacer(minLength: 0)
-          time(words)
+        // A long name or large words leave out lines, but never how old the times are.
+        ViewThatFits(in: .vertical) {
+          card(words, title: 2, detail: 2)
+          card(words, title: 1, detail: 2)
+          card(words, title: 1, detail: 1)
         }
-        title(words).lineLimit(2)
       } else {
-        HStack(spacing: 10) {
-          badge(words)
-          title(words).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
-          time(words).fixedSize().layoutPriority(1)
-        }
+        wide(words)
       }
-      Text(words.detail).font(.subheadline).foregroundStyle(Self.second).lineLimit(3).minimumScaleFactor(0.8)
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(words.spoken)
+  }
+
+  private func card(_ words: DepartureWords, title lines: Int, detail: Int) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(spacing: 6) {
+        badge(words)
+        Spacer(minLength: 0)
+        time(words)
+      }
+      title(words).lineLimit(lines)
+      Text(words.detail).font(.subheadline).foregroundStyle(Self.second).lineLimit(detail)
+      if let age = words.age { Text(age).font(.subheadline).foregroundStyle(Self.second).lineLimit(1).minimumScaleFactor(0.7) }
+    }
+  }
+
+  private func wide(_ words: DepartureWords) -> some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(spacing: 10) {
+        badge(words)
+        title(words).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+        time(words).fixedSize().layoutPriority(1)
+      }
+      Text([words.detail, words.age].compactMap { $0 }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Self.second).lineLimit(3)
+        .minimumScaleFactor(0.8)
+    }
   }
 
   @ViewBuilder private func badge(_ words: DepartureWords) -> some View {

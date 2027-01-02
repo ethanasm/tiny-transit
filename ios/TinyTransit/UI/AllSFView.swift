@@ -257,8 +257,8 @@ struct AllSFView: View {
         phoneRoutes = TinyTransit.phoneRoutes(rows, rail: rail, bus: bus) { CityBadge(line: $0, styles: styles).color }
       }
       .task(id: phone && phase == .active) { await loadService() }
-      .task(id: phone && rail != nil) {
-        guard phone, let rail else { return }
+      .task(id: AppConfig.phoneHome && rail != nil) {
+        guard AppConfig.phoneHome, let rail else { return }
         let names = styles.mapValues { [$0.name] }.merging(bus.routes.map { ($0.line, [$0.name]) }) { $0 + $1 }
         let stops = rail.aligningStops().stops + corners
         finder = await Task.detached(priority: .utility) { PhoneFinder(stops, lineNames: names) }.value
@@ -945,10 +945,14 @@ struct AllSFView: View {
 
   private var widgetChanges: WidgetChanges {
     WidgetChanges(
-      choosing: $choosingWidget, ready: rail != nil,
-      boarded: state.requestedWidget.flatMap { phone && journey.board != nil && flow.stop?.name == $0.name ? $0 : nil },
+      choosing: $choosingWidget, ready: rail != nil, taps: state.widgetTaps, selected: state.selected, boarded: boardedWidget,
       // Where the stops of its widgets are now.
       settle: { if let rail, !widgets.stops.isEmpty { widgets.settle(rail.aligningStops().stops + corners) } },
+      makeWay: { (searching, showNotices, planning) = (false, false, false) },
+      // Another stop is open, or none.
+      moved: { stop in
+        if state.requested == nil, let widget = state.requestedWidget, stop.map(widget.isAt) != true { state.requestedWidget = nil }
+      },
       open: openWidgetRow, credits: credits, setup: { WidgetSetup(desk: widgets, stops: widgetStops, credits: $0) })
   }
 
@@ -959,7 +963,7 @@ struct AllSFView: View {
     }
     return WidgetStops(
       near: near, badge: { CityBadge(line: $0, styles: styles) }, detail: widgetDetail,
-      choices: widgetChoices, stop: widgetStop, finder: finder, nearby: homeStops.compactMap(platform), here: journey.location.place?.point)
+      choices: widgetWays, stop: widgetStop, finder: finder, nearby: homeStops.compactMap(platform), here: journey.location.place?.point)
   }
 
   /// "Yellow Line · Antioch". A bus goes by its number.
@@ -970,13 +974,14 @@ struct AllSFView: View {
     return "\(line) · \(key.sign)"
   }
 
-  /// Every line each way that leaves a stop, by its reports and the timetable.
-  private func widgetChoices(_ stop: CityRail.Stop) async -> [WidgetChoice]? {
-    guard let board = try? await journey.planner.board(stop, vehicles: vehicles, now: store.serverNow) else { return nil }
-    let planned = (try? await journey.planner.timetabled([(stop.name, stop.x, stop.y)], vehicles: vehicles, now: store.serverNow))?.first ?? []
-    return TinyTransit.phoneRows(board.arrivals.filter { !endsHere($0.destination, stop: stop.name) },
-                                 planned: planned.filter { !endsHere($0.destination, stop: stop.name) }, fresh: fresh)
-      .map { WidgetChoice(stop: stop, key: $0.key) }
+  /// Nil when that isn't known, as before the first reports.
+  private func widgetWays(_ stop: CityRail.Stop) async -> [WidgetChoice]? {
+    let (listed, now) = (listed, store.serverNow)
+    guard journey.reportedAt != nil, let board = try? await journey.planner.board(stop, vehicles: listed, now: now) else { return nil }
+    let planned = (try? await journey.planner.timetabled([(stop.name, stop.x, stop.y)], vehicles: listed, now: now))?.first ?? []
+    let choices = widgetChoices(at: stop, board: board, planned: planned, fresh: fresh)
+    // With old reports, an empty list says nothing about the stop.
+    return choices.isEmpty && journey.feed != .live ? nil : choices
   }
 
   private func widgetStop(_ choice: WidgetChoice) async -> WidgetStop? {
@@ -984,19 +989,21 @@ struct AllSFView: View {
     guard let ways = try? await journey.planner.board(stop, vehicles: [], now: store.serverNow).directions else { return nil }
     return WidgetStop(
       id: UUID().uuidString, title: stop.name, name: stop.name, x: stop.x, y: stop.y, lines: [key.line],
-      toward: ways.indices.contains(key.direction) ? ways[key.direction].name : nil, detail: widgetDetail(key),
+      toward: ways.indices.contains(key.direction) ? ways[key.direction].name : nil, way: key.direction, detail: widgetDetail(key),
       badges: [key.line: StopBadge(text: badge.text, color: badge.color, textColor: badge.textColor)])
   }
 
-  /// The stop is open. Its line one way goes on top, as the widget had it.
+  /// The one that was pressed, once its stop's own departures are in.
+  private var boardedWidget: WidgetStop? {
+    guard phone, state.requested == nil, journey.board != nil, let stop = flow.stop, stop == state.selected,
+          let widget = state.requestedWidget, widget.isAt(stop) else { return nil }
+    return widget
+  }
+
+  /// Its line one way goes on top, as the widget had it.
   private func openWidgetRow(_ widget: WidgetStop) {
     state.requestedWidget = nil
-    guard let board = journey.board else { return }
-    let rows = stopRows.filter { row in
-      let way = board.directions.indices.contains(row.key.direction) ? board.directions[row.key.direction].name : nil
-      return widget.lines?.contains(row.key.line) != false && (widget.toward == nil || way == nil || way == widget.toward)
-    }
-    guard let row = rows.min(by: { ($0.times.first?.at ?? .infinity) < ($1.times.first?.at ?? .infinity) }) else { return }
+    guard let row = widget.row(of: stopRows) else { return }
     flow.openDetail(row.key, from: PhoneOrigin.way(row.key), camera: state.camera)
   }
 
@@ -1111,9 +1118,13 @@ private struct PhoneChanges: ViewModifier {
 private struct WidgetChanges: ViewModifier {
   @Binding var choosing: Bool
   let ready: Bool
+  let taps: Int
+  let selected: CityRail.Stop?
   /// The one that was pressed, once its stop's departures are in.
   let boarded: WidgetStop?
   let settle: () -> Void
+  let makeWay: () -> Void
+  let moved: (CityRail.Stop?) -> Void
   let open: (WidgetStop) -> Void
   let credits: () -> Void
   /// With what opens the credits once its own sheet has gone.
@@ -1125,6 +1136,8 @@ private struct WidgetChanges: ViewModifier {
       .onChange(of: ready, initial: true) { _, ready in
         if ready { settle() }
       }
+      .onChange(of: taps) { _, _ in makeWay() }
+      .onChange(of: selected) { _, stop in moved(stop) }
       .onChange(of: boarded, initial: true) { _, widget in
         if let widget { open(widget) }
       }

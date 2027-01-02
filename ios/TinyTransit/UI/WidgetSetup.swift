@@ -1,12 +1,5 @@
 import SwiftUI
 
-/// One line one way from a stop, for a widget.
-struct WidgetChoice: Identifiable, Equatable {
-  let stop: CityRail.Stop
-  let key: PhoneRow.Key
-  var id: String { "\(stop.name) \(Int(stop.x)) \(Int(stop.y)) \(key.line) \(key.direction) \(key.sign)" }
-}
-
 /// What the setup needs to know of the map.
 struct WidgetStops {
   /// Near the rider, nearest first.
@@ -32,9 +25,10 @@ struct WidgetSetup: View {
   private enum Screen: Equatable {
     case setup
     /// Which way from a stop that the search found.
-    case ways(CityRail.Stop, [WidgetChoice]?)
+    case ways(CityRail.Stop, Found)
     case preview(WidgetStop)
   }
+  private enum Found: Equatable { case loading, failed, choices([WidgetChoice]) }
   @State private var screen = Screen.setup
   @State private var saved: [WidgetStop] = []
   @State private var hides = true
@@ -46,7 +40,7 @@ struct WidgetSetup: View {
     Group {
       switch screen {
       case .setup: setup
-      case .ways(let stop, let choices): ways(stop, choices)
+      case .ways(let stop, let found): ways(stop, found)
       case .preview(let stop): WidgetPreview(desk: desk, stop: stop, remove: remove) { screen = .setup }
       }
     }
@@ -58,7 +52,7 @@ struct WidgetSetup: View {
     .sheet(isPresented: $searching) {
       PhoneSearch(finder: stops.finder, nearby: stops.nearby, here: stops.here, badge: stops.badge, choose: { stop in
         searching = false
-        screen = .ways(stop, nil)
+        screen = .ways(stop, .loading)
       }, plan: nil)
     }
   }
@@ -79,7 +73,7 @@ struct WidgetSetup: View {
             .accessibilityIdentifier("widget-saved")
         }
       }
-      let near = stops.near.filter { choice in !saved.contains { $0.name == choice.stop.name && $0.detail == stops.detail(choice.key) } }.prefix(4)
+      let near = stops.near.filter { choice in !saved.contains { $0.isAt(choice.stop) && $0.isAbout(choice.key) } }.prefix(4)
       if !near.isEmpty, !desk.isFull {
         label("Near you")
         ForEach(near) { choice($0, $0.stop.name) }
@@ -107,22 +101,24 @@ struct WidgetSetup: View {
 
   // MARK: - One stop's ways
 
-  private func ways(_ stop: CityRail.Stop, _ choices: [WidgetChoice]?) -> some View {
+  private func ways(_ stop: CityRail.Stop, _ found: Found) -> some View {
     page {
       header(stop.name, "Choose a line and direction") { PhoneRound(symbol: "chevron.left", label: "Back to the widget", action: { screen = .setup }) }
     } content: {
-      if let choices {
+      switch found {
+      case .loading: EmptyState(text: "Loading departures…", busy: true)
+      case .failed:
+        EmptyState(text: "Departures are unavailable right now.", action: "Try again") { screen = .ways(stop, .loading) }
+      case .choices(let choices):
         ForEach(choices) { choice($0, $0.key.sign) }
         if choices.isEmpty { EmptyState(text: "Nothing leaves here right now, so there is no line to choose yet.") }
-      } else {
-        EmptyState(text: "Loading departures…", busy: true)
       }
     }
-    .task(id: stop.name) {
-      guard choices == nil else { return }
-      let found = await stops.choices(stop)
-      guard !Task.isCancelled, case .ways(stop, _) = screen else { return }
-      screen = .ways(stop, found ?? [])
+    .task(id: found == .loading) {
+      guard found == .loading else { return }
+      let choices = await stops.choices(stop)
+      guard !Task.isCancelled, screen == .ways(stop, .loading) else { return }
+      screen = .ways(stop, choices.map(Found.choices) ?? .failed)
     }
   }
 
@@ -135,8 +131,9 @@ struct WidgetSetup: View {
 
   private func add(_ choice: WidgetChoice) {
     problem = nil
+    let era = desk.era
     Task {
-      guard let stop = await stops.stop(choice), let kept = desk.add(stop) else {
+      guard let stop = await stops.stop(choice), let kept = desk.add(stop, in: era) else {
         problem = desk.isFull ? nil : "That stop couldn’t be saved. Try again."
         screen = .setup
         return
@@ -261,7 +258,14 @@ private struct WidgetPreview: View {
     .foregroundStyle(.white)
     .background(LinearGradient(colors: [Color(red: 0.19, green: 0.41, blue: 0.48), Color(red: 0.08, green: 0.28, blue: 0.38), DeparturesFace.paper],
                                startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea())
-    .task(id: tries) { answer = await desk.answer(for: stop) }
+    .task(id: tries) {
+      if answer != nil {
+        answer = nil
+        // Long enough to see that something was done, as the last answer stands for half a minute.
+        try? await Task.sleep(for: .milliseconds(400))
+      }
+      answer = await desk.answer(for: stop)
+    }
   }
 
   /// About the size that iOS gives them.
