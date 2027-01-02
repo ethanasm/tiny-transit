@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { type Leg, type Vehicle, follow, setBuses } from "@tms/shared/city-planner";
-import { stopsKey, unpackTimes } from "@tms/shared/city-bus-times";
+import { packTimes, stopsKey, unpackTimes } from "@tms/shared/city-bus-times";
 import type { Network } from "../map/sf";
 import { type Active, type Known, aboard, accept, advance, heardOnly, keepUp, offAt, readActive } from "./ride";
 import { wayBetween } from "./routes";
@@ -68,6 +68,11 @@ describe("what an agency says of a ride", () => {
     function packed(i: number) { return unpackTimes(stopsKey(stops as never), own.due!)?.find((p) => p.index === i)?.at; }
     expect(packed(index(bus.from))).toBe(bus.startAt);
     expect(said(muni({ cancelled: [trip(0, { stops: undefined, due: own.due })] }), planned)).toBe("off");
+    // One that calls at a stop of the same name, but not at the rider's.
+    const elsewhere = buses.map((b: { line: string }) => b.line === "22" ? { ...b, stops: [...stops, { ...stops[index(bus.from)], ...bus.path[0], variant: true }].map((s, i) => i === index(bus.from) ? { ...s, x: bus.path[0]!.x + 3 } : s) } : b);
+    const line = elsewhere.find((b: { line: string }) => b.line === "22").stops;
+    const due = packTimes(stopsKey(line), unpackTimes(stopsKey(stops as never), own.due!)!);
+    expect(saidOf(muni({ cancelled: [trip(0, { stops: undefined, due })] }), planned, network, elsewhere, T)).toBe("runs");
     const skipping = muni({ skipping: [{ ...trip(0), stops: [{ stop: bus.from, at: bus.startAt! }] }] });
     expect(said(skipping, bus)).toBeUndefined();
   });
@@ -150,6 +155,13 @@ describe("a connection that is called off", () => {
     // Running, but not to this station.
     const short = vehicles.map((v) => v.id === train.vehicleId ? { ...v, stops: { Embarcadero: train.startAt! } } : v);
     expect(keepUp(off().active, known(service([]), { vehicles: short }), follow).changes.connection?.why).toBe("off");
+  });
+  it("stays called off while it runs later and later", () => {
+    const moved = vehicles.map((v) => v.id === train.vehicleId ? { ...v, stops: Object.fromEntries(Object.entries(v.stops!).map(([k, n]) => [k, n + 120])) } : v);
+    const first = keepUp(at(1, true), known(service([gone()])), follow).active;
+    const { active, changes } = keepUp(first, known(service([gone({ time: train.startAt! + 120 })]), { vehicles: moved }), follow);
+    expect(changes.connection).toMatchObject({ step: 3, why: "off" });
+    expect(active.trip.legs[3]!.vehicleId).toBe(train.vehicleId);
   });
   it("is kept with the trip", () => {
     const { active } = off(), read = (kept: object) => readActive({ getItem: () => JSON.stringify(kept), setItem() {} }, T)!;

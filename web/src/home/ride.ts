@@ -96,10 +96,12 @@ function marked(active: Active, { said, vehicles, fresh, now }: Known): Active {
   const { off: _, ...rest } = active;
   const off = active.trip.legs.flatMap((leg, i): Off[] => {
     if (leg.kind !== "ride" || i < active.step || (active.on && i === active.step)) return [];
-    const is = said?.(leg), was = offAt(active, i);
+    // By the time it has now, as a train that is called off can go on being late.
+    const due = leg.vehicleId && fresh(leg.line) ? vehicles.find((v) => v.id === leg.vehicleId)?.stops?.[leg.from] : undefined;
+    const is = said?.({ ...leg, startAt: due ?? leg.startAt }), was = offAt(active, i);
     if (is === "off") return [{ step: i, vehicleId: leg.vehicleId, at: leg.startAt! }];
     // Once its time has passed the agency says no more of it, so then it has to be seen on its way to the stop.
-    const seen = !leg.vehicleId ? leg.startAt! > now : fresh(leg.line) && vehicles.some((v) => v.id === leg.vehicleId && (v.stops?.[leg.from] ?? 0) > now);
+    const seen = (leg.vehicleId ? due ?? 0 : leg.startAt!) > now;
     return was && !(is === "runs" && seen) ? [was] : [];
   });
   return off.length ? { ...rest, off } : rest;

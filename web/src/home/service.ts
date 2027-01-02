@@ -114,9 +114,13 @@ export function saidOf(service: Service | undefined, { line, from, to, path, des
   } else if (feed === "muni" && scheduled && !vehicleId) {
     const own = trips?.cancelled?.filter((c) => c.line === line) ?? [], stops = buses.find((b) => b.line === line)?.stops;
     off = own.some((c) => {
-      // Where it was to call and when tell it from the other way's.
-      const calls: [string, number][] = c.due && stops ? (unpackTimes(stopsKey(stops), c.due) ?? []).map((p) => [stops[p.index]!.name, p.at]) : Object.entries(c.stops ?? {});
-      return calls.some(([name, time]) => name === from && Math.abs(time - startAt) <= SAME_TRIP && calls.some(([last, end]) => last === to && end > time));
+      // Where it was to call and when tell it from the other way's, whose stops can have the same names across the street.
+      const calls = c.due && stops ? (unpackTimes(stopsKey(stops), c.due) ?? []).map(({ index, at }) => ({ ...stops[index]!, at })) : Object.entries(c.stops ?? {}).map(([name, at]) => ({ name, at, x: NaN, y: NaN }));
+      const own = (call: (typeof calls)[number], name: string, p: Point) => {
+        const far = (s: Point) => Math.hypot(s.x - p.x, s.y - p.y), gap = far(call);
+        return call.name === name && !stops?.some((s) => s.name === name && far(s) < gap);
+      };
+      return calls.some((a) => Math.abs(a.at - startAt) <= SAME_TRIP && own(a, from, at) && calls.some((b) => b.at > a.at && own(b, to, path.at(-1)!)));
     });
     all = trips?.known && !own.some((c) => !c.stops && !c.due);
   }
