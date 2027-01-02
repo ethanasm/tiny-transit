@@ -3,21 +3,19 @@
 import type { Commute, CommuteNow, CommuteProblem, Place, Trip, Vehicle } from "@tms/shared/city-planner";
 import { leaveAfter, LONGEST_NAME, minuteOf, MOST_COMMUTES, nearestFirst, reverseCommute, type Spot } from "../../../shared/src/commutes";
 import type { CityPlanner } from "../data/city";
-import type { tripSearch } from "../data/trip-search";
 import { COMMUTES_KEY } from "../ui/account-key";
 import { deleteCommute, loadCommutes, saveCommute } from "../ui/commutes";
 import { esc, icon } from "./html";
 import { danger, field, more, primary, toggle } from "./pieces";
+import type { Ask, Page } from "./plan";
 import { clockAndHalf } from "./times";
 import "./commutes.css";
-
-/** What a trip is looked for with. "here" is wherever the rider is then, and `after` is in Unix seconds. */
-export interface Ask { from: Place | "here"; to: Place; after?: number }
 
 /** What the commutes need of the page around them. */
 export interface Host {
   city: CityPlanner;
-  search: ReturnType<typeof tripSearch>;
+  /** Started only once there is a commute to plan. */
+  search: Page["search"];
   store: Storage | null;
   now: () => number;
   /** The latest reports, and whether they are still coming in. */
@@ -34,17 +32,19 @@ export interface Host {
   /** Leaves the form for the list. */
   leave: () => void;
   pop: (title: string, body: string) => HTMLDialogElement;
-  /** The screens of other parts. What isn't there yet has no button. */
-  plan?: (origin: string) => void;
-  use?: (ask: Ask, origin: string, trip?: Trip) => void;
+  plan: (origin: string) => void;
+  use: (ask: Ask, origin: string, trip?: Trip) => void;
+  /** Nothing takes a trip on from here yet. Until then there is no button for it. */
   start?: (trip: Trip, ask: Ask) => void;
 }
 export type CommuteView = { is: "commutes" } | { is: "commute"; id?: string };
 
-type Draft = Omit<Commute, "id" | "after"> & { id?: string; after: number; later: boolean };
+type Draft = Omit<Commute, "id" | "after"> & { id?: string; after: number; later: boolean; blank?: boolean };
+type Problem = CommuteProblem | "time";
 type Going = Extract<CommuteNow, { state: "trip" }>;
 
-const PROBLEMS: Record<CommuteProblem, string> = {
+const PROBLEMS: Record<Problem, string> = {
+  time: "Choose a time to leave after, or turn it off.",
   name: `Give it a name of up to ${LONGEST_NAME} letters.`,
   place: "These places can’t be saved. Choose them again in Plan a trip.",
   same: "It starts and ends at the same place.",
@@ -64,20 +64,22 @@ const time = (minutes: number) => `${Math.floor(minutes / 60) % 12 || 12}:${Stri
 export const linesOf = (trip: Trip) => rides(trip).map((l) => l.line).join(" → ") || "Walk";
 
 /** When to board and when it gets there, each no surer than it is. Undefined once it has gone. */
-export function timesOf({ trip, arriveAt, confidence, updated }: Going, now: number): string | undefined {
-  const [ride] = rides(trip), clock = (t: number) => clockAndHalf(t).replace(/ [AP]M$/, "");
+export function timesOf({ commute, trip, arriveAt, confidence, updated }: Going, now: number): string | undefined {
+  const [ride] = rides(trip), later = leaveAfter(commute, now), clock = (t: number) => clockAndHalf(t).replace(/ [AP]M$/, "");
   const arrive = `Arrive ${confidence?.arrive === "live" || !ride ? "" : "~"}${clock(arriveAt)}`;
-  if (!ride) return arrive;
-  if (confidence?.leave === "guess") return `No vehicle in sight yet · ${arrive}`;
+  // For a later time of day, that comes first, as the rest is about then.
+  const then = later === undefined ? "" : `After ${clockAndHalf(later)} · `;
+  if (!ride) return then + arrive;
+  if (confidence?.leave === "guess") return then ? then + arrive : `No vehicle in sight yet · ${arrive}`;
   if (ride.startAt! < now) return undefined;
   const board = ride.scheduled ? `Board ${clock(ride.startAt!)} scheduled` : `Board ${confidence?.leave === "live" ? "" : "~"}${clock(ride.startAt!)}`;
-  return [board, arrive, ...(updated === undefined ? [] : [ago(now - updated)])].join(" · ");
+  return then + [board, arrive, ...(updated === undefined || then ? [] : [ago(now - updated)])].join(" · ");
 }
 
 export class Commutes {
   private list: Commute[];
   private draft: Draft | undefined;
-  private problem: CommuteProblem | undefined;
+  private problem: Problem | undefined;
   /** The one on Home, and what was last found out about it. */
   private shown: Commute | undefined;
   private answer: CommuteNow | undefined;
@@ -118,7 +120,7 @@ export class Commutes {
       const same = this.shown && JSON.stringify(this.shown) === JSON.stringify(commute);
       let answer: CommuteNow | undefined, failed = false;
       try {
-        answer = await host.search.ask("commute", "commuteNow", commute, at?.place ?? null, vehicles, now,
+        answer = await (await host.search()).ask("commute", "commuteNow", commute, at?.place ?? null, vehicles, now,
           { known: host.city.working(vehicles, now, stale), down, buses: true, ...(same && this.answer && { before: this.answer }) });
       } catch {
         failed = true;
@@ -166,8 +168,7 @@ export class Commutes {
     const act = host.act(id, () => {
       if (press === "retry") host.retry();
       else if (press === "locate") host.locate();
-      else if (host.use) host.use(this.ask(shown), id, trip);
-      else this.all(id);
+      else host.use(this.ask(shown), id, trip);
     });
     return `<div class="c-now"><button class="c-answer" ${act}>${icon("save", 21, 2.2)}<span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>${
       going && rides(going.trip).length && host.start ? `<button class="c-start" ${host.act("h-commute-start", () => host.start!(going.trip, this.ask(shown)))} aria-label="${esc(`Start ${shown.name}`)}">Start</button>` : ""}</div>`;
@@ -176,8 +177,8 @@ export class Commutes {
   // ---------- the list and the form ----------
   /** What a saved trip starts with. Where its ends can't be kept, saving says so. */
   save(ask: Ask, trip: Trip | undefined, origin: string) {
+    if (ask.to === "here") return void this.host.pop("Choose where it goes", "<p>A commute can start at your location, but has to end at a place. Reverse the trip, or choose a place to go.</p>");
     const { city, now } = this.host, from = ask.from === "here" ? "here" : city.commuteEnd(ask.from), to = city.commuteEnd(ask.to);
-    // The end can't be wherever the rider is, which is what this name stands for.
     if (to === "here") return;
     this.problem = undefined;
     this.draft = {
@@ -217,11 +218,11 @@ export class Commutes {
     const { host, list } = this;
     const rows = list.map((c) => {
       const use = `h-use-${c.id}`, edit = `h-edit-${c.id}`, under = `${fromName(c)} → ${c.to.name}`;
-      return (host.use ? more(host.act, use, c.name, "save", () => host.use!(this.ask(c), use), under) : "")
-        + more(host.act, edit, `Edit ${c.name}`, "change", () => this.edit(c, edit), host.use ? "" : under);
+      return more(host.act, use, c.name, "save", () => host.use(this.ask(c), use), under)
+        + more(host.act, edit, `Edit ${c.name}`, "change", () => this.edit(c, edit));
     });
     return `${head("Saved commutes", "On this device", leave)}${rows.join("") || '<p class="c-body">Save a trip to see it on Home.</p>'}${
-      host.plan ? primary(host.act, "h-plan", "Plan a trip", () => host.plan!("h-plan")) : ""}`;
+      primary(host.act, "h-plan", "Plan a trip", () => host.plan("h-plan"))}`;
   }
 
   private form(leave: string): string {
@@ -251,8 +252,15 @@ export class Commutes {
     else if (input.id === "h-direct") {
       if (input.checked) d.direct = true;
       else delete d.direct;
-    } else if (input.id === "h-later") d.later = input.checked;
-    else if (input.id === "h-after" && /^\d\d:\d\d/.test(input.value)) d.after = Number(input.value.slice(0, 2)) * 60 + Number(input.value.slice(3, 5));
+    } else if (input.id === "h-later") {
+      d.later = input.checked;
+      // The field comes back with the last time in it.
+      d.blank = false;
+    }
+    else if (input.id === "h-after") {
+      d.blank = !/^\d\d:\d\d/.test(input.value);
+      if (!d.blank) d.after = Number(input.value.slice(0, 2)) * 60 + Number(input.value.slice(3, 5));
+    }
     else return;
     this.host.render();
   }
@@ -262,6 +270,10 @@ export class Commutes {
     const { draft: d, host } = this;
     if (!d) return;
     const { id, name, from, to, avoid, direct, after, later } = d;
+    if (later && d.blank) {
+      this.problem = "time";
+      return host.render();
+    }
     const saved = saveCommute(host.store, {
       id: id ?? crypto.randomUUID(), name: name.trim() || "My trip", from, to, avoid, ...(direct && { direct }), ...(later && { after }),
     });

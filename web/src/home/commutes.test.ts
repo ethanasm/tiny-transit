@@ -11,7 +11,7 @@ type Going = Extract<CommuteNow, { state: "trip" }>;
 const ride = (line: string, over: Partial<Leg> = {}) => ({ kind: "ride", line, startAt: now + 240, ...over }) as Leg;
 const walk = { kind: "walk", line: "" } as Leg;
 const going = (legs: Leg[], over: Partial<Going> = {}) =>
-  ({ state: "trip", trip: { legs }, arriveAt: now + 36 * 60, confidence: { leave: "live", arrive: "live" }, updated: now - 16, ...over }) as Going;
+  ({ state: "trip", commute: {}, trip: { legs }, arriveAt: now + 36 * 60, confidence: { leave: "live", arrive: "live" }, updated: now - 16, ...over }) as Going;
 
 describe("a saved commute on Home", () => {
   it("names the lines, or the walk", () => {
@@ -27,6 +27,13 @@ describe("a saved commute on Home", () => {
     expect(timesOf(going([walk], { confidence: undefined, updated: undefined }), now)).toBe("Arrive 10:17");
   });
 
+  it("says so when it is for later in the day", () => {
+    const commute = { after: 17 * 60 + 30 } as Going["commute"], startAt = now + 8 * 3600, arriveAt = startAt + 900;
+    expect(timesOf(going([ride("22", { startAt, scheduled: true })], { commute, arriveAt, confidence: { leave: "estimated", arrive: "estimated" } }), now))
+      .toBe("After 5:30 PM · Board 5:41 scheduled · Arrive ~5:56");
+    expect(timesOf(going([ride("N", { startAt })], { commute, arriveAt, confidence: { leave: "guess", arrive: "guess" } }), now)).toBe("After 5:30 PM · Arrive ~5:56");
+  });
+
   it("never gives a boarding time for a vehicle that nobody sees, or one that has gone", () => {
     expect(timesOf(going([ride("N")], { confidence: { leave: "guess", arrive: "guess" } }), now)).toBe("No vehicle in sight yet · Arrive ~10:17");
     expect(timesOf(going([ride("22")]), now + 241)).toBeUndefined();
@@ -40,7 +47,7 @@ describe("saving a commute", () => {
     const city = { commuteEnd: (p: Place) => p.name === "My location" ? "here" : end(p.name, p.x), commutePlace: (e: CommuteEnd) => ({ name: e.name, detail: e.detail, x: 0, y: 0 }), working: () => ({ muni: true, bart: true }) };
     const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { if (broken) throw new Error("no room"); kept.set(k, v); } };
     if (full) kept.set(COMMUTES_KEY, JSON.stringify(Array.from({ length: MOST_COMMUTES }, (_, i) => ({ id: `${i}`, name: "Work", from: "here", to: end("Embarcadero", 1), avoid: [] }))));
-    const host = { city, store, now: () => now, search: { ask: async () => ({ state: "none" }) }, feed: () => ({ vehicles: [], down: false }), here: () => "off", act: (id: string) => `id="${id}"`, render: () => {}, leave: () => opened.push("list"), open: (v: unknown) => opened.push(v) };
+    const host = { city, store, now: () => now, search: async () => ({ ask: async () => ({ state: "none" }) }), feed: () => ({ vehicles: [], down: false }), here: () => "off", act: (id: string) => `id="${id}"`, render: () => {}, leave: () => opened.push("list"), open: (v: unknown) => opened.push(v), pop: (t: string) => opened.push(t) };
     const commutes = new Commutes(host as unknown as Host);
     return { commutes, opened, form: () => commutes.page({ is: "commute" }, ""), list: () => loadCommutes(store as unknown as Storage) };
   }
@@ -68,6 +75,20 @@ describe("saving a commute", () => {
     commutes.keep();
     expect(list()).toMatchObject([{ from: "here" }]);
     expect(list()[0]).not.toHaveProperty("after");
+  });
+
+  it("needs a place to end at, and a time if it has one", () => {
+    const { commutes, opened, form, list } = page();
+    commutes.save({ from: place("Castro", 1), to: "here" }, undefined, "save");
+    expect(opened).toEqual(["Choose where it goes"]);
+    commutes.save({ from: "here", to: place("Embarcadero", 20), after: now + 19 * 60 }, undefined, "save");
+    commutes.typed({ id: "h-after", value: "" } as HTMLInputElement);
+    commutes.keep();
+    expect(form()).toContain("Choose a time to leave after");
+    expect(list()).toEqual([]);
+    commutes.typed({ id: "h-after", value: "17:30" } as HTMLInputElement);
+    commutes.keep();
+    expect(list()).toMatchObject([{ after: 1050 }]);
   });
 
   it("says why it wasn't saved, and keeps the form", () => {

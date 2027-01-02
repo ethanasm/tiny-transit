@@ -140,6 +140,13 @@ describe("a commute now", () => {
     expect(c.trip.legs.some(l => l.mode === "metro")).toBe(false);
   });
 
+  it("keeps a short walk first for a rider who prefers no transfers", () => {
+    const near: Commute = { ...work, from: commuteEnd(search("Embarcadero")[0]!) };
+    for (const direct of [undefined, true as const]) {
+      expect(going(commuteNow({ ...near, direct }, null, [first, second], now)).trip.legs.every(l => l.kind === "walk")).toBe(true);
+    }
+  });
+
   it("asks for a place, or says that the rider is there", () => {
     expect(commuteNow(work, null, [first], now)).toEqual({ state: "locate" });
     expect(commuteNow(work, { ...ferry, name: "My location" }, [first], now)).toEqual({ state: "there" });

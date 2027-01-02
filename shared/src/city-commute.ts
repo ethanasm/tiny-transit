@@ -42,7 +42,7 @@ export function commuteEnd({ name, detail, x, y }: Place): CommuteEnd | "here" {
 /** Back from `commuteEnd`, for the planner. */
 export const commutePlace = ({ name, detail, lat, lon }: CommuteEnd): Place => ({ name, detail, ...project(lat, lon) });
 const rides = (trip: Trip) => trip.legs.filter(l => l.kind === "ride");
-const direct = (trip: Trip) => rides(trip).length === 1;
+const direct = (trip: Trip) => rides(trip).length <= 1;
 const seen = (ride: Leg) => !!ride.vehicleId || !!ride.scheduled;
 // BART's times are estimates on every screen.
 const sure = (ride: Leg): Confidence => !seen(ride) ? "guess" : ride.vehicleId && ride.predicted && !ride.scheduled && ride.mode !== "bart" ? "live" : "estimated";
@@ -97,6 +97,7 @@ function held(trip: Trip, here: Place | null, now: number): Trip | null {
 /**
  * `here` is where the rider is, if that is known. `down` says that the reports can't be had any more, and then `before`,
  * the last answer, stands for as long as its vehicle can be caught. `buses` plans with Muni's buses too.
+ * Only then does the commute's time to leave after count.
  */
 export function commuteNow(commute: Commute, here: Place | null, vehicles: Vehicle[], now: number,
   { known, down = false, before, buses = false }: { known?: Working; down?: boolean; before?: CommuteNow; buses?: boolean } = {}): CommuteNow {

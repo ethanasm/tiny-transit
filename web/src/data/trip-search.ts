@@ -1,5 +1,5 @@
 // Trips by bus and train, and saved commutes, worked out away from the page's own thread so that the map keeps
-// moving. No screen asks for them yet. The iPhone app has its planner on an actor, for the same reason.
+// moving. Only the unfinished home asks for them. The iPhone app has its planner on an actor, for the same reason.
 import type { BusRoute, CancelledBuses, commuteNow, CommuteNow, journeys, Trip } from "@tms/shared/city-planner";
 
 type Questions = { journeys: typeof journeys; commuteNow: typeof commuteNow };

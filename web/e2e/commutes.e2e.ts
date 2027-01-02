@@ -30,7 +30,7 @@ const row = (page: Page) => page.locator(".c-answer");
 const title = (page: Page) => page.locator(".h-panel h1");
 const stored = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), KEY);
 async function list(page: Page) {
-  await page.getByRole("button", { name: "Map layers" }).click();
+  await page.getByRole("button", { name: "Map menu and layers" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Saved commutes" }).click();
   await expect(title(page)).toHaveText("Saved commutes");
 }
@@ -45,6 +45,9 @@ test("shows nothing of commutes without one, and an empty list", async ({ page }
   await open(page, { saved: [] });
   await expect(page.locator(".h-row").first()).toBeVisible();
   await expect(page.locator(".c-now")).toHaveCount(0);
+  // The planner's thread is large, and there is nothing for it to do.
+  await page.waitForTimeout(1000);
+  expect(page.workers()).toHaveLength(0);
   await list(page);
   await expect(page.locator(".h-panel")).toContainText("Save a trip to see it on Home.");
   await page.getByRole("button", { name: "Close", exact: true }).click();
@@ -109,4 +112,37 @@ test("edits, reverses and deletes", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(title(page)).toContainText("Nearby stops");
   await expect(page.locator(".c-now")).toHaveCount(0);
+});
+
+test("saves a trip and opens it again from Home", async ({ page }) => {
+  await open(page, { saved: [] });
+  await page.getByRole("button", { name: "Map menu and layers" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Plan a trip" }).click();
+  await page.getByLabel("To", { exact: true }).fill("embarcadero");
+  await page.getByRole("group", { name: "Places to go" }).getByRole("button").first().click();
+  await page.getByRole("button", { name: "Find trips" }).click();
+  await page.locator(".h-way-to").first().click();
+  await page.getByRole("button", { name: "Save commute" }).click();
+  await expect(title(page)).toHaveText("Save commute");
+  await expect(page.getByRole("button", { name: "Reverse direction" })).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Name" }).fill("Work");
+  await page.keyboard.press("Enter");
+  await expect(title(page)).toHaveText("Saved commutes");
+  expect(await stored(page)).toMatchObject([{ name: "Work", from: "here", to: { name: "Embarcadero" } }]);
+
+  // Back goes to the trip that it was saved from.
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "Save commute" })).toBeVisible();
+  // The same address would open the same view again.
+  await page.goto("/terms.html");
+  await page.goto("/?home=new");
+  await expect(row(page)).toContainText(/^Work · .*Arrive/);
+  await row(page).click();
+  await expect(title(page)).toHaveText("Embarcadero");
+  await expect(page.locator(".h-leg").first()).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(row(page)).toBeFocused();
+  await list(page);
+  await page.getByRole("button", { name: /^Work/ }).click();
+  await expect(page.locator(".h-way-to").first()).toBeVisible();
 });
