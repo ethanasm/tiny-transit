@@ -86,7 +86,7 @@ final class Shots: XCTestCase {
     tap("free-follow"); sleep(1); shot("unfollowed")
     tap("free-follow"); server("quiet"); sleep(20); shot("lost")
     say("lost: \(one("free-under").label) retry \(one("free-retry").exists)")
-    server("up")
+    server("up"); sleep(18)
     tap("free-choice"); shot("next-stop"); say("next: \(title())")
   }
   func testF3Station() {
