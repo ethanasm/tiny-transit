@@ -1293,6 +1293,7 @@ struct AllSFView: View {
   private func focusRider() {
     guard let here = rider else { return state.camera = homeOpening }
     let home = guest ? free.isHome : phoneShown && flow.isHome
+    if guest { state.following = false }
     state.camera.focus([here], in: home ? homeMap : openMap, maxScale: max(CityCamera.nearby, state.camera.scale))
     if home, !guest { journey.lookAtRider(middle: aimed) }
   }
@@ -1773,7 +1774,7 @@ struct AllSFView: View {
       let point = state.camera.world(CGPoint(x: openMap.midX, y: openMap.midY))
       freeFar = finder.around(point).isEmpty
       guard !freeFar else { return }
-      freeHere = point
+      (freeHere, freeAsked) = (point, false)
       freeHome()
       focusRider()
     case .offer: desk.openOffer()
@@ -1827,7 +1828,10 @@ struct AllSFView: View {
     let location = journey.location
     guard !location.denied else {
       // Only the system's settings can change that.
-      if case .nowhere = free.page, let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } else { openFree(.nowhere(.off), from: "use") }
+      if case .nowhere = free.page, let url = URL(string: UIApplication.openSettingsURLString) {
+        freeAsked = true
+        openURL(url)
+      } else { openFree(.nowhere(.off), from: "use") }
       return
     }
     freeAsked = true
@@ -1836,7 +1840,13 @@ struct AllSFView: View {
       location.message = nil
       location.setActive(false)
       location.setActive(true)
-      if location.fix != nil { Task { await locate() } }
+      if location.fix != nil {
+        Task {
+          await locate()
+          // The answer can be the same as before.
+          freeArrived(freeWhere)
+        }
+      }
     }
     location.request(center: false)
     freeArrived(freeWhere)
@@ -1925,7 +1935,8 @@ struct AllSFView: View {
     // Without one open, a trip kept from before stays for when they subscribe.
     if trip { journey.close() }
     state.clearSelection()
-    let home = flow.close() ?? phoneCamera ?? state.homeOpened ?? state.camera
+    // A map that has only just appeared has nothing of its own yet.
+    let home = flow.close() ?? (phoneHeight > 0 ? phoneCamera : nil) ?? homeOpening
     upcoming = []
     free = FreeFlow(keeping: stop, vehicle: vehicle, home: home)
     freeTurned()
@@ -1940,8 +1951,8 @@ struct AllSFView: View {
     free = FreeFlow()
     (freeHere, over) = (nil, nil)
     state.clearSelection()
+    phoneCamera = home
     if phone {
-      phoneCamera = home
       if let stop { flow.openBoth(stop, from: "map", camera: home) }
     } else {
       // On its side a phone goes to the older sheets, whose map has other limits.
