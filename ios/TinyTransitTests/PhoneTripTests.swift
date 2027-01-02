@@ -1,0 +1,155 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import TinyTransit
+
+/// A trip under way on the phone's new home: three minutes' walk, a K, and an N after it.
+struct PhoneTripTests {
+  private let start = 1_798_648_260.0
+  private typealias Leg = CityPlanner.Leg
+  private typealias Trip = CityPlanner.Trip
+
+  private func walk(_ from: String, _ to: String, _ minutes: Int, at: Double) -> Leg {
+    Leg(kind: "walk", from: from, to: to, line: "", mode: "", destination: "", vehicleId: "", path: [], minutes: minutes, stops: 0, wait: 0, metres: Double(minutes) * 78,
+        startAt: at, endAt: at + Double(minutes * 60))
+  }
+
+  private func ride(_ line: String, _ from: String, _ to: String, id: String, at: Double?, minutes: Int, later: [(String, Double)] = []) -> Leg {
+    let end = at.map { $0 + Double(minutes * 60) }
+    return Leg(kind: "ride", from: from, to: to, line: line, mode: "metro", destination: line == "K" ? "Embarcadero Station" : "Ocean Beach", vehicleId: id, path: [],
+               minutes: minutes, stops: 2, wait: 0, metres: 0, startAt: at, endAt: end,
+               calls: at.flatMap { at in end.map { [.init(name: "Halfway", at: (at + $0) / 2), .init(name: to, at: $0)] } },
+               later: later.map { .init(vehicleId: $0.0, startAt: $0.1, endAt: $0.1 + Double(minutes * 60)) })
+  }
+
+  private var trip: Trip {
+    Trip(legs: [walk("My location", "Church", 3, at: start), ride("K", "Church", "Powell", id: "k1", at: start + 300, minutes: 8, later: [("k2", start + 900)]),
+                ride("N", "Powell", "Embarcadero", id: "n1", at: start + 900, minutes: 5)], minutes: 20, walking: 3, live: true)
+  }
+
+  private func says(_ trip: Trip, _ progress: TripProgress, off: Bool = false, now: Double? = nil) -> PhoneTrip {
+    PhoneTrip(trip, progress, off: off, to: "Ferry Building", now: now ?? start)
+  }
+
+  // MARK: - Words
+
+  @Test func saysEachPart() {
+    let depart = says(trip, TripProgress())
+    #expect(depart.title == "Board at Church" && depart.press == "I’m on board" && depart.does == .board && depart.stage == .depart)
+    #expect(depart.small.hasPrefix("Depart") && depart.small.hasSuffix("3 min walk") && depart.ride?.line == "K")
+    let aboard = says(trip, TripProgress(step: 1, aboard: true, sure: true))
+    #expect(aboard.title == "Get off at Powell" && aboard.small == "Then transfer to Ocean Beach" && aboard.does == .exit && aboard.press == "At my stop")
+    let transfer = says(trip, TripProgress(step: 2, aboard: false, sure: false))
+    #expect(transfer.stage == .transfer && transfer.title == "Transfer at Powell" && transfer.small.hasPrefix("Board at") && transfer.ride?.line == "N")
+  }
+
+  @Test func countsTheLastStops() {
+    let on = TripProgress(step: 2, aboard: true, sure: true)
+    #expect(says(trip, on, now: start + 901).small == "2 stops to go")
+    let last = says(trip, on, now: start + 1100)
+    #expect(last.stage == .last && last.title == "Next · Embarcadero" && last.press == "Getting off")
+    let off = says(trip, on, off: true, now: start + 1200)
+    #expect(off.does == .finish && off.title == "Get off at Embarcadero" && off.arrive.isEmpty)
+  }
+
+  @Test func neverMakesUpATime() {
+    let unseen = Trip(legs: [ride("N", "Powell", "Embarcadero", id: "", at: nil, minutes: 5)], minutes: 5, walking: 0, live: false)
+    let it = says(unseen, TripProgress())
+    #expect(it.small == "No departure confirmed yet" && it.arrive == "Arrival time not known yet")
+  }
+
+  // MARK: - What the rider decides
+
+  @Test func nobodyIsPutOffATrainOrOnTheNextOne() {
+    var asked = TripProgress(step: 1, aboard: true, sure: true), old = asked
+    _ = asked.advance(trip, now: start + 1000, here: nil, asks: true)
+    _ = old.advance(trip, now: start + 1000, here: nil)
+    #expect(asked.step == 1 && asked.aboard)
+    #expect(old.step == 2)
+  }
+
+  @Test func boardsFromTheWalk() {
+    var progress = TripProgress()
+    let after = progress.board(in: trip, now: start + 320)
+    #expect(progress.step == 1 && progress.aboard && progress.sure && after == trip)
+  }
+
+  @Test func offersTheNextOneOnlyOnceTheirsWasDue() throws {
+    let progress = TripProgress(step: 1, aboard: false, sure: false)
+    #expect(!progress.canMiss(in: trip, now: start + 200))
+    #expect(progress.canMiss(in: trip, now: start + 310))
+    let (next, step) = try #require(progress.afterMissing(trip, now: start + 310))
+    #expect(step == 1 && next.legs[1].vehicleId == "k2")
+    #expect(!TripProgress(step: 1, aboard: true, sure: true).canMiss(in: trip, now: start + 310))
+  }
+
+  /// The K is eleven minutes late, and the planner has gone over to another N.
+  @Test func keepsTheAgreedConnectionAndTellsOfTheOther() async throws {
+    var latest = trip
+    latest.legs[1] = ride("K", "Church", "Powell", id: "k1", at: start + 300, minutes: 19)
+    latest.legs[2] = ride("N", "Powell", "Embarcadero", id: "n2", at: start + 1600, minutes: 5)
+    let own = trip.legs[2]
+    let (kept, change) = await TripChange.keepingOwn(trip, latest: latest, step: 1, now: start + 400, seen: { _ in true }, alone: { _ in own })
+    #expect(kept.legs[1].endAt == start + 300 + 19 * 60 && kept.legs[2].vehicleId == "n1")
+    let it = try #require(change)
+    #expect(it.step == 2 && it.missed && it.trip == latest && it.arrive == start + 300 + 19 * 60)
+    // Without a report of its train, nobody knows that it is missed.
+    let unsure = await TripChange.keepingOwn(trip, latest: latest, step: 1, now: start + 400, seen: { _ in false }, alone: { _ in nil })
+    #expect(unsure.change?.missed == false && unsure.trip.legs[2].vehicleId == "n1")
+    // The same vehicles: only their times are new.
+    let same = await TripChange.keepingOwn(trip, latest: trip, step: 1, now: start, seen: { _ in true }, alone: { _ in nil })
+    #expect(same.trip == trip && same.change == nil)
+  }
+
+  @Test func aChangeIsOnOfferUntilItIsOfNoUse() {
+    let change = TripChange(step: 2, missed: true, trip: trip)
+    #expect(change.isOpen(TripProgress(step: 1, aboard: true, sure: true), now: start))
+    #expect(change.isOpen(TripProgress(step: 2, aboard: false, sure: false), now: start))
+    #expect(!change.isOpen(TripProgress(step: 2, aboard: true, sure: true), now: start))
+    #expect(!change.isOpen(TripProgress(step: 3, aboard: false, sure: false), now: start))
+    #expect(!change.isOpen(TripProgress(step: 1, aboard: true, sure: true), now: start + 900))
+  }
+
+  // MARK: - Keeping it
+
+  @Test func comesBackUntilTwoHoursAfterItsEnd() throws {
+    let name = "PhoneTripTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let place = CityPlanner.Place(name: "Church", detail: "", x: 1, y: 2)
+    let kept = KeptTrip(id: "a", from: place, to: place, trip: trip, step: 1, aboard: true, sure: true, off: false)
+    kept.save(defaults)
+    #expect(KeptTrip.read(defaults, now: start + 1200) == kept)
+    #expect(KeptTrip.read(defaults, now: start + 1200 + KeptTrip.over) == nil)
+    #expect(defaults.data(forKey: KeptTrip.key) == nil)
+    defaults.set(Data("old".utf8), forKey: KeptTrip.key)
+    #expect(KeptTrip.read(defaults, now: start) == nil && defaults.data(forKey: KeptTrip.key) == nil)
+  }
+
+  // MARK: - The button
+
+  @Test func aPressMeansWhatTheButtonSaid() {
+    var press = PhonePress()
+    press.says(.board, at: 0)
+    press.says(.exit, at: 10)
+    #expect(press.press(.exit, at: 10.5) == .board)
+    #expect(press.press(.exit, at: 10.7) == nil)
+    press.says(.exit, at: 11)
+    #expect(press.press(.exit, at: 12) == .exit)
+  }
+
+  // MARK: - The map
+
+  @Test func drawsTheWholeTrip() throws {
+    var (first, last) = (ride("K", "Church", "Powell", id: "k1", at: start + 300, minutes: 8), walk("Powell", "Ferry Building", 4, at: start + 800))
+    first.path = [.init(x: 0, y: 0), .init(x: 100, y: 0), .init(x: 200, y: 0)]
+    last.path = [.init(x: 200, y: 0), .init(x: 200, y: 90)]
+    let stop = CityRail.Stop(name: "Van Ness", x: 100, y: 1, lines: ["K"]), off = CityRail.Stop(name: "Elsewhere", x: 100, y: 50, lines: ["K"])
+    let rail = CityRail(routes: [], stops: [stop, off], labels: [])
+    let (routes, journey) = phoneJourney(Trip(legs: [first, last], minutes: 15, walking: 4, live: true), now: first, rail: rail) { CityBadge(line: $0.line, styles: [:]) }
+    #expect(routes.count == 1 && routes[0].stops == [CGPoint(x: 100, y: 1)])
+    #expect(journey.vehicle == "k1" && journey.walks.count == 1 && journey.badges.map(\.text) == ["K"])
+    #expect(journey.places.map(\.name) == ["Church", "Powell", "Ferry Building", "Van Ness"])
+    #expect(journey.places.filter(\.way).map(\.name) == ["Van Ness"])
+  }
+}

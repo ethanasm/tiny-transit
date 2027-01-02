@@ -94,8 +94,8 @@ struct TripChange: Equatable, Sendable {
 
   /// The planner takes another vehicle as soon as a connection can't be made. Here the rider keeps the one they agreed
   /// to, with its own latest times from `alone`, and hears of the other.
-  static func keepingOwn(_ before: CityPlanner.Trip, latest: CityPlanner.Trip, step: Int, now: Double, seen: (CityPlanner.Leg) -> Bool,
-                         alone: (CityPlanner.Leg) async -> CityPlanner.Leg?) async -> (trip: CityPlanner.Trip, change: TripChange?) {
+  static func keepingOwn(_ before: CityPlanner.Trip, latest: CityPlanner.Trip, step: Int, now: Double, seen: @Sendable (CityPlanner.Leg) -> Bool,
+                         alone: @Sendable (CityPlanner.Leg) async -> CityPlanner.Leg?) async -> (trip: CityPlanner.Trip, change: TripChange?) {
     guard before.legs.count == latest.legs.count,
           let current = before.legs.indices.first(where: { $0 >= step && !before.legs[$0].walking }),
           let at = latest.legs.indices.first(where: { i in

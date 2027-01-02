@@ -435,6 +435,8 @@ struct PhoneTripChanges: ViewModifier {
       .onChange(of: journey.replacing != nil) { _, asks in if asks { alert = .replace } }
       .onChange(of: journey.phase) { _, phase in
         guard phase != .active else { return }
+        // A question about a trip goes with it, or it would end the next one.
+        (alert, journey.replacing) = (nil, nil)
         if page != .finished { page = .ride }
         UserDefaults.standard.removeObject(forKey: ActivityPush.key)
         ended()
