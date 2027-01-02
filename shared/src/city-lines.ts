@@ -1,14 +1,16 @@
 // Project each platform onto the directed service path. A station's two
 // platforms can be separated by several map units on a one-way street.
 import raw from "../data/city-network.json";
-const { rail } = raw;
+const rail = raw.rail as Omit<typeof raw.rail, "stops"> & { stops: RailStop[] };
 import { liveSeconds } from "./city-fresh";
 import { busesAt, busesOnRuns } from "./city-bus";
 import { distance, point } from "./city-places";
+import { type RailStop, serves } from "./rail-stops";
 import type { Arrival, Board, Place, Point, Vehicle } from "./city-planner";
 
 type Position = { s: number; angle: number; p: Point; error: number };
-export type Call = Place & Position;
+/** `rare` is a stop that the run's trains go past, but for a few. Only a train predicted there calls. */
+export type Call = Place & Position & { rare?: true };
 export type Run = {
   line: string; mode: string; direction: number; destination: string;
   path: Point[]; lengths: number[]; calls: Call[];
@@ -96,13 +98,10 @@ for (const route of rail.routes) {
     const run: Run = { line, mode, direction, destination, path, lengths, calls: [] };
     const stops = new Map<string, Call>();
     for (const stop of rail.stops) {
-      if (!stop.lines.includes(line) || stop.name === "Bayshore") continue;
-      // Trains the other way have their own stop at the next corner, and go past this one.
-      const way = (stop as { oneWay?: Record<string, number> }).oneWay?.[line];
-      if (way !== undefined && way !== direction) continue;
+      if (stop.name === "Bayshore" || !stop.lines.includes(line) || (stop.oneWay?.[line] ?? direction) !== direction) continue;
       const at = project(run, stop);
       if (!at || at.error > 5 || at.error >= (stops.get(stop.name)?.error ?? Infinity)) continue;
-      stops.set(stop.name, { ...at, name: stop.name, detail: mode, x: stop.x, y: stop.y });
+      stops.set(stop.name, { ...at, name: stop.name, detail: mode, x: stop.x, y: stop.y, ...(!serves(stop, line, direction) && { rare: true }) });
     }
     // The M unloads on San Jose south of the BART entrance. Keep the
     // actual end of the line for the walk to a connecting service.
@@ -113,6 +112,33 @@ for (const route of rail.routes) {
     run.calls = [...stops.values()].sort((a, b) => a.s - b.s);
     runs.push(run);
   }
+}
+
+/** Whether a train calls there, unless it has left it behind. */
+export const callsAt = ({ stops }: Pick<Train, "stops">, { rare, name }: Call) => !rare || stops?.[name] !== undefined;
+
+/** How many stops a ride has, its last one included. Without a train, the line's usual ones. */
+export const stopsOn = (run: Run, start: number, end: number, train: Pick<Train, "stops"> = {}) =>
+  run.calls.slice(start + 1, end + 1).filter(c => callsAt(train, c)).length;
+
+/** Map units, about two blocks. */
+const NEXT_CORNER = 20;
+/**
+ * Where a run calls at a stop, by its name, or -1. A trip planned by an older app can name a stop that the run's
+ * trains go past. Theirs is at the next corner then.
+ */
+export function callNamed({ line, calls }: Run, name: string): number {
+  const own = calls.findIndex(c => c.name === name);
+  if (own >= 0) return own;
+  let best = -1, least = NEXT_CORNER;
+  for (const stop of rail.stops) {
+    if (stop.name !== name || !stop.lines.includes(line)) continue;
+    calls.forEach((call, i) => {
+      const gap = distance(stop, call);
+      if (gap < least) [best, least] = [i, gap];
+    });
+  }
+  return best;
 }
 
 // For a train without predictions, and between stops on a trip: minutes from along-track distance
@@ -268,7 +294,7 @@ export function arrivesAt(run: Run, train: Train, call: Call, now: number): Time
 const asked = new WeakMap<Train, { run: Run; now: number; known: { s: number; at: number }[]; times: Map<Call, Time | null> }>();
 
 function reckon(run: Run, train: Train, call: Call, now: number, known: { s: number; at: number }[]): Time | null {
-  if (train.s > call.s + 0.35 || train.end < call.s) return null;
+  if (train.s > call.s + 0.35 || train.end < call.s || !callsAt(train, call)) return null;
   const next = known.find(k => k.s >= call.s);
   let time: Time;
   if (next?.s === call.s) time = { at: next.at, predicted: true };
@@ -278,7 +304,7 @@ function reckon(run: Run, train: Train, call: Call, now: number, known: { s: num
     if (!from) return null;
     if (next) time = { at: from.at + (next.at - from.at) * Math.max(0, call.s - from.s) / (next.s - from.s), predicted: true };
     else {
-      const count = run.calls.filter(c => c.s > from.s && c.s <= call.s).length;
+      const count = run.calls.filter(c => c.s > from.s && c.s <= call.s && callsAt(train, c)).length;
       time = { at: from.at + duration(run, from.s, call.s, count) * 60, predicted: false };
     }
   }

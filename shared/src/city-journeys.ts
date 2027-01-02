@@ -216,7 +216,7 @@ export function sailings(vehicles: Vehicle[], fleet: Map<Run, Train[]>, now: num
         leg: (start, end) => {
           const a = calls[start]!, b = calls[end]!;
           return { ...timed(run, train, a.index, b.index, now), path: ridePath({ run, start: a.index, end: b.index }),
-            metres: Math.round((b.call.s - a.call.s) * 12), stops: b.index - a.index };
+            metres: Math.round((b.call.s - a.call.s) * 12), stops: end - start };
         },
       });
     }

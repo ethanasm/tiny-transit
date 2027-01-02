@@ -1,6 +1,7 @@
 // What the home's map draws for an open stop, and where things go so that nothing covers anything else.
 import type { Leg, Point, Trip } from "@tms/shared/city-planner";
-import type { BusRoute, Network } from "../map/sf";
+import { serves } from "@tms/shared/rail-stops";
+import type { BusRoute, Network, Stop } from "../map/sf";
 import { HERE, type Row, routeDirection } from "./times";
 
 export type Path = [number, number][];
@@ -77,7 +78,7 @@ export function routesFor(rows: readonly Row[], rail: Network, buses: readonly B
         const path = mainPath(shape, way);
         if (!path) continue;
         route.paths.push(path);
-        add(rail.stops.filter((s) => s.lines.includes(line)).map((stop) => {
+        add(rail.stops.filter((s) => serves(s, line, way)).map((stop) => {
           const gaps = path.map(([x, y]) => Math.hypot(x - stop.x, y - stop.y)), gap = Math.min(...gaps);
           return { stop, gap, i: gaps.indexOf(gap) };
         }).filter((c) => c.gap < 24).sort((a, b) => a.i - b.i).map((c) => c.stop), way);
@@ -100,6 +101,9 @@ export interface Journey {
 /** Map units from a line within which a station is on it. */
 const ON_LINE = 6;
 
+/** Where a line stops one way only, whether it is this ride's: then it is among its calls. */
+const calls = (l: Leg, s: Stop) => (s.oneWay?.[l.line] === undefined && !s.rarely?.[l.line]) || !l.calls || l.calls.some((c) => c.name === s.name);
+
 /** `now` is the ride that the rider is on or waits for. */
 export function journeyOf({ legs }: Trip, now: Leg | undefined, rail: Network): Journey {
   const path = (l: Leg): Path => l.path.map(({ x, y }) => [x, y]);
@@ -113,7 +117,7 @@ export function journeyOf({ legs }: Trip, now: Leg | undefined, rail: Network): 
   if (last.kind === "walk") add(last.to, last.path.at(-1)!);
   const drawn = rides.map((l) => {
     const own = path(l), ends = [l.path[0]!, l.path.at(-1)!];
-    const stops = l.mode === "bus" ? [] : rail.stops.filter((s) => s.lines.includes(l.line) && own.some(([x, y]) => Math.hypot(x - s.x, y - s.y) < ON_LINE) &&
+    const stops = l.mode === "bus" ? [] : rail.stops.filter((s) => s.lines.includes(l.line) && calls(l, s) && own.some(([x, y]) => Math.hypot(x - s.x, y - s.y) < ON_LINE) &&
       ends.every((e) => Math.hypot(e.x - s.x, e.y - s.y) >= ON_LINE));
     for (const s of stops) add(s.name, s, true);
     return { line: l.line, mode: l.mode, path: own, stops };

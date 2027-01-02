@@ -102,8 +102,9 @@ describe("trips with buses on a recorded morning", () => {
             return r.line === ride.line && start >= 0 && start < r.calls.findIndex(c => c.name === ride.to);
           })!;
           const on = taken(one!), off = taken(two);
-          const before = on.calls.slice(0, on.calls.findIndex(c => c.name === one!.to)).map(c => ({ name: c.name, walk: access(c, false, doors(on, c))?.minutes ?? Infinity }));
-          const after = off.calls.slice(off.calls.findIndex(c => c.name === two.from) + 1).map(c => ({ name: c.name, walk: egress(c, true, doors(off, c))?.minutes ?? Infinity }));
+          const calls = (run: typeof on) => run.calls.filter(c => !c.rare);
+          const before = calls(on).slice(0, calls(on).findIndex(c => c.name === one!.to)).map(c => ({ name: c.name, walk: access(c, false, doors(on, c))?.minutes ?? Infinity }));
+          const after = calls(off).slice(calls(off).findIndex(c => c.name === two.from) + 1).map(c => ({ name: c.name, walk: egress(c, true, doors(off, c))?.minutes ?? Infinity }));
           for (const [list, name, end] of [[before, one!.from, "on"], [after, two.to, "off"]] as const) {
             const least = Math.min(...list.map(c => c.walk)), best = list.filter(c => c.walk === least);
             if (best.length > 1) ties[end]++;

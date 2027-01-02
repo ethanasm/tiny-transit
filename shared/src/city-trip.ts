@@ -1,7 +1,7 @@
 // The clock times of a trip, and the same trip a little later: what the iPhone app counts down to
 // and keeps up to date from Start until the rider gets there.
 import type { Boarding, Leg, Place, Point, Sighting, Trip, Vehicle } from "./city-planner";
-import { type Call, type Run, type Train, arrivesAt, duration, fresh, runs, vehiclesOnLines } from "./city-lines";
+import { type Call, type Run, type Train, arrivesAt, callNamed, callsAt, duration, fresh, runs, vehiclesOnLines } from "./city-lines";
 import { ALLOWANCE } from "./city-journeys";
 import { busesOf, SHIFT, type Times } from "./city-bus-trip";
 import { doors } from "./city-doors";
@@ -59,13 +59,14 @@ export function sighting(run: Run, { fix, s, stops }: Train, board: Call): Sight
     const first = run.calls.find(c => stops?.[c.name] !== undefined) ?? run.calls[0]!;
     return { where: run.mode === "bart" ? "Not on the map yet" : "Hasn’t started this trip yet", time: fix.time, waiting: true, path: path(first.s) };
   }
-  const at = run.calls.reduce((a, b) => Math.abs(b.s - s) < Math.abs(a.s - s) ? b : a);
+  const calls = run.calls.filter(c => callsAt({ stops }, c));
+  const at = calls.reduce((a, b) => Math.abs(b.s - s) < Math.abs(a.s - s) ? b : a);
   const near = Math.abs(at.s - s) <= AT_STOP;
-  const before = run.calls.filter(c => c.s < s).at(-1), after = run.calls.find(c => c.s >= s);
+  const before = calls.filter(c => c.s < s).at(-1), after = calls.find(c => c.s >= s);
   const where = near ? `At ${short(at.name)}` : before && after ? between(before.name, after.name) :
     after ? `On its way to ${short(after.name)}` : `Past ${short(before!.name)}`;
   const passed = near ? at.s : s;
-  const away = run.calls.filter(c => c.s > passed && c.s <= board.s).length;
+  const away = calls.filter(c => c.s > passed && c.s <= board.s).length;
   return {
     where, time: fix.time, path: path(s), ...((away > 0 || at === board && near) && { away }),
     ...(run.mode === "bart" && { estimated: true }),
@@ -114,6 +115,7 @@ function summed(run: Run, train: Train, start: number, end: number, startAt: num
   let last = startAt;
   for (let i = start + 1; i <= end; i++) {
     const call = run.calls[i]!, next = arrivesAt(run, train, call, now);
+    if (!callsAt(train, call)) continue;
     if (!next?.predicted) predicted = false;
     // A predicted stop can follow an estimated one: never let the times run backwards.
     last = Math.max(last + 1, next?.at ?? startAt + duration(run, a.s, call.s, i - start) * 60);
@@ -127,7 +129,7 @@ export function firstBoarding(run: Run, trains: Train[], start: number, end: num
   const a = run.calls[start]!, b = run.calls[end]!;
   let train: Train | undefined, board: ReturnType<typeof arrivesAt> = null;
   for (const one of trains) {
-    if (one.end < b.s) continue;
+    if (one.end < b.s || !callsAt(one, b)) continue;
     const at = arrivesAt(run, one, a, now);
     if (at && at.at >= ready && at.at - now < HORIZON && (!board || at.at < board.at)) [train, board] = [one, at];
   }
@@ -139,7 +141,7 @@ export function boardings(run: Run, trains: Train[], start: number, end: number,
   const a = run.calls[start]!, b = run.calls[end]!;
   const coming: { train: Train; board: NonNullable<ReturnType<typeof arrivesAt>> }[] = [];
   for (const train of trains) {
-    if (train.end < b.s) continue;
+    if (train.end < b.s || !callsAt(train, b)) continue;
     const board = arrivesAt(run, train, a, now);
     if (board && board.at >= ready && board.at - now < HORIZON) coming.push({ train, board });
   }
@@ -187,7 +189,7 @@ export function laterFor(leg: Leg, fleet: Map<Run, Train[]>, now: number, ready:
     const others = (fleet.get(run) ?? []).filter(t =>
       t.fix.id !== leg.vehicleId || Math.abs((arrivesAt(run, t, a, now)?.at ?? Infinity) - (leg.startAt ?? now)) > 300);
     return boardings(run, others, start, end, now, ready).map(boarding => ({
-      ...boarding, line: run.line, path: ridePath(on), stops: end - start, metres: Math.round((b.s - a.s) * 12),
+      ...boarding, line: run.line, path: ridePath(on), stops: boarding.calls.length, metres: Math.round((b.s - a.s) * 12),
       minutes: Math.max(1, Math.round((boarding.endAt - boarding.startAt) / 60)),
       ...(leg.platform !== undefined && { platform: leg.platform }),
     }));
@@ -206,11 +208,11 @@ const GOOD_RUN = 0.5;
  * seen. A late train's prediction can pass while it is still short of the stop. BART's positions
  * are made from its predictions, so they say nothing more.
  */
-function reaches(run: Run, { fix, s }: Train, call: Call, now: number, pace: number): number | undefined {
+function reaches(run: Run, { fix, s, stops: named }: Train, call: Call, now: number, pace: number): number | undefined {
   if (run.mode === "bart" || s === -Infinity || call.s <= s + 0.35) return;
   const { previous } = fix;
   const standing = previous && fix.time - previous.time >= 60 && Math.hypot(fix.x - previous.x, fix.y - previous.y) < STANDING;
-  const stops = run.calls.filter(c => c.s > s + 0.35 && c.s <= call.s).length;
+  const stops = run.calls.filter(c => c.s > s + 0.35 && c.s <= call.s && callsAt({ stops: named }, c)).length;
   return Math.round((standing ? Math.max(now, fix.time) : fix.time) + duration(run, s, call.s, stops) * 60 * pace);
 }
 
@@ -230,8 +232,7 @@ function soonest(run: Run, train: Train, call: Call, before: Call, now: number):
 function onRun(leg: Pick<Leg, "line" | "from" | "to">): Segment | undefined {
   for (const run of runs) {
     if (run.line !== leg.line) continue;
-    const start = run.calls.findIndex(c => c.name === leg.from);
-    const end = run.calls.findIndex(c => c.name === leg.to);
+    const start = callNamed(run, leg.from), end = callNamed(run, leg.to);
     if (start >= 0 && end > start) return { run, start, end };
   }
 }

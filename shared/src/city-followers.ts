@@ -2,6 +2,7 @@
 // also bundled for JavaScriptCore, so it must not depend on the canvas.
 import { liveSeconds } from "./city-fresh";
 import type { Point, Vehicle } from "./city-planner";
+import { type RailStop, serves } from "./rail-stops";
 
 type RouteStop = Point & { name: string };
 type Platform = RouteStop & { direction: number; variant?: boolean };
@@ -53,7 +54,7 @@ function directionOf(paths: Path[], fix: Fix) {
   return direction;
 }
 
-function stopList(route: Route, platforms: Platform[], rail: (RouteStop & { lines: string[] })[], guide: Point[]) {
+function stopList(route: Route, platforms: Platform[], rail: readonly RailStop[], guide: Point[], direction: number) {
   if (platforms.length) {
     // Keep GTFS sequence, including repeat stops on loops. Insert variant
     // stops among the primary stops rather than after the terminal.
@@ -75,9 +76,9 @@ function stopList(route: Route, platforms: Platform[], rail: (RouteStop & { line
   // Rail platforms are shared across directions. Keep the platform
   // nearest this path for each station, including branch-only stations.
   const stations = new Map<string, { stop: RouteStop; at: Projection }>();
-  for (const { name, x, y, lines } of rail) {
-    if (!lines.includes(route.line)) continue;
-    const stop = { name, x, y };
+  for (const platform of rail) {
+    if (direction < 0 ? !platform.lines.includes(route.line) : !serves(platform, route.line, direction)) continue;
+    const { name, x, y } = platform, stop = { name, x, y };
     const at = locate(guide, stop);
     if (at && at.score < (stations.get(name)?.at.score ?? Infinity)) stations.set(name, { stop, at });
   }
@@ -86,7 +87,7 @@ function stopList(route: Route, platforms: Platform[], rail: (RouteStop & { line
 
 /** The ordered line and the fresh vehicles either side of a selected report, nearest first.
  * Run on a tap or feed change, never on individual animation frames. */
-export function followers(route: Route, rail: (RouteStop & { lines: string[] })[], vehicles: Fix[],
+export function followers(route: Route, rail: readonly RailStop[], vehicles: Fix[],
                           selectedId: string, now: number): LineSelection {
   const selected = vehicles.find(f => f.id === selectedId && f.line === route.line);
   if (!selected) return { direction: -1, stops: [], ids: [], ahead: [] };
@@ -122,7 +123,7 @@ export function followers(route: Route, rail: (RouteStop & { lines: string[] })[
   // Variant stops must be measured against the same stop-to-stop distances
   // used in stopList, not a potentially longer street geometry.
   const stopGuide = primary.length >= 2 ? primary : guide ?? paths[0]?.points ?? [];
-  const stops = stopList(route, platforms, rail, stopGuide);
+  const stops = stopList(route, platforms, rail, stopGuide, direction);
   if (!guide || direction < 0) return { direction, stops, ids: [], ahead: [] };
   // Prefer a directed shape that contains both fixes. A straight guide
   // between stops can cut across a bend, and the primary rail path can

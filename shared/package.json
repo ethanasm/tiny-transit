@@ -6,6 +6,7 @@
     ".": "./src/index.ts",
     "./city-planner": "./src/city-planner.ts",
     "./city-progress": "./src/city-progress.ts",
+    "./rail-stops": "./src/rail-stops.ts",
     "./fixtures/*": "./fixtures/*",
     "./data/*": "./data/*"
   }
