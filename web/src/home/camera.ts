@@ -53,6 +53,11 @@ export class HomeCamera {
     [this.x, this.y] = [x, y];
     this.bound();
   }
+  /** Back to a spot that was left at this scale, whatever size the map has now. */
+  put(spot: Spot, scale = 0) {
+    const { least } = this.fit;
+    this.spot = { ...spot, zoom: spot.zoom > 1 && scale && least ? scale / least : spot.zoom };
+  }
   reset() { this.spot = { zoom: 1, ...MIDDLE }; }
 
   /** The same point of the art stays at `at`. */

@@ -107,7 +107,8 @@ export class HomeMap {
     this.queue();
   }
 
-  private fit() {
+  /** Takes up the size that the page gives it now. */
+  fit() {
     const { clientWidth, clientHeight } = this.root;
     if (!clientWidth || !clientHeight) return;
     this.beside = getComputedStyle(this.root).getPropertyValue("--layout").trim() === "rail";
