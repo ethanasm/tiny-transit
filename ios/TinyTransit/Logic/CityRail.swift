@@ -299,11 +299,19 @@ struct CityCover: Equatable, Sendable {
   var slides = false
   /// Where the map ends while the sheet under the area is pulled down. Nothing else changes with it, so that the map stays where it is.
   var lowered: Double?
+  /// The map comes just close enough then to fill that room. Not one that is fitted to a trip, whose ends that would cut off.
+  var fills = false
+
+  var raised: CityCover {
+    var next = self
+    (next.lowered, next.fills) = (nil, false)
+    return next
+  }
 
   /// The same map with the sheet pulled down or not.
   func isSame(as other: CityCover) -> Bool {
     var next = self
-    next.lowered = other.lowered
+    (next.lowered, next.fills) = (other.lowered, other.fills)
     return next == other
   }
 }
@@ -345,7 +353,7 @@ struct CityCamera: Equatable {
   private var initial = true
   private var focusArea: CGRect?
   /// Where pulling the sheet down found the map, and where it left it.
-  private struct Lowering: Equatable { let before, after: CGPoint; let scale: Double }
+  private struct Lowering: Equatable { let before, after: CGPoint; let scaleBefore, scale: Double }
   private var lowering: Lowering?
   private(set) var size = CGSize.zero
   private(set) var centre = CGPoint(x: visible.width / 2, y: visible.height / 2)
@@ -387,18 +395,47 @@ struct CityCamera: Equatable {
   mutating func keepCover(_ next: CityCover) {
     guard cover != next else { return }
     if let cover, cover.isSame(as: next) {
+      let untouched = isLowered, first = cover.lowered == nil
+      if untouched, let back = lowering { (centre, scale) = (back.before, back.scaleBefore) }
+      let (before, scaleBefore) = (centre, scale)
       self.cover = next
-      // Where the map was at its end, its end goes down with the sheet, and back up if the rider left it there.
-      if next.lowered == nil, let back = lowering, back.after == centre, back.scale == scale { centre = back.before }
-      var before = centre
-      if let back = lowering, back.after == centre, back.scale == scale { before = back.before }
+      lowering = nil
+      // Once the rider has moved it, another height of the strip changes nothing.
+      let low = next.lowered != nil && (first || untouched)
+      if low { fill() }
       constrain()
-      lowering = next.lowered == nil ? nil : Lowering(before: before, after: centre, scale: scale)
+      if low { lowering = Lowering(before: before, after: centre, scaleBefore: scaleBefore, scale: scale) }
       return
     }
     if cover == nil || scale <= least * 1.001 { return cover(next) }
     cover = next
     constrain()
+  }
+
+  /// The map is as the sheet left it on its way down.
+  private var isLowered: Bool { lowering.map { $0.after == centre && $0.scale == scale } ?? false }
+
+  /// As it is once the sheet comes up again. What the list is about goes by this, as the rider hasn't moved the map.
+  var raised: CityCamera {
+    guard isLowered, let cover else { return self }
+    var next = self
+    next.keepCover(cover.raised)
+    return next
+  }
+
+  /// Bring a place that is out of `area` into it. The sheet's way back up still leads to where the map was.
+  mutating func keepInView(_ point: CityPlanner.Point, in area: CGRect) {
+    guard !area.contains(screen(point.x, point.y)) else { return }
+    let back = isLowered ? lowering : nil
+    focus([point], in: area, maxScale: scale)
+    lowering = back.map { Lowering(before: $0.before, after: centre, scaleBefore: $0.scaleBefore, scale: scale) }
+  }
+
+  /// Over a lowered sheet, art that would end above it comes closer, around the middle of the map.
+  private mutating func fill() {
+    guard let cover, cover.fills, let low = cover.lowered else { return }
+    let needed = (low - cover.area.minY) / Self.extent.height
+    if scale < needed { zoom(needed / scale, at: CGPoint(x: size.width / 2, y: cover.area.midY)) }
   }
 
   var fitScale: Double { min(size.width / Self.visible.width, size.height / Self.visible.height) }
@@ -444,8 +481,9 @@ struct CityCamera: Equatable {
 
   /// The phone's home as it opens: around the rider, or where the other home opens until they are found.
   mutating func open(_ next: CityCover, at rider: CityPlanner.Point?, in area: CGRect) {
-    cover(next)
+    cover(next.raised)
     if let rider { focus([rider], in: area, maxScale: Self.nearby) } else { showDowntown(in: area) }
+    keepCover(next)
   }
 
   private mutating func showDowntown(in area: CGRect) {
@@ -542,7 +580,10 @@ struct CityCamera: Equatable {
       // Little by little as it zooms out, so that the map doesn't jump where it ends.
       var end = whole - max(0, whole - cover.area.maxY) * (cover.slides ? 1 : min(1, (scale / least - 1) / 0.4))
       // Down to a lowered sheet, likewise, once the art is tall enough for that.
-      if let low = cover.lowered, low > end {
+      if let low = cover.lowered, low > end, cover.fills {
+        // Art that is shorter, as the rider has zoomed out again, starts at the top.
+        end = max(end, min(low, cover.area.minY + Self.extent.height * scale))
+      } else if let low = cover.lowered, low > end {
         let room = low - cover.area.minY
         end += (low - end) * min(1, max(0, (Self.extent.height * scale / room - 1) / 0.25))
       }

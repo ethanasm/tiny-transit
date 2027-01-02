@@ -275,32 +275,83 @@ struct PhoneHomeTests {
 
   @Test func aLoweredSheetGivesTheMapItsRoom() {
     for size in [size, CGSize(width: 375, height: 667), CGSize(width: 430, height: 932), CGSize(width: 820, height: 1180)] {
-      let layout = PhoneLayout(screen: size, safeTop: size.height < 700 ? 20 : 59), low = layout.lowered(layout.map, over: 110), end = size.height - 110
-      #expect(low != layout.map && low.isSame(as: layout.map))
-      if size.width <= 500 { #expect(!low.isSame(as: layout.tripMap(over: 400))) }
-      // At the whole city, where it opens without a rider, a little closer, and around a rider, the sheet goes down and up
-      // and the map is where it was. In between it only moves to keep its end at the sheet.
-      for scale in [0, -1, 0.6, 3] {
-        var camera = CityCamera()
-        camera.resize(size)
-        camera.open(layout.map, at: nil, in: layout.uncovered(over: layout.home))
-        if scale == 0 { camera.fit() } else if scale > 0 { camera.zoom(scale / camera.scale) }
-        let was = camera.screen(743, 540)
-        camera.keepCover(low)
-        let lowered = camera.screen(743, 540)
-        if size.width < 400, size.height > 700 || scale != 0.6 { #expect(abs(lowered.y - was.y) < 0.01) }
-        camera.keepCover(layout.map)
-        let back = camera.screen(743, 540)
-        #expect(abs(lowered.x - was.x) < 0.01 && lowered.y > was.y - 0.01 && abs(back.x - was.x) < 0.01 && abs(back.y - was.y) < 0.01, "\(size) \(scale)")
+      let layout = PhoneLayout(screen: size, safeTop: size.height < 700 ? 20 : 59), end = size.height - 110
+      for fills in [true, false] {
+        let low = layout.lowered(layout.map, over: 110, fills: fills)
+        #expect(low != layout.map && low.isSame(as: layout.map) && layout.map.isSame(as: low))
+        if size.width <= 500 { #expect(!low.isSame(as: layout.tripMap(over: 400))) }
+        // At the whole city, where it opens without a rider, a little closer, and around a rider, the sheet goes down and up
+        // and the map is where it was.
+        for scale in [0, -1, 0.6, 3] {
+          var camera = CityCamera()
+          camera.resize(size)
+          camera.open(layout.map, at: nil, in: layout.uncovered(over: layout.home))
+          if scale == 0 { camera.fit() } else if scale > 0 { camera.zoom(scale / camera.scale) }
+          let was = camera.screen(743, 540), before = camera.scale
+          camera.keepCover(low)
+          // A trip's stays as far out. Home's and a stop's come no closer than it takes to fill the room.
+          if fills {
+            #expect(camera.screen(0, CityCamera.extent.height).y > end - 1 && camera.screen(0, 0).y < low.area.minY + 1)
+            #expect(camera.scale == before || abs(CityCamera.extent.height * camera.scale - (end - low.area.minY)) < 1)
+          } else {
+            #expect(camera.scale == before && abs(camera.screen(743, 540).x - was.x) < 0.01 && camera.screen(743, 540).y > was.y - 0.01)
+          }
+          // The strip's height is measured again.
+          camera.keepCover(layout.lowered(layout.map, over: 118, fills: fills))
+          camera.keepCover(layout.map)
+          let back = camera.screen(743, 540)
+          #expect(camera.scale == before && abs(back.x - was.x) < 0.01 && abs(back.y - was.y) < 0.01, "\(size) \(scale)")
+        }
+        // Closer in, the art's end stays at the strip or under it.
+        var near = CityCamera()
+        near.resize(size)
+        near.open(layout.map, at: .init(x: 743, y: 540), in: layout.uncovered(over: layout.home))
+        near.keepCover(low)
+        near.pan(CGPoint(x: 0, y: -10000))
+        #expect(abs(near.screen(743, CityCamera.extent.height).y - end) < 1)
+        // The rider can still zoom out to the whole city, which then starts at the top.
+        near.zoom(0.001)
+        #expect(near.isWhole && abs(near.screen(0, 0).y - low.area.minY) < 1)
       }
-      // Closer in, the art's end stays at the strip or under it.
-      var near = CityCamera()
-      near.resize(size)
-      near.open(layout.map, at: .init(x: 743, y: 540), in: layout.uncovered(over: layout.home))
-      near.keepCover(low)
-      near.pan(CGPoint(x: 0, y: -10000))
-      #expect(abs(near.screen(743, CityCamera.extent.height).y - end) < 1)
     }
+  }
+
+  @Test func aMapThatCameCloserOverALoweredSheetGoesBack() {
+    let layout = PhoneLayout(screen: size, safeTop: 59), room = layout.uncovered(over: layout.home)
+    let low = layout.lowered(layout.map, over: 110, fills: true), other = layout.lowered(layout.map, over: 118, fills: true)
+    for scale in [0.284, 0.5] {
+      var up = CityCamera()
+      up.resize(size)
+      up.cover(layout.map)
+      up.zoom(scale / up.scale)
+      var down = up
+      down.keepCover(low)
+      // What the list is about is where it was, until the rider moves the map.
+      let middle = CGPoint(x: room.midX, y: room.midY), was = up.world(middle), now = down.raised.world(middle)
+      #expect(down.scale > up.scale && abs(now.x - was.x) < 0.01 && abs(now.y - was.y) < 0.01 && down.raised.isWhole == up.isWhole)
+      var moved = down
+      moved.pan(CGPoint(x: -30, y: 0))
+      #expect(moved.raised == moved)
+      // A stop at the side that it took out of view comes back into it, and the map still goes back.
+      let open = layout.open(over: 110)
+      down.keepInView(.init(x: 309, y: 540), in: open)
+      #expect(open.insetBy(dx: -1, dy: -1).contains(down.screen(309, 540)))
+      down.keepCover(layout.map)
+      #expect(down.scale == up.scale && down.centre == up.centre)
+      // Zoomed out again by the rider, it stays so when the strip has another height, twice too.
+      moved.zoom(0.001)
+      for next in [other, low] { moved.keepCover(next) }
+      #expect(moved.isWhole)
+    }
+    // Opened over the strip, it goes back to where it opens.
+    var opened = CityCamera(), usual = CityCamera()
+    opened.resize(size)
+    usual.resize(size)
+    opened.open(low, at: nil, in: room)
+    usual.open(layout.map, at: nil, in: room)
+    #expect(opened.scale > usual.scale)
+    opened.keepCover(layout.map)
+    #expect(opened.scale == usual.scale && opened.centre == usual.centre)
   }
 
   @Test func aListScrollsInItsTallestSheet() {
