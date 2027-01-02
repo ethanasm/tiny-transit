@@ -280,6 +280,7 @@ export class HomeMap {
       }
     }
     if (pin) button(cam.screen(pin.at), "pin", pin.label, `<i class="h-pin">${icon(pin.way, 22, 2.5)}</i>`, true);
+    else if (me && journey) texts.push(`<span id="h-here" role="img" aria-label="${esc(me.label)}" ${place(cam.screen(me.at))}><i class="h-me"></i></span>`);
     else if (me) button(cam.screen(me.at), "pin", me.label, '<i class="h-me"></i>', true);
 
     const ms = performance.now(), now = this.now();

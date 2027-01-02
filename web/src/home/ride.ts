@@ -27,15 +27,17 @@ export interface Active {
   on: boolean;
 }
 
-/** What may have to change, and the trip as it would be then. `missed` is only for what the agency's own times show. */
+/** Another vehicle for one of the rides, and the trip as it would be then. `missed` is only for what the agency's own times show. */
 export interface Change {
   /** The leg whose vehicle would be another. */
   step: number;
-  /** When the rider can be at that stop. Nothing when it is their own ride that may have gone without them. */
+  /** When the rider can be at a connection's stop. */
   arrive?: number;
   why: "missed" | "unsure";
   trip?: Trip;
 }
+/** What the rider may want to change: their own ride, which may have gone without them, and the connection after it. */
+export interface Changes { own?: Change; connection?: Change }
 
 /** What is known by now. */
 export interface Known {
@@ -58,38 +60,53 @@ export const aboard = (a: Active, now: number) => a.trip.legs[a.step]?.kind === 
 
 /** Minutes of a walk that are as good as being there. */
 const THERE = 1;
+/** Seconds after a ride was due to leave for which the rider may still be standing there. */
+const LEFT_BEHIND = 600;
+/** Seconds between the timetable and the live bus that it turns out to be, as the planner has it. */
+const SAME = 300;
+/** The planner leaves out which of the later ones are from the timetable: those without a vehicle. */
+const marked = (l: Leg): Leg => l.mode !== "bus" || l.startAt === undefined ? l : { ...l, scheduled: l.vehicleId ? undefined : true };
+/** Whether a ride is still on the vehicle that the rider agreed to. One that nobody knew has none to keep to. */
+const keeps = (was: Leg, is: Leg) => was.vehicleId ? is.vehicleId === was.vehicleId
+  : !was.scheduled || was.startAt === undefined || (is.line === was.line && is.startAt !== undefined && Math.abs(is.startAt - was.startAt) <= SAME);
 
-/** Brings a trip up to date on its own vehicles. `change` is what the rider may want to change, which waits for them. */
-export function keepUp(active: Active, known: Known, follow: Follow): { active: Active; change?: Change } {
+/** Brings a trip up to date on its own vehicles. `changes` are what the rider may want to change, which waits for them. */
+export function keepUp(active: Active, known: Known, follow: Follow): { active: Active; changes: Changes } {
   const { now, vehicles } = known, { legs } = active.trip;
   let { step } = active;
   const ride = currentRide(active);
   // Off the last one, or on foot all the way: only the clock is left.
-  if (!ride) return { active };
+  if (!ride) return { active, changes: {} };
   // A trip planned from somewhere else starts there, not where the phone is.
   const here = active.ask.from.name === "My location" || step ? known.here : undefined;
   const go = (trip: Trip, on: boolean) => follow(trip, step, on, vehicles, now, here);
   const before = active.trip;
   let latest = go(before, false);
   if (legs[step]!.kind === "walk") {
-    const walk = latest.legs[step]!;
     // At the stop, by where the phone is, or else by the clock.
+    const walk = latest.legs[step]!;
     if (here ? walk.minutes <= THERE : (walk.endAt ?? Infinity) <= now) {
       step++;
       latest = go(before, false);
     }
   }
-  if (legs[step]!.kind === "ride" && (active.on || (boarded(before, step, now) && !slipped(before, latest, step, now)))) latest = go(before, true);
-  const { trip, change } = keepOwn(before, latest, step, known, follow);
-  const next = { ...active, trip, step };
-  // Their own may have gone without them. That comes before what is after it.
-  const missed = active.on ? undefined : nextRide(trip, { step, aboard: aboard(next, now) }, now);
-  if (!missed) return { active: next, change };
-  const own = rideOf(trip, step)!;
-  return { active: next, change: {
+  const gone = boarded(before, step, now) && !(keeps(legs[step]!, latest.legs[step]!) && slipped(before, latest, step, now));
+  if (legs[step]!.kind === "ride" && (active.on || gone)) latest = go(before, true);
+  const { trip, change: connection } = keepOwn(before, latest, step, known, follow);
+  const next = { ...active, trip, step }, own = rideOf(trip, step)!;
+  const missed = active.on || now - (own.startAt ?? now) > LEFT_BEHIND ? undefined : nextRide(trip, { step, aboard: aboard(next, now) }, now);
+  if (!missed) return { active: next, changes: { connection } };
+  const other = onNext(trip, step, missed);
+  return { active: next, changes: { connection, own: {
     step: indexOf(next), why: isLive(own) && known.fresh(own.line) ? "missed" : "unsure",
-    trip: follow(onNext(trip, step, missed), step, false, vehicles, now, here),
-  } };
+    trip: follow({ ...other, legs: other.legs.map((l) => l === rideOf(other, step) ? marked(l) : l) }, step, false, vehicles, now, here),
+  } } };
+}
+
+/** Without reports only the clock is left: a walk that is over by now leads to its ride. */
+export function byTheClock(active: Active, now: number): Active {
+  const walk = active.trip.legs[active.step];
+  return walk?.kind === "walk" && currentRide(active) && (walk.endAt ?? Infinity) <= now ? { ...active, step: active.step + 1 } : active;
 }
 
 /**
@@ -98,27 +115,31 @@ export function keepUp(active: Active, known: Known, follow: Follow): { active: 
  */
 function keepOwn(before: Trip, latest: Trip, step: number, { vehicles, now, fresh }: Known, follow: Follow): { trip: Trip; change?: Change } {
   const current = before.legs.findIndex((l, i) => i >= step && l.kind === "ride");
-  const at = latest.legs.findIndex((leg, i) => i >= current && leg.kind === "ride" && !!before.legs[i]!.vehicleId && leg.vehicleId !== before.legs[i]!.vehicleId);
+  const at = latest.legs.findIndex((leg, i) => i >= current && leg.kind === "ride" && !keeps(before.legs[i]!, leg));
   if (at < 0) return { trip: latest };
   const legs = latest.legs.slice(0, at);
-  const arrive = legs.at(-1)!.endAt!;
+  const arrive = legs.at(-1)?.endAt ?? now;
   for (const leg of before.legs.slice(at)) {
-    if (leg.kind === "ride") legs.push({ ...leg, ...follow({ ...before, legs: [leg] }, 0, false, vehicles, now).legs[0]! });
-    else legs.push({ ...leg, startAt: legs.at(-1)!.endAt!, endAt: legs.at(-1)!.endAt! + (leg.endAt ?? 0) - (leg.startAt ?? 0) });
+    if (leg.kind === "ride") {
+      const own = { ...leg, ...follow({ ...before, legs: [leg] }, 0, false, vehicles, now).legs[0]! };
+      legs.push(keeps(leg, own) ? own : leg);
+    } else legs.push({ ...leg, startAt: legs.at(-1)!.endAt!, endAt: legs.at(-1)!.endAt! + (leg.endAt ?? 0) - (leg.startAt ?? 0) });
   }
-  const own = legs[at]!, other = latest.legs[at]!;
+  const own = legs[at]!, other = latest.legs[at]!, known = other.startAt !== undefined && (other.vehicleId || other.scheduled);
   const trip: Trip = { ...latest, legs, minutes: Math.max(0, Math.round((legs.at(-1)!.endAt! - now) / 60)) };
-  // A sooner one than theirs is no reason to change.
-  if (other.vehicleId && other.startAt! <= own.startAt!) return { trip };
-  const seen = fresh(own.line) && vehicles.some((v) => v.id === own.vehicleId);
-  return { trip, change: { step: at, arrive, why: seen && own.startAt! < arrive ? "missed" : "unsure", ...(other.vehicleId && { trip: latest }) } };
+  // A sooner one than theirs is no reason to change, and nor is one that is at the rider's stop just now.
+  if ((at === step && own.startAt! <= now) || (known && other.startAt! <= own.startAt!)) return { trip };
+  const seen = !!own.vehicleId && fresh(own.line) && vehicles.some((v) => v.id === own.vehicleId);
+  return { trip, change: { step: at, arrive, why: seen && own.startAt! < arrive ? "missed" : "unsure", ...(known && { trip: latest }) } };
 }
 
-/** What the rider's button does, by where they are. */
-export function advance(active: Active, now: number): Active | "finished" {
-  const ride = currentRide(active);
-  if (!ride) return "finished";
-  if (!aboard(active, now)) return { ...active, step: indexOf(active), on: true };
+/** What the rider's button can say: that they are on the vehicle, off it, or there. */
+export type Does = "board" | "exit" | "finish";
+
+/** Moves on by what the button said when it was pressed, whatever the clock has done since. */
+export function advance(active: Active, does: Does, now: number): Active | "finished" {
+  if (does === "finish" || !currentRide(active)) return "finished";
+  if (does === "board") return { ...active, step: indexOf(active), on: true };
   const step = active.step + 1;
   // A walk after a ride starts when they say that they are off it, whenever that was due.
   const legs = active.trip.legs.map((l, i) => i === step && l.kind === "walk" ? { ...l, startAt: now, endAt: now + l.minutes * 60 } : l);
@@ -152,6 +173,7 @@ export interface Words {
   /** "Arrive 10:17 AM" */
   arrive: string;
   press: string;
+  does: Does;
 }
 
 /** A time as the trip has it: BART's and those worked out from where a vehicle is are estimates. */
@@ -167,18 +189,18 @@ export function wordsOf(active: Active, now: number, signOf: (destination: strin
   const arrive = last && last.startAt === undefined ? "Arrival time not known yet" : `Arrive ${timeOf(end, last)}`;
   if (!ride) {
     const walk = trip.legs[step];
-    return { stage: "off", ride: last, arrive: walk && walk.endAt! <= now ? "" : arrive, press: "Finish trip",
+    return { stage: "off", ride: last, arrive: walk && walk.endAt! <= now ? "" : arrive, press: "Finish trip", does: "finish",
       title: last ? `Get off at ${last.to}` : `Walk to ${ask.to.name}`, small: !last ? count(trip.legs[0]!.minutes, "minute") : walk ? `Walk to ${ask.to.name}` : "Check for your belongings" };
   }
   if (aboard(active, now)) {
     const left = ahead(ride, now).length, next = rides[rides.indexOf(ride) + 1];
-    if (next) return { stage: "aboard", ride, arrive, press: "At my stop", title: `Get off at ${ride.to}`, small: `Then transfer to ${signOf(next.destination)}` };
-    return left > 1 ? { stage: "aboard", ride, arrive, press: "At my stop", title: `Ride toward ${ride.to}`, small: `${left} stops to go` }
-      : { stage: "last", ride, arrive, press: "Getting off", title: `Next · ${ride.to}`, small: "Get ready to exit" };
+    if (next) return { stage: "aboard", ride, arrive, press: "At my stop", does: "exit", title: `Get off at ${ride.to}`, small: `Then transfer to ${signOf(next.destination)}` };
+    return left > 1 ? { stage: "aboard", ride, arrive, press: "At my stop", does: "exit", title: `Ride toward ${ride.to}`, small: `${left} stops to go` }
+      : { stage: "last", ride, arrive, press: "Getting off", does: "exit", title: `Next · ${ride.to}`, small: "Get ready to exit" };
   }
   const change = ride !== rides[0], walk = trip.legs[step]!;
   const when = ride.startAt === undefined ? "No departure confirmed yet" : `${change ? "Board at" : "Depart"} ${timeOf(ride.startAt, ride)}`;
-  return { stage: change ? "transfer" : "depart", ride, arrive, press: "I’m on board", title: `${change ? "Transfer" : "Board"} at ${ride.from}`,
+  return { stage: change ? "transfer" : "depart", ride, arrive, press: "I’m on board", does: "board", title: `${change ? "Transfer" : "Board"} at ${ride.from}`,
     small: walk.kind === "walk" && walk.minutes ? `${when} · ${walk.minutes} min walk` : when };
 }
 
@@ -210,13 +232,15 @@ export function readActive(store: KeyValue | null, now: number): Active | undefi
   }
 }
 
-export function keepActive(store: Pick<Storage, "setItem" | "removeItem"> | null, active: Active | undefined): void {
+/** Whether the browser keeps it. Where it keeps nothing or is full, the trip lasts as long as the page does. */
+export function keepActive(store: Pick<Storage, "setItem" | "removeItem"> | null, active: Active | undefined): boolean {
   // A page that is on its way out would leave the last rider's for the next.
-  if (isAway()) return;
+  if (!store || isAway()) return false;
   try {
-    if (active) store?.setItem(ACTIVE_TRIP_KEY, JSON.stringify(active));
-    else store?.removeItem(ACTIVE_TRIP_KEY);
+    if (active) store.setItem(ACTIVE_TRIP_KEY, JSON.stringify(active));
+    else store.removeItem(ACTIVE_TRIP_KEY);
+    return true;
   } catch {
-    // Full, or the browser keeps nothing. The trip lasts as long as the page does.
+    return false;
   }
 }

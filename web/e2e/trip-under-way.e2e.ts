@@ -35,6 +35,11 @@ async function open(page: Page, { trip = recorded as object | null, late = 0, vi
 const title = (page: Page) => page.locator(".h-panel h1");
 const fact = (page: Page) => page.locator(".h-fact");
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
+/** The button that leads on, which takes two quick presses as one. */
+const onward = async (page: Page, name: string) => {
+  await page.waitForTimeout(600);
+  await press(page, name);
+};
 const kept = (page: Page) => page.evaluate(() => localStorage.getItem("tiny-transit:active-trip"));
 
 for (const [name, width, height] of [["phone", 390, 844], ["desktop", 1440, 900]] as const) {
@@ -46,16 +51,16 @@ for (const [name, width, height] of [["phone", 390, 844], ["desktop", 1440, 900]
     await expect(page.locator(".h-identity")).toContainText(/22\s*UCSF Mission Bay\s*Depart \d+:\d\d AM/);
     await expect(fact(page)).toContainText(/Board at Fillmore St & Haight St\s*Arrive about \d+:\d\d AM/);
     await expect(page.locator(".h-end", { hasText: "Balboa Park" })).toBeInViewport();
-    await press(page, "I’m on board");
+    await onward(page, "I’m on board");
     await expect(fact(page)).toContainText("Get off at 16th St & Mission St");
     await expect(page.locator(".h-identity")).toContainText("Then transfer to Daly City");
-    await press(page, "At my stop");
+    await onward(page, "At my stop");
     await expect(fact(page)).toContainText("Transfer at 16th Street / Mission");
-    await press(page, "I’m on board");
+    await onward(page, "I’m on board");
     await expect(page.locator(".h-identity")).toContainText("stops to go");
-    await press(page, "At my stop");
+    await onward(page, "At my stop");
     await expect(page.locator(".h-identity")).toContainText("Check for your belongings");
-    await press(page, "Finish trip");
+    await onward(page, "Finish trip");
     await expect(title(page)).toHaveText("Trip complete");
     expect(await kept(page)).toBeNull();
     // What was before it is over.
@@ -69,7 +74,7 @@ for (const [name, width, height] of [["phone", 390, 844], ["desktop", 1440, 900]
 
 test("closing the trip leaves it under way, and a reload finds it again", async ({ page }) => {
   await open(page);
-  await press(page, "I’m on board");
+  await onward(page, "I’m on board");
   await press(page, "Close trip");
   const row = page.locator("#h-trip");
   await expect(row).toBeFocused();
@@ -88,11 +93,12 @@ test("without reports it keeps to the saved times, and says when it is live agai
   await expect(fact(page)).toContainText(/Using saved times\s*Board at Fillmore St & Haight St\s*Last confirmed · Check station displays/);
   await expect(page.locator(".h-head .h-fresh")).toContainText(/^Offline · Last update \d+ min ago$/);
   // The rider can still go on.
-  await press(page, "I’m on board");
+  await onward(page, "I’m on board");
   await expect(fact(page)).toContainText("Get off at 16th St & Mission St");
   feed.up = true;
   await press(page, "Reconnect");
   await expect(page.locator(".h-head .h-fresh")).toContainText(/^Trip restored ·/);
+  await expect(page.locator("#h-onward")).toBeFocused();
 });
 
 test("a connection changes only when the rider takes the next train", async ({ page }) => {
@@ -110,6 +116,13 @@ test("a connection changes only when the rider takes the next train", async ({ p
   await expect(fact(page)).toContainText("Get off at 16th St & Mission St");
   await expect(page.locator("#h-change")).toHaveCount(0);
   expect(await train()).not.toBe(before);
+  // The change is behind them, and the home shows the whole city again.
+  await page.goBack();
+  await expect(fact(page)).toContainText("Nothing to change now");
+  await page.goForward();
+  await press(page, "Close trip");
+  await expect(title(page)).toContainText("Nearby stops");
+  await expect(page.locator(".h-name", { hasText: "Richmond" })).toBeVisible();
 });
 
 test("stopping asks first, and another tab's end is the end here", async ({ page, context }) => {
@@ -137,4 +150,20 @@ test("fits large text and a narrow phone", async ({ page }) => {
   await page.getByRole("button", { name: "Stop trip" }).scrollIntoViewIfNeeded();
   await expect(page.getByRole("button", { name: "Stop trip" })).toBeInViewport();
   for (const b of await page.locator(".h-trip button").all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});
+
+test("a sign-out takes the trip along, in every tab", async ({ page, context }) => {
+  await open(page);
+  const other = await context.newPage();
+  await open(other, { trip: null, view: "home" });
+  await expect(other.locator("#h-trip")).toBeVisible();
+  // What signing out does to what the browser keeps.
+  await page.evaluate(() => {
+    localStorage.removeItem("tiny-transit:active-trip");
+    localStorage.setItem("tt-forgotten", String(Date.now()));
+  });
+  await expect(other).not.toHaveURL(/home=new/);
+  // Longer than it takes for the next report.
+  await other.waitForTimeout(6000);
+  expect(await kept(other)).toBeNull();
 });

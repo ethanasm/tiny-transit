@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
-import { type Leg, type Trip, type Vehicle, follow, setBuses } from "@tms/shared/city-planner";
+import { type Leg, type Timetable, type Trip, type Vehicle, follow, journeys, setBuses, setTimetable } from "@tms/shared/city-planner";
 import { ACTIVE_TRIP_KEY, PLACE_KEYS } from "../ui/account-key";
-import { type Active, type Known, aboard, accept, advance, keepActive, keepUp, readActive, sharedLeg, wordsOf } from "./ride";
+import { type Active, type Known, aboard, accept, advance, byTheClock, keepActive, keepUp, readActive, sharedLeg, wordsOf } from "./ride";
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const recording = read("../../public/demo/sf.json"), buses = read("../../public/sf/bus.json").routes;
@@ -25,9 +25,9 @@ describe("where the rider is along a trip", () => {
     const seen: string[] = [];
     let now: Active | "finished" = at(0);
     while (now !== "finished") {
-      const { stage, title, press } = say(now);
+      const { stage, title, press, does } = say(now);
       seen.push(`${stage}: ${title} / ${press}`);
-      now = advance(now, T);
+      now = advance(now, does, T);
     }
     expect(seen).toEqual([
       "depart: Board at Fillmore St & Haight St / I’m on board", "aboard: Get off at 16th St & Mission St / At my stop",
@@ -48,16 +48,31 @@ describe("where the rider is along a trip", () => {
     expect(say({ ...at(3), trip: { ...recorded.trip, legs: [walk, bus, over, { ...unknown, vehicleId: "" }] } })).toMatchObject({ small: "No departure confirmed yet", arrive: "Arrival time not known yet" });
   });
   it("starts a walk after a ride when the rider says that they are off it", () => {
-    const off = advance(at(1, true), T + 600) as Active;
+    const off = advance(at(1, true), "exit", T + 600) as Active;
     expect(off).toMatchObject({ step: 2, on: false });
     expect(off.trip.legs[2]).toMatchObject({ startAt: T + 600, endAt: T + 600 + over.minutes * 60 });
   });
   it("is one walk when there is no ride", () => {
     const foot: Active = { ...at(0), trip: { ...recorded.trip, legs: [{ ...walk, to: "Balboa Park" }] } };
     expect(say(foot)).toMatchObject({ stage: "off", title: "Walk to Balboa Park", press: "Finish trip" });
-    expect(advance(foot, T)).toBe("finished");
-    expect(keepUp(foot, known(), follow)).toEqual({ active: foot });
+    expect(advance(foot, "finish", T)).toBe("finished");
+    expect(keepUp(foot, known(), follow)).toEqual({ active: foot, changes: {} });
   });
+});
+
+it("does what the button said, though the clock has boarded the rider since", () => {
+  const now = bus.startAt! + 21;
+  expect(aboard(at(1), now)).toBe(true);
+  expect(advance(at(1), "board", now)).toMatchObject({ step: 1, on: true });
+});
+
+it("goes on by the clock without reports", () => {
+  const end = over.endAt!;
+  expect(byTheClock(at(2), end - 1).step).toBe(2);
+  expect(byTheClock(at(2), end).step).toBe(3);
+  expect(aboard(byTheClock(at(2), train.startAt! + 300), train.startAt! + 300)).toBe(true);
+  // A last walk leads to no ride.
+  expect(byTheClock({ ...at(2), trip: { ...recorded.trip, legs: [walk, bus, over] } }, end + 60).step).toBe(2);
 });
 
 describe("keeping a trip up to date", () => {
@@ -76,8 +91,8 @@ describe("keeping a trip up to date", () => {
     expect(keepUp(at(0), known({ here: { ...here, ...walk.path.at(-1)! } }), follow).active.step).toBe(1);
   });
   it("keeps the connection that the rider agreed to, and changes it only when they say so", () => {
-    expect(keepUp(at(1, true), known(), follow).change).toBeUndefined();
-    const { active, change } = keepUp(at(1, true), known({ vehicles: late(480) }), follow);
+    expect(keepUp(at(1, true), known(), follow).changes.connection).toBeUndefined();
+    const { active, changes: { connection: change } } = keepUp(at(1, true), known({ vehicles: late(480) }), follow);
     expect(active.trip.legs[3]).toMatchObject({ vehicleId: train.vehicleId, startAt: train.startAt });
     expect(change).toMatchObject({ step: 3, why: "missed" });
     const other = change!.trip!.legs[3]!;
@@ -87,28 +102,72 @@ describe("keeping a trip up to date", () => {
     const taken = accept(active, change!);
     expect(taken).toMatchObject({ step: 1, on: true });
     const after = keepUp(taken, known({ vehicles: late(480) }), follow);
-    expect(after.change).toBeUndefined();
+    expect(after.changes.connection).toBeUndefined();
     expect(after.active.trip.legs[3]!.vehicleId).toBe(other.vehicleId);
   });
   it("keeps the train that a rider is walking to", () => {
     const now = train.startAt! - 60, here = { name: "My location", detail: "", ...walk.path[0]! };
-    const { active, change } = keepUp(at(2), known({ now, here, vehicles: vehicles.map((v) => ({ ...v, time: now })) }), follow);
+    const { active, changes: { connection: change } } = keepUp(at(2), known({ now, here, vehicles: vehicles.map((v) => ({ ...v, time: now })) }), follow);
     expect(active.trip.legs[3]!.vehicleId).toBe(train.vehicleId);
     expect(change).toMatchObject({ step: 3, why: "missed" });
     expect(change!.arrive!).toBeGreaterThan(now + 600);
   });
   it("calls a connection missed only by reports that are recent and have its train", () => {
     const gone = late(480).filter((v) => v.id !== train.vehicleId);
-    expect(keepUp(at(1, true), known({ vehicles: gone }), follow).change?.why).toBe("unsure");
-    expect(keepUp(at(1, true), known({ vehicles: late(480), fresh: (line) => line !== "Green" }), follow).change?.why).toBe("unsure");
+    expect(keepUp(at(1, true), known({ vehicles: gone }), follow).changes.connection?.why).toBe("unsure");
+    expect(keepUp(at(1, true), known({ vehicles: late(480), fresh: (line) => line !== "Green" }), follow).changes.connection?.why).toBe("unsure");
   });
   it("offers the next one to a rider whose own may have left without them", () => {
     const now = bus.startAt! + 40, reported = vehicles.map((v) => ({ ...v, time: now }));
-    const { active, change } = keepUp(at(1), known({ now, vehicles: reported }), follow);
+    const { active, changes: { own: change } } = keepUp(at(1), known({ now, vehicles: reported }), follow);
     expect(change).toMatchObject({ step: 1, why: "missed" });
     expect(change!.trip!.legs[1]!.startAt!).toBeGreaterThan(now);
     expect(accept(active, change!)).toMatchObject({ on: false });
-    expect(keepUp(at(1, true), known({ now, vehicles: reported }), follow).change).toBeUndefined();
+    expect(keepUp(at(1, true), known({ now, vehicles: reported }), follow).changes.own).toBeUndefined();
+    // Later on they are surely on it.
+    expect(keepUp(at(1), known({ now: bus.startAt! + 700, vehicles: reported }), follow).changes.own).toBeUndefined();
+  });
+});
+
+describe("a trip by the timetable", () => {
+  const places = (name: string, line: string) => {
+    const s = buses.find((b: { line: string }) => b.line === line).stops.find((s: { name: string }) => s.name.startsWith(name));
+    return { name: s.name, detail: "", x: s.x, y: s.y };
+  };
+  let planned: Active, first: Leg, second: Leg, a: number;
+  beforeAll(() => {
+    setTimetable(read("../../../shared/data/city-timetable.json") as Timetable);
+    const from = places("Divisadero St & Haight", "24"), to = places("Mission St & 24th", "49");
+    const trip = journeys(from, to, [], T).find((t) => t.legs.filter((l) => l.kind === "ride").length === 2 && t.legs.every((l) => l.kind === "walk" || l.scheduled))!;
+    a = trip.legs.findIndex((l) => l.kind === "ride");
+    planned = { id: "t", ask: { from, to }, trip, step: a, on: false };
+    [first, second] = trip.legs.filter((l) => l.kind === "ride") as [Leg, Leg];
+  });
+  const none = (now: number) => known({ now, vehicles: [] });
+  it("leaves by the clock on the rider's own bus, and keeps the one after it", () => {
+    for (const late of [5, 30, 120]) {
+      const { active, changes } = keepUp(planned, none(first.startAt! + late), follow), rides = active.trip.legs.filter((l) => l.kind === "ride");
+      expect(rides.map((r) => [r.line, r.startAt])).toEqual([[first.line, first.startAt], [second.line, second.startAt]]);
+      expect(aboard(active, first.startAt! + late)).toBe(late > 20);
+      expect(changes.connection).toBeUndefined();
+    }
+  });
+  it("offers the next one from the timetable, as scheduled", () => {
+    const { changes: { own } } = keepUp(planned, none(first.startAt! + 60), follow), next = own!.trip!.legs[a]!;
+    expect(own!.why).toBe("unsure");
+    expect(next).toMatchObject({ vehicleId: "", scheduled: true });
+    expect(next.startAt!).toBeGreaterThan(first.startAt! + 60);
+  });
+  it("offers a later second bus when the first is held up, and changes nothing by itself", () => {
+    const legs = planned.trip.legs.map((l) => l === first ? { ...l, endAt: l.endAt! + 900, calls: l.calls!.map((c) => ({ ...c, at: c.at + 900 })) } : l);
+    for (const on of [true, false]) {
+      const { active, changes: { connection, own } } = keepUp({ ...planned, trip: { ...planned.trip, legs }, on }, none(first.startAt! + 60), follow);
+      // The clock only thinks that they are on it.
+      expect(!own).toBe(on);
+      expect(active.trip.legs.filter((l) => l.kind === "ride")[1]!.startAt).toBe(second.startAt);
+      expect(connection!.trip!.legs[connection!.step]).toMatchObject({ scheduled: true });
+      expect(connection!.trip!.legs[connection!.step]!.startAt!).toBeGreaterThanOrEqual(connection!.arrive!);
+    }
   });
 });
 

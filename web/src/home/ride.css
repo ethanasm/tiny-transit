@@ -1,10 +1,10 @@
 /* The trip under way: "Release UX v1" in the design notes. Everything else is the home's own. */
 #app[data-home] { --action: #005b95; --well: #eef2f5; --danger: #992d32; }
 @media (max-width: 679px), (orientation: portrait) {
-  #app[data-home]:has([data-view="ride"]) { --roof: clamp(205px, min(40dvh, 100dvh - 518px), 92vw); }
+  #app[data-home]:has(.h-trip) { --roof: clamp(205px, min(40dvh, 100dvh - 518px), 92vw); }
 }
 .h-trip { padding-bottom: 12px; }
-[data-view="ride"] .h-round { margin-left: 8px; }
+.h-trip .h-round { margin-left: 8px; }
 .h-identity, .h-leg { display: flex; align-items: center; gap: 13px; min-height: 78px; padding: 13px 0; }
 .h-identity .h-badge, .h-leg .h-badge { min-width: 2.5rem; height: 2.4rem; font-size: 1.35rem; }
 :is(.h-identity, .h-leg) .h-badge[data-shape="circle"] { height: 2.5rem; }
@@ -20,6 +20,9 @@
 .h-fact small { margin-top: 7px; font-size: 0.875rem; font-weight: 620; }
 .h-fact.warn { background: #fff0d8; color: #813c00; }
 
+.h-tried { color: var(--sub); font-size: 0.91rem; }
+.h-tried:empty { display: none; }
+#app[data-home] .h-do[aria-disabled="true"] { opacity: 0.6; cursor: default; }
 #app[data-home] .h-do {
   display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 54px; margin: 12px 0; padding: 14px;
   border: 0; border-radius: 17px; background: var(--action); color: #fff; font-size: 1.04rem; font-weight: 710; letter-spacing: -0.018em; text-align: center;
