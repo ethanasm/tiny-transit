@@ -1,0 +1,39 @@
+// Whose page this is: the parts that every version of the signed-in page shares.
+import { whenPassed } from "../data/access";
+import { ACCOUNT_KEY, FORGOTTEN_KEY, forgetPlaces, isAway, putAway } from "./account-key";
+
+export interface Outcome { signin: string | null; subscribe: string | null }
+
+/** When the last rider's places were forgotten, for `leaveWhenForgotten` and for what the page's history holds. */
+export function openSession(store: Storage | null, { signin }: Outcome): string {
+  // Signed in where the last session ran out without a sign-out: this may be someone else.
+  if ((signin === "ok" || signin === "new") && store?.getItem(ACCOUNT_KEY)) forgetPlaces();
+  return store?.getItem(FORGOTTEN_KEY) ?? "";
+}
+
+/**
+ * Another tab signed out, found the session over or has someone else signed in. This page still has the
+ * last rider's trip, search and view of the map, and so does one that Back brings up as it was.
+ */
+export function leaveWhenForgotten(store: Storage | null, forgotten: string): void {
+  const startAgain = () => {
+    if (isAway() || (store?.getItem(FORGOTTEN_KEY) ?? "") === forgotten) return;
+    putAway();
+    location.replace("/");
+  };
+  addEventListener("storage", startAgain);
+  addEventListener("pageshow", startAgain);
+  // A page that slept may not have heard of it.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) startAgain();
+  });
+}
+
+/** Its script loads only for someone who has signed in here before, or is turned away. */
+export const account = () => import("./account");
+
+/** A subscriber always has a way to their account, even where the browser keeps nothing for us. */
+export function offerAccount(app: HTMLElement, store: Storage | null, outcome: Outcome): void {
+  whenPassed(() => void account().then((a) => a.start(app, { signin: null, subscribe: null })));
+  if (outcome.signin || outcome.subscribe || store?.getItem(ACCOUNT_KEY)) void account().then((a) => a.start(app, outcome));
+}

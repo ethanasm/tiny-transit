@@ -1,7 +1,7 @@
 // Shared rides, as the page sees them: making a link, ending it, and watching the vehicle that one is for. The
 // server is in worker/src/share.ts, switched off, and no screen uses this yet. A link opens /r#<link>: what comes
 // after the # stays in the browser, so it is never in an address that the server or Cloudflare keeps.
-import { ACCOUNT_KEY, isAway, RIDES_KEY } from "../ui/account-key";
+import { ACCOUNT_KEY, FORGOTTEN_KEY, isAway, RIDES_KEY } from "../ui/account-key";
 import type { KeyValue } from "../ui/places";
 
 const PATH = "/api/ride";
@@ -82,13 +82,14 @@ export const linkIn = (hash: string): string | null => (LINK.test(hash.slice(1))
 const problems: Record<number, RideProblem> = { 401: "signed out", 402: "no subscription", 409: "passed", 429: "too many" };
 
 export async function shareRide(ride: Ride, store: KeyValue | null, now: number): Promise<Shared | RideProblem> {
-  const mark = hold(store, now), known = signedIn(store);
+  const mark = hold(store, now), known = valueOf(store, ACCOUNT_KEY), forgotten = valueOf(store, FORGOTTEN_KEY);
   try {
     const made = await ask(ride);
     if (typeof made === "string") return made;
     const shared = { ...made, line: ride.line, stop: ride.stop };
     // Made for someone who has left since. Whoever is here now can't be shown it, and nobody else could end it.
-    if (isAway() || (mark && !holds(store, mark)) || (known && !signedIn(store))) {
+    // The stamp tells it too when there was no room for a mark.
+    if (isAway() || (mark && !holds(store, mark)) || (known && !valueOf(store, ACCOUNT_KEY)) || valueOf(store, FORGOTTEN_KEY) !== forgotten) {
       void endRide(made.key, null, now);
       return "signed out";
     }
@@ -122,11 +123,11 @@ interface Mark {
   at: number;
 }
 
-function signedIn(store: KeyValue | null): boolean {
+function valueOf(store: KeyValue | null, key: string): string | null {
   try {
-    return store?.getItem(ACCOUNT_KEY) != null;
+    return store?.getItem(key) ?? null;
   } catch {
-    return false;
+    return null;
   }
 }
 

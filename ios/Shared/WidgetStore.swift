@@ -21,8 +21,8 @@ struct WidgetKey: Codable, Sendable, Equatable {
 }
 
 struct WidgetStore: Sendable {
-  /// Apple has to know this group before the app or the widget can be signed with it. Until then there is no shared
-  /// folder and no shared keychain, so nothing is ever saved.
+  /// The same as in both entitlements files. A build signed without it has no shared folder and no shared keychain, so
+  /// nothing is ever saved.
   static let group = "group.me.ethanasm.tinytransit"
   static let most = 10
   /// The widget's name in WidgetKit.

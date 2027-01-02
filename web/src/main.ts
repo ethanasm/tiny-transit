@@ -1,7 +1,7 @@
 import type { Direction, LatLon, LineInfo, MapManifest, Place, Snapshot, StaticData, TripOption, TripPrediction, Vehicle, VehicleInfo } from "@tms/shared";
 import { marketLine, metresBetween, project, tripForVehicle, unproject, vehicleInfo } from "@tms/shared";
 import { type Status, replayFixture, startPolling } from "./data/client";
-import { whenClosed, whenPassed } from "./data/access";
+import { whenClosed } from "./data/access";
 import { cityPlanner } from "./data/city";
 import { serverNow } from "./data/clock";
 import { tripOptions } from "./data/logic";
@@ -22,7 +22,6 @@ import { type Followed, followModel, refreshFollowed, routeFor } from "./ui/foll
 import { BESIDE, BottomSheet, keepClear } from "./ui/bottom-sheet";
 import { chipStrip } from "./ui/chip-strip";
 import { coverageControl } from "./ui/coverage";
-import { ACCOUNT_KEY, FORGOTTEN_KEY, forgetPlaces, isAway, putAway } from "./ui/account-key";
 import { credits } from "./ui/credits";
 import { behindNote, hiddenAgenciesKey, readHiddenAgencies } from "./map/agencies";
 import { mapSettings } from "./ui/lighting";
@@ -31,6 +30,7 @@ import { locate, resolveOrigin } from "./ui/locate";
 import { type Located, type SearchRequest, openPicker, type Step } from "./ui/picker";
 import { type Endpoint, placeList as buildPlaceList, inCity, loadRecents, onCorridor, rideMinutes, sameEnd, saveRecents } from "./ui/places";
 import { marketScrubber } from "./ui/scrubber";
+import { account, leaveWhenForgotten, offerAccount, openSession } from "./ui/session";
 import { type ResultRow, resultsNote, resultsTitle, rowModel, stopsBefore } from "./ui/results";
 import { Sheet, type StripModel } from "./ui/sheet";
 import { button, el } from "./ui/sf-elements";
@@ -77,6 +77,10 @@ interface State {
 
 async function start(): Promise<void> {
   const app = document.getElementById("app")!;
+  // The new home is unfinished, so only someone who asks for it gets it. It hands over to this page without a subscription.
+  if (params.get("home") === "new" && !["fixture", "from", "to"].some((key) => params.has(key))) {
+    return (await import("./home/home")).start(app, outcome);
+  }
   // What the map is, read in one go so its parts belong together: from the server, or from the
   // set a service worker in control was installed with.
   const mapFiles = await readMapFiles(import.meta.env.BASE_URL);
@@ -110,9 +114,7 @@ async function start(): Promise<void> {
       return null;
     }
   })();
-  // Signed in where the last session ran out without a sign-out: this may be someone else.
-  if ((outcome.signin === "ok" || outcome.signin === "new") && store?.getItem(ACCOUNT_KEY)) forgetPlaces();
-  const forgotten = store?.getItem(FORGOTTEN_KEY) ?? "";
+  const forgotten = openSession(store, outcome);
   // A trip on Market Street is in the address, where Back or a tab that sleeps finds it again. A link that
   // someone was sent has no mark on it yet.
   const address = new URL(location.href);
@@ -1178,9 +1180,7 @@ async function start(): Promise<void> {
   }
   if (!fixture) regional.watch(app);
 
-  // Someone without a subscription sees the recorded demo of All SF. Its script loads only then,
-  // or for someone who has signed in here before.
-  const account = () => import("./ui/account");
+  // Someone without a subscription sees the recorded demo of All SF.
   whenClosed(() => {
     coverage.show(true);
     void account().then((a) => {
@@ -1188,22 +1188,8 @@ async function start(): Promise<void> {
       keepClear(app.querySelector(".demo-label")!);
     });
   });
-  // Another tab signed out, found the session over or has someone else signed in. This page still has the
-  // last rider's trip, search and view of the map, and so does one that Back brings up as it was.
-  const startAgain = () => {
-    if (isAway() || (store?.getItem(FORGOTTEN_KEY) ?? "") === forgotten) return;
-    putAway();
-    location.replace("/");
-  };
-  addEventListener("storage", startAgain);
-  addEventListener("pageshow", startAgain);
-  // A page that slept may not have heard of it.
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) startAgain();
-  });
-  // A subscriber always has a way to their account, even where the browser keeps nothing for us.
-  whenPassed(() => void account().then((a) => a.start(app, { signin: null, subscribe: null })));
-  if (outcome.signin || outcome.subscribe || store?.getItem(ACCOUNT_KEY)) void account().then((a) => a.start(app, outcome));
+  leaveWhenForgotten(store, forgotten);
+  offerAccount(app, store, outcome);
 }
 
 void start().catch((err: unknown) => {
