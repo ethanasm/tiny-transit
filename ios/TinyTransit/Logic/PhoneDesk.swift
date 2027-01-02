@@ -7,10 +7,21 @@ import Observation
 @Observable
 final class PhoneDesk {
   enum Page: Hashable, Sendable { case account, login, link, manage, settings, help }
-  enum Pop: Hashable, Sendable { case offer, signIn, none, pending, cancelled, failed, out, change, delete }
+  enum Pop: Hashable, Sendable {
+    case offer, signIn, none, pending, cancelled, failed, out, change, delete
+    /// On the way to a subscription, and over once they have access.
+    var sells: Bool {
+      switch self {
+      case .offer, .signIn, .none, .pending, .cancelled, .failed: true
+      case .out, .change, .delete: false
+      }
+    }
+  }
   struct Said: Equatable, Sendable {
     let text: String
     var wrong = true
+    /// The same words again are new ones to read out.
+    var time = 0
   }
   /// What opened the offer.
   struct Ask {
@@ -26,10 +37,12 @@ final class PhoneDesk {
   private(set) var plans: [Plan] = []
   private(set) var chosen: String?
   private(set) var loading = false
-  /// One thing at a time: what is under way can't be joined by another.
+  /// One thing at a time: what is under way can't be joined by another, also once its page or dialog is closed.
   private(set) var busy = false
   /// How the last button went, in the dialog if one is open and else on the page.
   private(set) var said: Said?
+  /// What the rider pressed on the map closed the pages, and is where VoiceOver goes.
+  @ObservationIgnored private(set) var closedForMap = false
   @ObservationIgnored private var ask = Ask()
   /// Counts what was opened and closed. An answer that comes after the next one has nothing left to change.
   @ObservationIgnored private var turn = 0
@@ -43,6 +56,7 @@ final class PhoneDesk {
 
   func openAccount() {
     guard pages.isEmpty else { return }
+    closedForMap = false
     pages = [.account]
     over()
     Task { await access.openAccount() }
@@ -58,21 +72,23 @@ final class PhoneDesk {
     over()
   }
 
+  func close() { close(forMap: false) }
+
   /// A dialog over the page stays, with what it has under way.
-  func close() {
+  func close(forMap: Bool) {
     guard !pages.isEmpty else { return }
+    closedForMap = forMap
     pages = []
     if pop == nil { over() }
   }
 
-  /// What was said and under way belongs to what was open before.
+  /// What was said belongs to what was open before.
   private func over() {
     turn += 1
-    busy = false
     said = nil
   }
 
-  func say(_ text: String) { said = Said(text: text, wrong: false) }
+  func say(_ text: String) { said = Said(text: text, wrong: false, time: (said?.time ?? 0) + 1) }
 
   // MARK: - Dialogs
 
@@ -131,6 +147,12 @@ final class PhoneDesk {
 
   func buy() async {
     guard let plan, !busy else { return }
+    // They got access another way while the offer was open.
+    guard access.locked else { return passed() }
+    guard access.account?.access != true else {
+      said = Said(text: "Your account already has a subscription. Try Restore purchases in a minute.")
+      return
+    }
     await run { turn in
       do {
         let bought = try await self.access.buy(plan)
@@ -168,6 +190,8 @@ final class PhoneDesk {
     }
   }
 
+  func reload() async { await run { _ in await self.access.loadAccount() } }
+
   func restore() async {
     await run { turn in
       do {
@@ -182,13 +206,14 @@ final class PhoneDesk {
     }
   }
 
-  /// Someone has signed in, from a page or from the offer.
-  func signedIn() {
-    if pop == .signIn {
-      if access.locked { tryAgain() } else { passed() }
-    } else if page == .login {
-      back()
-    }
+  /// After access or the account changed, also while something else covered the home: a payment that was approved or
+  /// fixed, or someone who signed in, from a page or from the offer.
+  func settle() {
+    // Who signs in may have a subscription, which is asked for last.
+    guard !access.joining else { return }
+    if !access.locked, let pop, pop.sells { return passed() }
+    guard access.signedIn else { return }
+    if pop == .signIn { tryAgain() } else if page == .login { back() }
   }
 
   /// Goes on when its dialog is closed, so a failure brings the dialog back to say so.
@@ -209,12 +234,31 @@ final class PhoneDesk {
     guard !busy else { return }
     let turn = turn
     busy = true
+    defer { busy = false }
     said = nil
     await work(turn)
-    if turn == self.turn { busy = false }
   }
 
   // MARK: - Words
+
+  /// Those that still run, or whose store still tries to get paid. The server lists the ended ones too.
+  var current: [AccountAPI.Account.Subscription] {
+    (access.account?.subscriptions ?? []).filter { $0.willRenew || $0.paymentProblem || $0.expiresAt > Date.now.timeIntervalSince1970 }
+  }
+  /// Through Apple, also for someone without an account.
+  var paysApple: Bool {
+    current.contains(where: \.fromApple) || (!access.signedIn && !access.unread && (!access.locked || access.failing == .apple))
+  }
+  var paysWebsite: Bool { current.contains { !$0.fromApple } }
+  /// Apple takes the next payment unless they stop it.
+  var appleCharges: Bool { current.contains { $0.fromApple && ($0.willRenew || $0.paymentProblem) } }
+
+  /// Apple's own sheet does it. Without an account only Apple knows whether it renews.
+  var managed: String {
+    if access.failing == .apple { return "Fix payment with Apple" }
+    guard let s = current.first(where: \.fromApple) else { return "Manage with Apple" }
+    return s.willRenew ? "Cancel renewal" : "Resume renewal"
+  }
 
   /// What the account's row for the subscription says, or nil when there is none to manage.
   var standing: String? {

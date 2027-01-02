@@ -133,8 +133,124 @@ struct PhoneDeskTests {
     server.answer("GET /api/account", 200, Self.stranger)
     await desk.leave(.change)
     #expect(desk.pop == nil && desk.page == .login && !desk.access.signedIn)
-    desk.signedIn()
+    desk.settle()
+    #expect(desk.page == .login)
+    // Also from the paywall, which covers the home.
+    server.answer("GET /api/account", 200, Self.member)
+    await desk.access.finishSignIn(token: "t2")
+    desk.settle()
     #expect(desk.page == .account)
+  }
+
+  @Test func aSubscriberWhoSignsInFromTheOfferIsSoldNothing() async {
+    let server = Server(["GET /api/account": (200, Self.stranger)])
+    let desk = await desk(server)
+    var passed = 0
+    desk.openOffer(.init(onPass: { passed += 1 }))
+    await settled(desk)
+    desk.show(.signIn)
+    server.answer("GET /api/account", 200, Self.member)
+    server.answer("POST /api/pass", 200, Self.pass)
+    server.hold("POST /api/pass")
+    let before = server.routes.count { $0 == "POST /api/pass" }
+    let signing = Task { await desk.access.finishSignIn(token: "t") }
+    while server.routes.count(where: { $0 == "POST /api/pass" }) == before { await Task.yield() }
+    #expect(desk.access.signedIn && desk.access.locked)
+    desk.settle()
+    #expect(desk.pop == .signIn)
+    server.release("POST /api/pass")
+    await signing.value
+    desk.settle()
+    #expect(desk.pop == nil && passed == 1)
+  }
+
+  @Test func someoneWithoutASubscriptionSignsInAndIsBackAtTheOffer() async {
+    let server = Server(["GET /api/account": (200, Self.stranger)])
+    let desk = await desk(server)
+    desk.openOffer()
+    desk.show(.signIn)
+    server.answer("GET /api/account", 200, Self.member.replacing(#""access":true"#, with: #""access":false"#))
+    await desk.access.finishSignIn(token: "t")
+    desk.settle()
+    #expect(desk.pop == .offer)
+  }
+
+  @Test func anOfferThatIsNoLongerNeededSellsNothing() async {
+    let server = Server(["GET /api/account": (200, Self.stranger)])
+    let desk = await desk(server)
+    var passed = 0
+    desk.openOffer(.init(onPass: { passed += 1 }))
+    await settled(desk)
+    // An account that the server lets in, before this iPhone has its pass.
+    server.answer("GET /api/account", 200, Self.member)
+    await desk.access.finishSignIn(token: "t")
+    await desk.buy()
+    #expect(desk.pop == .offer && desk.said?.wrong == true && desk.access.thanks == nil)
+    server.answer("POST /api/pass", 200, Self.pass)
+    await desk.access.recheck()
+    #expect(!desk.access.locked)
+    await desk.buy()
+    #expect(desk.pop == nil && passed == 1)
+  }
+
+  @Test func nothingElseStartsWhileADeletionIsUnderWay() async {
+    let server = Server(["GET /api/account": (200, Self.member), "POST /api/pass": (200, Self.pass), "DELETE /api/account": (200, "{}"), "POST /api/auth/sign-out": (200, "{}")])
+    let desk = await desk(server, token: "t", open: true)
+    desk.openAccount()
+    desk.show(.delete)
+    server.hold("DELETE /api/account")
+    let deleting = Task { await desk.leave(.delete) }
+    await server.asked("DELETE /api/account")
+    desk.dismiss()
+    #expect(desk.busy)
+    desk.show(.out)
+    await desk.leave(.out)
+    #expect(!server.routes.contains("POST /api/auth/sign-out"))
+    server.answer("GET /api/account", 200, Self.stranger)
+    server.release("DELETE /api/account")
+    await deleting.value
+    #expect(!desk.busy && desk.pop == nil && desk.page == nil)
+  }
+
+  @Test func anEndedSubscriptionIsNotOneThatCharges() async {
+    func member(_ subscriptions: String) -> String { Self.member.replacing(#""subscriptions":[]"#, with: #""subscriptions":[\#(subscriptions)]"#) }
+    func sub(_ store: String, _ expires: Double, _ renews: Bool, failing: Bool = false) -> String {
+      #"{"store":"\#(store)","plan":"yearly","trial":false,"expiresAt":\#(expires),"willRenew":\#(renews),"paymentProblem":\#(failing)}"#
+    }
+    let now = Date.now.timeIntervalSince1970, ended = now - 86_400, later = now + 86_400
+    let server = Server(["POST /api/pass": (200, Self.pass)])
+    func with(_ subscriptions: String) async -> PhoneDesk {
+      server.answer("GET /api/account", 200, member(subscriptions))
+      return await desk(server, token: "t", open: true)
+    }
+    let over = await with(sub("app_store", ended, false))
+    #expect(!over.paysApple && !over.appleCharges)
+    let moved = await with(sub("app_store", ended, false) + "," + sub("stripe", later, true))
+    #expect(!moved.paysApple && moved.paysWebsite)
+    let cancelled = await with(sub("app_store", later, false))
+    #expect(cancelled.paysApple && !cancelled.appleCharges && cancelled.managed == "Resume renewal")
+    let running = await with(sub("app_store", later, true))
+    #expect(running.appleCharges && running.managed == "Cancel renewal")
+    // Stripe is still trying to get paid.
+    let retried = await with(sub("stripe", ended, false, failing: true))
+    #expect(retried.paysWebsite && !retried.paysApple)
+  }
+
+  @Test func someoneSignedInIsNotShownAsSignedOutWhileOffline() async {
+    let server = Server(["GET /api/account": (500, "{}"), "POST /api/pass": (200, Self.pass)])
+    let desk = await desk(server, token: "t", open: true)
+    #expect(desk.access.unread && desk.access.unreached && !desk.paysApple)
+    server.answer("GET /api/account", 200, Self.member)
+    await desk.reload()
+    #expect(!desk.access.unread && !desk.access.unreached && desk.access.signedIn)
+  }
+
+  @Test func theSameNewsTwiceIsNewsTwice() async {
+    let desk = await desk(Server(["GET /api/account": (200, Self.stranger)]))
+    desk.say("Done.")
+    let first = desk.said
+    desk.say("Done.")
+    #expect(desk.said != first && desk.said?.text == "Done.")
   }
 
   @Test func closingThePageKeepsTheDialogOverIt() async {

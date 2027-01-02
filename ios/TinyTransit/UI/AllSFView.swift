@@ -111,6 +111,7 @@ struct AllSFView: View {
   @State private var finder = PhoneFinder([])
   /// Every stop on the map by its name, as looking one up in the rail data works all of them out again.
   @State private var platforms: [String: [CityRail.Stop]] = [:]
+  @AccessibilityFocusState private var onAccount: Bool
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
   @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
   @State private var leftAt: Date?
@@ -482,7 +483,7 @@ struct AllSFView: View {
   @ViewBuilder private var overMap: some View {
     let right = screen.width - safe.trailing - MapControls.margin
     if phoneShown {
-      PhoneSearchBar(edge: phoneLayout.edge, billing: billing, search: { searching = true }, account: desk.openAccount)
+      PhoneSearchBar(edge: phoneLayout.edge, billing: billing, search: { searching = true }, account: desk.openAccount, onAccount: $onAccount)
         .frame(width: phoneLayout.searchWidth).offset(x: mapStart, y: phoneLayout.top)
       PhoneControls(size: phoneLayout.control, hidden: hiddenAgencies, menu: menu, locate: locatePhone, zoom: phoneZooms ? zoomButtons : nil)
         .offset(x: mapStart + phoneControls.minX, y: phoneControls.minY)
@@ -820,12 +821,12 @@ struct AllSFView: View {
   }
 
   private var phoneAccount: some View {
-    PhoneAccount(desk: desk, layout: phoneLayout, safe: safe, clearRecents: clearRecents, menu: menu, notices: { showNotices = true }, credits: credits)
+    PhoneAccount(desk: desk, layout: phoneLayout, safe: safe, clearRecents: clearRecents, menu: menu, notices: { showNotices = true }, credits: credits, left: { onAccount = true })
       // A stop or a vehicle that the rider pressed on the map, or found.
-      .onChange(of: flow.screen) { _, _ in desk.close() }
-      .onChange(of: flow.stop) { _, _ in desk.close() }
-      .onChange(of: phoneShown) { _, shown in if !shown { desk.close() } }
-      .onAppear { if AppConfig.phoneOffer { desk.openOffer() } }
+      .onChange(of: flow.screen) { _, _ in desk.close(forMap: true) }
+      .onChange(of: flow.stop) { _, _ in desk.close(forMap: true) }
+      .onChange(of: phoneShown) { _, shown in if !shown { desk.close(forMap: true) } }
+      .task { if AppConfig.phoneOffer { desk.openOffer() } }
   }
 
   private var phoneSheets: some View {

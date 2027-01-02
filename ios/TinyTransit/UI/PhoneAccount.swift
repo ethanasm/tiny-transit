@@ -18,17 +18,19 @@ struct PhoneAccount: View {
   let menu: () -> Void
   let notices: () -> Void
   let credits: () -> Void
+  /// The last page was closed, and VoiceOver goes back to the button that opened the first.
+  let left: () -> Void
 
   @State private var expanded = false
   @State private var managing = false
-  @AccessibilityFocusState private var onTitle: Bool
+  /// The row that was pressed last on each page, which VoiceOver goes back to.
+  @State private var pressed: [PhoneDesk.Page: String] = [:]
+  @AccessibilityFocusState private var focus: String?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var access: Access { desk.access }
   private var form: PhoneLayout.Form { layout.form }
   private var subscriptions: [AccountAPI.Account.Subscription] { access.account?.subscriptions ?? [] }
-  /// Through Apple, also for someone without an account.
-  private var paysApple: Bool { subscriptions.contains(where: \.fromApple) || (!access.signedIn && (!access.locked || access.failing == .apple)) }
 
   var body: some View {
     ZStack(alignment: .bottomLeading) {
@@ -42,7 +44,7 @@ struct PhoneAccount: View {
           .transition(reduceMotion ? .identity : .opacity)
       }
       if let pop = desk.pop {
-        PhoneDialog(desk: desk, pop: pop, paysApple: paysApple, screen: layout.screen, safe: safe, manage: { managing = true })
+        PhoneDialog(desk: desk, pop: pop, screen: layout.screen, safe: safe, manage: { managing = true })
           .transition(reduceMotion ? .identity : .opacity)
       }
     }
@@ -55,15 +57,32 @@ struct PhoneAccount: View {
       // They may have cancelled it, or fixed a payment.
       if !open { Task { await access.recheck(); await access.loadAccount() } }
     }
-    .onChange(of: access.signedIn) { _, signedIn in if signedIn { desk.signedIn() } }
-    .onChange(of: desk.pages) { _, pages in
+    // Also when it appears: behind the paywall they may have signed in or paid.
+    .onChange(of: [access.locked, access.signedIn, access.joining], initial: true) { desk.settle() }
+    .onChange(of: desk.pages) { old, pages in
       if pages.isEmpty { expanded = false }
-      // A moment later, when it is on screen.
-      Task {
-        try? await Task.sleep(for: .milliseconds(200))
-        onTitle = true
-      }
+      point(at: pages.last, back: pages.count < old.count)
     }
+    .onChange(of: desk.pop) { _, pop in
+      if pop == nil, let page = desk.page { point(at: page, back: true) }
+    }
+  }
+
+  /// A moment later, when it is on screen.
+  private func point(at page: PhoneDesk.Page?, back: Bool) {
+    Task {
+      try? await Task.sleep(for: .milliseconds(200))
+      guard desk.page == page, desk.pop == nil else { return }
+      if let page { focus = back ? pressed[page] ?? "title" : "title" } else if !desk.closedForMap { left() }
+    }
+  }
+
+  private func line(_ label: String, _ symbol: String, _ sub: String = "", last: Bool = false, press: @escaping () -> Void) -> some View {
+    PhoneLine(label, symbol, sub, last: last) {
+      if let page = desk.page { pressed[page] = label }
+      press()
+    }
+    .accessibilityFocused($focus, equals: label)
   }
 
   // MARK: - Pages
@@ -103,7 +122,7 @@ struct PhoneAccount: View {
       VStack(alignment: .leading, spacing: 4) {
         Text(title).phoneType(form == .phone ? 24 : 23.7, .bold, tight: 0.03, as: .title2).fixedSize(horizontal: false, vertical: true)
           .accessibilityAddTraits(.isHeader)
-          .accessibilityFocused($onTitle)
+          .accessibilityFocused($focus, equals: "title")
           .accessibilityIdentifier("phone-account-title")
         if !sub.isEmpty { Text(sub).phoneType(14).foregroundStyle(PhoneTheme.sub).fixedSize(horizontal: false, vertical: true) }
       }
@@ -115,35 +134,46 @@ struct PhoneAccount: View {
 
   private func words(_ page: PhoneDesk.Page) -> (String, String) {
     switch page {
-    case .account: ("Account & settings", access.billing ? PhoneDesk.who(access.account) : "")
+    case .account: ("Account & settings", access.unread ? "Signed in" : access.billing ? PhoneDesk.who(access.account) : "")
     case .login: ("Sign in", "Keep the same subscription on web and iOS.")
     case .link: ("Link web and iOS", "Use the same Tiny Transit account on both.")
-    case .manage: ("Commuter Pro", access.failing != nil ? "Payment didn’t go through" : access.locked ? "Your free map is still available." : paysApple ? "Paid through Apple" : "")
+    case .manage: ("Commuter Pro", access.failing != nil ? "Payment didn’t go through" : access.locked ? "Your free map is still available." : desk.paysApple ? "Paid through Apple" : "")
     case .settings: ("Privacy & settings", "On this iPhone or iPad")
     case .help: ("Help & support", "Tiny Transit · San Francisco")
     }
   }
 
   @ViewBuilder private var account: some View {
-    if access.billing {
-      if access.signedIn {
-        PhoneLine("Link web and iOS", "iphone") { desk.open(.link) }
+    if access.unread {
+      // Signed in here, which mustn't look like signed out.
+      if access.unreached {
+        VStack(alignment: .leading, spacing: 14) {
+          PhoneSaid(said: .init(text: "Couldn’t reach your account. Check your connection and try again."))
+          Button(desk.busy ? "Checking…" : "Try again") { Task { await desk.reload() } }.buttonStyle(PhoneAction()).disabled(desk.busy)
+        }
+        .padding(.bottom, 10)
       } else {
-        PhoneLine("Sign in", "person", "Link purchases across devices") { desk.open(.login) }
+        PhoneWords("Loading your account…").padding(.vertical, 14)
+      }
+    } else if access.billing {
+      if access.signedIn {
+        line("Link web and iOS", "iphone") { desk.open(.link) }
+      } else {
+        line("Sign in", "person", "Link purchases across devices") { desk.open(.login) }
       }
       if let standing = desk.standing {
-        PhoneLine("Commuter Pro", access.locked ? "info.circle" : "checkmark.circle", standing) { desk.open(.manage) }
+        line("Commuter Pro", access.locked ? "info.circle" : "checkmark.circle", standing) { desk.open(.manage) }
       } else {
-        PhoneLine("Commuter Pro", "clock", "See plans or restore") { desk.openOffer() }
+        line("Commuter Pro", "clock", "See plans or restore") { desk.openOffer() }
       }
     }
-    PhoneLine("Privacy & settings", "square.3.layers.3d") { desk.open(.settings) }
-    PhoneLine("Help & support", "info.circle") { desk.open(.help) }
-    PhoneLine("Credits", "info.circle", last: !access.signedIn, press: credits)
+    line("Privacy & settings", "square.3.layers.3d") { desk.open(.settings) }
+    line("Help & support", "info.circle") { desk.open(.help) }
+    line("Credits", "info.circle", last: !access.signedIn, press: credits)
     if access.signedIn {
-      PhoneLine("Switch rider", "arrow.left.arrow.right") { desk.show(.change) }
-      PhoneLine("Sign out", "person") { desk.show(.out) }
-      PhoneLine("Delete account", "minus", last: true) { desk.show(.delete) }
+      line("Switch rider", "arrow.left.arrow.right") { desk.show(.change) }
+      line("Sign out", "person") { desk.show(.out) }
+      line("Delete account", "minus", last: true) { desk.show(.delete) }
     }
   }
 
@@ -173,45 +203,38 @@ struct PhoneAccount: View {
         if access.locked, access.failing == nil {
           PhoneWords("Renew to use live departures and trip planning.")
           Button("See plans") { desk.openOffer() }.buttonStyle(PhoneAction())
-        } else if paysApple {
-          Button(managed) { managing = true }.buttonStyle(PhoneAction(access.failing == .apple ? .main : .soft))
+        } else if desk.paysApple {
+          Button(desk.managed) { managing = true }.buttonStyle(PhoneAction(access.failing == .apple ? .main : .soft))
         }
         // No link: outside the US, Apple allows none to a page that takes payments.
-        if subscriptions.contains(where: { !$0.fromApple && ($0.paymentProblem || $0.expiresAt > Date.now.timeIntervalSince1970) }) {
+        if desk.paysWebsite {
           PhoneWords(access.failing == .website ? "You pay on the website. Fix the payment there, under Account." : "You pay on the website. Manage it there, under Account.")
         }
       }
       .padding(.bottom, 10)
-      if access.locked { PhoneLine("Public notices", "info.circle", press: notices) }
-      PhoneLine(desk.busy ? "Checking…" : "Restore purchases", "arrow.clockwise") { Task { await desk.restore() } }
-      if paysApple { PhoneLink("Ask Apple for a refund", "creditcard", URL(string: "https://reportaproblem.apple.com/")!) }
-      if access.signedIn { PhoneLine("Link another device", "iphone", last: true) { desk.open(.link) } }
-      else { PhoneLine("Sign in", "person", "Link purchases across devices", last: true) { desk.open(.login) } }
+      if access.locked { line("Public notices", "info.circle", press: notices) }
+      line(desk.busy ? "Checking…" : "Restore purchases", "arrow.clockwise") { Task { await desk.restore() } }
+      if desk.paysApple { PhoneLink("Ask Apple for a refund", "creditcard", URL(string: "https://reportaproblem.apple.com/")!) }
+      if access.signedIn { line("Link another device", "iphone", last: true) { desk.open(.link) } }
+      else { line("Sign in", "person", "Link purchases across devices", last: true) { desk.open(.login) } }
     }
   }
 
-  /// Apple's own sheet does it. Without an account only Apple knows whether it renews.
-  private var managed: String {
-    if access.failing == .apple { return "Fix payment with Apple" }
-    guard let s = subscriptions.first(where: \.fromApple) else { return "Manage with Apple" }
-    return s.willRenew ? "Cancel renewal" : "Resume renewal"
-  }
-
   @ViewBuilder private var settings: some View {
-    PhoneLine("Clear recent searches", "minus") {
+    line("Clear recent searches", "minus") {
       clearRecents()
       desk.say("Recent searches cleared. Saved commutes are unchanged.")
     }
     PhoneLink("Privacy policy", "info.circle", AppConfig.defaultBaseURL.appending(path: "privacy"))
     PhoneLink("Subscription terms", "info.circle", AppConfig.defaultBaseURL.appending(path: "terms"))
-    PhoneLine("Map appearance", "square.3.layers.3d", last: true, press: menu)
+    line("Map appearance", "square.3.layers.3d", last: true, press: menu)
   }
 
   @ViewBuilder private var help: some View {
     PhoneWords("Check the update age first. If an estimate disappears, use the station display or the agency timetable. For an account issue, include your device type and app version. Never send a password.")
       .padding(.bottom, 6)
     PhoneLink("Contact support", "envelope", AppConfig.defaultBaseURL.appending(path: "support"))
-    PhoneLine("Sources & licenses", "info.circle", press: credits)
+    line("Sources & licenses", "info.circle", press: credits)
     PhoneWords("Version \(AccountView.version)").padding(.vertical, 14)
     if let id = access.supportID {
       PhoneWords("Support ID \(id). It names your purchase if you email us, and isn’t tied to your name or email address.").textSelection(.enabled).padding(.bottom, 14)
@@ -226,7 +249,6 @@ struct PhoneAccount: View {
 private struct PhoneDialog: View {
   let desk: PhoneDesk
   let pop: PhoneDesk.Pop
-  let paysApple: Bool
   let screen: CGSize
   let safe: EdgeInsets
   let manage: () -> Void
@@ -317,10 +339,10 @@ private struct PhoneDialog: View {
     case .out, .change: leaving("Continue", .main)
     case .delete:
       PhoneWords("This permanently deletes the account.")
-      if access.account?.subscriptions?.contains(where: { !$0.fromApple && $0.expiresAt > Date.now.timeIntervalSince1970 }) == true {
+      if desk.paysWebsite {
         PhoneSaid(said: .init(text: "Your web subscription is canceled at once, and you lose the time you have left."))
       }
-      if paysApple {
+      if desk.appleCharges {
         PhoneSaid(said: .init(text: "Apple keeps charging for your subscription until you cancel it with Apple. Do that first."))
         Button("Cancel with Apple", action: manage).buttonStyle(PhoneAction(.soft))
       }
