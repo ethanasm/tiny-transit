@@ -424,6 +424,15 @@ describe("a screen's session", () => {
     expect(rows("board_displays")).toBe(0);
   });
 
+  it("is deleted in time also once Metro Board is switched off", async () => {
+    await paired();
+    env.METRO_BOARD = undefined;
+    lines = [];
+    await clearBoards(env, { now: () => now + DISPLAY_SECONDS + 1, log: (l) => lines.push(l) });
+    expect(rows("board_displays")).toBe(0);
+    expect(lines).toEqual([]);
+  });
+
   it("goes with the account, as does a code that it confirmed", async () => {
     const { token } = await paired();
     const { code, key } = await start();

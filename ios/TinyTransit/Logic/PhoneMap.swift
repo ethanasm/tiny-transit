@@ -95,8 +95,8 @@ func phoneRoutes(_ rows: [PhoneRow], rail: CityRail, bus: CityBus, color: (Strin
 
 /// Where things go on the map, so that nothing covers anything else. On screen, in points.
 enum PhoneMarks {
-  /// At the scale of the whole city there is only room for one vehicle of each line. It stays the same one for as long
-  /// as it can, and the most different lines come first.
+  /// One vehicle of each line, for VoiceOver over the whole city. It stays the same one for as long as it can, and the
+  /// most different lines come first.
   static func pick(_ vehicles: [(id: String, line: String, at: CGPoint)], order: [String], keeping held: Set<String>,
                    avoiding taken: [CGPoint], in area: CGRect, apart: Double = 38) -> [String] {
     var placed = taken, out: [String] = []
@@ -112,7 +112,7 @@ enum PhoneMarks {
     return out
   }
 
-  /// Lines in the order that they get a place.
+  /// The first lines to get a place. The others follow by name.
   static let order = ["N", "F", "Yellow", "Caltrain", "T", "L", "M", "J", "K"]
 
   /// Stops of a route far enough apart to tell them from each other.

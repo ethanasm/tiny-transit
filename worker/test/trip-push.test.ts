@@ -1,6 +1,7 @@
 import { generateKeyPairSync, verify } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Leg, Vehicle } from "../../shared/src/city-planner";
+import { sha256 } from "../src/accounts/crypto";
 import { AccountStore } from "../src/accounts/store";
 import { makePass } from "../src/billing/pass";
 import { serve, type ServeEnv } from "../src/serve";
@@ -140,7 +141,7 @@ describe("the address", () => {
     expect((await put(token, body({ step: 1 }), "0".repeat(43))).status).toBe(200);
     expect(rows.size).toBe(MOST_EACH);
     rows.clear();
-    for (let i = 0; i < MOST; i++) expect(pushes.track(tracked({ key: `${i}`, maker: `${i}` }))).toBe("ok");
+    for (let i = 0; i < MOST; i++) expect(pushes.track(tracked({ key: `${i}`, maker: `${i}` }))).toBe(now + TRIP_SECONDS);
     expect((await put(token)).status).toBe(503);
     expect(lines.filter((l) => l.includes("limit.warning"))).toHaveLength(1);
     expect(lines.join()).toContain('"alert":"action"');
@@ -366,6 +367,15 @@ describe("when something goes wrong", () => {
     answer = () => new Response();
     await tick(T + 120);
     expect(sent.map((s) => s.body.aps["content-state"].city.now.leg)).toEqual([0, 1]);
+  });
+
+  it("keeps a trip for three hours from when it was first sent, however often it is sent again", async () => {
+    const { token } = await person();
+    await put(token);
+    now += 7_200;
+    expect(await (await put(token)).json()).toEqual({ expiresAt: T + TRIP_SECONDS });
+    await tick(T + TRIP_SECONDS);
+    expect([...rows.keys()]).not.toContain(await sha256(KEY));
   });
 
   it("lets go of every trip once switched off, run out or past its time", async () => {

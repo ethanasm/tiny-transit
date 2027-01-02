@@ -212,31 +212,33 @@ async function end(request: Request, links: Links, now: number): Promise<Respons
   return json({ ended: true });
 }
 
-/** Ends the links of an account that was just deleted. It never fails the deletion: what it leaves ends by itself. */
+/** Without its table, a feature that is switched off has nothing to delete. */
+export const isMissing = (err: unknown) => /no such table/.test(String(err));
+
+/** Ends the links of an account that was just deleted, also while sharing is switched off. It never fails the deletion: what it leaves ends by itself. */
 export async function forgetRides(userId: string, env: BillingEnv, log: Log): Promise<void> {
-  if (!on(env)) return;
   try {
     const accounts = accountsConfig(env);
     if (accounts) await new Links(accounts.db).remove("maker", await makerOf(accounts, accountId(userId)));
   } catch (err) {
-    log(JSON.stringify({ event: "ride_links_forget_failed", error: reason(err) }));
+    if (on(env) || !isMissing(err)) log(JSON.stringify({ event: "ride_links_forget_failed", error: reason(err) }));
   }
 }
 
-/** Once an hour: deletes the links that nobody opened again after their time, and logs how many are open. */
+/** Once an hour: deletes the links that nobody opened again after their time, also once sharing is switched off, and logs how many are open. */
 export async function clearRides(env: BillingEnv, overrides: Partial<ShareDeps> = {}): Promise<void> {
-  if (!on(env)) return;
   const { now, log } = { ...defaults, ...overrides };
   try {
     const accounts = accountsConfig(env);
     if (!accounts) return;
     const links = new Links(accounts.db);
     await links.clear(now());
+    if (!on(env)) return;
     const { all } = await links.count("");
     // One line either way, as the hourly run has few to spare (billing/jobs.ts).
     log(JSON.stringify(all >= MOST * WARN_AT ? { event: "limit.warning", ...usage(all), threshold: WARN_AT * 100 } : { event: "limit.usage", ...usage(all) }));
   } catch (err) {
-    log(JSON.stringify({ event: "ride_links_clear_failed", error: reason(err) }));
+    if (on(env) || !isMissing(err)) log(JSON.stringify({ event: "ride_links_clear_failed", error: reason(err) }));
   }
 }
 
