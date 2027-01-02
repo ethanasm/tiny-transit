@@ -3,7 +3,7 @@ import Foundation
 
 enum FreeMap {
   /// The agencies' names for the lines that have one.
-  private static let names = [
+  static let names = [
     "F": "F Market & Wharves", "J": "J Church", "K": "K Ingleside", "L": "L Taraval", "M": "M Ocean View", "N": "N Judah", "T": "T Third Street",
     "CA": "California Cable Car", "PH": "Powell–Hyde Cable Car", "PM": "Powell–Mason Cable Car",
     "Yellow": "Yellow Line", "Blue": "Blue Line", "Green": "Green Line", "Red": "Red Line", "Caltrain": "Caltrain",

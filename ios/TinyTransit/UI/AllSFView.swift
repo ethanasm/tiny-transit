@@ -281,7 +281,9 @@ struct AllSFView: View {
       .task(id: phone && phase == .active) { await loadService() }
       .task(id: phone && rail != nil) {
         guard phone, let rail else { return }
+        // Each can be found by what its badge, its timetable and its page call it.
         let names = styles.mapValues { [$0.name] }.merging(bus.routes.map { ($0.line, [$0.name]) }) { $0 + $1 }
+          .merging(FreeMap.names.mapValues { [$0] }) { $0 + $1 }
         let stops = rail.aligningStops().stops + corners
         platforms = Dictionary(grouping: stops, by: \.name)
         finder = await Task.detached(priority: .utility) { PhoneFinder(stops, lineNames: names) }.value

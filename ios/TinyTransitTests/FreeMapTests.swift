@@ -132,7 +132,7 @@ struct FreeMapTests {
   // MARK: - Search and the first page
 
   private var finder: PhoneFinder {
-    PhoneFinder(rail.stops + bus.corners(beside: rail), lineNames: ["N": ["N Judah"], "NOWL": ["N Judah Owl"], "7": ["Haight-Noriega"], "38R": ["Geary Rapid"]])
+    PhoneFinder(rail.stops + bus.corners(beside: rail), lineNames: ["N": ["N Judah"], "NOWL": ["N Judah Owl"], "7": ["Haight-Noriega"], "38R": ["Geary Rapid"]].merging(FreeMap.names.mapValues { [$0] }) { $0 + $1 })
   }
 
   @Test func searchFindsLines() {
