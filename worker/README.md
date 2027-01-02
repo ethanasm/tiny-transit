@@ -69,7 +69,7 @@ Muni's notices come from 511 every 20 minutes and BART's from BART every 2, and 
 - **The limits** are 10 open links for one subscriber and 1,000 in all. A pass won't do for making a link, since it says nothing about whose it is.
 - **It costs no extra 511 requests** beyond the usual limit: someone watching counts like someone with the map open.
 
-To undo it, take out `RIDE_LINKS`: every link stops working at once. Rows left behind hold what is above, and `DELETE FROM ride_links` removes them. Versions from before it work with the table there.
+To undo it, take out `RIDE_LINKS`: every link stops working at once. The hourly clean-up still deletes the rows as their time runs out, and `DELETE FROM ride_links` removes them sooner. Versions from before it work with the table there.
 
 ### Metro Board
 
@@ -94,7 +94,7 @@ To undo it, take out `RIDE_LINKS`: every link stops working at once. Rows left b
 - **A read every 90 seconds** shows a screen that is alone Muni as fresh as one every 45 would: its positions are fetched every 150 seconds and its predictions every 240, and the read waits for both, usually a second at most. BART's data is 45 seconds old on average, not 22. While others use the map, Muni's is about 30 seconds older as well, and its positions can be up to 240 seconds old just before a read.
 - **It costs no extra 511 requests** beyond the usual limit, but a screen that is always on keeps the feeds running day and night.
 
-To undo it, take out `METRO_BOARD`: every screen stops at its next read. `DELETE FROM board_displays` also ends the sessions for good. Versions from before it work with the tables there.
+To undo it, take out `METRO_BOARD`: every screen stops at its next read. The hourly clean-up still deletes the screens 30 days after they were last on. `DELETE FROM board_displays` also ends the sessions for good. Versions from before it work with the tables there.
 
 ### Trip updates
 
