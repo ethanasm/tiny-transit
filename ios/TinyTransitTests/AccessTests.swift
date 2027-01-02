@@ -5,7 +5,7 @@ import Testing
 
 /// A server that answers from a list of routes and notes what it was asked. A route with " record" after it
 /// answers only what comes with the App Store's record.
-private final class Server: Sendable {
+final class Server: Sendable {
   struct Call: Equatable { let route: String; let bearer: String?; let body: [String: String] }
   private struct State { var answers: [String: (Int, String)]; var calls: [Call] = []; var held: Set<String> = [] }
   private let state: Mutex<State>
@@ -36,12 +36,12 @@ private final class Server: Sendable {
   }
 }
 
-@MainActor private final class MemoryVault: Vault {
+@MainActor final class MemoryVault: Vault {
   var token: String?
   init(_ token: String? = nil) { self.token = token }
 }
 
-@MainActor private final class FakeShop: Shop {
+@MainActor final class FakeShop: Shop {
   /// As RevenueCat's: unknown until it has started in this launch.
   var customerID: String? { running && user == nil ? "anonymous" : nil }
   var running = false
@@ -56,7 +56,11 @@ private final class Server: Sendable {
     (running, user) = (true, account)
   }
   func plans() async throws -> [Plan] { [Plan(id: "tinytransit_yearly", period: .year, price: "$19.99", trialDays: 14)] }
-  func buy(_ plan: Plan) async throws -> Bool { completes }
+  var refusal: ShopError?
+  func buy(_ plan: Plan) async throws -> Bool {
+    if let refusal { throw refusal }
+    return completes
+  }
   func restore() async throws {}
   var slow = false
   func forget() async {

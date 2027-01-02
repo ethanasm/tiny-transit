@@ -9,6 +9,7 @@ struct ContentView: View {
   @State private var allSF: Bool
   @State private var city = CityMapState()
   @State private var journey = CityJourney()
+  @State private var desk: PhoneDesk
   @State private var showMenu = false
   @State private var showAccount = false
   @State private var showCredits = false
@@ -24,6 +25,7 @@ struct ContentView: View {
   init(model: AppModel) {
     self.model = model
     _allSF = State(initialValue: model.opensAllSF)
+    _desk = State(initialValue: PhoneDesk(access: model.access))
   }
 
   var body: some View {
@@ -48,7 +50,7 @@ struct ContentView: View {
         } else if allSF {
           AllSFView(state: city, journey: journey, screen: screen, safe: safe, store: model.store, fixture: model.fixture, night: night,
                     hiddenAgencies: model.hiddenAgencies, activities: model.activities, book: book, layout: layout,
-                    recents: model.recents, billing: model.access.billing, go: goCity, menu: { showMenu = true },
+                    recents: model.recents, desk: desk, clearRecents: model.clearRecents, billing: model.access.billing, go: goCity, menu: { showMenu = true },
                     account: { showAccount = true }, credits: { showCredits = true }, showServices: showServices)
         } else {
           marketStreet(SheetFrame(screen: screen, safe: safe, layout: layout, notes: noteHeight), night: night)

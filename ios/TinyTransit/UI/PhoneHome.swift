@@ -37,6 +37,8 @@ struct PhoneStopContent {
 /// Home, a stop both ways and one way from it. Those the rider came through stay as they were under the top one.
 struct PhoneSheets: View {
   let flow: PhoneFlow
+  /// Another screen's sheet is over all of these.
+  var covered = false
   let layout: PhoneLayout
   let safe: EdgeInsets
   let home: PhoneHomeContent
@@ -113,7 +115,7 @@ struct PhoneSheets: View {
   // MARK: - Home
 
   private var homeSheet: some View {
-    PhoneSheet(form: form, onTop: flow.isHome, top: safe.top, height: expanded ? layout.tallest : layout.home, range: layout.home...layout.tallest,
+    PhoneSheet(form: form, onTop: flow.isHome && !covered, top: safe.top, height: expanded ? layout.tallest : layout.home, range: layout.home...layout.tallest,
                dragged: { up in expanded = up }) {
       SideBySide(spacing: 8, stackedSpacing: 2) {
         homeTitle
@@ -277,7 +279,7 @@ struct PhoneSheets: View {
   private func stopSheet(_ stop: PhoneStopContent, shown: Bool, height: Binding<Double>, @ViewBuilder header: () -> some View,
                          @ViewBuilder rows: () -> some View) -> some View {
     let (header, rows) = (header(), rows()), columns = columns
-    return PhoneSheet(form: form, onTop: shown, top: safe.top, height: layout.stop(content: height.wrappedValue), range: nil, dragged: { if !$0 { back() } }) {
+    return PhoneSheet(form: form, onTop: shown && !covered, top: safe.top, height: layout.stop(content: height.wrappedValue), range: nil, dragged: { if !$0 { back() } }) {
       if !columns { header }
     } content: {
       if columns {

@@ -13,6 +13,9 @@ struct AllSFView: View {
   let book: BookLayout?
   let layout: ChromeLayout
   let recents: [SearchPlace]
+  /// The new home's account and offer.
+  let desk: PhoneDesk
+  let clearRecents: () -> Void
   let billing: Bool
   /// To a recent place from where the rider is.
   let go: (SearchPlace) -> Void
@@ -117,6 +120,7 @@ struct AllSFView: View {
   @State private var finder = PhoneFinder([])
   /// Every stop on the map by its name, as looking one up in the rail data works all of them out again.
   @State private var platforms: [String: [CityRail.Stop]] = [:]
+  @AccessibilityFocusState private var onAccount: Bool
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
   @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
   @State private var leftAt: Date?
@@ -298,10 +302,11 @@ struct AllSFView: View {
       // Often enough for the age of a vehicle's last report.
       TimelineView(.periodic(from: .now, by: 5)) { _ in
         ZStack(alignment: .topLeading) {
-          if phone { phoneSheets.modifier(Shown(shown: phoneShown)) }
-          if tripShown { tripSheet } else if !phoneShown { sheet }
+          if phone { phoneSheets.modifier(Shown(shown: phoneShown && desk.page == nil)) }
+          if tripShown { tripSheet.modifier(Shown(shown: desk.page == nil)) } else if !phoneShown { sheet }
         }
       }
+      if phone { phoneAccount }
     }
     .frame(width: screen.width, height: screen.height)
     .onChange(of: mapSize, initial: true) { _, size in
@@ -491,7 +496,7 @@ struct AllSFView: View {
   @ViewBuilder private var overMap: some View {
     let right = screen.width - safe.trailing - MapControls.margin
     if phoneShown || tripShown {
-      PhoneSearchBar(edge: phoneLayout.edge, billing: billing, search: { searching = true }, account: account)
+      PhoneSearchBar(edge: phoneLayout.edge, billing: billing, search: { searching = true }, account: desk.openAccount, onAccount: $onAccount)
         .frame(width: phoneLayout.searchWidth).offset(x: mapStart, y: phoneLayout.top)
       PhoneControls(size: phoneLayout.control, hidden: hiddenAgencies, menu: menu, locate: locatePhone, zoom: phoneZooms ? zoomButtons : nil)
         .offset(x: mapStart + phoneControls.minX, y: phoneControls.minY)
@@ -858,7 +863,7 @@ struct AllSFView: View {
   private var tripSheet: some View {
     let now = store.serverNow
     return PhoneTripSheet(
-      page: tripPage, journey: journey, lines: lines, fresh: fresh, lost: journey.isLost(fresh), now: now, updates: updates, layout: phoneLayout, safe: safe,
+      page: tripPage, covered: desk.page != nil, journey: journey, lines: lines, fresh: fresh, lost: journey.isLost(fresh), now: now, updates: updates, layout: phoneLayout, safe: safe,
       settled: { tripHeight = $0 }, go: { tripPage = $0 },
       back: {
         switch tripPage {
@@ -950,9 +955,18 @@ struct AllSFView: View {
       service: summary(rows), way: way, showHidden: hiddenAgencies.isEmpty ? nil : { showServices(stop, rail) })
   }
 
+  private var phoneAccount: some View {
+    PhoneAccount(desk: desk, layout: phoneLayout, safe: safe, clearRecents: clearRecents, menu: menu, notices: { showNotices = true }, credits: credits, left: { onAccount = true })
+      // A stop or a vehicle that the rider pressed on the map, or found.
+      .onChange(of: flow.screen) { _, _ in desk.close(forMap: true) }
+      .onChange(of: flow.stop) { _, _ in desk.close(forMap: true) }
+      .onChange(of: phoneShown) { _, shown in if !shown { desk.close(forMap: true) } }
+      .task { if AppConfig.phoneOffer { desk.openOffer() } }
+  }
+
   private var phoneSheets: some View {
     PhoneSheets(
-      flow: flow, layout: phoneLayout, safe: safe, home: phoneHomeContent, stop: phoneStopContent,
+      flow: flow, covered: desk.page != nil, layout: phoneLayout, safe: safe, home: phoneHomeContent, stop: phoneStopContent,
       others: phoneLayout.form == .phone ? [] : Array(homeStops.filter { platform($0) != flow.stop }.prefix(4)), badge: phoneBadge,
       expanded: $phoneExpanded, settled: { phoneHeight = $0 }, locate: { journey.location.request(center: false) },
       openStop: { openPhone($0, from: $1) }, openHomeRow: { openPhone($0, row: $1, from: PhoneOrigin.row($0, $1)) },

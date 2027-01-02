@@ -389,6 +389,34 @@ test("where nothing is for sale there is no price, and a subscriber can still si
   await expect(dialog(page).getByRole("link", { name: "Continue with Apple" })).toBeVisible();
 });
 
+for (const [width, size] of [[390, 100], [320, 100], [390, 200], [320, 200]] as const) {
+  test(`a plan's price stays with its period at ${width} wide, text at ${size}%`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await open(page, unpaid);
+    await page.addStyleTag({ content: `html { font-size: ${size}%; }` });
+    await account(page);
+    await press(page, "Commuter Pro");
+    for (const plan of ["Monthly", "Yearly"]) {
+      await press(dialog(page), plan);
+      // The heading, both plans and the button. One may break only where the whole line is too narrow for it.
+      const rates = await dialog(page).locator(".a-rate").evaluateAll((all) => (all as HTMLElement[]).map((rate) => {
+        const range = document.createRange(), text = rate.textContent;
+        range.selectNodeContents(rate);
+        const broken = new Set([...range.getClientRects()].filter((r) => r.width).map((r) => Math.round(r.top))).size > 1;
+        const line = rate.closest("h3, button")!, style = getComputedStyle(line), alone = line.appendChild(document.createElement("span"));
+        // Without the place to break, which counts under nowrap too.
+        alone.textContent = text;
+        alone.style.cssText = `position: absolute; white-space: nowrap; font-weight: ${getComputedStyle(rate).fontWeight}`;
+        const fits = alone.getBoundingClientRect().width <= line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        alone.remove();
+        return { text, wrong: broken && fits, broken };
+      }));
+      expect(rates).toHaveLength(4);
+      expect(rates.filter((rate) => rate.wrong || (size === 100 && rate.broken))).toEqual([]);
+    }
+  });
+}
+
 for (const [width, height, size] of [[390, 844, 100], [320, 690, 200], [1440, 900, 200], [820, 1180, 100]] as const) {
   test(`everything fits, ${width}x${height} with text at ${size}%`, async ({ page }) => {
     await page.setViewportSize({ width, height });

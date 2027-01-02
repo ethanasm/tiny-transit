@@ -199,6 +199,8 @@ struct PhoneSearchBar: View {
   let billing: Bool
   let search: () -> Void
   let account: () -> Void
+  /// Back from the account.
+  let onAccount: AccessibilityFocusState<Bool>.Binding
 
   var body: some View {
     HStack(spacing: 10) {
@@ -222,6 +224,7 @@ struct PhoneSearchBar: View {
       .phoneFloating(Circle())
       .accessibilityLabel(billing ? "Account" : "Settings")
       .accessibilityIdentifier("account")
+      .accessibilityFocused(onAccount)
     }
     .buttonStyle(PressScale())
     .padding(.horizontal, edge)

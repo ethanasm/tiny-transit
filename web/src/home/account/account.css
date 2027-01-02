@@ -46,6 +46,7 @@
 .a-dialog h2 { display: flex; align-items: center; gap: 9px; min-width: 0; font-size: min(1.42rem, 8.5vw); font-weight: 770; letter-spacing: -0.035em; }
 #app[data-home] .a-dialog h2:focus { outline: none; }
 .a-dialog h2 img { width: 34px; height: 34px; box-sizing: border-box; padding: 6px; border-radius: 10px; background: #0d182d; }
+.a-rate { display: inline-block; max-width: 100%; }
 .a-dialog h3 { margin: 10px 0 8px; font-size: 1.58rem; font-weight: 700; line-height: 1.14; letter-spacing: -0.035em; overflow-wrap: anywhere; }
 .a-dialog p { font-size: 0.96rem; }
 #app[data-home] .a-plan {

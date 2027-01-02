@@ -19,6 +19,8 @@ struct PhoneTripSheet: View {
   }
 
   let page: PhoneTripPage
+  /// Another screen's sheet is over this one.
+  let covered: Bool
   let journey: CityJourney
   let lines: CityLines
   let fresh: PhoneFresh
@@ -54,7 +56,7 @@ struct PhoneTripSheet: View {
   private var old: Bool { lost || (tried == .waiting && journey.feed == .waiting) }
 
   var body: some View {
-    PhoneSheet(form: form, onTop: true, top: safe.top, height: height, range: nil, dragged: { if !$0 { back() } }) {
+    PhoneSheet(form: form, onTop: !covered, top: safe.top, height: height, range: nil, dragged: { if !$0 { back() } }) {
       header.modifier(OneColumn(on: form == .tall))
     } content: {
       VStack(alignment: .leading, spacing: 0) {

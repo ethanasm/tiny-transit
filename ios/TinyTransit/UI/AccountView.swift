@@ -27,7 +27,7 @@ struct AccountView: View {
   /// The first screen is only there with payment switched on.
   private var billing: Bool { access.billing || model == nil }
 
-  private static var version: String {
+  static var version: String {
     let info = Bundle.main.infoDictionary
     return "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
   }
