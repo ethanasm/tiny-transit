@@ -192,7 +192,7 @@ final class Shots: XCTestCase {
     tap("phone-back"); shot("home-after")
     // Another one over the trip under way asks first.
     planning("Powell"); tap("phone-find"); found("trips-powell"); choose()
-    if tap("phone-start") { shot("replace"); app.alerts.buttons.element(boundBy: 0).tap(); sleep(3); shot("replaced") }
+    if tap("phone-start") { shot("replace"); app.alerts.buttons["Start this trip"].firstMatch.tap(); sleep(3); shot("replaced") }
   }
   /// On the page that is open.
   func planned(_ to: String) {
