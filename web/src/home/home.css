@@ -237,7 +237,7 @@ button:is(.h-next, .h-later) > svg { flex: none; color: var(--sub); }
 .h-other .h-badge { min-width: 34px; height: 30px; border-radius: 8px; font-size: 1.06rem; }
 .h-other .h-badge[data-shape="circle"] { min-width: 31px; height: 31px; border-radius: 50%; }
 .h-other .h-walk { font-size: 0.91rem; }
-.h-end { flex: none; display: flex; align-items: center; gap: inherit; }
+.h-tail { flex: none; display: flex; align-items: center; gap: inherit; }
 
 /* Nothing to list yet, or no location */
 .h-empty { padding: 18px 0; color: var(--sub); font-weight: 560; }
@@ -526,7 +526,7 @@ button:is(.h-next, .h-later) > svg { flex: none; color: var(--sub); }
   .h-credits { justify-content: start; }
   .h-other { gap: 8px; }
   .h-other > .h-badge + span { flex: 1 1 60%; }
-  .h-end { margin-left: auto; }
+  .h-tail { margin-left: auto; }
 }
 @container (max-width: 43rem) {
   @media (min-width: 680px) and (orientation: portrait) {

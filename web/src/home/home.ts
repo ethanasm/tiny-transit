@@ -56,8 +56,10 @@ const MOVED = 1;
 /** As on the older home: how long the map rests before the list is about its middle, and how near the rider that still is. */
 const REST_MS = 200, AT_RIDER = 10, AT_RIDER_PX = 30;
 
+/** Where the map was before the list became a strip, and where that put it. */
+interface Lifted { from: Spot; to: Spot }
 /** A view as it was left, and what was pressed there, which gets the focus back. */
-interface Step { view: View; spot: Spot; scale: number; touches: number; framed: boolean; scroll: [number, number]; expanded: boolean; small?: boolean; origin: string }
+interface Step { view: View; spot: Spot; scale: number; touches: number; framed: boolean; scroll: [number, number]; expanded: boolean; small?: boolean; lifted?: Lifted; settled?: Point; origin: string }
 /** What the browser's history has for each view. `forgotten` is when it was last cleared of a rider's places. */
 interface Saved { forgotten: string; home?: { now: Step; steps: Step[] } }
 
@@ -232,8 +234,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
   let small = false, homeSmall = false;
   /** How far the list was scrolled before that. */
   let scrolled: [number, number] = [0, 0];
-  /** Where the map was before that, and where that put it. */
-  let lifted: { from: Spot; to: Spot } | undefined;
+  let lifted: Lifted | undefined;
   let stops: ListedStop[] = [];
   /** Those near the rider, also while the list is about another place. */
   let mine: ListedStop[] = [];
@@ -258,6 +259,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
   let looking: Place | undefined;
   /** The middle of the map when that was last decided. */
   let settled: Point | undefined, resting = 0;
+  /** The same in what the browser kept of the page, for a list that was the rider's own. */
+  let settledBefore: Point | undefined;
   /** The map was moved before the rider was found, so that is still to be judged. */
   let unsure = false;
   /** The same place in the world. */
@@ -516,7 +519,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
     if (!list.length) return "";
     return `<aside class="h-others"><h2>Other nearby stops</h2>${list.map((stop) => {
       const id = `h-o-${byName(stop)}`, [first] = stop.rows, lines = [...new Set(stop.rows.map((r) => r.line))];
-      return `<button class="h-other" ${act(id, () => go({ is: "both", stop }, id))} aria-label="${esc([stop.name, ...walking(stop.walk), ...lines].join(", "))}">${badge(first!)}<span>${esc(stop.name)}</span><span class="h-end">${walk(stop.walk)}${icon("chevron", 16, 2.4)}</span></button>`;
+      return `<button class="h-other" ${act(id, () => go({ is: "both", stop }, id))} aria-label="${esc([stop.name, ...walking(stop.walk), ...lines].join(", "))}">${badge(first!)}<span>${esc(stop.name)}</span><span class="h-tail">${walk(stop.walk)}${icon("chevron", 16, 2.4)}</span></button>`;
     }).join("")}</aside>`;
   }
 
@@ -809,7 +812,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
   }
 
   // ---------- going from view to view ----------
-  const stepNow = (origin: string): Step => ({ view: kept(view), spot: map.camera.spot, scale: map.camera.scale, touches: map.touches, framed: map.framed, scroll: isStrip() ? scrolled : [panel.scrollTop, sheet.scrollTop], expanded, small, origin });
+  const stepNow = (origin: string): Step => ({ view: kept(view), spot: map.camera.spot, scale: map.camera.scale, touches: map.touches, framed: map.framed, scroll: isStrip() ? scrolled : [panel.scrollTop, sheet.scrollTop], expanded, small, lifted, settled: me && !looking ? settled : undefined, origin });
   const saved = (now: Step): Saved => ({ forgotten, home: { now, steps } });
   function go(next: View, origin: string) {
     const now = stepNow(origin);
@@ -877,6 +880,9 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
       comeNear();
     }
     [panel.scrollTop, sheet.scrollTop] = scrolled = now.scroll;
+    if (!gone) lifted = now.lifted;
+    settledBefore = now.settled;
+    if (settledBefore) settled = settledBefore;
     // Until the rider is found there is no telling whether the map is where they are.
     if (view.is === "home" && map.touches) whereabouts === "finding" ? unsure = true : rest();
     replan();
@@ -937,18 +943,25 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
     if (to) scrolled = [panel.scrollTop, sheet.scrollTop];
     small = to;
     if (view.is === "home") homeSmall = to;
-    const was = map.camera.spot;
+    const { camera } = map, was = camera.spot;
+    // Nobody moved the map since.
+    const still = !to && lifted && Math.hypot(lifted.to.x - was.x, lifted.to.y - was.y) < 0.01 && Math.abs(lifted.to.zoom - was.zoom) < 0.0001 ? lifted.from : undefined;
     render();
-    map.fit(true);
-    const { camera } = map, now = camera.spot, back = !to && lifted;
-    if (to) lifted = { from: was, to: now };
-    else lifted = undefined;
-    // A map that stayed where the strip put it goes back to where it was.
-    if (back && back.to.zoom === was.zoom && back.to.x === was.x && back.to.y === was.y) camera.spot = back.from;
+    // A point that is being chosen is the middle, which stays the middle. So does that of a map that the rider moved, as the list comes up over the rest.
+    map.fit(to && !map.scene.choosing);
+    if (still) camera.spot = still;
+    lifted = to ? { from: was, to: camera.spot } : undefined;
     if (settled) settled = { x: settled.x + camera.spot.x - was.x, y: settled.y + camera.spot.y - was.y };
     map.queue();
     if (!to) [panel.scrollTop, sheet.scrollTop] = scrolled;
+    remember();
   }
+  /** What is open already comes back up when it is asked for again. */
+  const orRaise = (ask: () => void) => {
+    const was = view;
+    ask();
+    if (view === was && view.is !== "home") shrink(false);
+  };
 
   // ---------- dialogs ----------
   function pop(title: string, body: string) {
@@ -963,7 +976,10 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
 
   const showSearch = () => {
     if (view.is !== "search") go({ is: "search", query: "" }, "h-find");
-    else focusOn("h-query");
+    else {
+      shrink(false);
+      focusOn("h-query");
+    }
   };
   function showCredits() {
     pop("Map credits", "");
@@ -983,12 +999,12 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
     dialog.querySelector<HTMLElement>("[data-plan]")!.onclick = () => {
       dialog.close();
       if (guest) offer("h-layers");
-      else plans.plan("h-layers");
+      else orRaise(() => plans.plan("h-layers"));
     };
     dialog.querySelector<HTMLElement>("[data-commutes]")!.onclick = () => {
       dialog.close();
       if (guest) offer("h-layers");
-      else if (view.is !== "commutes") commutes.all("h-layers");
+      else orRaise(() => { if (view.is !== "commutes") commutes.all("h-layers"); });
     };
     const list = dialog.querySelector<HTMLElement>("[data-list]");
     if (list) list.onclick = () => {
@@ -1091,7 +1107,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
   function judge() {
     if (!unsure) return;
     unsure = false;
-    settled = undefined;
+    settled = settledBefore;
     rest();
   }
   function toRider(at: Point) {
@@ -1103,9 +1119,10 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
   const fixed: Record<string, () => void> = {
     "h-strip": () => {
       shrink(false);
-      focusOn("");
+      // The list is where it was, also where that is further down than the title.
+      panel.querySelector("h1")!.focus({ preventScroll: true });
     },
-    "h-find": showSearch, "h-account": () => openAccount(), "h-layers": showLayers, "h-in": () => zoom(STEP), "h-out": () => zoom(1 / STEP), "h-pin": () => screen().pressPin?.(view),
+    "h-find": showSearch, "h-account": () => orRaise(openAccount), "h-layers": showLayers, "h-in": () => zoom(STEP), "h-out": () => zoom(1 / STEP), "h-pin": () => screen().pressPin?.(view),
     "h-locate": () => {
       if (map.scene.journey) {
         map.frame();

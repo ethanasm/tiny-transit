@@ -8,6 +8,8 @@ const MIDDLE: Pt = { x: 724, y: 540 };
 const CLOSEST = 64;
 /** A trip is shown no closer than this many times the whole city. */
 const FRAMED = 5;
+/** Zoomed in, no more sky than this, in px, moves the middle down from half the height. */
+const SKY = 120;
 /** How close the map opens on the rider, and comes to them on the location button, in CSS px for each unit of the art. Buses show from 2.5. */
 const NEAR = 3;
 /** What is in the middle as the map opens without the rider's place, as on today's map. */
@@ -56,8 +58,8 @@ export class HomeCamera {
   private get fit() {
     const { width: w, height: h } = this;
     const least = Math.min(w / (this.beside ? 1308 : 1340), Math.max(w / 1448, h / SF_ART.height));
-    const sky = Math.max(0, h - least * SF_ART.height);
-    return { least, middle: { x: w / 2, y: (h + sky) / 2 } };
+    const sky = Math.max(0, h - least * SF_ART.height), left = Math.max(0, h - least * this.zoom * SF_ART.height);
+    return { least, sky, middle: { x: w / 2, y: (h + Math.min(sky, Math.max(SKY, left))) / 2 } };
   }
   private get closest() { return Math.max(1, CLOSEST / (this.fit.least || 1)); }
   get scale() { return this.fit.least * this.zoom; }
@@ -88,10 +90,11 @@ export class HomeCamera {
   }
   reset() { this.spot = { zoom: 1, ...MIDDLE }; }
 
-  /** The same point of the art stays at `at`. */
-  zoomBy(factor: number, at: Pt = this.fit.middle) {
-    const point = this.world(at);
+  /** The same point of the art stays at `at`, or else in the middle. */
+  zoomBy(factor: number, at?: Pt) {
+    const point = at && this.world(at);
     this.zoom = clamp(this.zoom * factor, 1, this.closest);
+    if (!at || !point) return this.bound();
     const now = this.screen(point);
     this.pan(at.x - now.x, at.y - now.y);
   }
@@ -116,11 +119,13 @@ export class HomeCamera {
 
   /** No edge of the city comes further in than it is when the whole city shows. */
   private bound() {
-    const { least, middle } = this.fit;
+    const { least, sky, middle } = this.fit;
     if (!least) return;
     const slack = 1 - (this.loose ? 0 : 1) / this.zoom;
     const across = middle.x / least * slack;
     this.x = clamp(this.x, MIDDLE.x - across, MIDDLE.x + across);
-    this.y = clamp(this.y, MIDDLE.y - Math.min(middle.y / least, MIDDLE.y) * slack, MIDDLE.y + (this.height - middle.y) / least * slack);
+    // Under sky, the city's south edge never comes up from the list.
+    const south = sky && !this.loose ? SF_ART.height / 2 - (this.height - middle.y) / this.scale : (this.height - middle.y) / least * slack;
+    this.y = clamp(this.y, MIDDLE.y - Math.min(middle.y / least, MIDDLE.y) * slack, MIDDLE.y + south);
   }
 }

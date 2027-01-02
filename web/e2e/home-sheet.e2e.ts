@@ -50,8 +50,8 @@ test("a list that is scrolled scrolls back before it can be pulled down", async 
   await resize(page, "short");
   await open(page);
   const panel = page.locator(".h-panel"), row = (await page.locator(".h-row").nth(1).boundingBox())!;
-  await swipe(page, 150, row.y + 20, row.y - 60);
-  await expect.poll(() => panel.evaluate((e) => e.scrollTop)).toBeGreaterThan(20);
+  await panel.evaluate((e) => { e.scrollTop = 60; });
+  await expect.poll(() => panel.evaluate((e) => e.scrollTop)).toBe(60);
   await swipe(page, 150, row.y, row.y + 150);
   await expect.poll(() => panel.evaluate((e) => e.scrollTop)).toBe(0);
   await expect(strip(page)).toBeHidden();
@@ -110,6 +110,90 @@ test("the map menu does it too, where the list is over the map", async ({ page }
   await page.locator("#h-layers").click();
   await expect(page.getByRole("button", { name: "Whole city" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Show more of the map" })).toHaveCount(0);
+});
+
+const less = async (page: Page) => {
+  await page.locator("#h-layers").click();
+  await page.getByRole("button", { name: "Show more of the map" }).click();
+  await expect(strip(page)).toBeVisible();
+};
+const middleOf = async (page: Page, selector: string) => { const b = (await page.locator(selector).first().boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+const drag = async (page: Page, dx: number, dy: number) => {
+  await page.mouse.move(150, 400);
+  await page.mouse.down();
+  await page.mouse.move(150 + dx, 400 + dy, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+};
+
+test("the rider is above the list when it comes back after the location button", async ({ page }) => {
+  await resize(page, "phone");
+  await open(page);
+  await less(page);
+  await drag(page, 60, -150);
+  await page.locator("#h-locate").click();
+  await page.waitForTimeout(300);
+  // In the middle of what shows, or close to it.
+  const low = (await middleOf(page, ".h-me")).y;
+  expect(low).toBeGreaterThan(300);
+  expect(low).toBeLessThan(520);
+  await strip(page).click();
+  await page.waitForTimeout(300);
+  const up = (await middleOf(page, ".h-me")).y;
+  expect(up).toBeGreaterThan(90);
+  expect(up).toBeLessThan((await sheet(page)).y - 20);
+  await expect(title(page)).toContainText("Nearby stops");
+  // And it is still the rider's own list after the page is loaded again.
+  await less(page);
+  await page.reload();
+  await expect(strip(page)).toHaveText("Nearby stops");
+  await page.waitForTimeout(1500);
+  await expect(strip(page)).toHaveText("Nearby stops");
+});
+
+test("the list is about the middle of a map that was moved behind the strip, which stays in the middle", async ({ page }) => {
+  await resize(page, "phone");
+  await open(page);
+  await less(page);
+  await drag(page, 0, -250);
+  await expect(strip(page)).toHaveText(/^Near [A-Z0-9]/);
+  const name = await strip(page).innerText(), was = await at(page), tall = (await sheet(page)).y + 30;
+  const place = (tall / 2 + 60 - was.oy) / was.scale;
+  await strip(page).click();
+  await page.waitForTimeout(500);
+  await expect(title(page).locator(".h-wide")).toHaveText(name);
+  const now = await at(page), y = now.oy + place * now.scale;
+  expect(y).toBeGreaterThan(150);
+  expect(y).toBeLessThan((await sheet(page)).y - 50);
+});
+
+test("a tap brings the list back where it was scrolled", async ({ page }) => {
+  await resize(page, "short");
+  await open(page);
+  const panel = page.locator(".h-panel");
+  await panel.evaluate((e) => { e.scrollTop = 120; });
+  await expect.poll(() => panel.evaluate((e) => e.scrollTop)).toBe(120);
+  await less(page);
+  await strip(page).click();
+  await expect(title(page)).toBeFocused();
+  expect(await panel.evaluate((e) => e.scrollTop)).toBe(120);
+});
+
+test("what is open as a strip comes back when it is asked for again", async ({ page }) => {
+  await resize(page, "phone");
+  await open(page);
+  await page.locator("#h-find").click();
+  await less(page);
+  await page.locator("#h-find").click();
+  await expect(page.locator("#h-query")).toBeFocused();
+  await expect(strip(page)).toBeHidden();
+  await page.goBack();
+  for (const n of [1, 2]) {
+    await page.locator("#h-layers").click();
+    await page.locator("[data-commutes]").click();
+    await expect(title(page)).toHaveText("Saved commutes");
+    if (n === 1) await less(page);
+  }
 });
 
 for (const [size, text] of [["phone", 100], ["narrow", 200], ["upright", 100]] as const) test(`the strip fits: ${size}, text at ${text}%`, async ({ page }) => {
