@@ -169,7 +169,7 @@ final class RideShare {
       let made = try await server.make(shared)
       guard asked == round else {
         // Made for a ride that is over, or for someone who has left. Nobody has seen it, and it is kept until it has ended.
-        kept.append(Kept(made: made, stop: shared.stop, ride: ride, over: true))
+        kept.append(Kept(made: made, stop: "", ride: ride, over: true))
         return await retry()
       }
       kept = kept.filter { $0.over || $0.made.expiresAt > now() } + [Kept(made: made, stop: shared.stop, ride: ride)]
