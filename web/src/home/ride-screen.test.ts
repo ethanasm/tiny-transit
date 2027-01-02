@@ -129,6 +129,31 @@ describe("a question about a trip that another tab replaces", () => {
     expect(JSON.parse(b.values.get(ACTIVE_TRIP_KEY)!).id).toBe("other");
     expect(first.ride.active!.step).toBe(recorded.step);
   });
+  for (const title of ["Stop tracking?", "Replace active trip?"]) {
+    it(`can't end it from a trip that the browser didn't keep either (${title})`, () => {
+      const b = browser(), first = b.open(), second = b.open(), { setItem } = first.store;
+      first.store.setItem = () => { throw new Error("full"); };
+      first.ride.start(trip, ask, "h-start");
+      first.store.setItem = setItem;
+      first.show();
+      if (title === "Stop tracking?") first.press("h-stop-trip");
+      else first.ride.start(trip, ask, "h-start");
+      second.store.setItem(ACTIVE_TRIP_KEY, other);
+      first.asked[0]!.then();
+      expect(first.ride.active!.id).toBe("other");
+      expect(JSON.parse(b.values.get(ACTIVE_TRIP_KEY)!).id).toBe("other");
+    });
+  }
+  it("isn't moved to the old one's next departure", () => {
+    const b = browser(kept({ step: 1, on: true })), first = b.open({ vehicles: late(480) }), second = b.open();
+    first.ride.follow();
+    b.settle();
+    expect(first.ride.screens.change.html({ is: "change", of: "connection", next: true })).toContain("h-use");
+    second.store.setItem(ACTIVE_TRIP_KEY, other);
+    first.press("h-use");
+    expect(first.ride.active!.id).toBe("other");
+    expect(b.values.get(ACTIVE_TRIP_KEY)).toBe(other);
+  });
   it("asks here about one that started elsewhere just now", () => {
     const b = browser(), first = b.open(), second = b.open();
     second.store.setItem(ACTIVE_TRIP_KEY, other);

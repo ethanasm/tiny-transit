@@ -109,7 +109,7 @@ export function rideScreen(host: Host) {
   };
   /** Whether trip `id` is still the one under way. Another tab may have put its own in place, and this one not have heard yet. */
   function isStill(id: string): boolean {
-    if ((stored || !active) && raw() !== seen && readActive(store, host.known().now)?.id !== id) reread();
+    if (raw() !== seen && readActive(store, host.known().now)?.id !== id) reread();
     return active?.id === id;
   }
   /** Asks about the trip under way. Once that is over or another, the question goes, and `then` can't be for the new one. */
