@@ -1,6 +1,7 @@
 // The screens beyond the home, a stop and planning a trip, which the home itself puts together. Each has a file of its own: see screens.ts.
 import type { RideScreen } from "./ride-screen";
 import type { Page, Screens } from "./screens";
+import { shareScreen } from "./share";
 
 /** `ride` is the trip under way, which goes on while its screens are closed. */
-export const moreScreens = (_page: Page, ride: RideScreen) => ({ ...ride.screens }) satisfies Omit<Screens, "home" | "both" | "detail" | "plan" | "trips" | "trip">;
+export const moreScreens = (page: Page, ride: RideScreen) => ({ ...ride.screens, share: shareScreen(page, ride) }) satisfies Omit<Screens, "home" | "both" | "detail" | "plan" | "trips" | "trip">;
