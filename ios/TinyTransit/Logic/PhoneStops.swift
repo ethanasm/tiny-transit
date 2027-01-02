@@ -213,14 +213,32 @@ func phoneStops(_ stops: [CityPlanner.NearbyStop], planned: [[CityPlanner.Arriva
   }
 }
 
-/// Reports too old to list a stop take its place in the list with them. The timetable still has its buses, so while Muni's
-/// are old the stops from before stay, each where its walk puts it.
-func keeping(_ last: [CityPlanner.NearbyStop], with next: [CityPlanner.NearbyStop]) -> [CityPlanner.NearbyStop] {
-  let gone = last.filter { stop in
-    !next.contains { $0.id == stop.id } && stop.lines.contains { $0.times.contains { TransitFeed(line: $0.line) == .muni } }
+/// Reports too old to list a line take it out of the list, and its stop with it. The timetable still has Muni's buses, so
+/// while its reports are old its lines from before stay, each stop where its walk puts it. Their times are too old to show.
+func keeping(_ last: [CityPlanner.NearbyStop], with next: [CityPlanner.NearbyStop], hidden: HiddenAgencies = []) -> [CityPlanner.NearbyStop] {
+  typealias Stop = CityPlanner.NearbyStop
+  var out = next
+  for stop in last {
+    // A shared station is where the first of its lines has it, which moves a little without Muni's.
+    let same = out.firstIndex { $0.name == stop.name && hypot($0.x - stop.x, $0.y - stop.y) < 10 }
+    let listed = Set((same.map { out[$0].lines } ?? []).flatMap(\.times).map(wayID))
+    let kept = stop.lines.filter { line in
+      !line.times.isEmpty && line.times.allSatisfy { TransitFeed(line: $0.line) == .muni && !hidden.hidesMode($0.mode) && !listed.contains(wayID($0)) }
+    }
+    guard !kept.isEmpty else { continue }
+    if let same {
+      let now = out[same]
+      out[same] = Stop(name: now.name, x: now.x, y: now.y, walk: now.walk, lines: now.lines + kept)
+    } else {
+      out.append(Stop(name: stop.name, x: stop.x, y: stop.y, walk: stop.walk, lines: kept))
+    }
   }
-  return (next + gone).stableSorted { $0.walk < $1.walk }
+  return out.stableSorted { $0.walk < $1.walk }
 }
+
+/// Where a list with lines kept from before was made. A rider further from there than this has other stops nearby, however
+/// small the steps that took them there.
+func stillNear(_ made: CityPlanner.Place, _ here: CityPlanner.Place) -> Bool { hypot(made.x - here.x, made.y - here.y) < 10 }
 
 /// The way a line leaves a stop, to the nearest of four.
 enum PhoneWay: String, Sendable {
