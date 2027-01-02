@@ -250,7 +250,7 @@ actor CityPlanner {
       route["directions"] = line.directions
       route["mode"] = line.mode
       platforms = rail.stops.filter { $0.lines.contains(leader.line) }.map {
-        ["name": $0.name, "x": $0.x, "y": $0.y, "lines": $0.lines]
+        ["name": $0.name, "x": $0.x, "y": $0.y, "lines": $0.lines, "oneWay": $0.oneWay ?? [String: Int](), "rarely": $0.rarely ?? [String: [Int]]()]
       }
     }
     let sameLine = vehicles.filter { $0.isBus == leader.isBus && $0.line == leader.line }
