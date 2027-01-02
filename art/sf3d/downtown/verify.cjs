@@ -94,7 +94,7 @@ const assert = require("node:assert/strict"),
       await pick("Montgomery");
       await tick();
       assert.equal(await p.locator("#entrances option").count(), 9);
-      await p.selectOption("#entrances", "0");
+      await p.selectOption("#entrances", "1419794065");
       await tick();
       assert.match(await p.innerText("#readout"), /A1 · Stairs/);
       await shot("mont");
@@ -106,7 +106,7 @@ const assert = require("node:assert/strict"),
       await tick();
       assert.equal(await p.evaluate(() => downtown.cut.level), "central");
       await shot("central");
-      await p.selectOption("#entrances", "1");
+      await p.selectOption("#entrances", "5318199030");
       await tick();
       assert.match(await p.innerText("#readout"), /Escalator and stairs/);
       await click("clear");

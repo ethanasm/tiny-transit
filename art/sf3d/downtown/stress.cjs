@@ -95,7 +95,7 @@ const assert = require("node:assert/strict"),
     assert.equal(await p.locator("#doorList p").count(), 11);
     await p.click("#accessInfo summary");
     await p.click("#station");
-    await p.selectOption("#entrances", "0");
+    await p.selectOption("#entrances", "309820436");
     await p.evaluate(() =>
       downtown.cut.setOutages([
         {

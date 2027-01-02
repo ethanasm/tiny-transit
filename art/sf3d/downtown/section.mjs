@@ -111,52 +111,14 @@ function bore(route, level) {
   return new T.Mesh(shape, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }));
 }
 
-// One representative car per recorded observation, no invented consist.
-// Combine all colored panels into one instanced draw per visible train.
-function car(v, metrics) {
-  const unit = new T.BoxGeometry(),
-    bits = [],
-    bart = v.level === "bart",
-    spec = metrics[bart ? "BART" : "N"],
-    length = spec.length;
-  const accent = bart ? 0x269add : 0xc64035;
-  function piece(x, y, z, w, d, h, c) {
-    bits.push([x, y, z, w, d, h, c]);
-  }
-  piece(0, 0, 0.69, 2.65, length - 0.9, 0.82, 0x293843);
-  piece(0, 0, 2.05, 3, length, 2.4, 0xe7e8dd);
-  piece(0, 0, 3.24, 2.75, length - 0.22, 0.24, 0xb9c6c7);
-  for (const s of [-1, 1]) {
-    piece(0, (s * length) / 2, 2.49, 2.65, 0.14, 1.07, 0x193241);
-    piece(0, (s * length) / 2, 1.78, 2.94, 0.12, 0.34, accent);
-    piece(0, s * (length / 2 - 1.7), 3.39, 2.44, 2.12, 0.22, accent);
-    piece(0, s * 3, 3.53, 1.89, 3.5, 0.42, 0x8a999b);
-    for (let i = 0; i < 10; i++)
-      piece(1.504 * s, ((i - 4.5) * (length - 1)) / 10, 2.37, 0.06, (length - 1) / 10 - 0.16, 1.09, 0x214357);
-    piece(1.51 * s, 0, 1.54, 0.07, length, 0.39, accent);
-    for (const t of [-1, 1]) {
-      piece(1.54 * s, t * length * 0.29, 1.94, 0.06, 1.23, 2.06, 0x768c97);
-      piece(1.58 * s, t * length * 0.29, 2.35, 0.06, 0.85, 0.95, 0x1b3346);
-      piece(s, (t * length) / 2, 1.36, 0.42, 0.21, 0.25, t === 1 ? 0xffefbd : 0xef5343);
-    }
-  }
-  const body = new T.InstancedMesh(unit, new T.MeshBasicMaterial(), bits.length);
-  bits.forEach(([x, y, z, w, d, h, c], i) => {
-    body.setMatrixAt(
-      i,
-      new T.Matrix4().makeScale((w * spec.width) / 3, d, h).setPosition((x * spec.width) / 3, y, z),
-    );
-    body.setColorAt(i, new T.Color(c));
-  });
-  return body;
-}
-
 // Restrict both mesh work and the second pass to one local window. Keep
 // the source vertices, including exactly straight runs. Cap the open ends.
-export function windowFor(route, point, level) {
+export function windowFor(route, point, level, previous) {
   const center = match(route, ...point);
   if (center.error > 230) return null;
   const bin = Math.round(center.distance / 64);
+  const key = route.id + "/" + level + "/" + bin;
+  if (previous?.key === key) return previous;
   const indices = route.distances.flatMap((d, i) => (Math.abs(d - bin * 64) <= 192 ? [i] : []));
   if (indices.length < 2) return null;
   const start = indices[0],
@@ -164,17 +126,30 @@ export function windowFor(route, point, level) {
   const points = route.points.slice(start, end + 1);
   if (!points.some((p) => onLevel(p[3], level))) return null;
   return {
-    key: route.id + "/" + level + "/" + bin,
+    key,
     route: prepare({ points, line: route.line }),
     start: route.distances[start],
     end: route.distances[end],
   };
 }
+function inView(p, view) {
+  const [x, y, z] = view.projectGround(p);
+  if (z > 1 || z < -1) return 0;
+  return T.MathUtils.smoothstep(Math.min(x, y, innerWidth - x, innerHeight - y), 0, 44);
+}
+function inFrame(route, layer, view) {
+  let best = 0;
+  for (const p of route.points) {
+    if (!onLevel(p[3], layer)) continue;
+    best = Math.max(best, inView(p, view));
+    if (best === 1) break;
+  }
+  return best;
+}
 const names = { metro: "Muni Metro", bart: "BART", central: "Central Subway" };
-export function section(view, renderer, stations, trip, data, metrics, refresh) {
+export function section(view, renderer, stations, trip, data, rail, refresh, choose) {
   const $ = (id) => document.getElementById(id);
-  const root = new T.Scene(),
-    cars = new Map();
+  const root = new T.Scene();
   const layerFor = (v) =>
     v?.route
       ? v.level === "portal"
@@ -220,8 +195,8 @@ export function section(view, renderer, stations, trip, data, metrics, refresh) 
         '"/></svg>' +
         e.ref;
       b.onclick = () => {
-        entry = e;
-        refresh();
+        if (s !== site || b.hidden || !access) return;
+        pick(e, false);
       };
       $("labels").append(b);
       e.button = b;
@@ -229,55 +204,74 @@ export function section(view, renderer, stations, trip, data, metrics, refresh) 
   }
   for (const id of Object.keys(names)) {
     $(id).onclick = () => {
-      layer = id;
-      entry = null;
-      // Powell and Union Square share a footprint, not a rail alignment.
-      if (site) {
-        const focus = site.names.length > 1 ? (id === "central" ? "Union Square" : "Powell") : site.names[0];
-        const stop = data.stops.find((s) => s.name === focus);
-        if (stop) {
-          view.center.set(stop.at[0], stop.at[1] - (innerWidth < 760 ? 32 : 0), 0);
-          view.zoom = innerWidth < 760 ? 7 : 8;
-          view.update();
-        }
-      }
-      refresh();
+      if (!site || !access || $(id).hidden) return;
+      const destination =
+        site.names.length === 1 ? site.names[0] : id === "central" ? "Union Square" : "Powell";
+      const stop = data.stops.find((s) => s.name === destination);
+      if (stop) choose(stop, true, id);
     };
   }
-  function select(v) {
-    if (owner === v && (!v?.route || layer === layerFor(v))) return;
+
+  // The stop export groups Union Square’s T platforms under Muni Metro.
+  function platform(stop, level) {
+    const mode = level === "central" ? "metro" : level;
+    return data.stops.find((s) => s.name === stop.name && s.level === mode) ?? stop;
+  }
+  function pick(door, move) {
+    entry = door;
+    if (move) {
+      view.center.set(...(door ?? platform(owner, layer)).at);
+      view.zoom = door ? Math.max(16, view.zoom) : 9;
+      view.update();
+    }
+    lastKey = null;
+    syncAccess();
+    refresh();
+  }
+  // Publish a new select in the same turn as the new station and heading.
+  // A late native-picker event still targets the detached control.
+  function select(v, requested, reset = false) {
+    if (!reset && owner === v && !requested && (!v?.route || layer === layerFor(v))) return;
+    const previous = site;
     owner = v;
     site = find(v);
     entry = null;
-    layer = site || v?.route ? layerFor(v) : null;
-    const list = $("entrances");
-    list.replaceChildren(new Option("Station access", ""));
-    $("doorList").replaceChildren();
-    if (site) {
-      $("connection").textContent =
-        (site.names.length > 1
-          ? "Powell and Union Square share a passage. The T crosses Market on its own alignment. "
-          : "Muni Metro runs above BART. ") +
-        "Entrance types from 511 station diagram " +
-        site.source.split("/").at(-2) +
-        ".";
+    layer = requested ?? (site || v?.route ? layerFor(v) : null);
+    lastKey = null;
+    previousKey = accessKey = null;
+    if (previous) for (const door of previous.doors) door.button.hidden = true;
+    access = !!site && view.zoom >= 5;
+    visible = false;
+    if (previous || site) {
+      const old = $("entrances");
+      const list = old.cloneNode(false);
+      list.add(new Option("Station access", ""));
+      $("doorList").replaceChildren();
+      if (site) {
+        $("connection").textContent =
+          (site.names.length > 1
+            ? "Powell and Union Square share a passage. Muni Metro and BART serve Powell. The T serves Union Square. "
+            : "Muni Metro runs above BART. ") +
+          "Entrance types from 511 station diagram " +
+          site.source.split("/").at(-2) +
+          ".";
+        for (const e of site.doors) {
+          const item = document.createElement("p");
+          item.textContent = e.button.title + (e.landing ? " · landing mapped" : " · landing unknown");
+          $("doorList").append(item);
+          const label = site.names.length > 1 ? e.button.title : [e.ref, e.kind].filter(Boolean).join(" · ");
+          list.add(new Option(label, String(e.node)));
+        }
+        list.onchange = () => {
+          if (owner !== v || list !== $("entrances") || !access || list.selectedIndex < 0) return;
+          const door = site.doors.find((e) => String(e.node) === list.value);
+          if (list.value && !door) return;
+          pick(door, true);
+        };
+      }
+      old.replaceWith(list);
     }
-    site?.doors.forEach((e, i) => {
-      const item = document.createElement("p");
-      item.textContent = e.button.title + (e.landing ? " · landing mapped" : " · landing unknown");
-      $("doorList").append(item);
-      const name =
-        e.kind === "Elevator" && site.names.length > 1 ? (e.at[1] > 1000 ? "Union Square" : "Powell") : "";
-      list.add(new Option([e.ref, name, e.kind].filter(Boolean).join(" · "), i));
-    });
-    list.onchange = () => {
-      entry = list.value === "" ? null : site.doors[+list.value];
-      const [x, y] = entry?.at || owner.at;
-      view.center.set(x, y, entry?.at[2] ?? owner.at[2]);
-      view.zoom = entry ? Math.max(16, view.zoom) : 9;
-      view.update();
-      refresh();
-    };
+    syncAccess();
   }
   // Verified, unexpired outages are provided separately by the same-origin host.
   let outages = [];
@@ -294,41 +288,81 @@ export function section(view, renderer, stations, trip, data, metrics, refresh) 
         Date.now() < o.expires,
     );
   }
-  let lastKey;
-  function prepareView(v) {
-    select(v);
-    const key = [view.revision, layer, entry?.node, owner?.id, v?.held].join("/");
-    if (key === lastKey && !outages.length) return;
-    lastKey = key;
-    visible = !!layer && view.zoom >= 5;
-    $("levels").hidden = !visible || !site;
-    $("accessInfo").hidden = !site || !visible;
-    $("readout").hidden = !visible;
-    $("entrances").hidden = !site || !visible;
-    const current = entry ? String(site.doors.indexOf(entry)) : "";
-    if (site && $("entrances").value !== current) $("entrances").value = current;
-    const outage = visible && entry && getOutage(entry);
-    $("outage").hidden = !outage;
-    if (outage)
-      $("outage").textContent =
-        outage.agency + " · Outage reported " + new Date(outage.asOf).toLocaleTimeString();
-    if (visible) {
+  let lastKey,
+    accessKey,
+    access = false,
+    strength = 0,
+    baseStrength = 0;
+  function syncAccess(outage = entry && getOutage(entry)) {
+    const key = [visible, access, layer, entry?.node, owner?.held, outage?.agency, outage?.asOf].join("/");
+    if (accessKey === key) return;
+    accessKey = key;
+    const panel = visible || access;
+    $("levels").hidden = $("entrances").hidden = $("accessInfo").hidden = !access;
+    $("readout").hidden = !panel;
+    const value = entry ? String(entry.node) : "";
+    if ($("entrances").value !== value) $("entrances").value = value;
+    const alert = access && outage;
+    $("outage").hidden = !alert;
+    const status = alert
+      ? alert.agency + " · Outage reported " + new Date(alert.asOf).toLocaleTimeString()
+      : "";
+    if ($("outage").textContent !== status) $("outage").textContent = status;
+    if (access)
       for (const id of Object.keys(names)) {
-        $(id).hidden = id === "central" && !site?.names.includes("Union Square");
+        $(id).hidden = id === "central" && !site.names.includes("Union Square");
         $(id).setAttribute("aria-pressed", String(id === layer));
       }
-      const note = entry
-        ? [entry.ref, entry.kind, outage ? "See outage" : "Status unknown"].filter(Boolean).join(" · ")
-        : names[layer] + " · Schematic depth" + (v.held ? " · Last position" : "");
-      if ($("readout").textContent !== note) $("readout").textContent = note;
+    const note = !panel
+      ? ""
+      : entry
+        ? [entry.ref, entry.kind, alert ? "See outage" : "Status unknown"].filter(Boolean).join(" · ")
+        : names[layer] + " · Schematic depth" + (owner?.held ? " · Last position" : "");
+    if ($("readout").textContent !== note) $("readout").textContent = note;
+  }
+  function prepareView(v) {
+    select(v);
+    const outage = entry && getOutage(entry);
+    const key = [
+      view.revision,
+      v?.route ? Math.floor(v.distance / 2) : "",
+      layer,
+      entry?.node,
+      owner?.id,
+      v?.held,
+      v?.level,
+      outage?.asOf,
+      outage?.agency,
+    ].join("/");
+    // Reuse the local window between two-metre steps. Keep the portal fade continuous.
+    if (key === lastKey && v?.level === "portal") {
+      strength = baseStrength * rail.exposure(v);
+      return;
     }
+    if (key === lastKey) return;
+    lastKey = key;
+    const point = [view.center.x, view.center.y];
+    const focus = entry?.at ?? owner?.at;
+    const distance = focus ? Math.hypot(focus[0] - point[0], focus[1] - point[1]) : Infinity;
+    const near = !!layer && view.zoom >= 5 && distance < 230;
     const line = { bart: "Yellow", metro: "N", central: "T" }[layer];
     const route =
-      v?.route && !v.fixed ? v.route : data.routes.find((r) => r.line === line && r.direction === "outbound");
-    const next =
-      visible && !view.motion.matches && route
-        ? windowFor(route, [view.center.x, view.center.y], layer)
-        : null;
+      near &&
+      (v?.route && !v.fixed
+        ? v.route
+        : data.routes.find((r) => r.line === line && r.direction === "outbound"));
+    let next = route ? windowFor(route, point, layer, active) : null;
+    // A nearby centerline can still be outside a zoomed or rotated viewport.
+    // Bound both the section and the foreground treatment to the local scene.
+    const weight = next ? inFrame(next.route, layer, view) : 0;
+    const amount = (1 - T.MathUtils.smoothstep(distance, 145, 230)) * weight;
+    const local = near && amount > 0;
+    access = !!site && near && (local || (!!entry && inView(entry.at, view) > 0));
+    visible = local;
+    baseStrength = local && !view.motion.matches ? amount : 0;
+    strength = baseStrength * rail.exposure(v);
+    if (!local || view.motion.matches) next = null;
+    syncAccess(outage);
     if (next?.key !== active?.key) {
       if (track) {
         root.remove(track);
@@ -346,23 +380,16 @@ export function section(view, renderer, stations, trip, data, metrics, refresh) 
   }
   function render(v) {
     if (!track) return;
-    for (const car of cars.values()) car.visible = false;
+
     for (const item of trip.items) {
       if (!onLevel(item.level, layer) || item.future || (item.held && v !== item)) continue;
       const snap = match(active.route, ...item.at);
       if (snap.error > 0.5) continue;
-      if (!cars.has(item)) {
-        const mesh = car(item, metrics);
-        cars.set(item, mesh);
-        root.add(mesh);
-      }
-      const mesh = cars.get(item);
-      const a = position(item.route, item.distance - 6).at,
-        b = position(item.route, item.distance + 6).at;
-      mesh.visible = true;
-      mesh.position.set(...item.at.slice(0, 3));
-      mesh.rotation.z = -Math.atan2(b[0] - a[0], b[1] - a[1]);
+      rail.place(item, root);
     }
+    track.material.opacity = strength;
+    track.material.transparent = strength < 1;
+    track.material.depthWrite = strength === 1;
     root.scale.z = view.heightScale;
     renderer.autoClear = false;
     try {
@@ -378,19 +405,19 @@ export function section(view, renderer, stations, trip, data, metrics, refresh) 
     refresh();
   };
   function annotate() {
-    const key = [view.revision, owner?.id, entry?.node, visible, layer].join("/");
+    const key = [view.revision, owner?.id, entry?.node, access, layer].join("/");
     if (previousKey === key) return lastOccupied.slice();
     previousKey = key;
     const occupied = [];
     lastOccupied = occupied;
-    if (!wasOpen && !visible) return [];
-    wasOpen = visible;
+    if (!wasOpen && !access) return [];
+    wasOpen = access;
     if (overlay.width !== innerWidth || overlay.height !== innerHeight) {
       overlay.width = innerWidth;
       overlay.height = innerHeight;
     } else ctx.clearRect(0, 0, innerWidth, innerHeight);
-    for (const s of stations) if (s !== site || !visible) for (const e of s.doors) e.button.hidden = true;
-    if (!visible || !site) return [];
+    for (const s of stations) if (s !== site || !access) for (const e of s.doors) e.button.hidden = true;
+    if (!access || !site) return [];
     const project = (pt) => view.projectGround(pt);
     const ring = site.ring.map(project);
     ctx.beginPath();
@@ -451,9 +478,18 @@ export function section(view, renderer, stations, trip, data, metrics, refresh) 
   return {
     render,
     prepareView,
+    select,
+    platform,
+    get strength() {
+      return strength;
+    },
+    get node() {
+      return entry?.node ?? null;
+    },
     setOutages(list) {
       lastKey = null;
       outages = Array.isArray(list) ? list.filter((o) => o && typeof o === "object") : [];
+      syncAccess();
       refresh();
     },
     get window() {
@@ -463,7 +499,7 @@ export function section(view, renderer, stations, trip, data, metrics, refresh) 
       return windows;
     },
     get trains() {
-      return [...cars.entries()].filter(([, m]) => m.visible && track).map(([v]) => v.id);
+      return track ? rail.visibleIn(root) : [];
     },
     annotate,
     get open() {

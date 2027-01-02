@@ -145,7 +145,7 @@ export function reveal(architecture) {
         #endif
         vec4 worldSection=modelMatrix*placed;
         float strength=1.-smoothstep(345.,550.,distance(worldSection.xy,sectionCenter.xy));
-        worldSection.z-=max(worldSection.z-15.,0.)*.97*strength;
+        worldSection.z-=max(worldSection.z-15.,0.)*.97*strength*sectionCenter.z;
         gl_Position=projectionMatrix*viewMatrix*worldSection;
       }`,
         );

@@ -7,7 +7,7 @@ import { prepare, crossing, describe } from "../transit.mjs";
 import { overlay } from "../trace.mjs";
 import { surfaces } from "../surfaces.mjs";
 import { recording as service, provenance, advance } from "./service.mjs";
-import { fleet } from "./fleet.mjs";
+import { fleet, railway } from "./fleet.mjs";
 import { surround, reveal, overview } from "./city.mjs";
 import { collection } from "./assets.mjs";
 import { meter } from "../pilot/meter.mjs";
@@ -73,12 +73,22 @@ async function start() {
   // Match the approved local anchors even before the detailed mesh arrives.
   for (const [i, entry] of build.catalog.entries()) data.landmarks[i].at = entry.at;
   const proxies = landmarks(architecture, data.landmarks);
-  const drawFleet = fleet(bodies, build.fleet);
+  const rail = railway(build.fleet);
+  const drawFleet = fleet(bodies, build.fleet, rail);
   const plan = overview(scene, map, renderer);
   const trace = overlay();
-  const cut = section(view, renderer, await load("stations"), trip, data, build.fleet, () => {
-    dirty = true;
-  });
+  const cut = section(
+    view,
+    renderer,
+    await load("stations"),
+    trip,
+    data,
+    rail,
+    () => {
+      dirty = true;
+    },
+    choose,
+  );
   let requested = false,
     loadingFinish = false;
   let dirty = true,
@@ -172,6 +182,7 @@ async function start() {
     dirty = true;
   }
   function controls() {
+    cut.select(selected);
     $("play").disabled = view.motion.matches;
     $("selection").hidden = !selected;
     $("search").value = selected && !selected.fixed ? selected.id : "";
@@ -210,7 +221,7 @@ async function start() {
     view.bearing = bearing;
     view.update();
   }
-  function choose(v, focus) {
+  function choose(v, focus, level) {
     if (v?.future) {
       state.time = v.time - trip.epoch;
       trip.seek(state.time);
@@ -219,14 +230,16 @@ async function start() {
     $("accessInfo").open = false;
     state.follow = false;
     if (!v?.fixed) state.cross = false;
+    const target = level ? cut.platform(v, level) : v;
     if (focus && v && (cut.find(v) || (v.route && v.level !== "street")))
       move(
-        v.at[0],
-        v.at[1] - (innerWidth < 760 && !v.route ? 38 : 0),
+        target.at[0],
+        target.at[1] - (innerWidth < 760 && !v.route ? 38 : 0),
         v.route ? 36 : innerWidth < 760 ? 6.5 : 7.5,
       );
     else if (focus && v)
       move(v.at[0], v.at[1], v === data.landmarks[1] ? 4.8 : Math.max(7, Math.min(13, view.zoom)));
+    cut.select(selected, level, true);
     controls();
   }
   function home() {
@@ -368,13 +381,15 @@ async function start() {
   let traces = -1,
     uiTop;
   function labels() {
+    const portal = selected?.level === "portal" && cut.open && !view.motion.matches;
+    const opacity = portal ? String(1 - cut.strength) : "";
+    if ($("trace").style.opacity !== opacity) $("trace").style.opacity = opacity;
     if (dirty || view.revision !== traces) {
       trace.clear();
       traces = view.revision;
-      const active = cut.open
-        ? null
-        : (selected?.route ?? (!state.cross && view.zoom >= 5 ? f?.route : null));
-      if (!cut.open || view.motion.matches)
+      const active =
+        cut.open && !portal ? null : (selected?.route ?? (!state.cross && view.zoom >= 5 ? f?.route : null));
+      if (!cut.open || portal || view.motion.matches)
         for (const r of data.routes) {
           if (
             r.line !== active?.line &&
@@ -405,16 +420,25 @@ async function start() {
       const focus = v === selected;
       const line = v.route?.line;
       const w = v.fixed ? 98 : line ? 42 : v.name.length * 7 + 30;
-      const x0 = cut.open && line ? -42 : v.fixed ? [-60, 60, -60, 60][links.indexOf(v)] : 0;
-      const y0 = v.fixed
-        ? [-48, -48, 48, 48][links.indexOf(v)]
-        : line && view.zoom > 5
-          ? cut.open
-            ? -64
-            : -36
-          : v === data.landmarks[0] && view.zoom > 4
-            ? view.projectGround([v.at[0], v.at[1], v.at[2] + 84])[1] - ay - 32
+      const badge = focus && line === "N" ? rail.badge(v, view) : null;
+      const x0 = badge
+        ? badge[0]
+        : (cut.open || (v.route?.line === "N" && view.zoom >= 5)) && line
+          ? -42
+          : v.fixed
+            ? [-60, 60, -60, 60][links.indexOf(v)]
             : 0;
+      const y0 = badge
+        ? badge[1]
+        : v.fixed
+          ? [-48, -48, 48, 48][links.indexOf(v)]
+          : line && view.zoom > 5
+            ? cut.open || v.route?.line === "N"
+              ? -64
+              : -36
+            : v === data.landmarks[0] && view.zoom > 4
+              ? view.projectGround([v.at[0], v.at[1], v.at[2] + 84])[1] - ay - 32
+              : 0;
       const x = Math.round(Math.min(innerWidth - w / 2 - 5, Math.max(w / 2 + 5, ax + x0)));
       const y = Math.round(ay + y0);
       const left = x - w / 2,
@@ -483,7 +507,7 @@ async function start() {
       detail && (dirty || moved)
         ? detail(view, settings, near && !flat, gesture)
         : { shaded: debug.facades, crowns: debug.crowns };
-    compress(view, cut.open && !view.motion.matches, dirty || moved);
+    compress(view, cut.strength, dirty || moved);
     plan.show(flat && !!detail, bodies, view.zoom);
     drawFleet(
       trip.items.filter((i) => !i.future && i.level === "street"),
@@ -627,6 +651,7 @@ async function start() {
       return sample;
     },
     renderer,
+    rail,
     move,
     seek,
     render,

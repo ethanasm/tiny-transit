@@ -20,6 +20,12 @@ The development host calls mountDowntown(flat, options) with a full viewport fla
 
 An optional outages array contains verified agency records keyed by numeric entrance node, agency (BART or SFMTA), verified true, status out, and finite asOf and expires epoch milliseconds. The same-origin parent passes them separately. Without current evidence the UI reports unknown. This is a display adapter only. The package contains no agency outage service, trip planner, live feed, or authorization changes.
 
+## Station and rail behavior
+
+The station and level own a fresh entrance control with stable node IDs. A late change from a retired picker cannot move the camera. Powell and Union Square share a passage. Selecting BART or Muni Metro focuses Powell, and Central Subway focuses Union Square. Station access returns to the current platform. Leaving the local section restores surface detail and annotations while retaining the selection for a return pan.
+
+At close range the same representative N car moves between the section and surface passes. The bore and local building treatment fade over the final 24 metres at the portal. This is a visual transition on a schematic route. The recording does not establish the consist or exact track elevation.
+
 ## Check
 
 Serve the packaged version on loopback with python3 launch.py --local --no-open and put the printed URL, including its trailing slash, in URL. Keep Vite running for the host test. From a fresh captures directory set SRC to art/sf3d/downtown and MAP to the extracted Downtown/web folder, both absolute. Run serially with Playwright and Chromium installed.
@@ -28,9 +34,12 @@ Serve the packaged version on loopback with python3 launch.py --local --no-open 
 export URL CHROMIUM=/usr/bin/chromium
 node "$SRC/tests.mjs" "$MAP"
 node "$SRC/verify.cjs"
+node "$SRC/regression.cjs"
 HOST_URL=http://127.0.0.1:5351/dev/downtown/ node "$SRC/stress.cjs"
 node "$SRC/profile.cjs"
 ```
+
+The regression checks include paused rendering, delayed picker events in both directions, natural expiry, rotation, reduced motion, pan recovery, active Follow and precisely sampled day and dusk reversals at the N portal. Browser touch and keyboard actions use Playwright. Native iOS picker behavior remains unmeasured.
 
 The profiler attaches only on loopback with qa=1. No benchmark controls are in the map. It stops playback for deterministic scheduling, samples empty callbacks, runs a loading sequence, compares closed/open/open/closed at matched camera and service times and reverses twice through disposal and reacquisition. The script reports callback intervals, CPU time issuing scene work, optional asynchronous disjoint timer queries, estimated missed 60 Hz slots, stalls at least 100 ms, logical allocations and model events. Unsupported GPU timing stays null. It cannot measure actual display drops, physical memory, thermal behavior or native device performance.
 
