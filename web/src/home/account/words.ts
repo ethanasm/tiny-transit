@@ -1,8 +1,7 @@
 // What the offer says about money, apart from the page so that it can be tested.
 import { type Currency, type Plan, priceText, TRIAL_DAYS } from "../../../../shared/src/prices";
-import { day, planTerms } from "../../ui/account-api";
+import { day, EVERY, planTerms } from "../../ui/account-api";
 
-export const EVERY: Record<Plan, string> = { yearly: "year", monthly: "month" };
 /** "$19.99/year" */
 export const rate = (currency: Currency, plan: Plan) => `${priceText(currency, plan)}/${EVERY[plan]}`;
 

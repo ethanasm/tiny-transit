@@ -10,19 +10,19 @@ import { ACCOUNT_KEY, RECENTS_KEY } from "../../ui/account-key";
 import { type Outcome, returnHere } from "../../ui/session";
 import { type Icon, esc, icon, put } from "../html";
 import type { OfferAsk } from "../offer";
+import type { Page } from "../screens";
 import { buyText, offerTitle, rate, terms } from "./words";
 import "./account.css";
 
 export type PageId = "account" | "login" | "link" | "manage" | "prefs" | "help";
 
-/** Gives a button its id and what it does. */
-type Act = (id: string, press: () => void) => string;
+type Act = Page["act"];
 /** What the home does for these pages. */
 interface Host {
   store: Storage | null;
-  show(page: PageId, origin: string): void;
   /** Draws the open page again, if one is open. */
   update(): void;
+  /** Back to the map, with no step of its own in the history. */
   home(): void;
   credits(): void;
   layers(): void;
@@ -55,20 +55,24 @@ const saidBox = (said: Said | null) => said ? `<div class="a-said${said.error ? 
 export class Access {
   /** Undefined until the server has answered, and null while accounts are switched off. */
   private account: Account | null | undefined;
-  private loading = false;
+  private loading: Promise<void> | undefined;
+  private checking: Promise<boolean> | undefined;
   private trouble = false;
   private plan: Plan = "yearly";
   private pop: Pop | null = null;
   private ask: OfferAsk = {};
   private bought: Subscription | null = null;
-  /** The button whose work is under way. */
+  /** The button whose work is under way, and which work that is. */
   private busy = "";
+  private job = 0;
+  /** Counts what was opened and closed. An answer that comes after the next one has nothing left to change. */
+  private turn = 0;
   /** Something to say above the rest, on the page or in the dialog. */
   private said: Said | null = null;
   private presses = new Map<string, () => void>();
   private readonly dialog = document.createElement("dialog");
 
-  constructor(app: HTMLElement, private readonly host: Host) {
+  constructor(app: HTMLElement, private readonly page: Page, private readonly host: Host) {
     const { dialog } = this;
     dialog.className = "a-dialog";
     dialog.setAttribute("aria-labelledby", "a-heading");
@@ -98,22 +102,32 @@ export class Access {
   }
 
   openAccount(): void {
-    this.host.show("account", "h-account");
+    this.show("account", "h-account");
+  }
+
+  /** Closes the dialog along with the page under it, so nobody waits for an answer. */
+  dismiss(): void {
+    this.ask = {};
+    if (this.dialog.open) this.dialog.close();
   }
 
   openOffer(ask: OfferAsk = {}): void {
     this.ask = ask;
     this.plan = "yearly";
     this.open("offer");
+    const { turn } = this;
     void this.load().then(() => {
+      if (turn !== this.turn) return;
+      // Switched off, so there is nothing to offer.
+      if (this.account === null) this.dialog.close();
       // Bought on the iPhone or in another tab.
-      if (this.pop === "offer" && this.member?.access) void this.passed();
+      else if (this.member?.access) void this.passed();
     });
   }
 
   /** A page was opened. What the last one said is over, and the account may have changed since. */
   entered(): void {
-    this.said = null;
+    this.over();
     void this.load();
   }
 
@@ -130,7 +144,7 @@ export class Access {
       this.account = await readAccount({ signin, subscribe });
     } catch {
       // It says so, and offers another try.
-      if (signin || subscribe) this.host.show("account", "h-account");
+      if (signin || subscribe) this.show("account", "h-account");
       return;
     }
     // Switched off, whatever the address says.
@@ -152,15 +166,20 @@ export class Access {
         this.plan = resume.plan ?? "yearly";
         this.open("signin", wrong);
       } else {
-        this.host.show("login", "h-account");
+        this.show("login", "h-account");
         this.said = wrong;
         this.host.update();
       }
-    } else if (signin && !access) {
+    } else if (signin && resume?.at === "account") this.openAccount();
+    else if (signin && !access) {
       this.plan = resume?.plan ?? "yearly";
       // They were told of free days before it was known who they are.
       this.open("offer", resume?.trial && this.member?.trialUsed ? { text: "You’ve had your free trial, so a subscription starts with a payment today." } : null);
-    } else if (signin && resume?.at === "account") this.host.show("account", "h-account");
+    }
+  }
+
+  private show(page: PageId, origin: string): void {
+    this.page.go({ is: "account", page }, origin);
   }
 
   // ---------- state ----------
@@ -173,17 +192,32 @@ export class Access {
     this.host.update();
   }
 
-  private async load(): Promise<void> {
-    if (this.loading) return;
-    this.loading = true;
+  /** What was said and under way belongs to what was open before. */
+  private over(): void {
+    this.turn++;
+    this.job++;
+    this.busy = "";
+    this.said = null;
+  }
+
+  private load(): Promise<void> {
+    return this.loading ??= this.read().finally(() => {
+      this.loading = undefined;
+      this.redraw();
+    });
+  }
+  private async read(): Promise<void> {
     this.trouble = false;
     try {
       this.account = await readAccount();
     } catch {
       this.trouble = true;
     }
-    this.loading = false;
-    this.redraw();
+  }
+  /** After something changed: an answer that was already on its way may not know of it. */
+  private async reload(): Promise<void> {
+    await this.loading;
+    await this.load();
   }
 
   private say(text: string, error = true): void {
@@ -195,14 +229,16 @@ export class Access {
   /** Runs something that takes a moment, one at a time, and says so when it fails. */
   private async run(id: string, work: () => Promise<void>, failed: string): Promise<void> {
     if (this.busy) return;
+    const job = ++this.job;
     this.busy = id;
     this.said = null;
     this.redraw();
     try {
       await work();
     } catch {
-      this.said = { text: failed, error: true };
+      if (job === this.job) this.said = { text: failed, error: true };
     }
+    if (job !== this.job) return;
     this.busy = "";
     this.redraw();
   }
@@ -230,16 +266,20 @@ export class Access {
     const { account, member, plan } = this;
     if (!account?.currency) return;
     if (!member) return this.open("signin");
-    const { currency } = account, trial = !member.trialUsed;
+    const { currency } = account, trial = !member.trialUsed, { turn } = this;
     void this.run("a-buy", async () => {
       const res = await send("/api/billing/checkout", "POST", { plan, trial, currency, amount: PRICES[currency][plan] }).catch(() => null);
+      // Closed since. Nobody who did that is sent to pay.
+      if (turn !== this.turn) return;
       if (res?.status === 409 || res?.status === 403) {
-        await this.load();
+        await this.reload();
+        if (turn !== this.turn) return;
         if (this.member?.access) return this.passed();
         this.said = { text: "Something changed since this opened. This is where your account stands now." };
         return;
       }
       const url = res?.ok ? ((await res.json()) as { url: string }).url : null;
+      if (turn !== this.turn) return;
       if (!url) return void this.open("failed");
       // So that this browser thanks them once, whichever page they come back to.
       note(PAYING_KEY, true);
@@ -250,41 +290,52 @@ export class Access {
     }, "Couldn’t open the payment page. Please try again.");
   }
 
-  private async refresh(): Promise<boolean> {
-    const res = await send("/api/billing/refresh");
-    if (!res.ok) throw new Error(`refresh: HTTP ${res.status}`);
-    return ((await res.json()) as { access: boolean }).access;
+  /** Asks the stores, once however many want to know. */
+  private refresh(): Promise<boolean> {
+    return this.checking ??= send("/api/billing/refresh").then(async (res) => {
+      if (!res.ok) throw new Error(`refresh: HTTP ${res.status}`);
+      return ((await res.json()) as { access: boolean }).access;
+    }).finally(() => {
+      this.checking = undefined;
+    });
   }
 
   private restore(id: string): void {
     if (!this.member) return this.open("signin", { text: "Sign in with the account you subscribed with. You won’t be charged again." });
+    const { turn } = this;
     void this.run(id, async () => {
-      if (!await this.refresh()) return void this.open("none");
+      const found = await this.refresh();
+      if (turn !== this.turn) return;
+      if (!found) return void this.open("none");
       const had = this.member?.access;
-      await this.load();
+      await this.reload();
+      if (turn !== this.turn) return;
       if (this.pop || !had) return this.passed();
       this.said = { text: "Your subscription is active. Nothing new was charged." };
     }, "Couldn’t check. Please try again.");
   }
 
   private portal(id: string): void {
+    const { turn } = this;
     void this.run(id, async () => {
       const res = await send("/api/billing/portal");
       if (!res.ok) throw new Error(`portal: HTTP ${res.status}`);
-      location.assign(((await res.json()) as { url: string }).url);
+      const { url } = (await res.json()) as { url: string };
+      if (turn === this.turn) location.assign(url);
     }, "Couldn’t open the billing page. Please try again.");
   }
 
   /** They have access: the live times open, or else the reason why not. */
   private async passed(): Promise<void> {
+    const { turn } = this;
     const open = await wouldOpen().catch(() => "trouble" as const);
+    if (turn !== this.turn) return;
     if (open !== "yes") {
       return this.say(open === "no cookie" ? "You have access, but this browser isn’t letting live times open. Allow cookies for this site, then reload the page."
         : "You have access, but live times aren’t available right now. Please reload the page in a few minutes.");
     }
     const { onPass } = this.ask;
-    this.ask = {};
-    if (this.dialog.open) this.dialog.close();
+    this.dismiss();
     if (onPass) onPass();
     else location.reload();
   }
@@ -292,18 +343,20 @@ export class Access {
   /** After paying, when the purchase hasn't come through yet. */
   private async wait(): Promise<void> {
     this.open("pending");
+    const { turn } = this;
     for (let i = 0; i < 10; i++) {
       await new Promise((done) => setTimeout(done, 6000));
-      if (this.pop !== "pending") return;
-      if (this.busy || !await this.refresh().catch(() => false)) continue;
-      return this.arrived();
+      if (turn !== this.turn) return;
+      if (await this.refresh().catch(() => false)) return this.arrived(turn);
     }
-    if (this.pop === "pending") this.say("If you paid, your subscription should appear within a few minutes. Don’t pay again. If it doesn’t appear, contact support.", false);
+    if (turn === this.turn) this.say("If you paid, your subscription should appear within a few minutes. Don’t pay again. If it doesn’t appear, contact support.", false);
   }
-  private async arrived(): Promise<void> {
-    await this.load();
+  /** The first to hear of it thanks them: two may have asked. */
+  private async arrived(turn: number): Promise<void> {
+    await this.reload();
+    if (turn !== this.turn) return;
     this.bought = this.account ? toThank(this.account) : null;
-    if (!this.bought || this.pop !== "pending") return this.passed();
+    if (!this.bought) return this.passed();
     this.open("thanks");
     // The page that is open was loaded without live times.
     this.ask = { onDismiss: () => location.reload() };
@@ -329,15 +382,12 @@ export class Access {
   }
 
   // ---------- pages in the sheet ----------
-  /** `leave` is the button that goes back. */
-  page(page: PageId, act: Act, leave: string): string {
-    if (this.account === undefined && !this.loading && !this.trouble) void this.load();
+  html(page: PageId): string {
+    const { act } = this.page;
     // A page for members says the same as signing in does to everyone else.
-    const now = (page === "manage" || page === "link") && this.account !== undefined && !this.member ? "login" : page;
-    const head = (title: string, sub = "") => {
-      const words = `<div class="h-title"><h1 tabindex="-1">${esc(title)}</h1>${sub && `<span class="h-sub">${esc(sub)}</span>`}</div>`;
-      return `<header class="h-head">${words}${leave}</header>${this.pop ? "" : saidBox(this.said)}`;
-    };
+    const now = (page === "manage" || page === "link") && this.account !== undefined && !this.member ? "login"
+      : page === "login" && this.member ? "account" : page;
+    const head = (title: string, sub = "") => this.page.head(title, sub && `<span class="h-sub">${esc(sub)}</span>`) + (this.pop ? "" : saidBox(this.said));
     return `<div class="a-page">${{
       account: () => this.accountPage(act, head), login: () => head("Sign in", "Keep the same subscription on web and iOS.") + para("Commutes stay on this device.") + this.providers() + this.retry(act),
       link: () => this.linkPage(act, head), manage: () => this.managePage(act, head), prefs: () => this.prefsPage(act, head), help: () => this.helpPage(act, head),
@@ -354,7 +404,7 @@ export class Access {
 
   private accountPage(act: Act, head: (title: string, sub?: string) => string): string {
     const { account, member } = this;
-    const go = (id: PageId) => () => this.host.show(id, `h-a-${id}`);
+    const go = (id: PageId) => () => this.show(id, `h-a-${id}`);
     const who = member && signedInWith(member.identities).map((l) => l.email ?? l.with.replace("Signed in with ", "")).join(", ");
     const pro = !member ? null : member.free ? "This account is free" : member.subscriptions.some((s) => s.paymentProblem) ? "Payment didn’t go through"
       : member.access ? "Manage subscription" : member.subscriptions.length ? "Your subscription has ended" : null;
@@ -382,13 +432,13 @@ export class Access {
     return head("Link web and iOS", "Use the same Tiny Transit account on both.")
       + para(`In the iPhone app, open Account and sign in${who ? ` ${who.with.replace("Signed in ", "")}${who.email ? ` as ${who.email}` : ""}` : ""}. Your subscription then works on both devices, and you won’t be charged again.`)
       + para("Commutes are saved separately on each device.")
-      + `<button class="a-main" ${act("h-a-done", () => history.back())}>Done</button>`;
+      + `<button class="a-main" ${act("h-a-done", () => this.page.back())}>Done</button>`;
   }
 
   private managePage(act: Act, head: (title: string, sub?: string) => string): string {
     const { member } = this;
     if (!member) return head("Commuter Pro") + this.retry(act);
-    const more = row(act, "h-a-restore", this.busy === "h-a-restore" ? "Checking…" : "Restore purchases", "refresh", () => this.restore("h-a-restore")) + row(act, "h-a-link", "Link another device", "phone", () => this.host.show("link", "h-a-link"));
+    const more = row(act, "h-a-restore", this.busy === "h-a-restore" ? "Checking…" : "Restore purchases", "refresh", () => this.restore("h-a-restore")) + row(act, "h-a-link", "Link another device", "phone", () => this.show("link", "h-a-link"));
     const failing = member.subscriptions.filter((s) => s.paymentProblem);
     if (!member.access && !failing.length) {
       return head("Commuter Pro", "Your free map is still available.") + para("Renew to use live departures and trip planning.")
@@ -441,6 +491,7 @@ export class Access {
 
   // ---------- the dialog over the map ----------
   private open(pop: Pop, said: Said | null = null): void {
+    this.over();
     this.pop = pop;
     this.said = said;
     this.dialog.textContent = "";
@@ -453,11 +504,13 @@ export class Access {
   }
 
   private closed(): void {
+    // Opened again before this was heard.
+    if (this.dialog.open) return;
     const { onDismiss } = this.ask;
     if (this.pop === "thanks") note(PAYING_KEY, false);
     this.pop = null;
     this.ask = {};
-    this.said = null;
+    this.over();
     this.host.update();
     onDismiss?.();
   }
@@ -499,7 +552,8 @@ export class Access {
       case "signin": return para("Keep the same subscription on web and iOS. Commutes stay on this device.") + (this.account ? this.providers() : this.retry(act));
       case "none": return para("No purchase found for this account. If you paid on iPhone, sign in to the app with the same Google or Apple account, then check again here.") + this.button(act, "a-other", "Check another account", () => this.open("signin")) + close("Back to map");
       case "pending": return para("Waiting for your payment to be confirmed. Your plan hasn’t changed.") + this.button(act, "a-check", "Check purchase", () => void this.run("a-check", async () => {
-        if (await this.refresh()) return this.arrived();
+        const { turn } = this;
+        if (await this.refresh()) return this.arrived(turn);
         this.said = { text: "It hasn’t come through yet. This can take a few minutes. Don’t pay again." };
       }, "Couldn’t check. Please try again.")) + close("Back to map");
       case "cancelled":
@@ -526,6 +580,8 @@ export class Access {
     const { currency } = account, trial = !member?.trialUsed;
     const sells = currency && (!member || member.canSubscribe);
     const pick = (to: Plan, name: string) => `<button class="a-plan" ${act(`a-${to}`, () => {
+      // The payment page is opening with the other one.
+      if (this.busy) return;
       this.plan = to;
       this.draw();
     })} aria-pressed="${to === plan}"><b>${name}</b><span>${breaks(rate(currency!, to))}</span></button>`;

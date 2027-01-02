@@ -143,6 +143,75 @@ test("a payment that is still on its way is not one to make again", async ({ pag
   expect(await page.evaluate(() => localStorage.getItem("tt-paying"))).toBeNull();
 });
 
+test("a payment that two checks find at once is thanked for once", async ({ page }) => {
+  const state = await open(page, unpaid, { url: "/?home=new&subscribe=checking", before: { "tt-paying": "1" } });
+  await expect(heading(page)).toHaveText("Purchase pending");
+  let asked = 0;
+  await page.route("**/api/billing/refresh", async (r) => {
+    asked++;
+    await new Promise((done) => setTimeout(done, 7000));
+    await r.fulfill({ json: { access: true } });
+  });
+  state.account = member;
+  // The page asks by itself after six seconds, while this is on its way.
+  await press(dialog(page), "Check purchase");
+  await expect(heading(page)).toHaveText("Thank you for subscribing", { timeout: 15_000 });
+  await page.waitForTimeout(1500);
+  await expect(heading(page)).toHaveText("Thank you for subscribing");
+  expect(asked).toBe(1);
+  expect(await page.evaluate(() => localStorage.getItem("tt-paying"))).toBe("1");
+});
+
+test("closing the offer while the payment page opens keeps the rider here", async ({ page }) => {
+  await open(page, unpaid);
+  await page.route("**/api/billing/checkout", async (r) => {
+    await new Promise((done) => setTimeout(done, 800));
+    await r.fulfill({ json: { url: "/?paid=1" } });
+  });
+  await account(page);
+  await press(page, "Commuter Pro");
+  const answered = page.waitForResponse("**/api/billing/checkout");
+  await press(dialog(page), "Start free trial");
+  // The plan that is being bought stays the one that shows.
+  await press(dialog(page), "Monthly");
+  await expect(dialog(page).getByRole("button", { name: "Yearly" })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await answered;
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/home=new$/);
+  await expect(dialog(page)).toBeHidden();
+  await press(page, "Commuter Pro");
+  await expect(dialog(page).getByRole("button", { name: "Start free trial" })).not.toHaveAttribute("aria-busy");
+});
+
+test("the browser's Back closes a dialog with the page under it, and the map is one step away", async ({ page }) => {
+  await open(page, member);
+  await account(page);
+  await press(page, "Delete account");
+  await page.goBack();
+  await expect(dialog(page)).toBeHidden();
+  await expect(title(page)).toContainText("Nearby stops");
+  await account(page);
+  await press(page, "Help & support");
+  await press(page, "Open the map");
+  await expect(title(page)).toContainText("Nearby stops");
+  await page.keyboard.press("Escape");
+  await expect(title(page)).toContainText("Nearby stops");
+});
+
+test("someone who signs in from the account comes back to it, and has no second sign-in page", async ({ page }) => {
+  const state = await open(page, guest);
+  await account(page);
+  await press(page, "Sign in");
+  await expect(title(page)).toHaveText("Sign in");
+  await page.route("**/api/auth/apple*", (r) => r.fulfill({ status: 302, headers: { location: "/?home=new&signin=ok" } }));
+  state.account = unpaid;
+  await page.getByRole("link", { name: "Continue with Apple" }).click();
+  await expect(title(page)).toHaveText("Account & settings");
+  await expect(page.locator(".h-panel")).toContainText("Signed in · rider@example.com");
+  await expect(dialog(page)).toBeHidden();
+});
+
 test("the subscription can be managed, whoever sold it", async ({ page }) => {
   const state = await open(page, member, { answers: { "/api/billing/portal": { status: 503, json: {} } } });
   await account(page);

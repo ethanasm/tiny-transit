@@ -2,6 +2,7 @@
 // (account.ts) and the new home's screens (home/account/).
 import { type Currency, type Plan, LAST_REMINDER_DAYS, priceText, RENEWAL_REMINDER_DAYS, TRIAL_DAYS, TRIAL_REMINDER_DAYS, WITHDRAWAL_DAYS } from "../../../shared/src/prices";
 import { ACCOUNT_KEY, forgetPlaces, putAway } from "./account-key";
+import type { Outcome } from "./session";
 
 export type Provider = "google" | "apple";
 
@@ -37,10 +38,7 @@ export type Account = Offer & (
 
 export type Member = Extract<Account, { signedIn: true }>;
 
-export interface Outcome {
-  signin: string | null;
-  subscribe: string | null;
-}
+export type { Outcome };
 
 export const EVERY: Record<Plan, string> = { monthly: "month", yearly: "year" };
 /** "$1.99 a month" */
