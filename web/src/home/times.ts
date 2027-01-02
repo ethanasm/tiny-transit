@@ -177,17 +177,23 @@ export interface ListedStop extends Point {
 /**
  * `planned` has a list for each stop, in the same order. A line can be in the timetable here and in no stop's live times,
  * as its nearest stop is one that isn't listed. `board` has what is live for it at this one, by the stop's index.
+ *
+ * Late at night most lines next leave in hours. While anything here leaves within the hour, those wait on their stop's own page.
  */
 export function listStops(stops: readonly NearbyStop[], planned: readonly Arrival[][], fresh: Fresh, board: (i: number) => readonly Arrival[]): ListedStop[] {
   const shown = new Set(stops.flatMap((s) => s.lines.flatMap((l) => l.times)).map(wayOf));
-  return stops.map(({ name, x, y, walk, lines }, i) => {
+  const listed = stops.map(({ name, x, y, walk, lines }, i) => {
     const here = planned[i] ?? [];
     const missing = new Set(here.map(wayOf).filter((w) => !shown.has(w)));
     const live = missing.size ? board(i).filter((a) => missing.has(wayOf(a))) : [];
     const rows = rowsFor([...lines.flatMap((l) => l.times), ...live], here, fresh, 3, shown);
     for (const a of here) shown.add(wayOf(a));
     return { name, x, y, walk, rows };
-  }).filter((s) => s.rows.length);
+  });
+  const soon = (a: Arrival) => a.at - fresh.now <= 3600;
+  const any = listed.some((s) => s.rows.some((r) => r.times[0] && soon(r.times[0])));
+  const kept = ({ times: [first] }: Row) => !any || !first?.scheduled || soon(first);
+  return listed.map((s) => ({ ...s, rows: s.rows.filter(kept) })).filter((s) => s.rows.length);
 }
 
 export type Way = "north" | "east" | "south" | "west";

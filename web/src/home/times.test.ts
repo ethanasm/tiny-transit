@@ -105,6 +105,22 @@ describe("a line whose nearest stop isn't listed", () => {
   it("has the timetable's when nothing is live", () => expect(rows([])).toEqual([["5R", [40]], ["7", [7]]]));
 });
 
+describe("the list late at night", () => {
+  const stop = (name: string, times: Arrival[]): NearbyStop => ({ name, x: 0, y: 0, walk: 1, lines: times.length ? [{ leave: 0, times }] : [] });
+  const owl = planned(83, { line: "NOWL" }), rows = (...of: Arrival[][]) =>
+    listStops(of.map((_, i) => stop("ABC"[i]!, [])), of, muni(), () => []).map((s) => [s.name, s.rows.map((r) => r.line)]);
+  it("leaves out what the timetable has over an hour off while something leaves sooner, also at another stop", () => {
+    expect(rows([owl], [planned(60, { line: "22" }), planned(61, { line: "24" })])).toEqual([["B", ["22"]]]);
+  });
+  it("keeps it all when nothing leaves within the hour", () => {
+    expect(rows([owl], [planned(61, { line: "24" })])).toEqual([["A", ["NOWL"]], ["B", ["24"]]]);
+  });
+  it("keeps what is live, however far off", () => {
+    const list = listStops([stop("A", [at(75)]), stop("B", [at(5, { line: "22" })])], [[], []], muni(), () => []);
+    expect(list.map((s) => s.name)).toEqual(["A", "B"]);
+  });
+});
+
 describe("ways", () => {
   it("names the nearest of four", () => {
     expect([-90, 350, 44, 46, 180].map(wayFor)).toEqual(["west", "north", "north", "east", "south"]);

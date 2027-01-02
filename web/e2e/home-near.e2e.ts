@@ -237,7 +237,7 @@ for (const size of ["phone", "desktop"] as const) test(`the list follows the map
   expect(await there.innerText()).not.toBe(mine);
   // The walk to each is the rider's, and not one from the middle of the map, which is around the corner.
   const walks = page.locator(".h-groups .h-walk");
-  await expect(walks).toHaveCount(await page.locator(".h-groups .h-stop").count());
+  await expect.poll(async () => (await walks.count()) - (await page.locator(".h-groups .h-stop").count())).toBe(0);
   for (const walk of await walks.allInnerTexts()) expect(parseInt(walk)).toBeGreaterThan(8);
   await expect(there).toHaveAccessibleName(/, \d+ minute walk$/);
   await expect(page.locator(".h-groups")).toContainText(/leave (in|now)/i);
