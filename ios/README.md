@@ -28,7 +28,7 @@ with Swift 6 strict concurrency and a plain Xcode project.
   is the seam for APNs updates
 - `Shared/` code compiled into both the app and the widget extension (activity attributes, line badge, the
   departures widget's storage, requests and timing)
-- `TinyTransitWidgets/` the widget extension with the Lock Screen and Dynamic Island views, and the unfinished
+- `TinyTransitWidgets/` the widget extension with the Lock Screen and Dynamic Island views, and the
   departures widget in Debug builds
 - `TinyTransitTests/` unit tests; they read `shared/fixtures/` from the repo in place
 - `screenshots/` the All SF map, trip options and preview on an iPhone 18 Pro Max simulator
@@ -151,7 +151,8 @@ the app, so it keeps working offline.
 
 ### Departures widget (not in releases yet)
 
-The widget waits for its design, so it is only in Debug builds and no screen saves a stop for it. What it is built on:
+The widget is only in Debug builds until it has been tried on a phone. `-home phone` has the screen that chooses its
+stops, under the map menu's "Widget & Live Activities". What it is built on:
 
 - **Data:** it downloads the same feed as All SF and works out its stops on the phone with
   `shared/data/stop-departures.js`, so the server never learns which stop is on a widget. That script is the station
@@ -163,11 +164,16 @@ The widget waits for its design, so it is only in Debug builds and no screen sav
   Store's record needs the app opened after each renewal.
 - **Refreshing:** about every 30 minutes, 15 after a failure, and not between 1 and 5 AM in San Francisco. All
   widgets share one answer.
-- **Old times:** minutes count down for 5 minutes, then only clock times show, and after 45 minutes nothing does.
+- **Old times:** minutes count down for 5 minutes, then only clock times show, and after 45 minutes nothing does. When
+  the server couldn't be reached, nothing shows after the 5 minutes.
+- **Look:** `Shared/DeparturesFace.swift`, which the app's preview uses too. A favorite is one line one way from a stop.
+  "Hide details when locked" goes by whether iOS asks for a private version, which depends on the phone's own Lock
+  Screen settings, so check it on a phone.
 - **Shared storage:** the App Group `group.me.ethanasm.tinytransit`, in both entitlements files and in `WidgetStore`.
   Without it nothing is shared, and the widget only says to choose a stop.
-- **Still to do:** the design, and a screen that saves stops (`commuteStop` in the planner gives a saved commute's;
-  save them again after an update, as the map's coordinates can move).
+- **After an update** the app moves the saved stops to where its map has them (`WidgetDesk.settle`).
+- **Still to do:** a saved commute as a favorite, once the app has saved commutes (`commuteStop` in the planner gives
+  its stop), and the checks on a phone.
 
 ### Parity with the TypeScript
 

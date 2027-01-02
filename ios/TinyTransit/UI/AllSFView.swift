@@ -21,6 +21,8 @@ struct AllSFView: View {
   let credits: () -> Void
   /// Turns the services at a stop back on.
   let showServices: (CityRail.Stop, CityRail) -> Void
+  let widgets: WidgetDesk
+  @Binding var choosingWidget: Bool
   @State private var stations: [CityRail.Station] = []
   /// The first sheet keeps the height the rider gave it; every other one starts at its own.
   @State private var homeSnap = Snap.half
@@ -261,6 +263,7 @@ struct AllSFView: View {
         let stops = rail.aligningStops().stops + corners
         finder = await Task.detached(priority: .utility) { PhoneFinder(stops, lineNames: names) }.value
       }
+      .modifier(widgetChanges)
       .sheet(isPresented: $showNotices) { PhoneNotices(summary: summary(flow.isHome ? homeStops.flatMap(\.rows) : stopRows)) }
       .sheet(isPresented: $searching, onDismiss: searchDone) { phoneSearch }
   }
@@ -940,6 +943,63 @@ struct AllSFView: View {
     search()
   }
 
+  private var widgetChanges: WidgetChanges {
+    WidgetChanges(
+      choosing: $choosingWidget, ready: rail != nil,
+      boarded: state.requestedWidget.flatMap { phone && journey.board != nil && flow.stop?.name == $0.name ? $0 : nil },
+      // Where the stops of its widgets are now.
+      settle: { if let rail, !widgets.stops.isEmpty { widgets.settle(rail.aligningStops().stops + corners) } },
+      open: openWidgetRow, credits: credits, setup: { WidgetSetup(desk: widgets, stops: widgetStops, credits: $0) })
+  }
+
+  private var widgetStops: WidgetStops {
+    let near = homeStops.flatMap { stop -> [WidgetChoice] in
+      guard let at = platform(stop) else { return [] }
+      return stop.rows.map { WidgetChoice(stop: at, key: $0.key) }
+    }
+    return WidgetStops(
+      near: near, badge: { CityBadge(line: $0, styles: styles) }, detail: widgetDetail,
+      choices: widgetChoices, stop: widgetStop, finder: finder, nearby: homeStops.compactMap(platform), here: journey.location.place?.point)
+  }
+
+  /// "Yellow Line · Antioch". A bus goes by its number.
+  private func widgetDetail(_ key: PhoneRow.Key) -> String {
+    var line = key.line
+    if let style = styles[line], style.mode != .bus { line = style.name }
+    if let agency = RegionalBus(line: line) { line = "\(agency.name) \(line.dropFirst(3))" }
+    return "\(line) · \(key.sign)"
+  }
+
+  /// Every line each way that leaves a stop, by its reports and the timetable.
+  private func widgetChoices(_ stop: CityRail.Stop) async -> [WidgetChoice]? {
+    guard let board = try? await journey.planner.board(stop, vehicles: vehicles, now: store.serverNow) else { return nil }
+    let planned = (try? await journey.planner.timetabled([(stop.name, stop.x, stop.y)], vehicles: vehicles, now: store.serverNow))?.first ?? []
+    return TinyTransit.phoneRows(board.arrivals.filter { !endsHere($0.destination, stop: stop.name) },
+                                 planned: planned.filter { !endsHere($0.destination, stop: stop.name) }, fresh: fresh)
+      .map { WidgetChoice(stop: stop, key: $0.key) }
+  }
+
+  private func widgetStop(_ choice: WidgetChoice) async -> WidgetStop? {
+    let (stop, key) = (choice.stop, choice.key), badge = CityBadge(line: key.line, styles: styles)
+    guard let ways = try? await journey.planner.board(stop, vehicles: [], now: store.serverNow).directions else { return nil }
+    return WidgetStop(
+      id: UUID().uuidString, title: stop.name, name: stop.name, x: stop.x, y: stop.y, lines: [key.line],
+      toward: ways.indices.contains(key.direction) ? ways[key.direction].name : nil, detail: widgetDetail(key),
+      badges: [key.line: StopBadge(text: badge.text, color: badge.color, textColor: badge.textColor)])
+  }
+
+  /// The stop is open. Its line one way goes on top, as the widget had it.
+  private func openWidgetRow(_ widget: WidgetStop) {
+    state.requestedWidget = nil
+    guard let board = journey.board else { return }
+    let rows = stopRows.filter { row in
+      let way = board.directions.indices.contains(row.key.direction) ? board.directions[row.key.direction].name : nil
+      return widget.lines?.contains(row.key.line) != false && (widget.toward == nil || way == nil || way == widget.toward)
+    }
+    guard let row = rows.min(by: { ($0.times.first?.at ?? .infinity) < ($1.times.first?.at ?? .infinity) }) else { return }
+    flow.openDetail(row.key, from: PhoneOrigin.way(row.key), camera: state.camera)
+  }
+
   private func loadService() async {
     guard phone, phase == .active, let source = store.source as? LiveSource else { return }
     while !Task.isCancelled {
@@ -1044,6 +1104,33 @@ private struct PhoneChanges: ViewModifier {
       .onChange(of: camera) { old, camera in
         if on, old != nil, let camera { looked(camera) }
       }
+  }
+}
+
+/// What the departures widget needs of this screen.
+private struct WidgetChanges: ViewModifier {
+  @Binding var choosing: Bool
+  let ready: Bool
+  /// The one that was pressed, once its stop's departures are in.
+  let boarded: WidgetStop?
+  let settle: () -> Void
+  let open: (WidgetStop) -> Void
+  let credits: () -> Void
+  /// With what opens the credits once its own sheet has gone.
+  let setup: (@escaping () -> Void) -> WidgetSetup
+  @State private var creditsNext = false
+
+  func body(content: Content) -> some View {
+    content
+      .onChange(of: ready, initial: true) { _, ready in
+        if ready { settle() }
+      }
+      .onChange(of: boarded, initial: true) { _, widget in
+        if let widget { open(widget) }
+      }
+      .sheet(isPresented: $choosing, onDismiss: {
+        if creditsNext { creditsNext = false; credits() }
+      }) { setup { creditsNext = true } }
   }
 }
 

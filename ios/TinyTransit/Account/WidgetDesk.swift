@@ -2,17 +2,54 @@ import Foundation
 import WidgetKit
 
 /// The app's side of the departures widget: what it may show, and what it asks the server with. Nothing leaves the
-/// app until a stop is on a widget, and no screen puts one there yet.
+/// app until a stop is on a widget (UI/WidgetSetup.swift).
 @MainActor
 final class WidgetDesk {
   private let store: WidgetStore
   private let reload: () -> Void
   /// What opened the live map last, for a stop that is saved after that.
   private var opened: (key: WidgetKey, pass: String)?
+  /// For the preview, which asks as the widget does and leaves it the answer.
+  private let feed: WidgetFeed
 
   init(store: WidgetStore = .shared, reload: @escaping () -> Void = { WidgetCenter.shared.reloadTimelines(ofKind: WidgetStore.kind) }) {
     self.store = store
     self.reload = reload
+    feed = WidgetFeed(store: store, read: DepartureScript.read)
+  }
+
+  var hidesWhenLocked: Bool {
+    get { store.hidesWhenLocked }
+    set {
+      store.hidesWhenLocked = newValue
+      reload()
+    }
+  }
+
+  var isFull: Bool { stops.count >= WidgetStore.most }
+
+  /// The stop as it is kept: the one that was there already, or nil when it couldn't be.
+  func add(_ stop: WidgetStop) -> WidgetStop? {
+    if let same = stops.first(where: { $0.isSame(as: stop) }) { return same }
+    guard !isFull else { return nil }
+    save(stops + [stop])
+    return stops.first { $0.id == stop.id }
+  }
+
+  func remove(_ stop: WidgetStop) { save(stops.filter { $0.id != stop.id }) }
+
+  /// What the widget would say now.
+  func answer(for stop: WidgetStop) async -> WidgetFeed.Answer { await feed.answer(for: stop.id) }
+
+  /// An update can move the map's stops a little, and the widget looks for them where they were.
+  func settle(_ known: [CityRail.Stop]) {
+    save(stops.map { stop in
+      let here = known.filter { $0.name == stop.name && Set(stop.lines ?? []).isSubset(of: $0.lines) }
+      guard let now = here.min(by: { hypot($0.x - stop.x, $0.y - stop.y) < hypot($1.x - stop.x, $1.y - stop.y) }) else { return stop }
+      var stop = stop
+      (stop.x, stop.y) = (now.x, now.y)
+      return stop
+    })
   }
 
   var stops: [WidgetStop] { store.stops }
@@ -57,6 +94,7 @@ final class WidgetDesk {
     opened = nil
     let had = store.key != nil || !store.stops.isEmpty
     store.stops = []
+    store.hidesWhenLocked = true
     store.lock()
     if had { reload() }
   }

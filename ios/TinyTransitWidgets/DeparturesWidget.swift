@@ -1,5 +1,5 @@
-// The departures widget, without a look of its own yet. It is only in Debug builds: in a release, a widget that is in
-// the bundle can be added by anyone, so it stays out until its design is approved.
+// The departures widget. It is only in Debug builds: in a release, a widget that is in the bundle can be added by
+// anyone, so it stays out until it has been tried on a phone and the new home is out.
 #if DEBUG
 import AppIntents
 import SwiftUI
@@ -9,10 +9,10 @@ struct WidgetStopEntity: AppEntity {
   static let typeDisplayRepresentation: TypeDisplayRepresentation = "Stop"
   static let defaultQuery = WidgetStopQuery()
   let id: String
-  let title: String
-  var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(title)") }
+  let title, detail: String
+  var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(title)", subtitle: "\(detail)") }
 
-  init(_ stop: WidgetStop) { (id, title) = (stop.id, stop.title) }
+  init(_ stop: WidgetStop) { (id, title, detail) = (stop.id, stop.title, stop.detail ?? "") }
 }
 
 struct WidgetStopQuery: EntityQuery {
@@ -27,20 +27,11 @@ struct ChooseStop: WidgetConfigurationIntent {
   @Parameter(title: "Stop") var stop: WidgetStopEntity?
 }
 
-/// The button on the widget. iOS asks for a new timeline once this has run.
-struct RefreshDepartures: AppIntent {
-  static let title: LocalizedStringResource = "Refresh departures"
-  static let isDiscoverable = false
-  func perform() async -> some IntentResult { .result() }
-}
-
 struct DeparturesEntry: TimelineEntry {
-  enum Content: Sendable {
-    case noStop, locked, unreachable
-    case moment(WidgetStop, StopMoment)
-  }
   let date: Date
-  let content: Content
+  let content: DeparturesContent
+  /// Here, as the face is drawn without asking for anything.
+  let hidesWhenLocked = WidgetStore.shared.hidesWhenLocked
 }
 
 struct DeparturesProvider: AppIntentTimelineProvider {
@@ -59,16 +50,16 @@ struct DeparturesProvider: AppIntentTimelineProvider {
   func timeline(for choice: ChooseStop, in context: Context) async -> Timeline<DeparturesEntry> {
     let answer = if let id = choice.stop?.id { await Self.feed.answer(for: id) } else { WidgetFeed.Answer.noStop }
     let now = Date.now
-    func only(_ content: DeparturesEntry.Content, _ policy: TimelineReloadPolicy) -> Timeline<DeparturesEntry> {
+    func only(_ content: DeparturesContent, _ policy: TimelineReloadPolicy) -> Timeline<DeparturesEntry> {
       Timeline(entries: [DeparturesEntry(date: now, content: content)], policy: policy)
     }
     switch answer {
     // The app asks for a new timeline when either changes, so until then nothing is asked of the server.
     case .noStop: return only(.noStop, .never)
     case .locked: return only(.locked, .never)
-    case .unreachable: return only(.unreachable, .after(WidgetPace.next(after: nil, reached: false, now: now)))
+    case .unreachable: return only(WidgetStore.shared.stops.first { $0.id == choice.stop?.id }.map(DeparturesContent.unreachable) ?? .noStop, .after(WidgetPace.next(after: nil, reached: false, now: now)))
     case .board(let board, let reached):
-      let entries = board.moments(from: now).map { DeparturesEntry(date: $0.date, content: .moment(board.stop, $0)) }
+      let entries = board.moments(from: now, reached: reached).map { DeparturesEntry(date: $0.date, content: .moment(board.stop, $0)) }
       return Timeline(entries: entries, policy: .after(WidgetPace.next(after: board, reached: reached, now: now)))
     }
   }
@@ -79,50 +70,29 @@ struct DeparturesWidget: Widget {
     AppIntentConfiguration(kind: WidgetStore.kind, intent: ChooseStop.self, provider: DeparturesProvider()) { entry in
       DeparturesView(entry: entry)
     }
-    .configurationDisplayName("Departures (test)")
+    .configurationDisplayName("Departures")
+    .description("The next one from a stop that you choose in Tiny Transit.")
     .supportedFamilies([.systemSmall, .systemMedium])
   }
 }
 
-/// Plain words, to check the times by. Gemini's design replaces it.
 private struct DeparturesView: View {
   let entry: DeparturesEntry
+  @Environment(\.widgetFamily) private var family
+  @Environment(\.redactionReasons) private var redaction
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 2) {
-      switch entry.content {
-      case .noStop: Text("Choose a stop in Tiny Transit.")
-      case .locked: Text("Open Tiny Transit to see departures.")
-      case .unreachable: Text("Departures unavailable.")
-      case .moment(let stop, let moment):
-        // Where someone lives or works isn't for a locked screen.
-        Text(stop.title).bold().privacySensitive()
-        if moment.age == .expired { Text("Departures unavailable.") }
-        ForEach(Array(moment.lines.prefix(3).enumerated()), id: \.offset) { _, line in
-          HStack {
-            Text("\(line.line) \(line.destination)").lineLimit(1)
-            Spacer()
-            if let first = line.departures.first {
-              if let minutes = first.minutes { Text("\(first.live || first.scheduled ? "" : "~")\(minutes) min") } else { Text(first.at, style: .time) }
-            }
-          }
-          .privacySensitive()
-        }
-        HStack {
-          Text("Updated \(moment.updated, style: .time)")
-          Button(intent: RefreshDepartures()) { Image(systemName: "arrow.clockwise") }.accessibilityLabel("Refresh")
-        }
-      }
-    }
-    .font(.caption)
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    .containerBackground(.background, for: .widget)
-    .widgetURL(link)
+    DeparturesFace(content: entry.content, small: family == .systemSmall, hidden: entry.hidesWhenLocked && redaction.contains(.privacy))
+      .containerBackground(DeparturesFace.paper, for: .widget)
+      .widgetURL(link)
   }
 
   private var link: URL? {
-    guard case .moment(let stop, _) = entry.content else { return nil }
-    return stop.url
+    switch entry.content {
+    case .noStop: WidgetStop.setup
+    case .locked: nil
+    case .unreachable(let stop), .moment(let stop, _): stop.url
+    }
   }
 }
 #endif
