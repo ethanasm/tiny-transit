@@ -172,6 +172,32 @@ struct TripUpdatesTests {
     #expect(worker.puts.count == 3)
   }
 
+  /// So that the trip doesn't say that updates are on.
+  @Test func sayWhenTheWorkerSendsNone() async {
+    let worker = Worker()
+    let updates = worker.updates(defaults())
+    worker.errors = [HTTPError(status: 503)]
+    var during = false
+    worker.waited = { during = updates.declined }
+    updates.track("a")
+    updates.received(Data([1]), for: "a")
+    updates.follow(trip())
+    await worker.settle()
+    #expect(during && !updates.declined && worker.puts.count == 2)
+    worker.errors = [HTTPError(status: 404)]
+    updates.follow(trip(vehicle: "muni:2"))
+    await worker.settle()
+    #expect(updates.declined)
+    updates.track("b")
+    #expect(!updates.declined)
+    worker.waited = { during = updates.declined }
+    worker.errors = [URLError(.notConnectedToInternet)]
+    updates.received(Data([1]), for: "b")
+    updates.follow(trip())
+    await worker.settle()
+    #expect(!during && !updates.declined)
+  }
+
   @Test func endWithTheTripEvenIfTheAppWasClosedMeanwhile() async {
     let worker = Worker()
     let defaults = defaults()

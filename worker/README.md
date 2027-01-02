@@ -114,7 +114,7 @@ The body has the activity's push `token` in lower-case hex, `sandbox` for a buil
 - **It looks every 30 seconds** while there is a trip, and keeps the feeds running for it, within the usual limit on requests to 511. With no trip it does nothing.
 - **All SF trips by train only.** Market Street rides and trips with a bus get none.
 
-[`worker/src/trip-card.ts`](src/trip-card.ts) writes the card, in the same words as `CityActivity.swift`. After changing either, run `npm run golden` and the iPhone tests. Apple's server takes HTTP/2 only: after changing how the Worker reaches it, look for `trip_updates.pushed` in the log of a real trip. To undo it, take out `TRIP_UPDATES`: what is kept is deleted within a minute.
+[`worker/src/trip-card.ts`](src/trip-card.ts) writes the card, in the same words as `CityActivity.swift`. After changing either, run `npm run golden` and the iPhone tests. Apple's server takes HTTP/2 only: after changing how the Worker reaches it, look for `trip_updates.pushed` with `sent` above 0 in the log of a real trip. `gone` without `sent` means that Apple refused the address, as for the wrong environment. To undo it, take out `TRIP_UPDATES`: what is kept is deleted within a minute.
 
 ## Accounts and subscriptions
 

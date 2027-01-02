@@ -789,15 +789,16 @@ struct AllSFView: View {
   }
 
   /// A card that is there already makes way for the new one.
-  private func track() {
+  @discardableResult
+  private func track() -> Bool {
     guard let trip = cityActivity, trip.state.arriveAt > .now, !journey.isOver(at: store.serverNow) else {
       activities.problem = "The estimated arrival has passed. Choose a new trip to track."
-      return
+      return false
     }
-    if activities.start(attributes: trip.attributes, state: trip.state) {
-      journey.phase = .active
-      sendTrip()
-    }
+    guard activities.start(attributes: trip.attributes, state: trip.state) else { return false }
+    journey.phase = .active
+    sendTrip()
+    return true
   }
 
   private func endTracking() {
@@ -920,9 +921,10 @@ struct AllSFView: View {
   private func start() {
     tripPage = .ride
     journey.phase = .active
-    guard phone else { return }
+    // A yes is for one trip, also where nobody is asked.
     refused = false
     UserDefaults.standard.removeObject(forKey: ActivityPush.key)
+    guard phone else { return }
     // Guidance has begun, and goes on whatever they say.
     if updatable { asked = .updates }
   }
@@ -931,7 +933,7 @@ struct AllSFView: View {
   private var updatable: Bool { ActivityPush.offered && journey.selected.map(UpdatedTrip.covers) == true }
 
   private var updates: PhoneTripSheet.Updates {
-    if !updatable { return .local(shown: tracking) }
+    if !updatable || (tracking && activities.updates?.declined == true) { return .local(shown: tracking) }
     // A trip by bus that now goes by train has a card, and no yes yet.
     return tracking && !refused && UserDefaults.standard.bool(forKey: ActivityPush.key) ? .on : .refused
   }
@@ -939,10 +941,13 @@ struct AllSFView: View {
   private func answer(_ alert: PhoneTripAlert, _ yes: Bool) {
     switch alert {
     case .updates:
-      refused = !yes
       UserDefaults.standard.set(yes, forKey: ActivityPush.key)
       // Also in place of a card that was put there without updates, as that one can't get any.
-      if yes { track() }
+      refused = !yes || !track()
+      if refused {
+        UserDefaults.standard.set(false, forKey: ActivityPush.key)
+        endTracking()
+      }
     case .noUpdates:
       guard yes else { return }
       refused = true
