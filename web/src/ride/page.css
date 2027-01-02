@@ -1,0 +1,57 @@
+/* A shared ride's page: "Watch without login" in the design notes. Dark in every light, as it is over a picture. */
+@font-face {
+  font-family: "Hanken Wide"; src: url("../home/hanken-grotesk-wide.woff2") format("woff2");
+  font-weight: 500 850; font-display: swap;
+}
+*, ::before, ::after { box-sizing: border-box; }
+html { --picture: url("./dusk.webp"); }
+html[data-light="day"] { --picture: url("./day.webp"); }
+@media (max-aspect-ratio: 7/8) {
+  html { --picture: url("./dusk-tall.webp"); }
+  html[data-light="day"] { --picture: url("./day-tall.webp"); }
+}
+html { color-scheme: dark; background: #0d182d; -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; min-height: 100dvh; display: grid; place-items: center; overflow-wrap: anywhere;
+  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+  background: linear-gradient(100deg, #07172c4d, transparent 90%), var(--picture) center / cover fixed;
+  color: #fffefa; font: 1rem/1.45 "Hanken Wide", -apple-system, system-ui, sans-serif; font-synthesis: none;
+}
+main { width: min(100%, 430px); padding: 24px; border-radius: 24px; background: #0d182d; box-shadow: 0 6px 32px #0d182d44; }
+.lockup { display: flex; align-items: center; gap: 11px; font-size: 1.33rem; font-weight: 775; letter-spacing: -0.044em; }
+.lockup img { width: 40px; height: 40px; padding: 6px; border: 1px solid #fff2; border-radius: 12px; object-fit: contain; }
+h1 { margin: 16px 0; font-size: 1.95rem; font-weight: 790; line-height: 1.05; letter-spacing: -0.04em; }
+h1:focus { outline: none; }
+p { margin: 10px 0 16px; color: #d2dfec; font-weight: 515; }
+.identity { display: flex; flex-wrap: wrap; align-items: center; gap: 13px; min-height: 78px; padding: 13px 0; }
+.identity b { flex: 1 1 180px; min-width: 0; font-size: 1.19rem; font-weight: 740; letter-spacing: -0.032em; line-height: 1.25; }
+.badge {
+  flex: none; display: grid; place-items: center; min-width: 2.45rem; height: 2.15rem; padding: 0 0.3em; border-radius: 10px;
+  font-size: 1.25rem; font-weight: 820; line-height: 1; letter-spacing: -0.035em;
+}
+.badge[data-shape="circle"] { height: 2.45rem; padding: 0; border-radius: 50%; }
+.badge[data-shape="square"] { height: 2.45rem; border-radius: 8px; }
+.trace { position: relative; height: 5px; margin: 28px 7px 14px; border-radius: 4px; background: #8299b1; }
+.trace::before, .trace::after, .trace i {
+  content: ""; position: absolute; top: 50%; left: 0; width: 19px; height: 19px; border: 3px solid #fff; border-radius: 50%;
+  background: #0d182d; transform: translate(-50%, -50%);
+}
+.trace::after { left: 100%; }
+.trace i { z-index: 1; width: 26px; height: 26px; background: #79c8ff; transition: left 160ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.ends { display: flex; justify-content: space-between; gap: 16px; font-weight: 680; line-height: 1.25; }
+.ends > span { min-width: 0; }
+.ends > span:nth-child(2) { text-align: right; }
+.close, button {
+  display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px; margin-top: 12px; padding: 8px 16px;
+  border: 0; border-radius: 15px; background: #253853; color: #fff; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; touch-action: manipulation;
+}
+button { background: #94d0ff; color: #0d182d; }
+button[aria-disabled] { opacity: 0.7; cursor: default; }
+:is(.close, button):active { filter: brightness(0.9); }
+:focus-visible { outline: 3px solid #94d0ff; outline-offset: 3px; }
+.credit { margin: 10px 0 0; font-size: 0.875rem; line-height: 1.3; }
+.credit a { display: inline-block; padding: 12px 0; color: #fffefa; text-decoration: none; }
+.credit a:hover { text-decoration: underline; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .trace i { transition: none; } }
+@media (prefers-contrast: more) { main { border: 2px solid #fff; } p { color: #fff; } }
