@@ -28,13 +28,13 @@ for (const size of ["phone", "desktop"] as const) {
     await open(page);
     const stop = page.locator(".h-stop").first();
     await expect(stop).toHaveAccessibleName("Haight St & Pierce St, 1 minute walk");
-    await expect(page.locator(".h-row").first()).toHaveAccessibleName(/^7 to Ocean Beach: 3 minutes, then \d+ minutes$/);
+    await expect(page.locator(".h-row").first()).toHaveAccessibleName(/^7 to Ocean Beach: 3 minutes, then \d+ minutes, leave in [12] minutes?$/);
     await expect(page.locator(".h-head .h-fresh")).toContainText(/Live · \d+(s| min) ago/);
 
     await stop.click();
     await expect(title(page)).toHaveText("Haight St & Pierce St");
     await expect(title(page)).toBeFocused();
-    await expect(ocean(page)).toContainText(/Westbound · Then \d+ min/);
+    await expect(ocean(page)).toContainText(/Westbound · Leave in [12] min · then \d+ min/);
     await expect(page.locator(".h-compare", { hasText: "Transit Center" })).toContainText("Eastbound");
     await ocean(page).click();
     await expect(page.locator(".h-next")).toContainText(/Ocean Beach\s*Westbound\s*\d+ min\s*\d+:\d\d AM/);

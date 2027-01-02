@@ -1,6 +1,6 @@
 import type { Arrival, NearbyStop } from "@tms/shared/city-planner";
 import { describe, expect, it } from "vitest";
-import { Fresh, type Row, clockAndHalf, heading, large, listStops, note, routeDirection, rowsFor, tone, wayFor } from "./times";
+import { Fresh, type Row, clockAndHalf, heading, large, listStops, note, routeDirection, rowsFor, spokenLeave, tone, wayFor } from "./times";
 
 // 9:41 AM on a Friday in San Francisco.
 const NOW = Date.UTC(2027, 0, 8, 17, 41) / 1000;
@@ -27,6 +27,24 @@ describe("what a time says", () => {
     expect(note(row(planned(34), planned(43)))).toBe("Scheduled");
     expect(note(row(at(7)))).toBe("");
     expect(note(row())).toBe("No prediction");
+  });
+  it("says when to leave, beside the one that it is for", () => {
+    const seen = (ready: number | undefined, ...times: Arrival[]) => {
+      const r = { ...row(...times), ready };
+      return [note(r, NOW), spokenLeave(r, NOW)];
+    };
+    expect(seen(5, at(7), at(34))).toEqual(["Leave in 2 min · then 34 min", ", leave in 2 minutes"]);
+    expect(seen(5, at(3), at(34))).toEqual(["Then 34 min · leave in 29 min", ", leave in 29 minutes for the second"]);
+    expect(seen(5, at(5), at(34))).toEqual(["Leave now · then 34 min", ", leave now"]);
+    expect(seen(5, at(6, { predicted: false }), at(9))).toEqual(["Leave in ~1 min · then 9 min", ", leave in about 1 minute"]);
+    expect(seen(6, at(6, { predicted: false }))).toEqual(["Estimated · leave now", ", leave now"]);
+    expect(seen(5, at(3, { predicted: false }), at(9))).toEqual(["Estimated · then 9 min · leave in 4 min", ", leave in 4 minutes for the second"]);
+    expect(seen(5, planned(34), planned(43))).toEqual(["Scheduled · leave in 29 min", ", leave in 29 minutes"]);
+    // None that the rider can walk to, one that is hours away, and no walk known.
+    expect(seen(5, at(2), at(4))).toEqual(["Then 4 min", ""]);
+    expect(seen(5, planned(2), planned(40))).toEqual(["Scheduled", ""]);
+    expect(seen(5, planned(90))).toEqual(["Scheduled", ""]);
+    expect(seen(undefined, at(7))).toEqual(["", ""]);
   });
 });
 
@@ -74,6 +92,11 @@ describe("a line whose nearest stop isn't listed", () => {
   const stops: NearbyStop[] = [{ name: "A", x: 0, y: 0, walk: 1, lines: [{ leave: 0, times: [at(7)] }] }];
   const rows = (live: Arrival[]) => listStops(stops, [[planned(40, { line: "5R" })]], muni(), () => live)[0]!.rows.map((r) => [r.line, r.times.map((t) => t.minutes)]);
   it("has its live times here before the timetable's", () => expect(rows([at(2, { line: "5R" }), at(7)])).toEqual([["5R", [2, 40]], ["7", [7]]]));
+  it("knows the walk to each: the line's own, or the corner's for a bus of the timetable", () => {
+    const near: NearbyStop[] = [{ name: "A", x: 0, y: 0, walk: 1, lines: [{ leave: 0, ready: 3, times: [at(7, { line: "N", mode: "metro" })] }] }];
+    const walks = listStops(near, [[planned(40)]], new Fresh([{ line: "N", time: NOW }], NOW, NOW), () => [])[0]!.rows.map((r) => [r.line, r.ready]);
+    expect(walks).toEqual([["7", 1], ["N", 3]]);
+  });
   it("counts one destination in two spellings once", () => {
     expect(rowsFor([at(2, { destination: "Fisherman's Wharf" })], [planned(40, { destination: "Fisherman`s Wharf" })], muni(), 4)).toHaveLength(1);
   });

@@ -24,6 +24,8 @@ const TIMES = 3;
 export type NearbyLine = {
   /** Whole minutes until the rider has to set off for the first of `times`, rounded down. For a place they only look at, until it goes. */
   leave: number;
+  /** Minutes on foot to where it stops, down to the platform for a train. Also for a place they only look at. */
+  ready?: number;
   /** The next departures, soonest first: those that the rider can still walk to, or all for a place they only look at. */
   times: Arrival[];
 };
@@ -48,7 +50,7 @@ export function nearby(here: Place, vehicles: Vehicle[], now: number, excludedMo
     }
     if (!nearest) continue;
     const { call, minutes } = nearest;
-    const ready = looking ? 0 : (minutes + atStop(run, call)) * 60;
+    const walked = minutes + atStop(run, call), ready = looking ? 0 : walked * 60;
     const coming: { arrival: Arrival; whole: boolean }[] = [];
     for (const train of fleet.get(run) ?? []) {
       // A short trip can end here. At the last stop drawn there are only trains that go on past it
@@ -73,7 +75,7 @@ export function nearby(here: Place, vehicles: Vehicle[], now: number, excludedMo
     for (const times of byDestination.values()) {
       const stop = stops.get(call.name) ?? { name: call.name, x: call.x, y: call.y, walk: minutes, lines: [] };
       stop.walk = Math.min(stop.walk, minutes);
-      stop.lines.push({ leave: Math.floor((times[0]!.at - ready - now) / 60), times });
+      stop.lines.push({ leave: Math.floor((times[0]!.at - ready - now) / 60), ready: walked, times });
       stops.set(call.name, stop);
     }
   }
@@ -127,7 +129,7 @@ function nearbyBuses(here: Place, walk: ReturnType<typeof walksFrom>, vehicles: 
     const shared = (s: NearbyStop) => s.name === call.name && distance(s, call) <= CORNER;
     let stop = trains.find(shared) ?? out.find(shared);
     if (!stop) out.push(stop = { name: call.name, x: call.x, y: call.y, walk: minutes, lines: [] });
-    stop.lines.push({ leave: Math.floor((times[0]!.at - now) / 60 - ready), times });
+    stop.lines.push({ leave: Math.floor((times[0]!.at - now) / 60 - ready), ready: minutes, times });
   }
   return out;
 }

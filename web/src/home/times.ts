@@ -87,21 +87,44 @@ export interface Row {
   direction: number;
   /** Soonest first. Empty when there is nothing recent to say. */
   times: Arrival[];
+  /** Minutes on foot from the rider to where it stops, where that is known. */
+  ready?: number;
 }
 
-/** Under the destination: the one after, or what kind of time the first is. */
-export function note({ times: [first, next] }: Row): string {
+/** When to set off for the first of the two listed that the rider can still walk to. Further off than an hour, it says nothing. */
+function setOff({ times, ready }: Row, now: number): { for: Arrival; minutes: number } | undefined {
+  if (!ready) return;
+  const first = times.slice(0, 2).find((a) => a.at - now >= ready * 60), minutes = first && Math.floor((first.at - now) / 60 - ready);
+  return minutes !== undefined && minutes <= 60 ? { for: first!, minutes } : undefined;
+}
+const about = (a: Arrival) => tone(a) === "estimated";
+
+/**
+ * Under the destination: what kind of time the first is, the one after, and with `now` when to set off. That stands
+ * beside the one that it is for, as the first can be too soon to walk to.
+ */
+export function note(row: Row, now?: number): string {
+  const [first, next] = row.times, leave = now === undefined ? undefined : setOff(row, now);
   if (!first) return "No prediction";
-  if (first.scheduled) return "Scheduled";
+  const going = (a: Arrival | undefined) => !leave || leave.for !== a ? [] : [leave.minutes ? `leave in ${about(a) ? "~" : ""}${leave.minutes} min` : "leave now"];
   const { number, unit } = next ? large(next) : { number: "", unit: "" };
-  const later = !next ? "" : next.scheduled ? `${clockTime(next.at)} scheduled` : `then ${`${number} ${unit}`.trim().toLowerCase()}`;
-  if (tone(first) === "estimated") return ["Estimated", later].filter(Boolean).join(" · ");
-  return later && later[0]!.toUpperCase() + later.slice(1);
+  const later = !next || first.scheduled ? [] : [next.scheduled ? `${clockTime(next.at)} scheduled` : `then ${`${number} ${unit}`.trim().toLowerCase()}`, ...going(next)];
+  // Where there is a time to leave, its "~" says that it is an estimate, as the large one's does.
+  const kind = first.scheduled ? ["scheduled"] : about(first) && !(leave?.for === first && leave.minutes) ? ["estimated"] : [];
+  const text = [...kind, ...going(first), ...later].join(" · ");
+  return text && text[0]!.toUpperCase() + text.slice(1);
+}
+/** The same for a screen reader: ", leave in about 2 minutes", and which one for, if not the first. */
+export function spokenLeave(row: Row, now: number): string {
+  const leave = setOff(row, now);
+  if (!leave || (leave.for !== row.times[0] && row.times[0]!.scheduled)) return "";
+  const { minutes } = leave, later = leave.for === row.times[0] ? "" : " for the second";
+  return (minutes ? `, leave in ${about(leave.for) ? "about " : ""}${minutes} ${minutes === 1 ? "minute" : "minutes"}` : ", leave now") + later;
 }
 
 /** The timetable writes "Fisherman`s Wharf". */
 const signOf = (a: Arrival) => shortSign(a.destination).replaceAll("`", "'");
-const wayOf = (a: Arrival) => `${a.line}:${a.direction}`;
+const wayOf = (a: Pick<Arrival, "line" | "direction">) => `${a.line}:${a.direction}`;
 const inOrder = new Intl.Collator("en", { numeric: true });
 
 /**
@@ -144,7 +167,10 @@ export function listStops(stops: readonly NearbyStop[], planned: readonly Arriva
     const here = planned[i] ?? [];
     const missing = new Set(here.map(wayOf).filter((w) => !shown.has(w)));
     const live = missing.size ? board(i).filter((a) => missing.has(wayOf(a))) : [];
-    const rows = rowsFor([...lines.flatMap((l) => l.times), ...live], here, fresh, 2, shown);
+    const walks = new Map(lines.flatMap((l) => l.times.map((a): [string, number | undefined] => [wayOf(a), l.ready])));
+    const rows = rowsFor([...lines.flatMap((l) => l.times), ...live], here, fresh, 2, shown)
+      // The timetable's are buses, which stop at the corner that the walk is to. A train's platform can be further.
+      .map((r) => ({ ...r, ready: walks.get(wayOf(r)) ?? (r.mode === "bus" ? walk : undefined) }));
     for (const a of here) shown.add(wayOf(a));
     return { name, x, y, walk, rows };
   }).filter((s) => s.rows.length);

@@ -28,7 +28,7 @@ import { busCalls, railHeading, routesFor } from "./routes";
 import type { Named, Page, RowId, Screen, Screens, View } from "./screens";
 import { type Service, type Summary, busDue, changesAt, countOf, current, linesAt, saidOf, summaryText } from "./service";
 import { summaryAt } from "./service-screen";
-import { Fresh, PATIENCE, type ListedStop, type Row, type Way, ago, bound, clockAndHalf, feedOf, heading, large, listStops, note, routeDirection, rowsFor, spoken, tone, wayFor } from "./times";
+import { Fresh, PATIENCE, type ListedStop, type Row, type Way, ago, bound, clockAndHalf, feedOf, heading, large, listStops, note, routeDirection, rowsFor, spoken, spokenLeave, tone, wayFor } from "./times";
 import { TrainDetails } from "./trains";
 import "./home.css";
 import "./alerts.css";
@@ -211,11 +211,14 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     rows = [];
     screen().refresh?.(view);
   }
+  /** Minutes on foot to one of the stops listed near the rider, for a line that goes from it. */
+  const walkTo = (stop: Named, { line, direction }: Row) =>
+    stops.find((s) => byName(s) === byName(stop))?.rows.find((r) => r.line === line && r.direction === direction)?.ready;
   /** An open stop's rows, and which way each goes. `open` is the one that is open alone. */
   function listRows(stop: Named, open: RowId[] = []) {
     const now = serverNow(), vehicles = everything(), muni = fresh.has("N") ? vehicles : [], leaves = leavesFrom(stop);
     const { arrivals } = city.board({ name: stop.name, x: stop.x, y: stop.y }, vehicles, now);
-    rows = rowsFor(arrivals.filter(leaves), city.timetabled([stop], muni, now)[0]!.filter(leaves), fresh, 4);
+    rows = rowsFor(arrivals.filter(leaves), city.timetabled([stop], muni, now)[0]!.filter(leaves), fresh, 4).map((r) => ({ ...r, ready: walkTo(stop, r) }));
     ways = new Map([...open, ...rows].flatMap((r): [string, Way][] => {
       const way = routeDirection(r.line, r.mode, r.direction);
       const angle = r.mode === "bus" ? heading(busCalls(buses.find((b) => b.line === r.line), way), stop) : railHeading(network, r.line, way, stop);
@@ -235,7 +238,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     stops = stops.map((s) => ({ ...s, rows: s.rows.map(planned) }));
     rows = rows.map(planned);
   }
-  const after = (row: Row) => checking && !row.times.length ? "Checking…" : note(row);
+  const after = (row: Row) => checking && !row.times.length ? "Checking…" : note(row, serverNow());
 
   /** The open row, which stays open when nothing more is coming. */
   const openRow = (row: RowId): Row => rows.find((r) => r.key === row.key) ?? { ...row, times: [] };
@@ -284,7 +287,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
     presses.set(id, press);
     return `id="${esc(id)}" type="button"`;
   };
-  const describe = (row: Row, way?: Way) => `${titleOf({ id: row.mode === "bart" ? "bart:" : "", line: row.line })} to ${row.sign}${way ? `, ${bound(way)}` : ""}: ${times(row, checking ? "checking" : "no prediction")}`;
+  const describe = (row: Row, way?: Way) => `${titleOf({ id: row.mode === "bart" ? "bart:" : "", line: row.line })} to ${row.sign}${way ? `, ${bound(way)}` : ""}: ${times(row, checking ? "checking" : "no prediction")}${spokenLeave(row, serverNow())}`;
 
   function homeRows(stop: ListedStop): string {
     const at = byName(stop), id = `h-s-${at}`;
