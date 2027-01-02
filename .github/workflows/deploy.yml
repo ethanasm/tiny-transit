@@ -61,7 +61,8 @@ jobs:
               tip=$SHA
             elif [ "$ahead" -gt 0 ]; then
               # The site says which commit it runs. Without an answer, only the tip of main is deployed.
-              live=$(curl -fsS --max-time 10 --retry 2 https://tiny-transit.ethanasm.me/api/health | jq -r '.revision // ""') || live=
+              # No -f: it says so with status 503 too, while a feed is down.
+              live=$(curl -sS --max-time 10 https://tiny-transit.ethanasm.me/api/health | jq -r '.revision // ""') || live=
               if [[ "$live" =~ ^[0-9a-f]{8}$ ]] && [ "$(gh api "repos/$GITHUB_REPOSITORY/compare/$live...$SHA" --jq .status)" = ahead ]; then
                 echo "main is now at $tip, and $SHA is newer than $live, which is live; deploying $SHA."
                 tip=$SHA
