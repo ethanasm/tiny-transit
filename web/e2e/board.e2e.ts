@@ -17,7 +17,10 @@ async function open(page: Page, { url = "/?board", token = false, signedIn = fal
     { id: name, name, lat, lon, issued: now(), checked: now(), expires: now() + 9999, hours: [{ from: now() - 60, to: now() + 9999, temperature: 58 }] })) });
   await page.route("**/api/account", (r) => r.fulfill({ json: signedIn ? { signedIn, access, free: true, subscriptions: [], identities: [], providers: ["google"], board: true } : { signedIn, providers: ["google"], currency: null } }));
   await page.route("**/api/pass", (r) => r.fulfill({ status: 402, json: {} }));
-  await page.route("**/api/sf-vehicles?buses=1", (r) => server.closed ? r.fulfill({ status: 402, json: {} }) : r.fulfill({ json: feed, headers: date() }));
+  await page.route("**/api/sf-vehicles?buses=1", async (r) => {
+    await late;
+    return server.closed ? r.fulfill({ status: 402, json: {} }) : r.fulfill({ json: feed, headers: date() });
+  });
   await page.route("**/api/city-context", (r) => r.fulfill({ json: weather() }));
   await page.route(/\/api\/board(\?|$)/, async (r) => {
     const request = r.request();
@@ -65,6 +68,15 @@ const controls = (page: Page) => page.locator(".b-controls");
 const press = (page: Page, name: string | RegExp) => page.getByRole("button", { name }).click();
 /** What a display does by itself every 90 seconds. */
 const readNow = (page: Page) => page.evaluate(() => { dispatchEvent(new Event("online")); });
+/** The sum of the layout shifts since the page opened, without those right after a press. */
+const shiftsOf = (page: Page) => page.evaluate(() => (window as unknown as { shifts: { sum: number } }).shifts.sum);
+const watchShifts = (page: Page) => page.addInitScript(() => {
+  const shifts = { sum: 0 };
+  Object.assign(window, { shifts });
+  new PerformanceObserver((list) => {
+    for (const e of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) if (!e.hadRecentInput) shifts.sum += e.value;
+  }).observe({ type: "layout-shift", buffered: true });
+});
 const overflows = (page: Page) => page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => {
   const box = e.getBoundingClientRect();
   return box.width && !e.closest(".h-map") && (box.right > innerWidth + 1 || box.left < -1);
@@ -94,14 +106,8 @@ for (const size of [[320, 568], [390, 844], [820, 1180], [1440, 900]] as [number
   test(`keeps the departures' room while it connects, with the controls clear of the rest (${size.join("x")}, text ${text}x, screen lock ${lock})`, async ({ page }) => {
     let answer = () => {};
     const late = new Promise<void>((done) => { answer = done; });
-    await page.addInitScript((text) => {
-      document.addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = `${text * 100}%`; });
-      const shifts = { sum: 0 };
-      Object.assign(window, { shifts });
-      new PerformanceObserver((list) => {
-        for (const e of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) if (!e.hadRecentInput) shifts.sum += e.value;
-      }).observe({ type: "layout-shift", buffered: true });
-    }, text);
+    await page.addInitScript((text) => { document.addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = `${text * 100}%`; }); }, text);
+    await watchShifts(page);
     await open(page, { token: true, size, lock, late });
     await expect(page.locator(".b-board")).toContainText("Connecting…");
     // Nothing that looks or sounds like a departure.
@@ -125,7 +131,7 @@ for (const size of [[320, 568], [390, 844], [820, 1180], [1440, 900]] as [number
     await expect(page.locator(".b-board")).toContainText("Updated");
     await page.waitForTimeout(500);
     expect(await covered()).toEqual([]);
-    expect(await page.evaluate(() => (window as unknown as { shifts: { sum: number } }).shifts.sum)).toBeLessThanOrEqual(0.1);
+    expect(await shiftsOf(page)).toBeLessThanOrEqual(0.1);
     // All of it can be reached by the keys that scroll, also from the controls.
     for (let i = 0; i < 8; i++) await page.keyboard.press("PageDown");
     await expect(page.locator(".b-credit")).toBeInViewport({ ratio: 0.9 });
@@ -141,6 +147,12 @@ test("on a small phone the credits are in full once the controls are away", asyn
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await expect(controls(page)).toHaveCSS("opacity", "0", { timeout: 7000 });
   await expect(page.locator(".b-credit")).toBeInViewport({ ratio: 1 });
+  // A touch on one opens it, and doesn't bring the controls in under the finger.
+  await page.context().route("**://511.org/**", (r) => r.fulfill({ body: "" }));
+  const credit = (await page.locator(".b-credit a").first().boundingBox())!, opened = page.context().waitForEvent("page", { timeout: 5000 });
+  await page.touchscreen.tap(credit.x + credit.width / 2, credit.y + credit.height / 2);
+  await opened;
+  await expect(controls(page)).toHaveCSS("opacity", "0");
 });
 
 test("the shortest phones show three lines", async ({ page }) => {
@@ -335,9 +347,25 @@ test("a subscriber picks the stop, the forecast and the map's view, and finds th
   await expect(heading(page)).toHaveText("Display paused");
 });
 
+const end = (name: string, lat: number, lon: number) => ({ name, detail: "", lat, lon });
+const commute = { id: "one", name: "To my doctor", from: end("My flat", 37.7693, -122.4292), to: end("My clinic", 37.7892, -122.4014), avoid: [] };
+for (const size of [[320, 568], [1440, 900]] as [number, number][]) {
+  test(`a commute's board keeps still as its first connection comes in (${size.join("x")})`, async ({ page }) => {
+    let answer = () => {};
+    const late = new Promise<void>((done) => { answer = done; });
+    await watchShifts(page);
+    await open(page, { signedIn: true, size, late, store: { "tiny-transit:commutes": JSON.stringify([commute]), "tiny-transit:board-view": JSON.stringify({ source: { is: "commute", id: "one" } }) } });
+    await press(page, /^Open display/);
+    await expect(page.locator(".b-board")).toContainText("Connecting…");
+    await page.waitForTimeout(600);
+    const before = await shiftsOf(page);
+    answer();
+    await expect(rows(page)).not.toHaveCount(0);
+    await page.waitForTimeout(500);
+    expect(await shiftsOf(page) - before).toBeLessThanOrEqual(0.05);
+  });
+}
 test("a commute shows its lines, and nothing of its name or ends", async ({ page }) => {
-  const end = (name: string, lat: number, lon: number) => ({ name, detail: "", lat, lon });
-  const commute = { id: "one", name: "To my doctor", from: end("My flat", 37.7693, -122.4292), to: end("My clinic", 37.7892, -122.4014), avoid: [] };
   await open(page, { signedIn: true, store: { "tiny-transit:commutes": JSON.stringify([commute, { ...commute, id: "two", name: "My secret" }, { ...commute, id: "three", name: "Anywhere", from: "here" }]) } });
   await press(page, /Favorite station or commute/);
   await expect(page.getByRole("button", { name: /^Saved commute/ })).toHaveCount(2);

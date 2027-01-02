@@ -427,8 +427,8 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
       const { text, clock } = shown(a);
       return `<${tag} ${clock ? 'class="clock"' : ""}>${text}</${tag}>`;
     };
-    // Empty rows, as tall as the departures that take their place, so nothing moves when those arrive.
-    const room = `<ul aria-hidden="true">${'<li><span class="h-badge"></span><b>&nbsp;</b><span class="b-times"><strong>&nbsp;</strong><small>&nbsp;</small></span></li>'.repeat(most())}</ul>`;
+    // Empty rows, as tall as the departures that take their place, so nothing moves when those arrive. A commute has one for each ride.
+    const room = `<ul aria-hidden="true">${'<li><span class="h-badge"></span><b>&nbsp;</b><span class="b-times"><strong>&nbsp;</strong><small>&nbsp;</small></span></li>'.repeat(at.is === "commute" ? 1 : most())}</ul>`;
     return `<div class="b-scroll"><div class="b-clock" data-covers ${night ? "data-night" : ""}><time>${clockTime(now)}</time><small>${esc(forecast ?? "San Francisco")}</small></div>
       <article class="b-board" data-covers><h1 tabindex="-1">${esc(at.is === "stop" ? at.name : "Next connections")}</h1><p ${answered ? "" : "data-room"}>${esc(words)}</p>
         ${rows.length ? `<ul>${rows.map((r) => {
@@ -582,7 +582,10 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<boolean
     e.preventDefault();
     e.stopPropagation();
   }, true);
-  for (const kind of ["pointermove", "pointerdown", "focusin", "keydown"]) face.addEventListener(kind, reveal);
+  // A touch on a link, such as a credit, is for the link: the controls would come in right under the finger.
+  for (const kind of ["pointermove", "pointerdown", "focusin", "keydown"]) face.addEventListener(kind, (e) => {
+    if (!unseen || kind === "keydown" || !(e.target as Element).closest("a")) reveal();
+  });
   function pop(title: string, body: string) {
     dialog.innerHTML = `<header><h2 id="b-heading">${esc(title)}</h2><button type="button" class="h-round" data-dismiss aria-label="Close">${icon("close")}</button></header>${body}`;
     dialog.showModal();
