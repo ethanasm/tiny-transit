@@ -70,9 +70,13 @@ struct CityFollowersTests {
     let lead = train("lead", 80)
     let vehicles = [lead, train("near", 60), train("other", 35, direction: 1), train("ahead", 108), train("far", 20)]
     let details = try await CityPlanner().followers(of: lead, rail: network, bus: bus, vehicles: vehicles, now: 1000)
-    let names = Set(network.stops.filter { $0.lines.contains("L") }.map(\.name))
+    // Every train outbound ends at 47th & Cutler; the stop named SF Zoo is where trains inbound start.
+    let names = Set(network.stops.filter {
+      $0.lines.contains("L") && ($0.oneWay?["L"] ?? 0) == 0 && $0.rarely?["L"]?.contains(0) != true
+    }.map(\.name))
+    #expect(names.contains("Taraval St & 23rd Ave") && !names.contains("SF Zoo"))
     #expect(Set(details.stops.map(\.name)) == names)
-    #expect(details.stops.last?.name == "SF Zoo")
+    #expect(details.stops.last?.name == "47th Ave & Cutler Ave")
     #expect(details.ids == ["near", "far"])
     #expect(details.ahead == ["ahead"])
   }

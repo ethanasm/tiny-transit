@@ -158,6 +158,77 @@ test("starts the trip it shows, and comes back once that has ended", async ({ pa
   await page.locator("#h-trip").click();
   await page.getByRole("button", { name: "Stop trip" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Stop trip" }).click();
-  await page.locator(".h-panel").getByRole("button", { name: /home|nearby|done|close/i }).first().click();
   await expect(page.getByRole("button", { name: "Start Work" })).toBeVisible();
+});
+
+/** Two tabs of one browser with the same commute open to edit. */
+async function twoTabs(page: Page) {
+  const other = await page.context().newPage();
+  for (const tab of [page, other]) {
+    await open(tab);
+    await list(tab);
+    await tab.getByRole("button", { name: "Edit Work" }).click();
+  }
+  return other;
+}
+
+test("doesn't bring back what another tab has deleted", async ({ page }) => {
+  const other = await twoTabs(page);
+  await page.getByLabel("Name", { exact: true }).fill("New name");
+  await other.getByRole("button", { name: "Delete commute" }).click();
+  await other.getByRole("dialog").getByRole("button", { name: "Delete commute" }).click();
+  await expect(page.getByRole("alert")).toHaveText("“Work” was deleted in another tab.");
+  await expect(title(page)).toHaveText("Saved commutes");
+  await expect(title(page)).toBeFocused();
+  // Not through the browser's Forward either.
+  await page.goForward();
+  await expect(page.getByRole("button", { name: "Save commute" })).toHaveCount(0);
+  expect(await stored(page)).toEqual([]);
+  // Said once.
+  await page.goBack();
+  await expect(title(page)).toHaveText("Saved commutes");
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(title(page)).toContainText("Nearby stops");
+  await page.goForward();
+  await expect(title(page)).toHaveText("Saved commutes");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("leaves with a sign-out in another tab, whatever is open", async ({ page }) => {
+  const other = await twoTabs(page);
+  await page.getByRole("button", { name: "Delete commute" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  // What signing out does to what the browser keeps.
+  await other.evaluate((key) => {
+    localStorage.removeItem(key);
+    localStorage.setItem("tt-forgotten", String(Date.now()));
+  }, KEY);
+  await expect(page).not.toHaveURL(/home=new/);
+});
+
+test("asks again about what another tab has edited", async ({ page }) => {
+  const other = await twoTabs(page), question = page.getByRole("dialog").getByRole("button", { name: "Delete commute" });
+  await page.getByRole("button", { name: "Delete commute" }).click();
+  await expect(question).toBeVisible();
+  await other.getByLabel("Name", { exact: true }).fill("Office");
+  await other.getByLabel("Name", { exact: true }).press("Enter");
+  await expect(question).toBeHidden();
+  await expect(page.getByRole("alert")).toHaveText("“Work” was changed in another tab. Open it again to edit it.");
+  await page.getByRole("button", { name: "Edit Office" }).click();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Office");
+  await page.getByLabel("Name", { exact: true }).fill("Desk");
+  // A tab that slept through the change hears of it only when it saves.
+  await page.evaluate((key) => localStorage.setItem(key, localStorage.getItem(key)!.replace("Office", "Lab")), KEY);
+  await page.getByRole("button", { name: "Save commute" }).click();
+  await expect(page.getByRole("alert")).toContainText("“Office” was changed in another tab.");
+  expect(await stored(page)).toMatchObject([{ id: "work", name: "Lab" }]);
+});
+
+test("keeps an open form when another tab changes another commute", async ({ page }) => {
+  const other = await twoTabs(page);
+  await page.getByLabel("Name", { exact: true }).fill("Office");
+  await other.evaluate(([key, gym]) => localStorage.setItem(key!, JSON.stringify([...JSON.parse(localStorage.getItem(key!)!), JSON.parse(gym!)])), [KEY, JSON.stringify({ ...WORK, id: "gym", name: "Gym" })]);
+  await page.getByLabel("Name", { exact: true }).press("Enter");
+  await expect(title(page)).toHaveText("Saved commutes");
+  expect(await stored(page)).toMatchObject([{ name: "Office" }, { name: "Gym" }]);
 });
