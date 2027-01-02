@@ -865,10 +865,11 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void | 
     if (dialog.open) dialog.close();
     access.dismiss();
     ({ expanded } = now);
-    // What was kept can be from before the choice of a time was put away.
+    // What was kept can be from before the choice of a time was put away. Its editor stays among the steps, which
+    // are as many as the browser's, and opens the home.
     if (!picking) {
       now = { ...now, view: untimed(now.view) };
-      before = before.filter((s) => s.view.is !== "when").map((s) => ({ ...s, view: untimed(s.view) }));
+      before = before.map((s) => ({ ...s, view: untimed(s.view) }));
     }
     steps = before;
     // Another version of the page may have left a view that this one doesn't have.

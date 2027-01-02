@@ -32,6 +32,11 @@ afterAll(() => {
 });
 
 describe("a trip to leave by a time, or to be there by one", () => {
+  it("names where a bus goes as its live times do", () => {
+    const signs = scheduledTrains(time(8), time(20)).map(t => t.destination);
+    expect(signs).toContain("Fisherman's Wharf");
+    expect(signs.join()).not.toContain("`");
+  });
   it("keeps to it from door to door, by the timetable alone", () => {
     for (const mode of ["leave", "arrive"] as const) {
       const { trips, missing } = find(mode, time(17, 43));

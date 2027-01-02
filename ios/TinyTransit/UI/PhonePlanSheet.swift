@@ -318,7 +318,8 @@ struct PhonePlanSheet: View {
   // MARK: - When
 
   @ViewBuilder private var time: some View {
-    let draft = planning.draft, chosen = draft.at.timeIntervalSince1970, wrong = draft.problem(now: now)
+    // All of it stays over Apply on an iPhone SE too.
+    let draft = planning.draft, chosen = draft.at.timeIntervalSince1970, wrong = draft.problem(now: now), short = layout.screen.height < 700
     SideBySide(spacing: 0, stackedSpacing: 4) {
       ForEach(TripTimeDraft.Mode.allCases, id: \.self) { mode in
         let on = mode == draft.mode
@@ -355,17 +356,17 @@ struct PhonePlanSheet: View {
         .frame(maxWidth: .infinity)
         day("chevron.right", "Next day", 1)
       }
-      .padding(.top, 10)
+      .padding(.top, short ? 4 : 10)
       // The wheel is taller than what shows of it, and would take the presses on the row above.
       .background(PhoneTheme.paper)
       .zIndex(1)
       DatePicker("Time", selection: binding, displayedComponents: .hourAndMinute)
         .labelsHidden().datePickerStyle(.wheel).modifier(InTheCity())
-        .frame(maxWidth: .infinity).frame(height: layout.screen.height < 700 ? 92 : 120).clipped().contentShape(.rect)
+        .frame(maxWidth: .infinity).frame(height: short ? 92 : 120).clipped().contentShape(.rect)
         .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2), .init(color: .black, location: 0.8), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
-        .padding(.vertical, 4)
+        .padding(.vertical, short ? 0 : 4)
         .accessibilityIdentifier("phone-clock")
-      if wrong == nil { Text("San Francisco time").phoneType(14.6, .semibold).foregroundStyle(PhoneTheme.sub).frame(maxWidth: .infinity) }
+      if wrong == nil, !short { Text("San Francisco time").phoneType(14.6, .semibold).foregroundStyle(PhoneTheme.sub).frame(maxWidth: .infinity) }
     }
     // In place of the other words, where it is in view without scrolling.
     if let wrong {
@@ -373,7 +374,7 @@ struct PhonePlanSheet: View {
         .onChange(of: wrong, initial: true) { AccessibilityNotification.Announcement(wrong).post() }
         .accessibilityIdentifier("phone-time-wrong")
     } else {
-      Text(about(draft.mode)).phoneType(15.5).foregroundStyle(PhoneTheme.sub).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
+      Text(about(draft.mode, short: short)).phoneType(15.5).foregroundStyle(PhoneTheme.sub).fixedSize(horizontal: false, vertical: true).padding(.top, short && draft.mode != .now ? 2 : 10)
     }
   }
 
@@ -397,9 +398,12 @@ struct PhonePlanSheet: View {
     .accessibilityLabel(label)
   }
 
-  private func about(_ mode: TripTimeDraft.Mode) -> String {
+  /// A short one says whose time it is too, in place of a line of its own.
+  private func about(_ mode: TripTimeDraft.Mode, short: Bool) -> String {
     switch mode {
     case .now: "Start from your door at \(riderClock(now)), San Francisco time. Walking time is included."
+    case .leave where short: "Leave by this time in San Francisco. We’ll include the walk to your first stop."
+    case .arrive where short: "Arrive by this time in San Francisco, including the final walk."
     case .leave: "Leave your starting point by this time. We’ll include the walk to your first stop."
     case .arrive: "Reach your destination by this time, including the final walk."
     }
