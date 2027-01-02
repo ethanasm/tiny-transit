@@ -256,6 +256,49 @@ struct PhoneHomeTests {
     #expect(!next.hasRoom(of: opened))
   }
 
+  @Test func aPullTakesTheSheetToTheNextHeight() {
+    let snaps = SheetSnaps(peek: 110, half: 440, full: 760)
+    // Less than that is a slip of the finger.
+    #expect(settle(.half, pulled: 30, velocity: 0, snaps) == .half)
+    #expect(settle(.half, pulled: 40, velocity: 0, snaps) == .peek && settle(.half, pulled: -40, velocity: 0, snaps) == .full)
+    #expect(settle(.peek, pulled: -40, velocity: 0, snaps) == .half && settle(.full, pulled: 40, velocity: 0, snaps) == .half)
+    // A long one goes past the height between.
+    #expect(settle(.full, pulled: 600, velocity: 0, snaps) == .peek && settle(.peek, pulled: -600, velocity: 0, snaps) == .full)
+    #expect(settle(.half, pulled: 60, velocity: -2, snaps) == .peek)
+    // Flicked back, it stays.
+    #expect(settle(.half, pulled: 60, velocity: 2, snaps) == .half)
+    #expect(settle(.peek, pulled: 40, velocity: -1, snaps) == .peek && settle(.full, pulled: -40, velocity: 1, snaps) == .full)
+    // An open stop has one height and the strip.
+    let stop = SheetSnaps(peek: 110, half: 440, full: 440)
+    #expect(settle(.half, pulled: 40, velocity: 0, stop) == .peek && settle(.peek, pulled: -300, velocity: 0, stop) == .half)
+  }
+
+  @Test func aLoweredSheetGivesTheMapItsRoom() {
+    for size in [size, CGSize(width: 820, height: 1180)] {
+      let layout = PhoneLayout(screen: size, safeTop: 59), low = layout.lowered(layout.map, over: 110)
+      #expect(low.area.maxY == size.height - 110 && low.area.minY == layout.map.area.minY && low.area.maxY > layout.map.area.maxY)
+      #expect(low.reaching(layout.map.area.maxY) == layout.map)
+      // The whole city is as large as before, and stays where it is.
+      var whole = CityCamera()
+      whole.resize(size)
+      whole.cover(layout.map)
+      var lowered = whole
+      lowered.keepCover(low)
+      #expect(lowered.scale == whole.scale && abs(lowered.screen(743, 540).x - whole.screen(743, 540).x) < 1)
+      // Closer in, nothing moves as the sheet goes down and up, and the map goes on under it.
+      var near = CityCamera()
+      near.resize(size)
+      near.open(layout.map, at: .init(x: 743, y: 540), in: layout.uncovered(over: layout.home))
+      var down = near
+      down.keepCover(low)
+      #expect(abs(down.screen(743, 540).y - near.screen(743, 540).y) < 1)
+      down.pan(CGPoint(x: 0, y: -10000))
+      #expect(down.screen(743, CityCamera.extent.height).y >= low.area.maxY - 1)
+      down.keepCover(layout.map)
+      #expect(down.scale == near.scale)
+    }
+  }
+
   @Test func aStopClosedOrOpenedByOtherSheetsIsFollowed() {
     var flow = PhoneFlow(), home = CityCamera()
     home.resize(size)

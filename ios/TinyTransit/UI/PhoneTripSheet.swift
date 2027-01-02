@@ -65,7 +65,7 @@ struct PhoneTripSheet: View {
   private var old: Bool { lost || (tried == .waiting && journey.feed == .waiting) }
 
   var body: some View {
-    PhoneSheet(form: form, onTop: !covered, top: safe.top, height: height, range: nil, dragged: { if !$0 { back() } }, hints: true) {
+    PhoneSheet(form: form, onTop: !covered, top: safe.top, height: height, range: nil, dragged: { _ in }, lowers: true, hints: true) {
       header.modifier(OneColumn(on: form == .tall))
         .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { head = $0 }
     } content: {

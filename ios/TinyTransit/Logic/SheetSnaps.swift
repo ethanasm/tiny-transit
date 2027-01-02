@@ -38,6 +38,15 @@ func settle(_ h: Double, velocity: Double, _ snaps: SheetSnaps) -> Snap {
   return order.reversed().first { snaps.height($0) < h - 4 } ?? .peek
 }
 
+/// The height that a drag of `pulled` points down leaves a sheet at. A short one is enough for the next height, a long one
+/// goes on to the nearest, and a flick back takes it back.
+func settle(_ now: Snap, pulled: Double, velocity: Double, _ snaps: SheetSnaps) -> Snap {
+  guard abs(pulled) >= 35 else { return now }
+  let near = settle(snaps.height(now) - pulled, velocity: velocity, snaps)
+  guard near == now, abs(velocity) < 0.45 || velocity * pulled < 0 else { return near }
+  return pulled > 0 ? now.previous(in: snaps) : now.next(in: snaps)
+}
+
 /// What the sheet holds, which decides the height it opens at.
 enum SheetKind: Sendable, Equatable {
   /// "Where to?" and what leaves around the rider, or from the place in view on Market Street.

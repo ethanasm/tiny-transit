@@ -52,7 +52,7 @@ struct PhonePlanSheet: View {
   private var ask: PhonePlanning.Ask { planning.ask }
 
   var body: some View {
-    PhoneSheet(form: form, onTop: !covered, top: safe.top, height: height, range: nil, dragged: { if !$0 { planning.back() } }, scrolled: page) {
+    PhoneSheet(form: form, onTop: !covered, top: safe.top, height: height, range: nil, dragged: { _ in }, lowers: true, scrolled: page) {
       header
     } content: {
       VStack(alignment: .leading, spacing: 0) {

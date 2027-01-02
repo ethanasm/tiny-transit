@@ -124,6 +124,11 @@ struct AllSFView: View {
   @State private var flow = PhoneFlow()
   @State private var phoneHeight = 0.0
   @State private var phoneExpanded = false
+  /// The home's sheet is pulled down, and stays so until the rider pulls it up. What opens over it has its own, which ends with it.
+  @State private var homeLow = false
+  @State private var openLow = false
+  /// The height of a sheet that is.
+  @State private var phoneStrip = 0.0
   @State private var phoneRoutes: [PhoneMap.Route] = []
   /// The map as the rider had it before a card or a trip took it.
   @State private var phoneCamera: CityCamera?
@@ -397,6 +402,25 @@ struct AllSFView: View {
         located: { journey.planning.located($0, problem: $1, now: store.serverNow) }, refresh: refreshPlan, open: openPlanMap, fit: frameSelection, left: planLeft))
   }
 
+  private var sheets: some View {
+    ZStack(alignment: .topLeading) {
+      if phone, guest {
+        freeSheets.modifier(Shown(shown: !pagesOver))
+      } else if phone {
+        phoneSheets.modifier(Shown(shown: phoneShown && !pagesOver))
+      }
+      if tripShown {
+        tripSheet.modifier(Shown(shown: !pagesOver))
+      } else if planShown {
+        planSheet.modifier(Shown(shown: !pagesOver && !planNotices))
+        if planNotices, let planFacts { PlanNotices(over: planFacts, covered: pagesOver, layout: phoneLayout, safe: safe, credits: credits).modifier(Shown(shown: !pagesOver)) }
+      } else if !phoneShown {
+        sheet.modifier(Shown(shown: !commutesOver))
+      }
+    }
+    .environment(\.phoneLow, low)
+  }
+
   // Apart from what follows the map: the compiler gives up on one expression for all of it.
   private var screenContent: some View {
     ZStack(alignment: .topLeading) {
@@ -409,23 +433,8 @@ struct AllSFView: View {
       if book != nil { Theme.surface.frame(width: mapStart, height: screen.height) }
       overMap
       // Often enough for the age of a vehicle's last report.
-      TimelineView(.periodic(from: .now, by: 5)) { _ in
-        ZStack(alignment: .topLeading) {
-          if phone, guest {
-            freeSheets.modifier(Shown(shown: !pagesOver))
-          } else if phone {
-            phoneSheets.modifier(Shown(shown: phoneShown && !pagesOver))
-          }
-          if tripShown {
-            tripSheet.modifier(Shown(shown: !pagesOver))
-          } else if planShown {
-            planSheet.modifier(Shown(shown: !pagesOver && !planNotices))
-            if planNotices, let planFacts { PlanNotices(over: planFacts, covered: pagesOver, layout: phoneLayout, safe: safe, credits: credits).modifier(Shown(shown: !pagesOver)) }
-          } else if !phoneShown {
-            sheet.modifier(Shown(shown: !commutesOver))
-          }
-        }
-      }
+      TimelineView(.periodic(from: .now, by: 5)) { _ in sheets }
+        .onChange(of: opened) { _, _ in openLow = false }
       if commutesOver, let commutesPage { phoneCommutes(commutesPage).id(commutesPage.id).modifier(commutesLeave) }
       if phone { phoneAccount }
     }
@@ -659,7 +668,9 @@ struct AllSFView: View {
     .padding(.horizontal, MapControls.size + MapControls.margin + 6)
     .frame(width: max(1, layout.mapRight - layout.mapLeft))
     .offset(x: layout.mapLeft, y: onPhone ? phoneLayout.top + PhoneLayout.search + 10 : top)
-    if !onPhone {
+    if phoneLow {
+      CreditPlace(frame: sheetFrame, sheet: phoneSheetHeight, low: true, all: credits)
+    } else if !onPhone {
       CreditPlace(frame: sheetFrame, sheet: sheetHeight, short: kind.showsControls && !layout.docked && controlsFit.shortCredit(room: room), all: credits)
     }
   }
@@ -951,10 +962,22 @@ struct AllSFView: View {
   private var planShown: Bool { phone && !guest && !tripShown && kind == .home && flow.isHome && journey.planning.page != nil }
   private var plannedTrip: CityPlanner.Trip? { planShown ? journey.planning.shown : nil }
   private var onPhone: Bool { phoneShown || tripShown || planShown }
-  private var phoneSheetHeight: Double { tripShown ? tripHeight : planShown ? planHeight : phoneHeight }
+  private var phoneSheetHeight: Double { phoneLow ? max(phoneStrip, 80) : tallSheetHeight }
+  private var tallSheetHeight: Double { tripShown ? tripHeight : planShown ? planHeight : phoneHeight }
+  private var atPhoneHome: Bool { !tripShown && !planShown && (guest ? free.isHome : flow.isHome) }
+  private var phoneLow: Bool { onPhone && over == nil && phoneLayout.form != .side && (atPhoneHome ? homeLow : openLow) }
+  private var low: PhoneLow {
+    PhoneLow(on: Binding { phoneLow } set: { if atPhoneHome { homeLow = $0 } else { openLow = $0 } }, strip: $phoneStrip, under: safe.bottom)
+  }
+  /// What starts at its usual height.
+  private var opened: [String] { ["\(flow.screen)", "\(flow.stop?.name ?? "")", free.page.id, "\(kind)", "\(tripShown) \(tripPage)", "\(journey.planning.page.map { "\($0)" } ?? "")"] }
   private var phoneLayout: PhoneLayout { PhoneLayout(screen: screen, safeTop: safe.top) }
   /// A trip's map has its own, as its sheet has another height than the home's.
-  private var phoneCover: CityCover { tripShown || planShown ? phoneLayout.tripMap(over: phoneSheetHeight) : phoneLayout.map }
+  private var phoneCover: CityCover {
+    let map = tripShown || planShown ? phoneLayout.tripMap(over: tallSheetHeight) : phoneLayout.map
+    return phoneLow ? phoneLayout.lowered(map, over: phoneSheetHeight) : map
+  }
+  private var homeCover: CityCover { homeLow && phoneLayout.form != .side ? phoneLayout.lowered(phoneLayout.map, over: max(phoneStrip, 80)) : phoneLayout.map }
   /// Under the other buttons. Beside a page it has a corner of its own.
   private var phoneZooms: Bool { phoneLayout.zoom == nil && (showsZoom || voiceOver || switchControl) }
   private var phoneControls: CGRect {
@@ -1306,7 +1329,7 @@ struct AllSFView: View {
   private func restore(_ camera: CityCamera) {
     var camera = camera
     camera.resize(mapSize)
-    camera.keepCover(phoneLayout.map)
+    camera.keepCover(atPhoneHome ? homeCover : phoneLayout.map)
     state.camera = camera
     phoneCamera = camera
   }
@@ -1323,7 +1346,7 @@ struct AllSFView: View {
   private var homeOpening: CityCamera {
     var camera = state.camera
     camera.resize(mapSize)
-    camera.open(phoneLayout.map, at: rider, in: homeMap)
+    camera.open(homeCover, at: rider, in: homeMap)
     return camera
   }
   /// Nobody has moved it since.
@@ -1338,6 +1361,13 @@ struct AllSFView: View {
     let untouched = homeUntouched, before = state.camera, turned = before.cover == nil
     resize()
     state.camera.keepCover(phoneCover)
+    // Pulling the home's sheet down or up is no reason to go back to where its map opens.
+    if untouched, state.homeOpened != nil, atPhoneHome, onPhone, let old = before.cover, let now = state.camera.cover, before.size == state.camera.size,
+       old != now, old.reaching(now.area.maxY) == now {
+      state.homeOpened = state.camera
+      if !guest { phoneCamera = state.camera }
+      return
+    }
     if untouched, !state.camera.hasRoom(of: before) || state.homeOpened == nil { openHome() } else if turned, !guest, kind == .home, phoneShown, flow.isHome, let phoneCamera { restore(phoneCamera) }
   }
 
@@ -1380,7 +1410,7 @@ struct AllSFView: View {
 
   private func keepStopOpen() {
     guard let stop = state.selected else { return }
-    let open = phoneLayout.open(over: phoneHeight)
+    let open = phoneLayout.open(over: phoneSheetHeight)
     guard phoneHeight > 0, !open.contains(state.camera.screen(stop.x, stop.y)) else { return }
     state.camera.focus([.init(x: stop.x, y: stop.y)], in: open, maxScale: state.camera.scale)
   }
@@ -1988,7 +2018,7 @@ struct AllSFView: View {
   /// Nothing that a page is about is under its sheet.
   private func keepFreeOpen() {
     guard phoneHeight > 0, !state.following, let point = free.stop?.point ?? freeVehicle.map({ CityPlanner.Point(x: $0.x, y: $0.y) }) else { return }
-    let open = phoneLayout.open(over: phoneHeight)
+    let open = phoneLayout.open(over: phoneSheetHeight)
     if !open.contains(state.camera.screen(point.x, point.y)) { state.camera.focus([point], in: open, maxScale: state.camera.scale) }
   }
 
@@ -2428,11 +2458,13 @@ struct CreditPlace: View {
   let frame: SheetFrame
   let sheet: Double
   var short = false
+  /// The sheet is on the bottom edge, also on a wide window.
+  var low = false
   let all: () -> Void
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    let docked = frame.layout.docked
+    let docked = frame.layout.docked && !low
     let foot = docked ? max(frame.safe.bottom, 12) : sheet + 10
     if frame.screen.height - foot - frame.safe.top > 40 {
       CreditsLine(short: short, showAll: all)

@@ -305,7 +305,8 @@ final class CityCanvas: UIView {
         return
       }
       if phoneMarked {
-        if let id { state.phoneTap = .vehicle(id) }
+        // Beside everything, it closes an open stop, as closer in.
+        if let id { state.phoneTap = .vehicle(id) } else if state.selected != nil { state.clearSelection() }
         return
       }
     }

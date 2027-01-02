@@ -576,6 +576,9 @@ struct PhoneLayout: Equatable, Sendable {
     return CityCover(area: CGRect(x: 0, y: edge, width: screen.width, height: open), span: screen.width / scale, middle: 750,
                      window: screen, slides: true)
   }
+  /// Over a sheet that is pulled down to its heading, the map that was over it. It stays as far out as before, so that the
+  /// whole city is still in view, and closer in all of it can come up to the sheet.
+  func lowered(_ map: CityCover, over strip: Double) -> CityCover { map.reaching(screen.height - strip) }
   /// What a sheet of this height leaves to show a stop in, clear of the search.
   func open(over height: Double) -> CGRect {
     let start = top + Self.search + 24, side = form == .phone ? 22.0 : 84

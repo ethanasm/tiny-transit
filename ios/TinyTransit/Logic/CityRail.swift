@@ -297,6 +297,11 @@ struct CityCover: Equatable, Sendable {
   let window: CGSize
   /// The art is taller than the area, which it only has to fill. It can go up until its bottom edge is at the area's.
   var slides = false
+
+  /// The same map with the sheet under it at another height.
+  func reaching(_ bottom: Double) -> CityCover {
+    CityCover(area: CGRect(x: area.minX, y: area.minY, width: area.width, height: max(1, bottom - area.minY)), span: span, middle: middle, window: window, slides: slides)
+  }
 }
 
 struct CityCamera: Equatable {
@@ -517,7 +522,7 @@ struct CityCamera: Equatable {
       let left = min(0, max(size.width - Self.extent.width * scale, size.width / 2 - centre.x * scale))
       let whole = cover.area.minY + Self.extent.height * least
       // Little by little as it zooms out, so that the map doesn't jump where it ends.
-      let end = whole - max(0, whole - cover.area.maxY) * (cover.slides ? 1 : min(1, (scale / least - 1) / 0.4))
+      let end = whole - (whole - cover.area.maxY) * (cover.slides ? 1 : min(1, (scale / least - 1) / 0.4))
       let top = min(cover.area.minY, max(end - Self.extent.height * scale, size.height / 2 - centre.y * scale))
       centre = CGPoint(x: (size.width / 2 - left) / scale, y: (size.height / 2 - top) / scale)
       return

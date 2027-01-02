@@ -87,6 +87,7 @@ struct PhoneSheets: View {
   @State private var detailHeight = 0.0
   @State private var overHeight = 0.0
   @State private var words: PhoneWords?
+  @Environment(\.phoneLow) private var low
   @AccessibilityFocusState private var focus: String?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -159,8 +160,8 @@ struct PhoneSheets: View {
 
   private var homeSheet: some View {
     PhoneSheet(form: form, onTop: flow.isHome && over == nil && !covered, top: safe.top, height: homeHeight, range: homeLeast...layout.tallest,
-               dragged: { up in expanded = up }) {
-      if let line = home.commute { PhoneCommuteRow(line: line, open: { openCommute(line) }, start: line.going == nil ? nil : { startCommute(line) }) }
+               dragged: { up in expanded = up }, lowers: true) {
+      if !isLow, let line = home.commute { PhoneCommuteRow(line: line, open: { openCommute(line) }, start: line.going == nil ? nil : { startCommute(line) }) }
       SideBySide(spacing: 8, stackedSpacing: 2) {
         homeTitle
           .accessibilityFocused($focus, equals: target("title", flow.isHome))
@@ -190,21 +191,23 @@ struct PhoneSheets: View {
     }
   }
 
+  private var isLow: Bool { low?.on.wrappedValue == true }
+
   private var homeNotice: some View {
     PhoneNotice(summary: home.service, card: false, open: notices).accessibilityFocused($focus, equals: target("notices", flow.isHome))
   }
 
   @ViewBuilder private var homeTitle: some View {
     let words = Text(home.place.map { "Near \($0)" } ?? "Nearby stops").phoneType(form == .phone ? 28.3 : form == .tall ? 30.9 : 25.6, .bold, tight: 0.035, as: .title)
-      .multilineTextAlignment(.leading).frame(minHeight: 44)
+      .multilineTextAlignment(.leading).lineLimit(isLow ? 1 : nil).frame(minHeight: 44)
     if form == .side {
       words.accessibilityAddTraits(.isHeader)
     } else {
-      Button { expanded.toggle() } label: { words.contentShape(.rect) }
+      Button { if isLow { low?.on.wrappedValue = false } else { expanded.toggle() } } label: { words.contentShape(.rect) }
         .buttonStyle(.plain)
         .accessibilityAddTraits(.isHeader)
-        .accessibilityValue(expanded ? "Expanded" : "Collapsed")
-        .accessibilityHint(expanded ? "Makes the list smaller" : "Makes the list taller")
+        .accessibilityValue(isLow ? "Hidden" : expanded ? "Expanded" : "Collapsed")
+        .accessibilityHint(isLow ? "Shows the list" : expanded ? "Makes the list smaller" : "Makes the list taller")
     }
   }
 
@@ -374,7 +377,7 @@ struct PhoneSheets: View {
                          @ViewBuilder rows: () -> some View) -> some View {
     let (header, rows) = (header(), rows()), columns = columns
     let notice = PhoneNotice(summary: stop.service, card: true, open: notices).accessibilityFocused($focus, equals: target("notices", shown))
-    return PhoneSheet(form: form, onTop: shown && !covered, top: safe.top, height: layout.stop(content: height.wrappedValue), range: nil, dragged: { if !$0 { back() } }) {
+    return PhoneSheet(form: form, onTop: shown && !covered, top: safe.top, height: layout.stop(content: height.wrappedValue), range: nil, dragged: { _ in }, lowers: true) {
       if !columns { header }
     } content: {
       if columns {
@@ -510,6 +513,26 @@ private struct Pinned<Content: View>: View {
   }
 }
 
+/// Whether the sheet over the map is pulled down to its heading, so that the map has the rest of the screen.
+struct PhoneLow {
+  let on: Binding<Bool>
+  /// How much of the screen that leaves to it.
+  let strip: Binding<Double>
+  /// Under its heading, clear of the screen's edge.
+  let under: Double
+}
+
+private struct PhoneLowKey: EnvironmentKey {
+  static var defaultValue: PhoneLow? { nil }
+}
+
+extension EnvironmentValues {
+  var phoneLow: PhoneLow? {
+    get { self[PhoneLowKey.self] }
+    set { self[PhoneLowKey.self] = newValue }
+  }
+}
+
 /// Paper on the bottom edge, or beside the map. Its header and what is under its list stay in view, but for the largest text, when all of it scrolls.
 struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
   let form: PhoneLayout.Form
@@ -521,6 +544,8 @@ struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
   let range: ClosedRange<Double>?
   /// Up or down, far enough to mean it.
   let dragged: (Bool) -> Void
+  /// Pulled down it makes way for the map, and only its heading stays. Another one is closed by that.
+  var lowers = false
   /// What is in it. Something else starts at its top.
   var scrolled: PhonePlanning.Page? = nil
   /// Shows when there is more under the edge.
@@ -531,59 +556,124 @@ struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
 
   @GestureState private var pull = 0.0
   @State private var more = false
+  @State private var heading = 0.0
+  /// A finger is on the list, rather than the list running on after it.
+  @State private var held = false
+  @Environment(\.phoneLow) private var low
   @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+  @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
 
+  private var pinned: Bool { !typeSize.isAccessibilitySize }
+  /// With the largest text the heading is in the list, whose top shows.
+  private var strip: Double { PhoneSheetMetrics.top + (pinned ? heading : 96) + max(8, low?.under ?? 0) }
+  private var isLow: Bool { lowers && form != .side && low?.on.wrappedValue == true }
+  private var snap: Snap { isLow ? .peek : range.map { height > $0.lowerBound + 1 } == true ? .full : .half }
+  private var snaps: SheetSnaps {
+    let half = range?.lowerBound ?? height
+    return SheetSnaps(peek: lowers ? min(strip, half) : half - 90, half: half, full: range?.upperBound ?? height)
+  }
   /// As the finger has it.
   private var shown: Double {
-    let least = (range?.lowerBound ?? height) - 90, most = (range?.upperBound ?? height) + 12
-    return min(most, max(least, height - pull))
+    min(snaps.full + 12, max(snaps.peek - (lowers ? 24 : 0), (isLow ? snaps.peek : height) - pull))
+  }
+  /// What is under the heading comes in as the sheet goes up.
+  private var inside: Double { lowers && form != .side ? min(1, max(0, (shown - snaps.peek) / 60)) : 1 }
+
+  private func go(to next: Snap) {
+    let now = snap
+    guard next != now else { return }
+    switch next {
+    case .peek:
+      if lowers { low?.on.wrappedValue = true }
+      if !lowers || now == .full { dragged(false) }
+    case .half: if now == .full { dragged(false) } else { low?.on.wrappedValue = false }
+    case .full:
+      if now == .peek { low?.on.wrappedValue = false }
+      dragged(true)
+    }
   }
 
   var body: some View {
     let side = form == .side, radius = side ? 0.0 : 30, edge = form == .phone ? 20.0 : side ? 21 : 28
     let shape = UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius, style: .continuous)
-    let pinned = !typeSize.isAccessibilitySize
     return VStack(spacing: 0) {
       VStack(spacing: 0) {
         if side {
           Color.clear.frame(height: max(top, 20))
         } else {
-          Capsule().fill(PhoneTheme.grabber).frame(width: 38, height: 5).padding(.top, 9).frame(height: PhoneSheetMetrics.top, alignment: .top)
-            .frame(maxWidth: .infinity)
-            .accessibilityHidden(true)
+          handle
         }
-        if pinned { Pinned(onTop: onTop, content: header).padding(.horizontal, edge) }
+        if pinned { Pinned(onTop: onTop, content: header).onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { heading = $0 }.padding(.horizontal, edge) }
       }
       .contentShape(.rect)
+      .onTapGesture { if isLow { go(to: .half) } }
       .gesture(drag, isEnabled: !side)
-      ScrollView {
-        VStack(alignment: .leading, spacing: 0) {
-          if !pinned { header() }
-          content()
-          if !pinned { footer() }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, edge)
-      }
-      .id(scrolled)
-      .scrollIndicators(.hidden)
-      .scrollBounceBehavior(.basedOnSize)
-      .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.contentOffset.y - $0.containerSize.height > 8 } action: { more = $1 }
-      .overlay(alignment: .bottom) {
-        if hints, more {
-          Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold)).foregroundStyle(PhoneTheme.sub)
-            .frame(maxWidth: .infinity).frame(height: 24, alignment: .bottom).padding(.bottom, pinned ? 2 : 24)
-            .background(LinearGradient(colors: [PhoneTheme.paper.opacity(0), PhoneTheme.paper], startPoint: .top, endPoint: .bottom))
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
-      }
-      if pinned { Pinned(onTop: onTop, content: footer).padding(.horizontal, edge) }
+      list(edge: edge)
+        .opacity(pinned ? inside : 1)
+        .accessibilityHidden(isLow && pinned)
+      if pinned { Pinned(onTop: onTop && !isLow, content: footer).padding(.horizontal, edge).opacity(inside) }
     }
     .frame(height: side ? height : shown, alignment: .top)
+    .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.9), value: isLow)
+    .onChange(of: onTop && lowers ? strip : 0, initial: true) { _, strip in if strip > 0 { low?.strip.wrappedValue = strip } }
     .background(PhoneTheme.paper)
     .clipShape(shape)
     .background { shape.fill(PhoneTheme.paper).shadow(color: Color(red: 22 / 255, green: 44 / 255, blue: 66 / 255).opacity(0.18), radius: 11, x: side ? 2 : 0, y: side ? 0 : -3) }
+  }
+
+  private func list(edge: Double) -> some View {
+    let side = form == .side
+    // A drag on the list first makes the sheet as tall as it goes, and then the list scrolls. VoiceOver and Switch Control scroll it at any height.
+    let grows = !side && (isLow || (range != nil && snap != .full)) && !voiceOver && !switchControl
+    return ScrollView {
+      VStack(alignment: .leading, spacing: 0) {
+        if !pinned { header() }
+        content()
+        if !pinned { footer() }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, edge)
+    }
+    // A low one with the largest text shows its top.
+    .id("\(scrolled.map { "\($0)" } ?? "") \(isLow && !pinned)")
+    .scrollIndicators(.hidden)
+    .scrollDisabled(grows)
+    .scrollDismissesKeyboard(.immediately)
+    .scrollBounceBehavior(side ? .basedOnSize : .always)
+    .onScrollPhaseChange { _, phase in held = phase == .interacting }
+    // Pulled down from its top, the list hands the drag on to the sheet.
+    .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < -40 } action: { _, pulled in
+      if pulled, held, !side, !isLow { go(to: snap.previous(in: snaps)) }
+    }
+    .highPriorityGesture(drag, including: grows ? .all : .subviews)
+    .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.contentOffset.y - $0.containerSize.height > 8 } action: { more = $1 }
+    .overlay(alignment: .bottom) {
+      if hints, more {
+        Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold)).foregroundStyle(PhoneTheme.sub)
+          .frame(maxWidth: .infinity).frame(height: 24, alignment: .bottom).padding(.bottom, pinned ? 2 : 24)
+          .background(LinearGradient(colors: [PhoneTheme.paper.opacity(0), PhoneTheme.paper], startPoint: .top, endPoint: .bottom))
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+      }
+    }
+  }
+
+  /// A button as well as a handle: a press goes to the next height, and from the tallest to the lowest.
+  @ViewBuilder private var handle: some View {
+    let bar = Capsule().fill(PhoneTheme.grabber).frame(width: 38, height: 5).padding(.top, 9).frame(height: PhoneSheetMetrics.top, alignment: .top)
+      .frame(maxWidth: .infinity)
+    if lowers, low != nil {
+      let tallest = snaps.height(snap) >= snaps.full - 1
+      Button { go(to: tallest ? .peek : snap.next(in: snaps)) } label: { bar.contentShape(Rectangle().inset(by: -8)) }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tallest ? "Make the panel smaller" : "Make the panel taller")
+        .accessibilityAdjustableAction { go(to: $0 == .increment ? snap.next(in: snaps) : snap.previous(in: snaps)) }
+        .accessibilityIdentifier("sheet-grabber")
+    } else {
+      bar.accessibilityHidden(true)
+    }
   }
 
   private var drag: some Gesture {
@@ -594,7 +684,7 @@ struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
       }
       .onEnded { g in
         let (x, y) = (g.translation.width, g.translation.height)
-        if abs(y) >= 35, abs(y) > abs(x) { dragged(y < 0) }
+        if abs(y) > abs(x) { go(to: settle(snap, pulled: y, velocity: -g.velocity.height / 1000, snaps)) }
       }
   }
 }

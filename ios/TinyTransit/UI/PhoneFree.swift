@@ -124,7 +124,8 @@ struct FreeSheets: View {
   }
 
   private var sheet: some View {
-    PhoneSheet(form: form, onTop: over == nil && !covered, top: safe.top, height: pageHeight, range: flow.isHome ? layout.home...layout.tallest : nil, dragged: dragged) {
+    PhoneSheet(form: form, onTop: over == nil && !covered, top: safe.top, height: pageHeight, range: flow.isHome ? layout.home...layout.tallest : nil, dragged: dragged,
+               lowers: flow.page != .search) {
       header
     } content: {
       page.id(flow.page.id).transition(reduceMotion ? .identity : .opacity)
@@ -138,7 +139,7 @@ struct FreeSheets: View {
   }
 
   private func dragged(_ up: Bool) {
-    if flow.isHome { expanded = up } else if !up { act(.back) }
+    if flow.isHome { expanded = up } else if !up, flow.page == .search { act(.back) }
   }
 
   // MARK: - The title
