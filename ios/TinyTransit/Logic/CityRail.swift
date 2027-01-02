@@ -362,6 +362,9 @@ struct CityCamera: Equatable {
     constrain()
   }
 
+  /// In the same window, with as much of it left to the map.
+  func hasRoom(of other: CityCamera) -> Bool { size == other.size && cover == other.cover }
+
   /// The list takes another part of the window. The map stays where it was, or the whole city stays whole.
   mutating func keepCover(_ next: CityCover) {
     guard cover != next else { return }

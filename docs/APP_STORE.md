@@ -201,7 +201,8 @@ Francisco by rail, streetcar and cable car. Preview your walks and rides
 on the map before you leave. Switch to Market Street for a closer look
 at departures between Castro and the Ferry Building.
 
-Bus positions appear on the map. The planner does not route trips by bus.
+Bus positions appear on the map. Saved commutes can use Muni buses. Other
+trips go by rail, streetcar and cable car.
 Walking routes are approximate and vehicle reports can be delayed. BART
 positions are estimated from arrival predictions. Tiny Transit is independent
 of the transit agencies. Data provided by 511.org. More data comes from BART,

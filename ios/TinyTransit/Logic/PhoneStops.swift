@@ -379,6 +379,8 @@ struct PhoneFlow: Equatable, Sendable {
 
   /// The map that home comes back to, or nil at home.
   var homeCamera: CityCamera? { steps.first?.camera }
+  /// Whether home's map is still as it opened. At home that map is `now`.
+  func homeIs(_ opened: CityCamera?, now: CityCamera?) -> Bool { opened == nil || (homeCamera ?? now) == opened }
 
   /// Home comes back as it is when the app opens: after so long away that the rider is somewhere else, or once they are found.
   mutating func forget(home camera: CityCamera) {

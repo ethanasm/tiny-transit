@@ -106,6 +106,7 @@ struct ContentView: View {
       city.requestedWidget = nil
       showWidget = false
       if city.camera.size != .zero { city.camera.fit() }
+      city.homeOpened = nil
       journey.wanted = nil
       journey.picker = nil
       journey.plan(nil)

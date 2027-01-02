@@ -176,6 +176,31 @@ struct PhoneHomeTests {
     #expect(flow.close() == whole && flow.homeCamera == nil)
   }
 
+  @Test func homeIsUntouchedUntilTheRiderMovesItsMap() {
+    let layout = PhoneLayout(screen: size, safeTop: 59)
+    var flow = PhoneFlow(), opened = CityCamera()
+    opened.resize(size)
+    opened.open(layout.map, at: .init(x: 743, y: 540), in: layout.uncovered(over: layout.home))
+    var moved = opened
+    moved.pan(CGPoint(x: 40, y: 0))
+    #expect(flow.homeIs(nil, now: moved) && flow.homeIs(opened, now: opened) && !flow.homeIs(opened, now: moved))
+    // What is done to an open stop's map says nothing about home's.
+    flow.openBoth(pierce, from: "a", camera: opened)
+    #expect(flow.homeIs(opened, now: moved))
+    #expect(flow.close() == opened)
+    flow.openBoth(pierce, from: "a", camera: moved)
+    #expect(!flow.homeIs(opened, now: opened))
+    // A sheet of another height leaves the map its room. A trip's sheet and another window don't.
+    var next = opened
+    next.keepCover(PhoneLayout(screen: size, safeTop: 59).map)
+    #expect(next == opened && next.hasRoom(of: moved))
+    next.keepCover(layout.tripMap(over: 400))
+    #expect(!next.hasRoom(of: opened))
+    next = opened
+    next.resize(CGSize(width: 844, height: 390))
+    #expect(!next.hasRoom(of: opened))
+  }
+
   @Test func aStopClosedOrOpenedByOtherSheetsIsFollowed() {
     var flow = PhoneFlow(), home = CityCamera()
     home.resize(size)
