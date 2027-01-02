@@ -130,7 +130,7 @@ export function spokenLeave(row: Row, now: number): string {
 
 /** The timetable writes "Fisherman`s Wharf". */
 const signOf = (a: Arrival) => shortSign(a.destination).replaceAll("`", "'");
-const wayOf = (a: Pick<Arrival, "line" | "direction">) => `${a.line}:${a.direction}`;
+const wayOf = (a: Arrival) => `${a.line}:${a.direction}`;
 const inOrder = new Intl.Collator("en", { numeric: true });
 
 /**
@@ -156,6 +156,12 @@ export function rowsFor(arrivals: readonly Arrival[], planned: readonly Arrival[
   return [...rows.values()].sort((a, b) => inOrder.compare(a.line, b.line) || b.direction - a.direction || inOrder.compare(a.sign, b.sign));
 }
 
+const UNDERGROUND = new Set(["Embarcadero", "Montgomery", "Powell", "Civic Center", "Van Ness", "Church", "Castro", "Forest Hill",
+  "Chinatown – Rose Pak", "Union Square/Market", "Yerba Buena/Moscone"]);
+/** Minutes from the street down to the platform, as the planner counts them: `atStop`, which a test holds this to. The J stops on the street at Church. */
+export const toPlatform = ({ line, mode }: Pick<Row, "line" | "mode">, stop: string) =>
+  mode === "bart" || (mode === "metro" && UNDERGROUND.has(stop) && !(line === "J" && stop === "Church")) ? 1 : 0;
+
 /** A stop in the home's list. */
 export interface ListedStop extends Point {
   name: string;
@@ -173,10 +179,8 @@ export function listStops(stops: readonly NearbyStop[], planned: readonly Arriva
     const here = planned[i] ?? [];
     const missing = new Set(here.map(wayOf).filter((w) => !shown.has(w)));
     const live = missing.size ? board(i).filter((a) => missing.has(wayOf(a))) : [];
-    const walks = new Map(lines.flatMap((l) => l.times.map((a): [string, number | undefined] => [wayOf(a), l.ready])));
     const rows = rowsFor([...lines.flatMap((l) => l.times), ...live], here, fresh, 2, shown)
-      // The timetable's are buses, which stop at the corner that the walk is to. A train's platform can be further.
-      .map((r) => ({ ...r, ready: walks.get(wayOf(r)) ?? (r.mode === "bus" ? walk : undefined) }));
+      .map((r) => ({ ...r, ready: walk + toPlatform(r, name) }));
     for (const a of here) shown.add(wayOf(a));
     return { name, x, y, walk, rows };
   }).filter((s) => s.rows.length);

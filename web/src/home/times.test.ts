@@ -1,6 +1,8 @@
 import type { Arrival, NearbyStop } from "@tms/shared/city-planner";
 import { describe, expect, it } from "vitest";
-import { Fresh, type Row, clockAndHalf, heading, large, listStops, note, routeDirection, rowsFor, spokenLeave, tone, wayFor } from "./times";
+import { runs } from "../../../shared/src/city-lines";
+import { atStop } from "../../../shared/src/city-trip";
+import { Fresh, type Row, clockAndHalf, heading, large, listStops, note, routeDirection, rowsFor, spokenLeave, toPlatform, tone, wayFor } from "./times";
 
 // 9:41 AM on a Friday in San Francisco.
 const NOW = Date.UTC(2027, 0, 8, 17, 41) / 1000;
@@ -94,10 +96,15 @@ describe("a line whose nearest stop isn't listed", () => {
   const stops: NearbyStop[] = [{ name: "A", x: 0, y: 0, walk: 1, lines: [{ leave: 0, times: [at(7)] }] }];
   const rows = (live: Arrival[]) => listStops(stops, [[planned(40, { line: "5R" })]], muni(), () => live)[0]!.rows.map((r) => [r.line, r.times.map((t) => t.minutes)]);
   it("has its live times here before the timetable's", () => expect(rows([at(2, { line: "5R" }), at(7)])).toEqual([["5R", [2, 40]], ["7", [7]]]));
-  it("knows the walk to each: the line's own, or the corner's for a bus of the timetable", () => {
-    const near: NearbyStop[] = [{ name: "A", x: 0, y: 0, walk: 1, lines: [{ leave: 0, ready: 3, times: [at(7, { line: "N", mode: "metro" })] }] }];
+  it("knows the walk to each, down to the platform for a train", () => {
+    const near: NearbyStop[] = [{ name: "Church", x: 0, y: 0, walk: 3, lines: [{ leave: 0, times: [at(7, { line: "N", mode: "metro" })] }] }];
     const walks = listStops(near, [[planned(40)]], new Fresh([{ line: "N", time: NOW }], NOW, NOW), () => [])[0]!.rows.map((r) => [r.line, r.ready]);
-    expect(walks).toEqual([["7", 1], ["N", 3]]);
+    expect(walks).toEqual([["7", 3], ["N", 4]]);
+  });
+  it("counts the way down to every platform as the planner does", () => {
+    const calls = runs.flatMap((run) => run.calls.map((call) => ({ run, call })));
+    expect(calls.length).toBeGreaterThan(200);
+    for (const { run, call } of calls) expect([run.line, call.name, toPlatform(run, call.name)]).toEqual([run.line, call.name, atStop(run, call)]);
   });
   it("counts one destination in two spellings once", () => {
     expect(rowsFor([at(2, { destination: "Fisherman's Wharf" })], [planned(40, { destination: "Fisherman`s Wharf" })], muni(), 4)).toHaveLength(1);

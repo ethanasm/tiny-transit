@@ -103,7 +103,7 @@ describe("buses at their stops", () => {
 
   it("adds the buses near the rider with when to leave, and none when they are hidden", () => {
     const list = nearby(here, [inbound("missed", 30), inbound("a", 480)], now);
-    expect(list).toMatchObject([{ name: "Geary Blvd & 20th Ave", lines: [{ leave: 8 - list[0]!.walk, ready: list[0]!.walk, times: [{ id: "a", mode: "bus" }] }] }]);
+    expect(list).toMatchObject([{ name: "Geary Blvd & 20th Ave", lines: [{ leave: 8 - list[0]!.walk, times: [{ id: "a", mode: "bus" }] }] }]);
     expect(nearby(here, [inbound("a", 480)], now, ["bus"])).toEqual([]);
   });
 });
