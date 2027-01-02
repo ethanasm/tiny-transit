@@ -105,9 +105,8 @@ export class Access {
     this.show("account", "h-account");
   }
 
-  /** Closes the dialog along with the page under it, so nobody waits for an answer. */
+  /** Closes the dialog along with the page under it, as its own close button does. */
   dismiss(): void {
-    this.ask = {};
     if (this.dialog.open) this.dialog.close();
   }
 
@@ -115,20 +114,24 @@ export class Access {
     this.ask = ask;
     this.plan = "yearly";
     this.open("offer");
+    void this.fresh();
+  }
+  /** Reads the account again, and ends an offer that is not for this rider. */
+  private async fresh(): Promise<void> {
     const { turn } = this;
-    void this.load().then(() => {
-      if (turn !== this.turn) return;
-      // Switched off, so there is nothing to offer.
-      if (this.account === null) this.dialog.close();
-      // Bought on the iPhone or in another tab.
-      else if (this.member?.access) void this.passed();
-    });
+    await this.load();
+    if (turn !== this.turn || this.pop !== "offer") return;
+    // Switched off, so there is nothing to offer.
+    if (this.account === null) this.dialog.close();
+    // Bought on the iPhone or in another tab.
+    else if (this.member?.access) void this.passed();
   }
 
-  /** A page was opened. What the last one said is over, and the account may have changed since. */
-  entered(): void {
+  /** Another view was opened, `own` when it is one of these pages. What the last one said and began is over. */
+  entered(own: boolean): void {
     this.over();
-    void this.load();
+    // The account may have changed since.
+    if (own) void this.load();
   }
 
   /** How a sign-in or a payment went, for someone who has just come back from it. */
@@ -335,7 +338,8 @@ export class Access {
         : "You have access, but live times aren’t available right now. Please reload the page in a few minutes.");
     }
     const { onPass } = this.ask;
-    this.dismiss();
+    this.ask = {};
+    this.dialog.close();
     if (onPass) onPass();
     else location.reload();
   }
@@ -362,22 +366,26 @@ export class Access {
     this.ask = { onDismiss: () => location.reload() };
   }
 
+  /** Work that goes on when its dialog is closed, so a failure brings the dialog back to say so. */
+  private sure(pop: Pop, work: () => Promise<void>, failed: string): void {
+    void this.run("a-sure", () => work().catch(() => this.open(pop, { text: failed, error: true })), failed);
+  }
   private leave(what: "out" | "switch"): void {
-    void this.run("a-sure", async () => {
+    this.sure(what, async () => {
       const res = await send("/api/auth/sign-out");
       if (!res.ok) throw new Error(`sign-out: HTTP ${res.status}`);
       forget(false, what === "switch" ? { signin: "switch", subscribe: null } : undefined);
     }, "Couldn’t sign out. Please try again.");
   }
   private remove(): void {
-    void this.run("a-sure", async () => {
+    this.sure("delete", async () => {
       const res = await send("/api/account", "DELETE").catch(() => null);
       if (res?.ok) return forget();
       // The answer can be lost after the work is done, and a web subscription is cancelled first.
       const left = await readAccount();
       if (left && !left.signedIn) return forget();
       this.account = left;
-      this.said = { text: "Deleting your account didn’t finish. Your web subscription may already be canceled. Please try again.", error: true };
+      this.open("delete", { text: "Deleting your account didn’t finish. Your web subscription may already be canceled. Please try again.", error: true });
     }, "Deleting your account may not have finished. Check your connection and try again.");
   }
 
@@ -397,7 +405,7 @@ export class Access {
   /** Nothing is known yet, or nothing could be read. */
   private retry(act: Act): string {
     return this.trouble ? `${para(UNREACHED)}<button class="a-main" ${act("h-a-retry", () => {
-      void this.load();
+      void this.fresh();
       this.redraw();
     })}>Try again</button>` : this.account === undefined ? para("Loading…") : "";
   }
@@ -553,11 +561,16 @@ export class Access {
       case "none": return para("No purchase found for this account. If you paid on iPhone, sign in to the app with the same Google or Apple account, then check again here.") + this.button(act, "a-other", "Check another account", () => this.open("signin")) + close("Back to map");
       case "pending": return para("Waiting for your payment to be confirmed. Your plan hasn’t changed.") + this.button(act, "a-check", "Check purchase", () => void this.run("a-check", async () => {
         const { turn } = this;
-        if (await this.refresh()) return this.arrived(turn);
+        const found = await this.refresh();
+        if (turn !== this.turn) return;
+        if (found) return this.arrived(turn);
         this.said = { text: "It hasn’t come through yet. This can take a few minutes. Don’t pay again." };
       }, "Couldn’t check. Please try again.")) + close("Back to map");
       case "cancelled":
-      case "failed": return para(`${pop === "failed" ? "The payment page didn’t open. " : ""}Nothing was charged. Your selection is still here.`) + this.button(act, "a-again", "Try again", () => this.open("offer")) + close("Back to map");
+      case "failed": return para(`${pop === "failed" ? "The payment page didn’t open. " : ""}Nothing was charged. Your selection is still here.`) + this.button(act, "a-again", "Try again", () => {
+        this.open("offer");
+        void this.fresh();
+      }) + close("Back to map");
       case "thanks": return para(thanksText(this.bought!)) + para("One subscription covers the website and the iPhone app. You can see or cancel it any time under Account.") + this.button(act, "a-dismiss", "Done", () => this.dialog.close());
       case "out":
       case "switch": return para("Clears this device’s recent places, saved commutes and trip.") + this.button(act, "a-sure", "Continue", () => this.leave(pop)) + close("Keep account");

@@ -199,6 +199,65 @@ test("the browser's Back closes a dialog with the page under it, and the map is 
   await expect(title(page)).toContainText("Nearby stops");
 });
 
+test("leaving the account for the map leaves the billing page closed", async ({ page }) => {
+  await open(page, member);
+  let answer = () => {};
+  const asked = new Promise<void>((resolve) => void page.route("**/api/billing/portal", async (route) => {
+    resolve();
+    await new Promise<void>((go) => (answer = go));
+    await route.fulfill({ json: { url: "/?billing" } });
+  }));
+  await account(page);
+  await press(page, "Commuter Pro");
+  await press(page, "Cancel renewal");
+  await asked;
+  await page.goBack();
+  await page.goBack();
+  await expect(title(page)).toContainText("Nearby stops");
+  const answered = page.waitForResponse("**/api/billing/portal");
+  answer();
+  await answered;
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL(/\/\?home=new$/);
+});
+
+test("a deletion that fails after its dialog was closed still says so", async ({ page }) => {
+  await open(page, member);
+  let answer = () => {};
+  const asked = new Promise<void>((resolve) => void page.route("**/api/account", async (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    resolve();
+    await new Promise<void>((go) => (answer = go));
+    await route.fulfill({ status: 500, json: {} });
+  }));
+  await account(page);
+  await press(page, "Delete account");
+  await press(dialog(page), "Delete permanently");
+  await asked;
+  await press(dialog(page), "Close");
+  await expect(dialog(page)).toBeHidden();
+  answer();
+  await expect(heading(page)).toHaveText("Delete account?");
+  await expect(dialog(page).getByRole("alert").first()).toContainText("Deleting your account didn’t finish.");
+});
+
+test("an offer that couldn't be read sells nothing to someone who has access", async ({ page }) => {
+  const state = await open(page, member);
+  state.account = { ...member, access: false, subscriptions: [] };
+  await account(page);
+  await expect(page.getByRole("button", { name: "Commuter Pro" })).toContainText("See plans");
+  state.answers = { "/api/billing/checkout": { status: 502, json: {} } };
+  await press(page, "Commuter Pro");
+  await press(dialog(page), "Subscribe");
+  await expect(heading(page)).toHaveText("Payment failed");
+  state.account = member;
+  const again = page.waitForEvent("load");
+  await press(dialog(page), "Try again");
+  await again;
+  await expect(dialog(page)).toBeHidden();
+  expect(state.calls.filter((c) => c.includes("checkout"))).toHaveLength(1);
+});
+
 test("someone who signs in from the account comes back to it, and has no second sign-in page", async ({ page }) => {
   const state = await open(page, guest);
   await account(page);

@@ -400,7 +400,7 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   }
   function open(next: View) {
     view = next;
-    if (next.is === "account") access.entered();
+    access.entered(next.is === "account");
     keepOwn();
     panel.textContent = "";
     update(true);

@@ -5,7 +5,7 @@ import type { Access } from "./account/access";
 export interface OfferAsk {
   /** The server lets this browser in, without the page having been left. */
   onPass?: () => void;
-  /** Closed without a subscription. The focus is back where it was. */
+  /** Closed without a subscription, also by the browser's Back, which has then opened the page before. */
   onDismiss?: () => void;
 }
 
