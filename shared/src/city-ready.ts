@@ -7,25 +7,26 @@ import { distance } from "./city-places";
 import { atStop } from "./city-trip";
 import { walksFrom } from "./city-walk";
 
-/** Map units along the streets: as far as the list of nearby stops looks. */
-const REACH = 110;
-
+/** Minutes on foot to a stop, as its `walk` in `nearby`, and until a rider is where the line stops, down at the platform for a train. */
+export interface Ready { walk: number; ready: number }
 /**
- * Minutes on foot from `here` to a line at a stop, down to the platform for a train: what `nearby` takes off for that
- * line. The lines of one station can have doors of their own. `direction` is an arrival's. Undefined beyond a walk.
+ * How far a line at a stop is on foot from `here`, however far that is: what `nearby` takes off for that line.
+ * The lines of one station can have doors of their own. `direction` is an arrival's. Undefined where no street leads.
  */
-export function readyFrom(here: Place): (stop: Point & { name: string }, row: { line: string; mode: string; direction: number }) => number | undefined {
-  const walk = walksFrom(here, REACH), known = new Map<string, number | undefined>();
-  const look = (stop: Point & { name: string }, { line, mode, direction }: { line: string; mode: string; direction: number }) => {
+export function readyFrom(here: Place): (stop: Point & { name: string }, row: { line: string; mode: string; direction: number }) => Ready | undefined {
+  const walk = walksFrom(here, Infinity), known = new Map<string, Ready | undefined>();
+  const look = (stop: Point & { name: string }, { line, mode, direction }: { line: string; mode: string; direction: number }): Ready | undefined => {
     if (mode === "bus") {
       const calls = busRuns().filter(r => r.line === line && 1 - r.direction === direction).flatMap(r => r.calls)
         .filter(c => c.name === stop.name && distance(c, stop) <= CORNER);
       const minutes = calls.flatMap(c => walk(c)?.minutes ?? []);
-      return minutes.length ? Math.min(...minutes) : undefined;
+      if (!minutes.length) return;
+      const nearest = Math.min(...minutes);
+      return { walk: nearest, ready: nearest };
     }
     const run = runs.find(r => r.line === line && (forward(r) ? 0 : 1) === direction), call = run?.calls.find(c => c.name === stop.name);
     const way = run && call && walk(call, false, doors(run, call));
-    return way ? way.minutes + atStop(run, call) : undefined;
+    return way ? { walk: way.minutes, ready: way.minutes + atStop(run, call) } : undefined;
   };
   return (stop, row) => {
     const key = [stop.name, stop.x, stop.y, row.line, row.direction].join();

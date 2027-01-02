@@ -175,7 +175,8 @@ export function rowsFor(arrivals: readonly Arrival[], planned: readonly Arrival[
 /** A stop in the home's list. */
 export interface ListedStop extends Point {
   name: string;
-  walk: number;
+  /** Minutes on foot from the rider. Left out while nobody knows where they are. */
+  walk?: number;
   rows: Row[];
 }
 

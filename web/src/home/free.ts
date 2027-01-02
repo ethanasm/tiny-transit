@@ -15,7 +15,7 @@ import type { Page, Screen, View } from "./screens";
 import { type Row, ago, bound, byName, keptStop } from "./times";
 
 /** How far in the map comes to a vehicle. */
-const BESIDE = 1.85;
+export const BESIDE = 1.85;
 
 export function stopRow(page: Page, stop: Stop, prefix: string): string {
   const id = `${prefix}-${byName(stop)}`, rail = stop.lines.some((l) => page.network.routes.some((r) => r.line === l));
