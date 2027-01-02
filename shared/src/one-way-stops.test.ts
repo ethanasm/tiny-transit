@@ -72,13 +72,37 @@ it("a selected train's line has its own way's stops alone", () => {
   expect(list).not.toContain("Judah St & 22nd Ave");
 });
 
+/** A ride on a train that is at the second stop of its run, as `calls` were when it was planned. */
+function riding(train: Vehicle, from: string, to: string, calls: [string, number][]): Leg {
+  return { kind: "ride", line: train.line, mode: "metro", destination: train.destination!, vehicleId: train.id, wait: 2, stops: calls.length, from, to,
+    path: [], minutes: 20, metres: 5000, startAt: now + 120, endAt: calls.at(-1)![1], predicted: true, calls: calls.map(([name, at]) => ({ name, at })) };
+}
+const ends = (ride: Leg, train: Vehicle, aboard: boolean) => follow({ legs: [ride], minutes: 22, walking: 0, live: true }, 0, aboard, [train], now).legs[0]!;
+
 it("a trip from an older app, to a stop its train goes past, keeps following the train", () => {
-  const run = on("N", 0), train = through("N", 0), a = run.calls[1]!, b = run.calls.findIndex(c => c.name === "Judah St & 23rd Ave");
+  const train = through("N", 0), calls = on("N", 0).calls, due = (name: string) => train.stops![name]!, [, a] = calls;
   const late = { ...train, stops: Object.fromEntries(Object.entries(train.stops!).map(([name, at]) => [name, at + 180])) };
-  const at = (v: Vehicle) => {
-    const ride: Leg = { kind: "ride", line: "N", mode: "metro", destination: run.destination, vehicleId: train.id, wait: 2, stops: b - 1, from: a.name, to: "Judah St & 22nd Ave",
-      path: [], minutes: 20, metres: 5000, startAt: now + 120, endAt: now + 120 * b, predicted: true };
-    return follow({ legs: [ride], minutes: 22, walking: 0, live: true }, 0, false, [v], now).legs[0]!.endAt;
-  };
-  expect(at(late)! - at(train)!).toBe(180);
+  const gone = "Judah St & 22nd Ave", corner = due("Judah St & 23rd Ave");
+  // To the stop that is gone, and past it.
+  for (const [to, end] of [[gone, corner], ["Judah St & 28th Ave", due("Judah St & 28th Ave")]] as const) {
+    const ride = riding(train, a!.name, to, [["Duboce Park", due("Duboce Park")], [gone, corner - 20], ...(to === gone ? [] : [[to, end] as [string, number]])]);
+    for (const aboard of [false, true]) expect(ends(ride, late, aboard).endAt, `${to} ${aboard}`).toBe(end + 180);
+  }
+});
+
+it("a ride to a stop that few trains make survives a report without it", () => {
+  const train = through("L", 0), run = on("L", 0), i = run.calls.findIndex(c => c.rare), [from, to] = [run.calls[i - 3]!, run.calls[i]!];
+  const at = train.stops![run.calls[i - 1]!.name]! + 60, calling = { ...train, stops: { ...train.stops, [to.name]: at } };
+  const ride = trips(from, to, [calling], now).flatMap(t => t.legs).find(l => l.line === "L" && l.to === to.name)!;
+  expect(ride.endAt).toBe(at);
+  expect(ride.stops).toBe(ride.calls!.length);
+  for (const aboard of [false, true]) {
+    const next = ends(ride, train, aboard);
+    expect(next.endAt, `${aboard}`).toBe(at);
+    expect(next.calls!.at(-1)!.name).toBe(to.name);
+  }
+  const route = raw.rail.routes.find(r => r.line === "L")!;
+  const listed = (t: Vehicle) => followers(route, raw.rail.stops as RailStop[], [t], t.id, now).stops.map(s => s.name);
+  expect(listed(calling)).toContain(to.name);
+  expect(listed(train)).not.toContain(to.name);
 });

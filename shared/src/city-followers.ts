@@ -54,7 +54,7 @@ function directionOf(paths: Path[], fix: Fix) {
   return direction;
 }
 
-function stopList(route: Route, platforms: Platform[], rail: readonly RailStop[], guide: Point[], direction: number) {
+function stopList(route: Route, platforms: Platform[], rail: readonly RailStop[], guide: Point[], direction: number, due: Record<string, number> = {}) {
   if (platforms.length) {
     // Keep GTFS sequence, including repeat stops on loops. Insert variant
     // stops among the primary stops rather than after the terminal.
@@ -77,7 +77,7 @@ function stopList(route: Route, platforms: Platform[], rail: readonly RailStop[]
   // nearest this path for each station, including branch-only stations.
   const stations = new Map<string, { stop: RouteStop; at: Projection }>();
   for (const platform of rail) {
-    if (direction < 0 ? !platform.lines.includes(route.line) : !serves(platform, route.line, direction)) continue;
+    if (direction < 0 ? !platform.lines.includes(route.line) : !serves(platform, route.line, direction, due[platform.name] !== undefined)) continue;
     const { name, x, y } = platform, stop = { name, x, y };
     const at = locate(guide, stop);
     if (at && at.score < (stations.get(name)?.at.score ?? Infinity)) stations.set(name, { stop, at });
@@ -123,7 +123,7 @@ export function followers(route: Route, rail: readonly RailStop[], vehicles: Fix
   // Variant stops must be measured against the same stop-to-stop distances
   // used in stopList, not a potentially longer street geometry.
   const stopGuide = primary.length >= 2 ? primary : guide ?? paths[0]?.points ?? [];
-  const stops = stopList(route, platforms, rail, stopGuide, direction);
+  const stops = stopList(route, platforms, rail, stopGuide, direction, selected.stops);
   if (!guide || direction < 0) return { direction, stops, ids: [], ahead: [] };
   // Prefer a directed shape that contains both fixes. A straight guide
   // between stops can cut across a bend, and the primary rail path can

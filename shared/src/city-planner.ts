@@ -298,7 +298,7 @@ export function railOptions(from: Place, to: Place, access: ReturnType<typeof wa
       const platform = !change && walking > 0;
       taken.push(() => ({
         kind: "ride", line: run.line, mode: run.mode, destination: boarding?.train.fix.destination || run.destination,
-        vehicleId: boarding?.train.fix.id ?? "", wait, stops,
+        vehicleId: boarding?.train.fix.id ?? "", wait, stops: stopsOn(run, start, end, boarding?.train),
         from: a.name, to: b.name, path: [], minutes: riding, metres: Math.round((b.s - a.s) * 12),
         ...(platform && { platform: buffer }), ...(boarding && timed(run, boarding.train, start, end, now)),
       }));

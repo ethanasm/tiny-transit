@@ -9,7 +9,7 @@ export type RailStop = Point & {
   rarely?: Readonly<Record<string, readonly number[] | undefined>>;
 };
 
-/** Whether the line's trains in that direction can be counted on to stop. */
-export function serves({ lines, oneWay, rarely }: Omit<RailStop, "name" | "x" | "y">, line: string, direction: number): boolean {
-  return lines.includes(line) && (oneWay?.[line] ?? direction) === direction && !rarely?.[line]?.includes(direction);
+/** Whether the line's trains in that direction can be counted on to stop, or one that is `due` there. */
+export function serves({ lines, oneWay, rarely }: Omit<RailStop, "name" | "x" | "y">, line: string, direction: number, due = false): boolean {
+  return lines.includes(line) && (oneWay?.[line] ?? direction) === direction && (due || !rarely?.[line]?.includes(direction));
 }

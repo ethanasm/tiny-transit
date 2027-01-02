@@ -358,8 +358,8 @@ export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehi
       const off = Math.abs((at ?? Infinity) - (leg.startAt ?? now));
       return off < SHIFT ? [{ train, off }] : [];
     }).sort((x, y) => x.off - y.off);
-    if (mine) return timed(run, mine.train, start, end, now);
-    return own.some(t => t.s > a.s + 0.35 || t.end < b.s || (!arrivesAt(run, t, a, now) && arrivesAt(run, t, b, now))) ? { startAt: Math.min(leg.startAt!, Math.round(now) - 1) } : undefined;
+    if (mine) return callsAt(mine.train, b) ? timed(run, mine.train, start, end, now) : undefined;
+    return own.some(t => !callsAt(t, a) ? t.s > a.s + 0.35 : t.s > a.s + 0.35 || t.end < b.s || (!arrivesAt(run, t, a, now) && arrivesAt(run, t, b, now))) ? { startAt: Math.min(leg.startAt!, Math.round(now) - 1) } : undefined;
   }
   function trainsFrom(leg: Leg, ready: number): Times[] {
     const { run, start, end } = onRun(leg)!;
@@ -396,10 +396,12 @@ export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehi
       if (i === step && aboard) {
         if (mine && leg.calls) {
           const calls = leg.calls.map(c => {
-            const call = run.calls.find(r => r.name === c.name);
-            // A stop it has passed keeps the time it was last expected there.
+            const call = run.calls[callNamed(run, c.name)];
             const next = call && arrivesAt(run, mine, call, now);
-            const at = next ? Math.round(next.at) : Math.min(c.at, Math.round(now) - 1);
+            // A stop it has passed keeps the time it was last expected there. So does one still ahead that few
+            // trains make, when a report leaves out that this one does.
+            const ahead = call && !callsAt(mine, call) && mine.s <= call.s + 0.35;
+            const at = next ? Math.round(next.at) : ahead ? Math.max(c.at, Math.round(now)) : Math.min(c.at, Math.round(now) - 1);
             // The times stay the agency's. Only counting the stops left waits for the train.
             const by = call && soonest(run, mine, call, run.calls[end - 1]!, now);
             return { name: c.name, at, ...(by !== undefined && by > at && { by }) };
@@ -412,7 +414,7 @@ export function follow(trip: Trip, step: number, aboard: boolean, vehicles: Vehi
       } else if (!boarded && leg.vehicleId) {
         const coming = mine && arrivesAt(run, mine, run.calls[start]!, now);
         const later = laterFor(leg, fleet, now, Math.max(now, (coming?.at ?? leg.startAt ?? now) + 1));
-        const { boardBy: _, ...rest } = { ...leg, ...(coming && times(run, mine, start, end, coming.at, coming.predicted, now)), later };
+        const { boardBy: _, ...rest } = { ...leg, ...(coming && callsAt(mine, run.calls[end]!) && times(run, mine, start, end, coming.at, coming.predicted, now)), later };
         const by = mine && reaches(run, mine, run.calls[start]!, now, GOOD_RUN);
         legs[i] = { ...rest, ...(by !== undefined && by > (rest.startAt ?? now) && { boardBy: by }) };
       } else {
