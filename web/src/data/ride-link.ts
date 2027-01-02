@@ -129,14 +129,16 @@ export async function shareRide(ride: Ride, store: KeyValue | null, now: number,
     if (left()) return "signed out";
     const before = open();
     if (before) return before;
-    // One that the server has yet to hear the end of could still be followed.
-    // Another tab that is making one goes on, if this one couldn't wait for it.
-    if (!(await endNow(store, now, (r) => "key" in r && r.leg === leg))) return "unsure";
+    // First, so that whoever revokes the ride's links from here on cancels this one too.
     const mark = hold(store, now, leg);
     if (!mark) return "no room";
+    const lift = () => keep(store, read(store).filter((r) => isLink(r) || r.mark !== mark));
+    // One that the server has yet to hear the end of could still be followed.
+    // Another tab that is making one goes on, if this one couldn't wait for it.
+    if (!(await endNow(store, now, (r) => "key" in r && r.leg === leg))) return lift(), "unsure";
     const made = await ask(ride);
     const marked = holds(store, mark);
-    if (marked) keep(store, read(store).filter((r) => isLink(r) || r.mark !== mark));
+    if (marked) lift();
     if (typeof made === "string") return made;
     // Nobody has seen it yet, so that one which isn't given can't be followed, even if the server doesn't hear of this.
     const never = <T>(instead: T): T => {
