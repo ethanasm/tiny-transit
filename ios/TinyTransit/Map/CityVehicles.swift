@@ -110,14 +110,20 @@ final class CityVehicles: UIView {
     }
   }
 
+  /// Whether this kind of vehicle shows at the map's scale, when none is selected. Every map goes by this.
+  func shows(_ fix: Vehicle) -> Bool {
+    let mode = mode(fix)
+    guard modeFilter == nil || modeFilter == mode, !fix.isBus || camera.showBuses || onlyRegionalBuses else { return false }
+    return modeFilter != nil || !CityRail.isStreetRail(mode) || camera.showStreetRail || alwaysStreetRail
+  }
+
   private func layout(_ motion: CityMotion, at clock: Double) -> Layout? {
     let fix = motion.fix
-    let mode = fix.isBus ? "bus" : modes[fix.line] ?? "metro"
+    let mode = mode(fix)
     if let selected {
       guard selected == fix.key || (followers.contains(fix.key) && fix.opacity(at: time + clock) == 1) else { return nil }
     } else {
-      guard modeFilter == nil || modeFilter == mode, !fix.isBus || camera.showBuses || onlyRegionalBuses else { return nil }
-      guard modeFilter != nil || !CityRail.isStreetRail(mode) || camera.showStreetRail || alwaysStreetRail else { return nil }
+      guard shows(fix) else { return nil }
     }
     let opacity = fix.opacity(at: time + clock)
     guard opacity > 0, let head = motion.pose(at: clock) else { return nil }
@@ -230,8 +236,7 @@ final class CityVehicles: UIView {
 
   /// Redraw while vehicles glide, and until every marker has settled.
   private func animate() {
-    // Hidden it is never drawn, so its markers would never settle.
-    guard animation == nil, !isHidden else { return }
+    guard animation == nil else { return }
     animation = Task { [weak self] in
       while !Task.isCancelled, let self, window != nil {
         setNeedsDisplay()
@@ -243,25 +248,6 @@ final class CityVehicles: UIView {
       }
     }
   }
-
-  /// The phone's map of the whole city has marks of its own.
-  func show(_ shown: Bool) {
-    guard isHidden == shown else { return }
-    isHidden = !shown
-    pulses.layer.isHidden = !shown
-    if shown {
-      setNeedsDisplay()
-      if finish > CACurrentMediaTime() { animate() }
-    } else {
-      animation?.cancel()
-      animation = nil
-      hits.removeAll()
-      clearPulses()
-    }
-  }
-
-  /// A vehicle's marker with its line's name, as this map draws it.
-  func marker(_ fix: Vehicle) -> (image: UIImage, size: CGSize) { (largeImage(fix), largeSize(fix)) }
 
   @objc private func refreshPulses() { setNeedsDisplay() }
 
