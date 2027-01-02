@@ -48,21 +48,45 @@ final class DisplayDesk {
   private(set) var waiting: WaitingDisplay?
   private(set) var note: Note?
   private(set) var busy = false
+  /// The list was never read, so an empty one doesn't mean that there are none.
+  private(set) var unlisted = false
   /// What was typed, which is never more than six digits.
   var code = "" {
     didSet {
-      let digits = String(code.filter { ("0"..."9").contains($0) }.prefix(6))
+      // Also other scripts' digits, as some keyboards and pasted text have.
+      let digits = code.compactMap(\.wholeNumberValue).filter { $0 < 10 }.prefix(6).map(String.init).joined()
       if digits != code { code = digits }
     }
   }
 
   @ObservationIgnored private let access: Access
+  /// Whose displays these are: empty while signed in to an account that hasn't been read.
+  @ObservationIgnored private var owner: String?
+  /// Goes up with each question for the list and each change to it, so a late answer can't undo a newer one.
+  @ObservationIgnored private var turn = 0
+  /// The display whose confirmation got no answer. It may be connected.
+  @ObservationIgnored private var unsure: String?
 
   init(access: Access) { self.access = access }
 
+  /// Nobody sees what belongs to an account that was left. The note stays, as it may say why.
+  func follow(_ account: String?) async {
+    if account != owner, account == nil || owner?.isEmpty == false {
+      turn += 1
+      (displays, waiting, code, unsure, unlisted) = ([], nil, "", nil, false)
+    }
+    if owner == nil, account != nil { note = nil }
+    owner = account
+    if account != nil { await load() }
+  }
+
   /// What was known stays when this fails.
   func load() async {
-    if let list = try? await access.asAccount({ try await self.access.api.displays(token: $0) }) { displays = list }
+    turn += 1
+    let asked = turn
+    let list = try? await access.asAccount { try await self.access.api.displays(token: $0) }
+    guard asked == turn, !Task.isCancelled else { return }
+    if let list { (displays, unlisted) = (list, false) } else if displays.isEmpty { unlisted = true }
   }
 
   func check() async {
@@ -80,7 +104,13 @@ final class DisplayDesk {
         try await self.access.asAccount { try await self.access.api.confirmDisplay(waiting.id, token: $0) }
       } catch let error as HTTPError {
         // A code that was refused can't be confirmed again. Without an answer, it can.
+        let maybe = error.status == 410 && self.unsure == waiting.id
         (self.waiting, self.code) = (nil, "")
+        guard maybe else { throw error }
+        self.note = Note(text: "This display may already be connected. Check the list below.")
+        return
+      } catch {
+        self.unsure = waiting.id
         throw error
       }
       (self.waiting, self.code) = (nil, "")
@@ -95,19 +125,24 @@ final class DisplayDesk {
   }
 
   func revoke(_ display: Display) async {
-    await run {
+    await run(Self.saidOfRevoking) {
       try await self.access.asAccount { try await self.access.api.removeDisplay(display.id, token: $0) }
+      self.turn += 1
       self.displays.removeAll { $0.id == display.id }
       self.note = Note(text: "Display revoked.")
     }
   }
 
   /// One at a time.
-  private func run(_ work: () async throws -> Void) async {
+  private func run(_ said: (any Error) -> String = DisplayDesk.said, _ work: () async throws -> Void) async {
     guard !busy else { return }
     (busy, note) = (true, nil)
     defer { busy = false }
-    do { try await work() } catch { note = Note(text: Self.said(error), failed: true) }
+    do { try await work() } catch { note = Note(text: said(error), failed: true) }
+  }
+
+  nonisolated static func saidOfRevoking(_ error: any Error) -> String {
+    (error as? HTTPError)?.status == 401 ? said(error) : "Couldn’t revoke the display. Check your connection and try again."
   }
 
   nonisolated static func said(_ error: any Error) -> String {

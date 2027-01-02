@@ -16,6 +16,7 @@ struct PhoneAccount: View {
 
   @State private var expanded = false
   @State private var managing = false
+  @State private var pairing = false
   /// The row that was pressed last on each page, which VoiceOver goes back to.
   @State private var pressed: [PhoneDesk.Page: String] = [:]
   @AccessibilityFocusState private var focus: String?
@@ -46,6 +47,9 @@ struct PhoneAccount: View {
     .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: desk.pop)
     .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.9), value: expanded)
     .manageSubscriptionsSheet(isPresented: $managing)
+    .sheet(isPresented: $pairing, onDismiss: { if let page = desk.page { point(at: page, back: true) } }) {
+      NavigationStack { PairDisplayView(access: access, closes: true) }
+    }
     .onChange(of: managing) { _, open in
       // They may have cancelled it, or fixed a payment.
       if !open { Task { await access.recheck(); await access.loadAccount() } }
@@ -160,6 +164,9 @@ struct PhoneAccount: View {
         line("Commuter Pro", access.locked ? "info.circle" : "checkmark.circle", standing) { desk.open(.manage) }
       } else {
         line("Commuter Pro", "clock", "See plans or restore") { desk.openOffer() }
+      }
+      if access.signedIn, access.account?.board == true {
+        line("Pair a display", "display") { pairing = true }
       }
     }
     line("Privacy & settings", "square.3.layers.3d") { desk.open(.settings) }

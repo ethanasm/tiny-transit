@@ -5,13 +5,18 @@ import Testing
 
 /// Answers Metro Board's routes, and notes what it was asked.
 private final class BoardServer: Sendable {
-  private struct State { var answers: [String: (Int, String)]; var asked: [String] = []; var down = false }
+  private struct State { var answers: [String: (Int, String)]; var asked: [String] = []; var down = false; var held: [String: CheckedContinuation<Void, Never>] = [:]; var holds: Set<String> = [] }
   private let state: Mutex<State>
   init(_ answers: [String: (Int, String)]) { state = Mutex(State(answers: answers)) }
 
   var asked: [String] { state.withLock { $0.asked } }
   func answer(_ route: String, _ status: Int, _ body: String = "{}") { state.withLock { $0.answers[route] = (status, body) } }
   func cut(_ down: Bool) { state.withLock { $0.down = down } }
+
+  /// Keeps the next answer on this route back until `release`, as it was when it was asked for.
+  func hold(_ route: String) { state.withLock { _ = $0.holds.insert(route) } }
+  func isHeld(_ route: String) -> Bool { state.withLock { $0.held[route] != nil } }
+  func release(_ route: String) { state.withLock { $0.held.removeValue(forKey: route) }?.resume() }
 
   var api: AccountAPI {
     AccountAPI(baseURL: URL(string: "https://example.test")!) { request in
@@ -21,7 +26,11 @@ private final class BoardServer: Sendable {
       let (status, text) = try self.state.withLock { s in
         s.asked.append(body.isEmpty ? route : "\(route) \(body)")
         if s.down { throw URLError(.notConnectedToInternet) }
-        return signed ? s.answers[route] ?? (404, "{}") : (401, "{}")
+        // Who asks is for the account's route to say.
+        return signed || route == "GET /api/account" ? s.answers[route] ?? (404, "{}") : (401, "{}")
+      }
+      if self.state.withLock({ $0.holds.remove(route) }) != nil {
+        await withCheckedContinuation { c in self.state.withLock { $0.held[route] = c } }
       }
       return (Data(text.utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
     }
@@ -52,10 +61,11 @@ struct DisplayTests {
   ])
   private let vault = OneToken()
 
-  private func desk() throws -> DisplayDesk {
+  private func desk() throws -> DisplayDesk { DisplayDesk(access: try access()) }
+  private func access() throws -> Access {
     let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
     defaults.set(true, forKey: "accountsInstalled")
-    return DisplayDesk(access: Access(api: server.api, shop: NoShop(), vault: vault, defaults: defaults, record: { nil }, recordFailing: { false }))
+    return Access(api: server.api, shop: NoShop(), vault: vault, defaults: defaults, record: { nil }, recordFailing: { false })
   }
 
   @Test func pairsByItsCode() async throws {
@@ -78,6 +88,8 @@ struct DisplayTests {
     #expect(desk.note?.failed == true && server.asked.isEmpty)
     desk.code = "12345678x"
     #expect(desk.code == "123456")
+    desk.code = "٤٨٢ ९१७"
+    #expect(desk.code == "482917")
   }
 
   @Test func decliningConfirmsNothing() async throws {
@@ -101,7 +113,13 @@ struct DisplayTests {
     server.answer("POST /api/board/confirm", 410)
     await desk.confirm()
     #expect(desk.waiting == nil)
-    #expect(desk.note?.text.hasPrefix("Code expired") == true)
+    // Its first confirmation may have arrived.
+    #expect(desk.note == .init(text: "This display may already be connected. Check the list below."))
+    desk.code = "482917"
+    server.answer("POST /api/board/find", 200, #"{"id":"other","kind":"tv","startedAt":90}"#)
+    await desk.check()
+    await desk.confirm()
+    #expect(desk.waiting == nil && desk.note?.text.hasPrefix("Code expired") == true)
   }
 
   @Test func revokesOnlyOnceTheServerHas() async throws {
@@ -110,19 +128,75 @@ struct DisplayTests {
     let old = try #require(desk.displays.first)
     server.answer("POST /api/board/remove", 500)
     await desk.revoke(old)
-    #expect(desk.displays.count == 1 && desk.note?.failed == true)
+    #expect(desk.displays.count == 1 && desk.note?.failed == true && desk.note?.text.hasPrefix("Couldn’t revoke") == true)
     server.answer("POST /api/board/remove", 200)
     await desk.revoke(old)
     #expect(desk.displays.isEmpty && desk.note?.text == "Display revoked.")
   }
 
-  @Test func anEndedSessionSignsOut() async throws {
-    vault.token = "gone"
-    let desk = try desk()
-    server.answer("GET /api/account", 200)
+  @Test func aLateListBringsNoRevokedDisplayBack() async throws {
+    let desk = try desk(), list = "GET /api/board/displays"
+    await desk.load()
+    let old = try #require(desk.displays.first)
+    server.hold(list)
+    let late = Task { await desk.load() }
+    while !server.isHeld(list) { await Task.yield() }
+    await desk.revoke(old)
+    server.release(list)
+    await late.value
+    #expect(desk.displays.isEmpty && !desk.unlisted)
+  }
+
+  @Test func twoQuickPressesAskOnce() async throws {
+    let desk = try desk(), confirm = "POST /api/board/confirm"
     desk.code = "482917"
     await desk.check()
-    #expect(desk.waiting == nil && desk.note?.text.hasPrefix("You’re signed out") == true)
+    server.hold(confirm)
+    let first = Task { await desk.confirm() }
+    while !server.isHeld(confirm) { await Task.yield() }
+    await desk.confirm()
+    desk.decline()
+    await desk.check()
+    #expect(desk.waiting != nil && desk.busy)
+    server.release(confirm)
+    await first.value
+    #expect(server.asked.filter { $0.hasPrefix(confirm) }.count == 1)
+    #expect(server.asked.filter { $0.hasPrefix("POST /api/board/find") }.count == 1)
+  }
+
+  @Test func saysWhenTheListWasNeverRead() async throws {
+    let desk = try desk()
+    server.cut(true)
+    await desk.load()
+    #expect(desk.unlisted)
+    server.cut(false)
+    await desk.load()
+    #expect(!desk.unlisted && desk.displays.count == 1)
+    // A list that was read stays when a later try fails.
+    server.cut(true)
+    await desk.load()
+    #expect(!desk.unlisted && desk.displays.count == 1)
+  }
+
+  @Test func anEndedSessionSignsOutAndLeavesNothing() async throws {
+    server.answer("GET /api/account", 200, #"{"signedIn":true,"id":"a","providers":[]}"#)
+    let access = try access(), desk = DisplayDesk(access: access)
+    await access.loadAccount()
+    await desk.follow("a")
+    #expect(access.signedIn && desk.displays.count == 1)
+    vault.token = "gone"
+    server.answer("GET /api/account", 200, #"{"signedIn":false,"providers":[]}"#)
+    desk.code = "482917"
+    await desk.check()
+    #expect(vault.token == nil && !access.signedIn)
+    await desk.follow(nil)
+    #expect(desk.displays.isEmpty && desk.waiting == nil && desk.code.isEmpty)
+    #expect(desk.note?.text.hasPrefix("You’re signed out") == true)
+    // Someone else signs in, and their list can't be read.
+    vault.token = "t"
+    server.cut(true)
+    await desk.follow("b")
+    #expect(desk.displays.isEmpty && desk.unlisted && desk.note == nil)
   }
 
   @Test func theAccountSaysWhetherThereAreDisplays() throws {

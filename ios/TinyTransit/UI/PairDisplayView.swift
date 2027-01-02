@@ -3,12 +3,16 @@ import SwiftUI
 /// Connects a screen that shows a six-digit code, and lists the connected ones with a way to revoke each.
 struct PairDisplayView: View {
   let access: Access
+  /// On its own sheet, where nothing leads back.
+  let closes: Bool
+  @Environment(\.dismiss) private var dismiss
   @State private var desk: DisplayDesk
   @FocusState private var typing: Bool
-  @AccessibilityFocusState private var asked: Bool
+  private enum Spot { case code, asked }
+  @AccessibilityFocusState private var spot: Spot?
 
-  init(access: Access) {
-    self.access = access
+  init(access: Access, closes: Bool = false) {
+    (self.access, self.closes) = (access, closes)
     _desk = State(initialValue: DisplayDesk(access: access))
   }
 
@@ -21,7 +25,7 @@ struct PairDisplayView: View {
           confirm(waiting)
         } else {
           entry
-          if !desk.displays.isEmpty { connected }
+          if desk.unlisted { Text("Couldn’t load your displays. Pull down to try again.") } else if !desk.displays.isEmpty { connected }
         }
       }
       .listRowBackground(Theme.sunken)
@@ -35,12 +39,29 @@ struct PairDisplayView: View {
     // Leaving now would hide whether it was connected.
     .navigationBarBackButtonHidden(desk.busy)
     .interactiveDismissDisabled(desk.busy)
-    .task(id: access.signedIn) { if access.signedIn { await desk.load() } }
+    .toolbar {
+      if closes { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.disabled(desk.busy) } }
+    }
+    .task(id: access.signedIn ? access.account?.id ?? "" : nil) { await desk.follow(access.signedIn ? access.account?.id ?? "" : nil) }
+    // A new display is listed once it has fetched its key, which takes it a few seconds.
+    .task(id: desk.note) {
+      guard desk.note?.failed == false else { return }
+      try? await Task.sleep(for: .seconds(15))
+      if !Task.isCancelled { await desk.load() }
+    }
+    .onChange(of: desk.waiting?.id) { _, id in
+      // A moment later, when it is on screen.
+      Task {
+        try? await Task.sleep(for: .milliseconds(200))
+        spot = id == nil ? .code : .asked
+      }
+    }
     .refreshable { await desk.load() }
   }
 
   private var signIn: some View {
     Section {
+      note
       SignInButtons(access: access).listRowSeparator(.hidden)
     } header: {
       Text("Sign in")
@@ -63,18 +84,15 @@ struct PairDisplayView: View {
     Section {
       TextField("Six-digit code", text: $desk.code, prompt: Text("000000"))
         .font(.system(.title, design: .rounded, weight: .bold).monospacedDigit())
-        .keyboardType(.numberPad)
-        .textContentType(.oneTimeCode)
+        .keyboardType(.asciiCapableNumberPad)
         .focused($typing)
         .frame(minHeight: 44)
+        .accessibilityFocused($spot, equals: .code)
         .accessibilityIdentifier("display-code")
       note
-      Button("Check code") {
+      Button(desk.busy ? "Checking…" : "Check code") {
         typing = false
-        Task {
-          await desk.check()
-          asked = desk.waiting != nil
-        }
+        Task { await desk.check() }
       }
       .disabled(desk.busy)
     } header: {
@@ -88,12 +106,14 @@ struct PairDisplayView: View {
     Section {
       VStack(alignment: .leading, spacing: 4) {
         Text(Display.name(waiting.kind)).font(.rowTitle)
-        Text("Code shown \(Display.ago(Date.now.timeIntervalSince1970 - waiting.startedAt))").font(.subheadline).foregroundStyle(.secondary)
+        TimelineView(.periodic(from: .now, by: 5)) { tick in
+          Text("Code shown \(Display.ago(tick.date.timeIntervalSince1970 - waiting.startedAt))").font(.subheadline).foregroundStyle(.secondary)
+        }
       }
       .accessibilityElement(children: .combine)
-      .accessibilityFocused($asked)
+      .accessibilityFocused($spot, equals: .asked)
       note
-      Button("Confirm pairing") { Task { await desk.confirm() } }.disabled(desk.busy)
+      Button(desk.busy ? "Connecting…" : "Confirm pairing") { Task { await desk.confirm() } }.disabled(desk.busy)
       Button("Decline", role: .cancel) { desk.decline() }.disabled(desk.busy)
     } footer: {
       Text("Share departure times and optional weather only. The display cannot access your account, location or billing.")
