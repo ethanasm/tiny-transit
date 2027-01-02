@@ -274,7 +274,7 @@ changed is left out until it is, and a test fails. Outside the days of an agency
 file, the page says that its timetable is missing.
 
 ```sh
-npx tsx tools/city/rail-timetable.ts SF.zip BA.zip CT.zip
+npx tsx tools/city/rail-timetable.ts SF.zip BA.zip CT.zip   # and the older BA.zip after them, while that one is still in force
 npx tsx tools/city/timed.ts SF.zip BA.zip CT.zip 240   # checks trips against those files, read on their own, and looks for a later start that was missed
 ```
 

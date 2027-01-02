@@ -3,6 +3,9 @@
 // shared/data/city-network.json change, and for each new schedule:
 //
 //   npx tsx tools/city/rail-timetable.ts SF.zip BA.zip CT.zip
+//
+// BART's file for a new timetable only has the days from its start. Until then, add the one that is still in force,
+// which BART keeps on its page for developers, as a fourth.
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { type Run, runs } from "../../shared/src/city-lines";
@@ -124,12 +127,29 @@ export function compile(g: Gtfs, lineOf: (route: Row) => string): Timetable {
   return out;
 }
 
+/** A timetable with the days before it from the one that it follows, from `since` on. */
+export function after(old: Timetable, next: Timetable, since: number): Timetable {
+  const days = old.days.filter(([base]) => base >= since && base < next.days[0]![0]);
+  const used = [...new Set(days.flatMap(([, s]) => s))].sort((a, b) => a - b), lines = structuredClone(next.lines);
+  let own = 0;
+  for (const [, s] of next.days) own = Math.max(own, ...s.map((i) => i + 1));
+  for (const [line, { key, runs: all }] of Object.entries(old.lines)) {
+    const entry = lines[line] ??= { key, runs: [] };
+    for (const [direction, destination, stops, profiles, starts] of all) {
+      const kept = used.map((i) => starts[i]!);
+      if (kept.some(Boolean)) entry.runs.push([direction, destination, stops, profiles, [...new Array<string>(own).fill(""), ...kept]]);
+    }
+  }
+  return { ...next, days: [...days.map(([base, s]): [number, number[]] => [base, s.map((i) => own + used.indexOf(i))]), ...next.days], lines };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [muni, bart, caltrain] = process.argv.slice(2);
-  if (!caltrain) throw new Error("Usage: npx tsx tools/city/rail-timetable.ts SF.zip BA.zip CT.zip");
+  const [muni, bart, caltrain, now] = process.argv.slice(2);
+  const trains = (file: string) => compile(new Gtfs(file), (r) => r.route_short_name!.split("-")[0]!);
+  if (!caltrain) throw new Error("Usage: npx tsx tools/city/rail-timetable.ts SF.zip BA.zip CT.zip [the BA.zip until then]");
   const all: RailTimetable = {
     muni: compile(new Gtfs(muni!), (r) => r.route_id!),
-    bart: compile(new Gtfs(bart!), (r) => r.route_short_name!.split("-")[0]!),
+    bart: now ? after(trains(now), trains(bart!), Date.now() / 1000 - 86400) : trains(bart!),
     caltrain: compile(new Gtfs(caltrain), () => "Caltrain"),
   };
   writeFileSync(new URL("../../shared/data/rail-timetable.json", import.meta.url), JSON.stringify(all));

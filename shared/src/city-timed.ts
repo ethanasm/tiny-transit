@@ -35,7 +35,7 @@ const LISTED = 3600;
 /** A first ride as far as one stop, with when the rider has to set off for it. */
 type Reached = { ride: Ride; walk: Leg; leave: number; at: number };
 type Found = Option & { leave: number; arrive: number };
-type Search = { all: Sailing[]; walkIn: (stop: Stop) => Leg | null; walkOut: (stop: Stop) => Leg | null; onFoot: Leg | null; now: number; kind: Kind; skipped: WeakMap<Sailing, Set<number>> };
+type Search = { all: Sailing[]; walkIn: (stop: Stop) => Leg | null; walkOut: (stop: Stop) => Leg | null; onFoot: Leg | null; now: number; kind: Kind; skipped?: WeakMap<Sailing, Set<number>> };
 
 /** Every train that the timetables have, but those that the live times already speak for. */
 function trains(vehicles: Vehicle[], live: Sailing[], now: number, from: number, until: number, known: Working, wanted: (run: Run) => boolean): Sailing[] {
@@ -113,7 +113,7 @@ const sureOf = ({ rail, scheduled, predicted }: Sailing, i: number) => !rail || 
 
 /** The best trip of each set of lines that keeps to the time, and the one that leaves last. */
 function look({ all, walkIn, walkOut, onFoot, now, kind, skipped }: Search, { mode, at: target }: When): { options: Found[]; latest?: Found } {
-  const told = (sailing: Sailing, i: number) => sureOf(sailing, i) && !skipped.get(sailing)?.has(i);
+  const told = (sailing: Sailing, i: number) => sureOf(sailing, i) && !skipped?.get(sailing)?.has(i);
   const byLeaving = mode === "leave", earliest = byLeaving ? Math.max(now, target - LOOKBACK) : now;
   const best = new Map<string, Found>();
   let latest: Found | undefined, quickest = Infinity;
@@ -168,9 +168,20 @@ function look({ all, walkIn, walkOut, onFoot, now, kind, skipped }: Search, { mo
   }
 
   // The second, from each stop that the first ones get to.
-  const feeding: { off: Stop; metres: number; list: Reached[] }[][] = [];
-  const feeders = (on: Stop) => feeding[on.id] ??= [...near(on), ...on.rail ? platformsNear(on) : []].flatMap(({ stop: off, metres }) =>
-    [...reached[off.id]?.values() ?? []].map(list => ({ off, metres, list })));
+  const numbers = new Map<string, number>();
+  const numberOf = (line: string) => numbers.get(line) ?? numbers.set(line, numbers.size).get(line)!;
+  /** The last of `list` leaves the latest. */
+  const feeders = reached.map(here => [...here.values()].map(list => {
+    const { line, run } = list[0]!.ride.sailing;
+    return { list, line, number: numberOf(line), bus: !!run, leave: list.at(-1)!.leave };
+  }));
+  type Feeder = { off: Stop; metres: number; from: (typeof feeders)[number][number] };
+  const feeding: Feeder[][] = [];
+  const feedersOf = (on: Stop) => {
+    const found: Feeder[] = feeding[on.id] = [];
+    for (const { stop: off, metres } of beside(on)) for (const from of feeders[off.id] ?? []) found.push({ off, metres, from });
+    return found;
+  };
   /** The last of them that is there in time for a ride. */
   const catching = (list: Reached[], metres: number, off: Stop, on: Ride) => {
     const stop = on.sailing.stops[on.start]!, at = on.sailing.at[on.start]!;
@@ -188,26 +199,33 @@ function look({ all, walkIn, walkOut, onFoot, now, kind, skipped }: Search, { mo
   };
   /** The soonest to leave that can still be worth it. */
   const since = () => target - Math.max(quickest * 2, quickest + FAR_SLOWER) * 60;
+  /** The best score by the first line's number, for each second line. Most changes are no better, and this tells them quickly. */
+  const scores = new Map<string, number[]>();
   for (const sailing of all) {
+    const own = scores.get(sailing.line) ?? scores.set(sailing.line, []).get(sailing.line)!;
     let last: { end: number; out: Leg; arrive: number; total: number } | undefined;
     for (let i = sailing.stops.length - 1; i >= 0; i--) {
       const stop = sailing.stops[i]!, at = sailing.at[i]!;
       if (at <= earliest || at < since()) break;
       if (last && sailing.board[i] && told(sailing, i)) {
         const { end, out, arrive } = last, on = { sailing, start: i, end };
-        for (const { off, metres, list } of feeders(stop)) {
-          const one = list[0]!.ride.sailing;
-          if (one.line === sailing.line || (kind === "mixed" && !one.run === !sailing.run)) continue;
+        /** The least that it can come to when the rider leaves then. */
+        const hopeless = (leave: number, walked: number, metres: number, number: number) => {
+          if (!byLeaving && leave > (latest?.leave ?? 0)) return false;
+          const minutes = cost(leave, arrive);
           // The straight line is the least that the walk can be.
+          return !worth(minutes) || minutes + (walked + out.minutes + metres / PACE) * COST.walking + COST.change >= (own[number] ?? Infinity);
+        };
+        if (!byLeaving || worth(cost(Math.min(target, at), arrive))) for (const { off, metres, from } of feeding[stop.id] ?? feedersOf(stop)) {
+          const { list, line, number } = from;
+          if (line === sailing.line || (kind === "mixed" && from.bus === !!sailing.run) || hopeless(Math.min(from.leave, at), 0, metres, number)) continue;
           const soonest = catching(list, metres, off, on);
-          if (!soonest) continue;
-          const minutes = cost(soonest.leave, arrive), later = !byLeaving && soonest.leave > (latest?.leave ?? 0);
-          if (!later && !worth(minutes)) continue;
-          const key = `${one.line}/${sailing.line}`;
-          const least = minutes + (soonest.walk.minutes + out.minutes + metres / PACE) * COST.walking + COST.change;
-          if (!later && least >= (best.get(key)?.score ?? Infinity)) continue;
+          if (!soonest || hopeless(soonest.leave, soonest.walk.minutes, metres, number)) continue;
           const walk = change(off, stop), first = walk && catching(list, walk.metres, off, on);
-          if (first) consider(key, first.leave, arrive, first.walk.minutes + walk.minutes + out.minutes, 1, () => [first.walk, first.ride, walk, on, out]);
+          if (!first) continue;
+          const key = `${line}/${sailing.line}`;
+          consider(key, first.leave, arrive, first.walk.minutes + walk.minutes + out.minutes, 1, () => [first.walk, first.ride, walk, on, out]);
+          own[number] = best.get(key)!.score;
         }
       }
       const out = told(sailing, i) ? walkOut(stop) : null;
@@ -220,12 +238,12 @@ function look({ all, walkIn, walkOut, onFoot, now, kind, skipped }: Search, { mo
 }
 
 const around = new WeakMap<Stop, { stop: Stop; metres: number }[]>();
-/** The platforms to change at from another, its own among them. */
-function platformsNear(on: Stop) {
+/** Where to change from to a ride at this stop: the stops near it, and the platforms, its own among them. */
+function beside(on: Stop) {
   let found = around.get(on);
   if (!found) {
-    const stops = new Set(runs.flatMap(r => platformsOf(r).filter(s => distance(s.place, on.place) <= CLOSE)));
-    around.set(on, found = [...stops].map(stop => ({ stop, metres: 0 })));
+    const platforms = on.rail ? runs.flatMap(r => platformsOf(r).filter(s => distance(s.place, on.place) <= CLOSE)) : [];
+    around.set(on, found = [...near(on), ...[...new Set(platforms)].map(stop => ({ stop, metres: 0 }))]);
   }
   return found;
 }
@@ -259,7 +277,7 @@ export function timed(from: Place, to: Place, when: When, vehicles: Vehicle[], n
   const live = sailings(reports, fleet, now, excludedModes, known, run => fromHere.has(run) || toThere.has(run), () => true, begin, { from: begin, until });
   const skipped = new WeakMap<Sailing, Set<number>>();
   const all = without([...live, ...trains(reports, live, now, begin, until, known, run => byRail.has(run))], off, skipped);
-  const search = { all, walkIn, walkOut, onFoot: access(to), now, kind, skipped };
+  const search = { all, walkIn, walkOut, onFoot: access(to), now, kind, skipped: off.length ? skipped : undefined };
 
   const list = (when: When) => {
     const { options, latest } = look(search, when), chosen = choose(options) as Found[];
