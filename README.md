@@ -10,18 +10,25 @@ It covers Muni, BART, Caltrain, Golden Gate Transit and SamTrans, in your browse
 
 ## What you can do
 
-![The website on a computer, with nearby stops and a saved commute beside a map of Muni, BART and Caltrain trains](web/screenshots/home.webp)
+![The website on a computer, with nearby stops and a saved commute beside a map of the trains and buses around you](web/screenshots/home.webp)
 
-| See what's leaving near you | Compare both directions | Plan a trip |
-| --- | --- | --- |
-| <img src="web/screenshots/nearby.webp" alt="Stops near Haight and Pierce, each with its next buses, under a saved commute with a Start button" width="260"> | <img src="web/screenshots/stop.webp" alt="One stop, with the 7 to Ocean Beach in three minutes and the 7 to Transit Center in five, and both ways on the map" width="260"> | <img src="web/screenshots/trip.webp" alt="A trip to Embarcadero with one transfer, how long there is to make it, and its route on the map" width="260"> |
-| Share your location and the closest stops come first, with the minutes until each train or bus. | Tap a stop to see where each line goes from there and where its vehicles are now. | Trips use trains and buses, and say when to leave, where to change and whether that's tight. |
+| See what's near you | Follow a train or bus | Plan a trip | Ride at night |
+| --- | --- | --- | --- |
+| <img src="web/screenshots/nearby.webp" alt="Stops near Haight and Pierce, each with its next buses and when to leave, under a saved commute with a Start button" width="190"> | <img src="web/screenshots/line.webp" alt="An N train with its line lit in blue and the time it reaches each stop" width="190"> | <img src="web/screenshots/trip.webp" alt="A trip to Embarcadero with one transfer, three minutes to spare and its route on the map" width="190"> | <img src="web/screenshots/night-phone.webp" alt="The same nearby stops with the map, list and buttons dark" width="190"> |
+| Share your location and the map opens around you, with the closest stops and when to leave for them. | Tap one to light up its line and see when it reaches every stop. | Trips use trains and buses, and say when to leave, where to change and whether that's tight. | The map turns dark by itself after sunset, or whenever you like. |
+
+It works on a big screen too:
+
+| A train and its stops | The night map |
+| --- | --- |
+| ![An N train on a computer, its line lit across the map and its stops listed with times](web/screenshots/line-desktop.webp) | ![The night map on a computer, with trains and buses around Haight and Pierce](web/screenshots/night.webp) |
 
 - **Follow your trip.** Start one and it tells you where to board, when to get off and where to change.
 - **Save a commute** and the next trip is waiting at the top of the page, ready to start.
-- **Share your ride.** Anyone you send the link to can watch your train or bus until it reaches your stop.
+- **Share your ride.** Anyone you send the link to can watch your Muni vehicle or BART train until it reaches your stop.
 - **Check for trouble.** See Muni's and BART's service notices, canceled and skipped stops, and BART elevators that are out.
 - **Zoom in** for cable cars and streetcars, then buses, then station entrances.
+- **Pick what's on the map.** The map menu has a switch for each service.
 - **Learn the shapes:** Muni Metro is a circle, BART a square, Caltrain a pill, a bus a rounded rectangle, a streetcar a diamond and a cable car a dome.
 
 ### Put it on a big screen
@@ -32,17 +39,15 @@ It covers Muni, BART, Caltrain, Golden Gate Transit and SamTrans, in your browse
 
 ### On your iPhone
 
-The app counts down to when you need to be at the station, on the Lock Screen too, and shows where your train is.
+The new home screen, pictured here, reaches testers with the first TestFlight build after version 0.74, for iPhone and iPad. During a trip, the Lock Screen counts down to when you need to be at the station.
 
-| Pick a trip | Watch your train come | Count down on the Lock Screen |
+| See what's near you | Follow a train or bus | Count down on the Lock Screen |
 | --- | --- | --- |
-| <img src="docs/screenshots/iphone-choices.webp" alt="Trips to the Ferry Building, each with when to leave, the walks and the train" width="260"> | <img src="docs/screenshots/iphone-trip.webp" alt="A trip at night, with three minutes until the N leaves and the train two stops away" width="260"> | <img src="docs/screenshots/iphone-lock-screen.webp" alt="The Lock Screen counting down three minutes until the N leaves, with where to get off and when" width="260"> |
-
-The app looks different from the website for now. Its trips use trains, cable cars and streetcars, but not buses yet, and it doesn't have saved commutes, ride sharing or service notices.
+| <img src="docs/screenshots/iphone-home.webp" alt="The iPhone app's new home screen, with nearby stops, their next buses and when to leave" width="260"> | <img src="docs/screenshots/iphone-line.webp" alt="An N train on iPhone, with the time it reaches each stop" width="260"> | <img src="docs/screenshots/iphone-lock-screen.webp" alt="The Lock Screen counting down three minutes until the N leaves, with where to get off and when" width="260"> |
 
 ### Market Street, up close
 
-The iPhone app and the website's [older page](https://tiny-transit.ethanasm.me/?home=old) also have a detailed map of **Market Street**, from Castro to the Ferry Building. Slide along it to see what's leaving each station, including the trains running underground.
+Pick **Market Street** in the map menu for a detailed view from Castro to the Ferry Building. Slide along it to see what's leaving each station, including the trains running underground.
 
 ![Market Street at night around Embarcadero, with departures beside it and the Ferry Building below](web/screenshots/market-street.webp)
 
@@ -50,7 +55,7 @@ All the pictures here play back recorded trains.
 
 ## Good to know
 
-- **“~” or “estimated” means a time is approximate.** That's every BART time, and any time we had to work out from a vehicle's position. Muni's are its own live predictions when it sends them. A Caltrain that hasn't left yet shows its timetable time. On Market Street, “scheduled” means the train or bus hasn't started that run yet; the time still comes from Muni.
+- **“~” or “estimated” means a time is approximate.** That's every BART time, and any time we had to work out from a vehicle's position. Muni's are its own live predictions when it sends them. A Caltrain that hasn't left yet shows its timetable time. “Scheduled” in a list of departures is a timetable time. On the Market Street map, it means the train or bus hasn't started that run yet; the time still comes from Muni.
 - **BART trains are placed by their arrival times,** because BART doesn't share where they are. The other agencies report GPS positions.
 - **Caltrain badges show the service:** CT• is Local, CT› is Limited and CT» is Express.
 - **A faded vehicle hasn't reported for a few minutes.** On Market Street, a see-through one is underground or behind a building.
