@@ -36,7 +36,7 @@ export interface Host {
   before: () => ViewName | undefined;
   /** Leaves the form for the list. */
   leave: () => void;
-  pop: (title: string, body: string) => HTMLDialogElement;
+  pop: (title: string, body: string) => HTMLElement;
   plan: (origin: string) => void;
   use: (ask: Ask, origin: string, trip?: Trip) => void;
   start: (trip: Trip, ask: { from: Place; to: Place; after?: number }, origin: string) => void;
@@ -299,9 +299,9 @@ export class Commutes {
   private confirm() {
     const { draft: d, host } = this;
     if (!d?.id) return;
-    const dialog = host.pop("Delete commute?", `<p>Remove ${esc(d.name.trim() || "this journey")} from this device?</p>${danger('type="button" data-delete', "Delete commute")}`);
-    dialog.querySelector<HTMLElement>("[data-delete]")!.onclick = () => {
-      dialog.close();
+    const body = host.pop("Delete commute?", `<p>Remove ${esc(d.name.trim() || "this journey")} from this device?</p>${danger('type="button" data-delete', "Delete commute")}`);
+    body.querySelector<HTMLElement>("[data-delete]")!.onclick = () => {
+      body.closest("dialog")!.close();
       const saved = deleteCommute(host.store, d.id!);
       if ("problem" in saved) {
         this.problem = saved.problem;

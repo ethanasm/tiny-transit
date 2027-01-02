@@ -386,11 +386,11 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
         : view.is === "both" && !view.only ? linesAt(view.stop, network, buses) : []];
     return [...new Set(lines)];
   }
-  const places = (): Named[] => atHome() ? (guest ? near : stops) : "stop" in view && view.stop ? [view.stop] : [];
+  const places = (): Named[] => atHome() ? (guest ? near : stops) : isPlan(view) ? plans.stops() : "stop" in view && view.stop ? [view.stop] : [];
   const notices = (): Summary => summaryAt(page, places(), new Set(shownLines()));
   function openService(origin = "h-notice") {
-    const at = places(), [stop] = at;
-    go({ is: "service", lines: shownLines(), nearby: atHome() ? at : [], ...(!atHome() && stop && { stop }) }, origin);
+    const at = places(), [stop] = at, many = atHome() || isPlan(view);
+    go({ is: "service", lines: shownLines(), nearby: many ? at : [], ...(!many && stop && { stop }) }, origin);
   }
 
   function others(open: Named): string {

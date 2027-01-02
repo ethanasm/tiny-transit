@@ -15,7 +15,7 @@ const SHELL_MAP_FILES = ["manifest.json", "extent.json", "water.json", "water.pn
 const NOT_FOR_RIDERS = ["_headers", ".well-known/apple-app-site-association", "robots.txt", "share.jpg", "fonts/hanken-grotesk-LICENSE.txt"];
 /** Shown only to people who haven't subscribed, and fetched when it is: the demo and the front page. */
 const isDemo = (path: string) => path.startsWith("demo/") || path.startsWith("front/") || ["front.css", "help.css"].includes(path);
-/** Parts of the new home, its trip search and of Metro Board, which nobody gets without asking for them. Goes once everyone has them. */
+/** Parts of the new home, its trip search and Metro Board, which nobody gets without asking for them. Goes once everyone has them. */
 const isUnreleased = (name: string) => /^assets\/(home|board|city-timetable|hanken-grotesk-wide|trip-worker)-/.test(name);
 /** The page that a shared ride's link opens. It is for people without the app, and needs the network anyway. */
 const isRide = (name: string) => name === "r.html" || /^assets\/(ride-page|(day|dusk)(-tall)?)-/.test(name);

@@ -33,10 +33,6 @@ export interface Views extends RideViews, ShareViews {
   permit: object;
   nowhere: { why: "off" | "outside" | "unknown" };
   manual: object;
-  /** Everything that the agencies say about these lines, at a stop or at those near the rider. */
-  service: { stop?: Named; nearby: Named[]; lines: string[] };
-  /** Late, close and widely spaced vehicles of a Muni line. */
-  spacing: { stop: Named; line: string };
   /** Where a trip goes from and to, which the rider may still be filling in. */
   plan: { ask: Partial<TripAsk> };
   /** The ways to go. */
@@ -47,6 +43,10 @@ export interface Views extends RideViews, ShareViews {
   commutes: object;
   /** Saving one, or changing the one with this id. */
   commute: { id?: string };
+  /** Everything that the agencies say about these lines, at a stop or at those near the rider. */
+  service: { stop?: Named; nearby: Named[]; lines: string[] };
+  /** Late, close and widely spaced vehicles of a Muni line. */
+  spacing: { stop: Named; line: string };
   /** The account, signing in and the settings. */
   account: { page: PageId };
 }

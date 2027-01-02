@@ -8,6 +8,7 @@
     "./city-planner": "./src/city-planner.ts",
     "./city-progress": "./src/city-progress.ts",
     "./city-weather": "./src/city-weather.ts",
+    "./rail-stops": "./src/rail-stops.ts",
     "./fixtures/*": "./fixtures/*",
     "./data/*": "./data/*"
   }

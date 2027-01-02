@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import bus from "../../web/public/sf/bus.json";
+import network from "../data/city-network.json";
 import { type BusRoute, calling, setBuses } from "./city-planner";
 
 const at = (name: string, line: string) => calling((bus.routes.find((r) => r.line === line)!.stops ?? []).find((s) => s.name === name)!);
@@ -15,6 +16,14 @@ it("leaves out trains that end at the station, and keeps BART both ways", () => 
   const lines = calling(station).filter((c) => c.mode !== "bus").map(({ line, destination }) => `${line} ${destination}`);
   expect(lines).toEqual(expect.arrayContaining(["J Balboa Park", "N 4th & King", "N Ocean Beach", "Yellow Antioch", "Yellow SFO"]));
   expect(lines).not.toContain("J Embarcadero");
+});
+
+it("has only the ways that trains can be counted on to stop", () => {
+  const ways = (name: string, line: string) => network.rail.stops.filter((s) => s.name === name && s.lines.includes(line))
+    .flatMap((s) => calling(s).filter((c) => c.line === line).map((c) => c.direction));
+  // Inbound the J stops there. Outbound only the first trains of the day start there.
+  expect([...new Set(ways("Church St & Duboce Ave", "J"))]).toEqual([0]);
+  expect([...new Set(ways("Judah St & 22nd Ave", "N"))]).toEqual([0]);
 });
 
 it("has nothing where no line stops", () => expect(calling({ name: "Embarcadero", x: 0, y: 0 })).toEqual([]));

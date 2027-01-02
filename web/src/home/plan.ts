@@ -8,7 +8,7 @@ import { TRANSFER_ID, choice, itinerary, legDetails, ridesOf, signOf, transferDe
 import { NOTHING, type Scene } from "./map";
 import { journeyOf } from "./routes";
 import { type Act, field, more, primary, segments } from "./pieces";
-import type { Screen, View } from "./screens";
+import type { Named, Screen, View } from "./screens";
 import { type Row, clockAndHalf } from "./times";
 import "./plan.css";
 
@@ -296,6 +296,12 @@ export function planning(page: Host) {
   }
   const screen = <V extends PlanView>(): Screen<V> => ({ html: render, scene: picture, kept: (v) => structuredClone(v) });
 
+  /** The trips on the page. */
+  function shown(): Trip[] {
+    const v = view();
+    return v.is === "trips" ? answer(idOf(v.ask)) ?? [] : [openTrip(v)?.trip ?? []].flat();
+  }
+
   return {
     /** What the home opens for each of its views. */
     screens: { plan: screen<View<"plan">>(), trips: screen<View<"trips">>(), trip: screen<View<"trip">>() },
@@ -345,12 +351,16 @@ export function planning(page: Host) {
     },
     /** The rides on the page, as rows of departures, for what is said about the lines. */
     rows(): Row[] {
-      const v = view(), trips = v.is === "trips" ? answer(idOf(v.ask)) ?? [] : [openTrip(v)?.trip ?? []].flat();
-      return trips.flatMap(ridesOf).map((l) => ({
+      return shown().flatMap(ridesOf).map((l) => ({
         key: l.line, line: l.line, mode: l.mode, sign: signOf(l), direction: 0,
         times: l.vehicleId || l.scheduled ? [{ id: l.vehicleId, line: l.line, mode: l.mode, destination: l.destination, direction: 0, at: l.startAt!,
           minutes: Math.max(0, Math.floor((l.startAt! - page.now()) / 60)), predicted: !!l.predicted, ...(l.scheduled && { scheduled: true as const }) }] : [],
       }));
+    },
+    /** Where their rides begin and end, for what is said about the stops. */
+    stops(): Named[] {
+      const all = shown().flatMap(ridesOf).flatMap((l) => [{ name: l.from, ...l.path[0]! }, { name: l.to, ...l.path.at(-1)! }]);
+      return [...new Map(all.map(({ name, x, y }) => [`${name} ${x} ${y}`, { name, x, y }])).values()];
     },
     typing(input: HTMLInputElement) {
       const side = SIDES.find((s) => input.id === `h-p-${s}`);
