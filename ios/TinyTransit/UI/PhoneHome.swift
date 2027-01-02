@@ -484,11 +484,14 @@ struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
   let range: ClosedRange<Double>?
   /// Up or down, far enough to mean it.
   let dragged: (Bool) -> Void
+  /// Shows when there is more under the edge.
+  var hints = false
   @ViewBuilder let header: () -> Header
   @ViewBuilder let content: () -> Content
   @ViewBuilder let footer: () -> Footer
 
   @GestureState private var pull = 0.0
+  @State private var more = false
   @Environment(\.dynamicTypeSize) private var typeSize
 
   /// As the finger has it.
@@ -525,6 +528,16 @@ struct PhoneSheet<Header: View, Content: View, Footer: View>: View {
       }
       .scrollIndicators(.hidden)
       .scrollBounceBehavior(.basedOnSize)
+      .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.contentOffset.y - $0.containerSize.height > 8 } action: { more = $1 }
+      .overlay(alignment: .bottom) {
+        if hints, more {
+          Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold)).foregroundStyle(PhoneTheme.sub)
+            .frame(maxWidth: .infinity).frame(height: 34, alignment: .bottom).padding(.bottom, 3)
+            .background(LinearGradient(colors: [PhoneTheme.paper.opacity(0), PhoneTheme.paper], startPoint: .top, endPoint: .bottom))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+      }
       if pinned { Pinned(onTop: onTop, content: footer).padding(.horizontal, edge) }
     }
     .frame(height: side ? height : shown, alignment: .top)

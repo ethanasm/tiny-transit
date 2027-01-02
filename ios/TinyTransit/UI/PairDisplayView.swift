@@ -95,6 +95,8 @@ struct PairDisplayView: View {
         typing = false
         Task { await desk.check() }
       }
+      .buttonStyle(.action)
+      .modifier(ButtonRow())
       .disabled(desk.busy)
     } header: {
       Text("Six-digit code")
@@ -114,8 +116,8 @@ struct PairDisplayView: View {
       .accessibilityElement(children: .combine)
       .accessibilityFocused($spot, equals: .asked)
       note
-      Button(desk.work == .confirm ? "Connecting…" : "Confirm pairing") { Task { await desk.confirm() } }.disabled(desk.busy)
-      Button("Decline", role: .cancel) { desk.decline() }.disabled(desk.busy)
+      Button(desk.work == .confirm ? "Connecting…" : "Confirm pairing") { Task { await desk.confirm() } }.buttonStyle(.action).modifier(ButtonRow()).disabled(desk.busy)
+      Button("Decline", role: .cancel) { desk.decline() }.buttonStyle(.quiet).modifier(ButtonRow()).disabled(desk.busy)
     } footer: {
       Text("Share departure times and optional weather only. The display cannot access your account, location or billing.")
     }
@@ -140,5 +142,12 @@ struct PairDisplayView: View {
         .disabled(desk.busy)
         .accessibilityLabel("Revoke display, \(display.name), \(lastOn)")
     }
+  }
+}
+
+/// A full-width button under the rows of a form, off their background.
+private struct ButtonRow: ViewModifier {
+  func body(content: Content) -> some View {
+    content.listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 0, trailing: 0)).listRowBackground(Color.clear).listRowSeparator(.hidden)
   }
 }

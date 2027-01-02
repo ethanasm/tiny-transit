@@ -49,12 +49,14 @@ struct PhoneTripSheet: View {
   @State private var tried = Tried.no
   @State private var content = 0.0
   @State private var head = PhoneSheetMetrics.stopHeader
+  /// What stays under the content: "Stop trip", so that it is never below the edge, and the credits.
+  @State private var foot = 45.0
   @State private var presses = PhonePress()
   @AccessibilityFocusState private var focus: String?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var form: PhoneLayout.Form { layout.form }
-  private var height: Double { layout.trip(content: content + head) }
+  private var height: Double { layout.trip(content: content + head + foot) }
   /// An iPad has no Island.
   private var card: String { UIDevice.current.userInterfaceIdiom == .pad ? "Lock Screen" : "Lock Screen & Island" }
   private var name: String { journey.pair?.to.name ?? "" }
@@ -62,7 +64,7 @@ struct PhoneTripSheet: View {
   private var old: Bool { lost || (tried == .waiting && journey.feed == .waiting) }
 
   var body: some View {
-    PhoneSheet(form: form, onTop: !covered, top: safe.top, height: height, range: nil, dragged: { if !$0 { back() } }) {
+    PhoneSheet(form: form, onTop: !covered, top: safe.top, height: height, range: nil, dragged: { if !$0 { back() } }, hints: true) {
       header.modifier(OneColumn(on: form == .tall))
         .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { head = $0 }
     } content: {
@@ -76,13 +78,17 @@ struct PhoneTripSheet: View {
       }
       .padding(.bottom, 12)
       .modifier(OneColumn(on: form == .tall))
-      .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { content = $0 + PhoneSheetMetrics.top + 45 + max(8, safe.bottom - 10) }
+      .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { content = $0 + PhoneSheetMetrics.top }
     } footer: {
       VStack(spacing: 0) {
+        if page == .ride, journey.selected != nil {
+          PhoneAction("Stop trip", kind: .grave, id: "phone-stop-trip", action: stop).modifier(OneColumn(on: form == .tall))
+        }
         PhoneTheme.rule.frame(height: 1)
         PhoneCredits(all: credits)
       }
       .padding(.bottom, max(8, safe.bottom - 10))
+      .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { foot = $0 }
     }
     .frame(width: form == .side ? layout.page : layout.screen.width, height: layout.screen.height, alignment: .bottom)
     .foregroundStyle(PhoneTheme.ink)
@@ -227,7 +233,6 @@ struct PhoneTripSheet: View {
       PhoneChoice(symbol: "square.and.arrow.up", title: "Watch My Train", id: "phone-share") { go(.share) }
     }
     updatesRow
-    PhoneAction("Stop trip", kind: .grave, id: "phone-stop-trip", action: stop)
   }
 
   private func calledOff(_ change: TripChange, _ trip: CityPlanner.Trip) -> String { PhoneTrip.off(trip.legs[change.step], skips: journey.off(change.step)?.skips) }
