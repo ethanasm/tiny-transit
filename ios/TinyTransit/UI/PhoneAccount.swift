@@ -1,13 +1,6 @@
 import StoreKit
 import SwiftUI
 
-extension PhoneTheme {
-  static let action = Theme.adaptive(0x005b95, dark: 0x94d0ff)
-  static let onAction = Theme.adaptive(0xffffff, dark: 0x0d182d)
-  static let soft = Theme.adaptive(0xeef2f5, dark: 0x1e3048)
-  static let danger = Theme.adaptive(0x992d32, dark: 0xffaaa4)
-}
-
 /// The account's pages in the home's sheet, and the offer and its like over everything. What they do is in `PhoneDesk`.
 struct PhoneAccount: View {
   let desk: PhoneDesk
@@ -18,6 +11,8 @@ struct PhoneAccount: View {
   let menu: () -> Void
   let notices: () -> Void
   let credits: () -> Void
+  /// Connecting a display, on a sheet of the map's: this view goes when a phone is turned on its side.
+  @Binding var pairing: Bool
   /// The last page was closed, and VoiceOver goes back to the button that opened the first.
   let left: () -> Void
 
@@ -53,6 +48,10 @@ struct PhoneAccount: View {
     .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: desk.pop)
     .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.9), value: expanded)
     .manageSubscriptionsSheet(isPresented: $managing)
+    .onChange(of: pairing) { _, open in
+      // Once the sheet is out of the way.
+      if !open, let page = desk.page { point(at: page, back: true, after: .milliseconds(700)) }
+    }
     .onChange(of: managing) { _, open in
       // They may have cancelled it, or fixed a payment.
       if !open { Task { await access.recheck(); await access.loadAccount() } }
@@ -71,9 +70,9 @@ struct PhoneAccount: View {
   }
 
   /// A moment later, when it is on screen.
-  private func point(at page: PhoneDesk.Page?, back: Bool) {
+  private func point(at page: PhoneDesk.Page?, back: Bool, after wait: Duration = .milliseconds(200)) {
     Task {
-      try? await Task.sleep(for: .milliseconds(200))
+      try? await Task.sleep(for: wait)
       guard desk.page == page, desk.pop == nil else { return }
       if let page { focus = back ? pressed[page] ?? "title" : "title" } else if !desk.closedForMap { left() }
     }
@@ -92,7 +91,7 @@ struct PhoneAccount: View {
   private func sheet(_ page: PhoneDesk.Page) -> some View {
     PhoneSheet(form: form, onTop: desk.pop == nil, top: safe.top, height: expanded ? layout.tallest : layout.home, range: layout.home...layout.tallest,
                dragged: { up in if up || expanded { expanded = up } else { desk.close() } }) {
-      header(page)
+      header(page).modifier(Column(form: form))
     } content: {
       VStack(alignment: .leading, spacing: 0) {
         if desk.pop == nil, let said = desk.said { PhoneSaid(said: said).padding(.bottom, 10) }
@@ -106,6 +105,8 @@ struct PhoneAccount: View {
         }
       }
       .padding(.bottom, 12)
+      .environment(\.phoneLine, form == .phone ? 58 : 64)
+      .modifier(Column(form: form))
     } footer: {
       VStack(spacing: 0) {
         PhoneTheme.rule.frame(height: 1)
@@ -151,11 +152,11 @@ struct PhoneAccount: View {
       if access.unreached {
         VStack(alignment: .leading, spacing: 14) {
           PhoneSaid(said: .init(text: "Couldn’t reach your account. Check your connection and try again."))
-          Button(desk.busy ? "Checking…" : "Try again") { Task { await desk.reload() } }.buttonStyle(PhoneAction()).disabled(desk.busy)
+          Button(desk.busy ? "Checking…" : "Try again") { Task { await desk.reload() } }.buttonStyle(AccountAction()).disabled(desk.busy)
         }
         .padding(.bottom, 10)
       } else {
-        PhoneWords("Loading your account…").padding(.vertical, 14)
+        AccountWords("Loading your account…").padding(.vertical, 14)
       }
     } else if access.billing {
       if access.signedIn {
@@ -167,6 +168,9 @@ struct PhoneAccount: View {
         line("Commuter Pro", access.locked ? "info.circle" : "checkmark.circle", standing) { desk.open(.manage) }
       } else {
         line("Commuter Pro", "clock", "See plans or restore") { desk.openOffer() }
+      }
+      if access.signedIn, access.account?.board == true {
+        line("Pair a display", "display") { pairing = true }
       }
     }
     line("Privacy & settings", "square.3.layers.3d") { desk.open(.settings) }
@@ -181,36 +185,36 @@ struct PhoneAccount: View {
 
   private var login: some View {
     VStack(alignment: .leading, spacing: 14) {
-      PhoneWords("Commutes stay on this device.")
+      AccountWords("Commutes stay on this device.")
       SignInButtons(access: access)
-      PhoneWords("Use the same one on the website. If you hide your email with Apple, sign in with Apple there too.")
+      AccountWords("Use the same one on the website. If you hide your email with Apple, sign in with Apple there too.")
     }
   }
 
   private var link: some View {
     VStack(alignment: .leading, spacing: 14) {
-      PhoneWords(PhoneDesk.link(access.account))
-      PhoneWords("Commutes are saved separately on each device.")
-      Button("Done", action: desk.back).buttonStyle(PhoneAction())
+      AccountWords(PhoneDesk.link(access.account))
+      AccountWords("Commutes are saved separately on each device.")
+      Button("Done", action: desk.back).buttonStyle(AccountAction())
     }
   }
 
   private var manage: some View {
     VStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: 14) {
-        if access.account?.free == true { PhoneWords("This account is free. You don’t need a subscription.") }
+        if access.account?.free == true { AccountWords("This account is free. You don’t need a subscription.") }
         ForEach(subscriptions, id: \.store) { s in
-          PhoneWords("\(AccountView.title(s)). \(AccountView.status(s))")
+          AccountWords("\(AccountView.title(s)). \(AccountView.status(s))")
         }
         if access.locked, access.failing == nil {
-          PhoneWords("Renew to use live departures and trip planning.")
-          Button("See plans") { desk.openOffer() }.buttonStyle(PhoneAction())
+          AccountWords("Renew to use live departures and trip planning.")
+          Button("See plans") { desk.openOffer() }.buttonStyle(AccountAction())
         } else if desk.paysApple {
-          Button(desk.managed) { managing = true }.buttonStyle(PhoneAction(access.failing == .apple ? .main : .soft))
+          Button(desk.managed) { managing = true }.buttonStyle(AccountAction(access.failing == .apple ? .main : .soft))
         }
         // No link: outside the US, Apple allows none to a page that takes payments.
         if desk.paysWebsite {
-          PhoneWords(access.failing == .website ? "You pay on the website. Fix the payment there, under Account." : "You pay on the website. Manage it there, under Account.")
+          AccountWords(access.failing == .website ? "You pay on the website. Fix the payment there, under Account." : "You pay on the website. Manage it there, under Account.")
         }
       }
       .padding(.bottom, 10)
@@ -233,15 +237,15 @@ struct PhoneAccount: View {
   }
 
   @ViewBuilder private var help: some View {
-    PhoneWords("Check the update age first. If an estimate disappears, use the station display or the agency timetable. For an account issue, include your device type and app version. Never send a password.")
+    AccountWords("Check the update age first. If an estimate disappears, use the station display or the agency timetable. For an account issue, include your device type and app version. Never send a password.")
       .padding(.bottom, 6)
     PhoneLink("Contact support", "envelope", AppConfig.defaultBaseURL.appending(path: "support"))
     line("Sources & licenses", "info.circle", press: credits)
-    PhoneWords("Version \(AccountView.version)").padding(.vertical, 14)
+    AccountWords("Version \(AccountView.version)").padding(.vertical, 14)
     if let id = access.supportID {
-      PhoneWords("Support ID \(id). It names your purchase if you email us, and isn’t tied to your name or email address.").textSelection(.enabled).padding(.bottom, 14)
+      AccountWords("Support ID \(id). It names your purchase if you email us, and isn’t tied to your name or email address.").textSelection(.enabled).padding(.bottom, 14)
     }
-    Button("Open the map", action: desk.close).buttonStyle(PhoneAction())
+    Button("Open the map", action: desk.close).buttonStyle(AccountAction())
   }
 }
 
@@ -280,7 +284,7 @@ private struct PhoneDialog: View {
         .onGeometryChange(for: Double.self) { $0.size.height } action: { height = $0 }
       }
       .scrollBounceBehavior(.basedOnSize)
-      .frame(width: min(400, screen.width - 36))
+      .frame(width: min(428, screen.width - 36))
       .frame(height: min(room, max(height, 120)))
       .background(PhoneTheme.paper, in: .rect(cornerRadius: 24))
       .clipShape(.rect(cornerRadius: 24))
@@ -313,76 +317,86 @@ private struct PhoneDialog: View {
     }
   }
 
-  private var toMap: some View { Button("Back to map", action: desk.dismiss).buttonStyle(PhoneAction(.soft)) }
+  private var toMap: some View { Button("Back to map", action: desk.dismiss).buttonStyle(AccountAction(.soft)) }
 
   @ViewBuilder private var inside: some View {
     switch pop {
     case .offer: offer
     case .signIn:
-      PhoneWords("Keep the same subscription on web and iOS. Commutes stay on this device.")
+      AccountWords("Keep the same subscription on web and iOS. Commutes stay on this device.")
       SignInButtons(access: access)
     case .none:
-      PhoneWords("No purchase found for this Apple Account." + (access.signedIn ? "" : " If you paid on the website, sign in with the same account as there."))
-      if !access.signedIn { Button("Check another account") { desk.show(.signIn) }.buttonStyle(PhoneAction()) }
+      AccountWords("No purchase found for this Apple Account." + (access.signedIn ? "" : " If you paid on the website, sign in with the same account as there."))
+      if !access.signedIn { Button("Check another account") { desk.show(.signIn) }.buttonStyle(AccountAction()) }
       toMap
     case .pending:
-      PhoneWords("Waiting for approval. Your plan hasn’t changed.")
-      Button(desk.busy ? "Checking…" : "Check purchase") { Task { await desk.check() } }.buttonStyle(PhoneAction()).disabled(desk.busy)
+      AccountWords("Waiting for approval. Your plan hasn’t changed.")
+      Button(desk.busy ? "Checking…" : "Check purchase") { Task { await desk.check() } }.buttonStyle(AccountAction()).disabled(desk.busy)
       toMap
     case .cancelled:
       // Apple also answers "cancelled" when it stops a purchase itself, and iOS 18 did so for some that went through.
-      PhoneWords("The purchase didn’t finish. Your selection is still here. If you were charged, use Restore purchases.")
-      Button("Try again", action: desk.tryAgain).buttonStyle(PhoneAction())
+      AccountWords("The purchase didn’t finish. Your selection is still here. If you were charged, use Restore purchases.")
+      Button("Try again", action: desk.tryAgain).buttonStyle(AccountAction())
       toMap
     case .failed:
-      PhoneWords("Your selection is still here. If you were charged, use Restore purchases.")
-      Button("Try again", action: desk.tryAgain).buttonStyle(PhoneAction())
+      AccountWords("Your selection is still here. If you were charged, use Restore purchases.")
+      Button("Try again", action: desk.tryAgain).buttonStyle(AccountAction())
       toMap
     case .out, .change: leaving("Continue", .main)
     case .delete:
-      PhoneWords("This permanently deletes the account.")
+      AccountWords("This permanently deletes the account.")
       if desk.paysWebsite {
         PhoneSaid(said: .init(text: "Your web subscription is canceled at once, and you lose the time you have left."))
       }
       if desk.appleCharges {
         PhoneSaid(said: .init(text: "Apple keeps charging for your subscription until you cancel it with Apple. Do that first."))
-        Button("Cancel with Apple", action: manage).buttonStyle(PhoneAction(.soft))
+        Button("Cancel with Apple", action: manage).buttonStyle(AccountAction(.soft))
       }
       leaving("Delete permanently", .danger)
     }
   }
 
-  @ViewBuilder private func leaving(_ label: String, _ look: PhoneAction.Look) -> some View {
-    PhoneWords("Clears this device’s recent places, saved commutes and trip.")
-    Button(label) { Task { await desk.leave(pop) } }.buttonStyle(PhoneAction(look)).disabled(desk.busy)
-    Button("Keep account", action: desk.dismiss).buttonStyle(PhoneAction(.soft))
+  @ViewBuilder private func leaving(_ label: String, _ look: AccountAction.Look) -> some View {
+    AccountWords("Clears this device’s recent places, saved commutes and trip.")
+    Button(label) { Task { await desk.leave(pop) } }.buttonStyle(AccountAction(look)).disabled(desk.busy)
+    Button("Keep account", action: desk.dismiss).buttonStyle(AccountAction(.soft))
   }
 
   @ViewBuilder private var offer: some View {
     if access.failing != nil {
       // Its store is still trying to get paid, so there is a payment to fix and nothing to buy.
-      PhoneWords(access.failing == .apple ? "Live departures open again once your payment goes through." : "You pay on the website. Fix the payment there, under Account, and live departures open again.")
-      if access.failing == .apple { Button("Fix payment", action: manage).buttonStyle(PhoneAction()) }
+      AccountWords(access.failing == .apple ? "Live departures open again once your payment goes through." : "You pay on the website. Fix the payment there, under Account, and live departures open again.")
+      if access.failing == .apple { Button("Fix payment", action: manage).buttonStyle(AccountAction()) }
     } else if let plan = desk.plan {
       // The price is as large as the trial, which App Review looks for.
       Text(whole(PhoneDesk.title(plan))).phoneType(21, .bold, tight: 0.03, as: .title3).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-      PhoneWords("Live departures, transfer guidance and Metro Board.")
+      AccountWords("Live departures, transfer guidance and Metro Board.")
       VStack(spacing: 8) { ForEach(desk.plans) { pick($0) } }
-      PhoneWords(PhoneDesk.terms(plan))
-      Button(whole(PhoneDesk.button(plan))) { Task { await desk.buy() } }.buttonStyle(PhoneAction()).disabled(desk.busy)
+      AccountWords(PhoneDesk.terms(plan))
+      Button(whole(PhoneDesk.button(plan))) { Task { await desk.buy() } }.buttonStyle(AccountAction()).disabled(desk.busy)
     } else if desk.loading {
       ProgressView().frame(maxWidth: .infinity, minHeight: 120)
     } else {
-      Button("Try again", action: desk.tryAgain).buttonStyle(PhoneAction())
+      Button("Try again", action: desk.tryAgain).buttonStyle(AccountAction())
     }
-    Button("Restore purchases") { Task { await desk.restore() } }.buttonStyle(PhoneAction(.soft)).disabled(desk.busy)
-    FlowRow(spacing: 24) {
-      if !access.signedIn { Button("Sign in") { desk.show(.signIn) }.frame(minWidth: 44, minHeight: 44) }
-      Link("Terms", destination: AppConfig.defaultBaseURL.appending(path: "terms")).frame(minWidth: 44, minHeight: 44)
-      Link("Privacy", destination: AppConfig.defaultBaseURL.appending(path: "privacy")).frame(minWidth: 44, minHeight: 44)
+    Button("Restore purchases") { Task { await desk.restore() } }.buttonStyle(AccountAction(.soft)).disabled(desk.busy)
+    // Side by side, or under each other where large text needs the width.
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 8) { links }
+      VStack(spacing: 4) { links }
     }
     .phoneType(14.5, .semibold)
-    .tint(PhoneTheme.action)
+    .foregroundStyle(PhoneTheme.action)
+  }
+
+  @ViewBuilder private var links: some View {
+    if !access.signedIn { Button { desk.show(.signIn) } label: { link("Sign in") }.buttonStyle(PressScale()) }
+    Link(destination: AppConfig.defaultBaseURL.appending(path: "terms")) { link("Terms") }
+    Link(destination: AppConfig.defaultBaseURL.appending(path: "privacy")) { link("Privacy") }
+  }
+
+  private func link(_ label: String) -> some View {
+    Text(label).lineLimit(1).fixedSize().frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
   }
 
   private func pick(_ plan: Plan) -> some View {
@@ -395,7 +409,7 @@ private struct PhoneDialog: View {
       .foregroundStyle(PhoneTheme.ink)
       .padding(.horizontal, 14).padding(.vertical, 10)
       .frame(minHeight: 50)
-      .background(on ? PhoneTheme.soft : .clear, in: .rect(cornerRadius: 14))
+      .background(on ? PhoneTheme.well : .clear, in: .rect(cornerRadius: 14))
       .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(on ? PhoneTheme.ink : PhoneTheme.rule, lineWidth: on ? 2 : 1) }
       .contentShape(.rect)
     }
@@ -407,7 +421,20 @@ private struct PhoneDialog: View {
 
 // MARK: - Parts
 
-private struct PhoneWords: View {
+extension EnvironmentValues {
+  /// How tall a row is at least.
+  @Entry fileprivate var phoneLine = 58.0
+}
+
+/// An upright iPad's sheet is as wide as its screen, and its text isn't.
+private struct Column: ViewModifier {
+  let form: PhoneLayout.Form
+  func body(content: Content) -> some View {
+    content.frame(maxWidth: form == .tall ? 620 : .infinity).frame(maxWidth: .infinity)
+  }
+}
+
+private struct AccountWords: View {
   let text: String
   init(_ text: String) { self.text = text }
   var body: some View {
@@ -428,12 +455,12 @@ private struct PhoneSaid: View {
     .phoneType(14.5)
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(12)
-    .background(said.wrong ? PhoneTheme.danger.opacity(0.1) : PhoneTheme.soft, in: .rect(cornerRadius: 14))
+    .background(said.wrong ? PhoneTheme.danger.opacity(0.1) : PhoneTheme.well, in: .rect(cornerRadius: 14))
     .onChange(of: said, initial: true) { AccessibilityNotification.Announcement(said.text).post() }
   }
 }
 
-private struct PhoneAction: ButtonStyle {
+private struct AccountAction: ButtonStyle {
   enum Look { case main, soft, danger }
   let look: Look
   init(_ look: Look = .main) { self.look = look }
@@ -442,7 +469,7 @@ private struct PhoneAction: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     let (fill, ink) = switch look {
     case .main: (PhoneTheme.action, PhoneTheme.onAction)
-    case .soft: (PhoneTheme.soft, PhoneTheme.action)
+    case .soft: (PhoneTheme.well, PhoneTheme.action)
     case .danger: (PhoneTheme.danger, PhoneTheme.onAction)
     }
     configuration.label
@@ -485,6 +512,7 @@ private struct PhoneLink: View {
 private struct PhoneLineLabel: View {
   let label, symbol, sub: String
   let last: Bool
+  @Environment(\.phoneLine) private var height
 
   var body: some View {
     VStack(spacing: 0) {
@@ -499,7 +527,7 @@ private struct PhoneLineLabel: View {
         Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(PhoneTheme.chevron).accessibilityHidden(true)
       }
       .padding(.vertical, 8)
-      .frame(minHeight: 58)
+      .frame(minHeight: height)
       if !last { PhoneTheme.rule.frame(height: 1) }
     }
     .contentShape(.rect)

@@ -80,6 +80,25 @@ for (const [name, width, height] of [["phone", 390, 844], ["desktop", 1440, 900]
   });
 }
 
+test("a point chosen on the map is not where the rider is on the trip", async ({ page, context }) => {
+  await open(page);
+  const walk = page.locator(".h-sheet").getByText(/min walk/).first(), before = await walk.innerText();
+  await press(page, "Close trip");
+  await press(page, "Center on my location");
+  await press(page, "Choose a stop instead");
+  await page.getByRole("button", { name: /Choose a point on the map/ }).click();
+  await press(page, "Use this point");
+  await expect(page.locator(".h-me")).toBeVisible();
+  await page.getByRole("button", { name: /Return to your trip/ }).click();
+  await expect(walk).toHaveText(before);
+  await expect(page.locator("#h-here")).toHaveCount(0);
+  // The button asks where the rider really is.
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 37.7719, longitude: -122.4331 });
+  await press(page, "Center on my location");
+  await expect(page.locator("#h-here")).toBeVisible();
+});
+
 test("closing the trip leaves it under way, and a reload finds it again", async ({ page }) => {
   await open(page);
   await onward(page, "I’m on board");
@@ -124,13 +143,13 @@ test("a connection changes only when the rider takes the next train", async ({ p
   await expect(fact(page)).toContainText("Get off at 16th St & Mission St");
   await expect(page.locator("#h-change")).toHaveCount(0);
   expect(await train()).not.toBe(before);
-  // The change is behind them, and the home shows the whole city again.
+  // The change is behind them, and the home is as it opens without a location.
   await page.goBack();
   await expect(fact(page)).toContainText("Nothing to change now");
   await page.goForward();
   await press(page, "Close trip");
   await expect(title(page)).toContainText("Nearby stops");
-  await expect(page.locator(".h-name", { hasText: "Richmond" })).toBeVisible();
+  await expect.poll(async () => Number(await page.locator(".h-map").getAttribute("data-scale"))).toBeCloseTo(0.82, 1);
 });
 
 for (const [name, width, height] of [["phone", 390, 844], ["desktop", 1280, 720]] as const) {

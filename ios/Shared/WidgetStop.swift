@@ -1,28 +1,49 @@
-// What the departures widget knows and when it says what. No screen saves a stop yet and the widget is only in Debug
-// builds, until its design is approved.
+// What the departures widget knows and when it says what. It is only in Debug builds until it has been tried on a phone.
 import Foundation
 
 /// A stop that the rider put on a widget, or the one where a saved commute sets out (shared/src/commute-stop.ts).
 /// `x` and `y` are on the All SF map that the app was built with, so the app has to save its stops again after an update.
 struct WidgetStop: Codable, Sendable, Hashable, Identifiable {
   let id: String
-  /// The commute's name or the stop's.
+  /// What the widget calls it.
   let title: String
   let name: String
-  let x, y: Double
+  var x, y: Double
   /// Only these lines, and only this way out of the stop.
   var lines: [String]? = nil
   var toward: String? = nil
+  /// The same way as the app's boards count it, whichever services are hidden there.
+  var way: Int? = nil
   /// Minutes on foot from where the commute starts.
   var walk: Int? = nil
+  /// "Yellow Line · Antioch", where the rider chooses between their stops.
+  var detail: String? = nil
+  /// How the app draws its lines. The widget has none of the app's data about them.
+  var badges: [String: StopBadge]? = nil
+
+  /// Map units. A place of the same name further away is another stop.
+  static let near = 30.0
+
+  /// Whether it is the same way out of the same stop, though the map may have moved a little. The poles on both sides of
+  /// a street can be this near, and a pole for one way has no name for it.
+  func isSame(as other: WidgetStop) -> Bool {
+    name == other.name && lines == other.lines && toward == other.toward && way == other.way && hypot(x - other.x, y - other.y) < Self.near
+  }
 
   /// Opens the stop in the app. iOS hands a widget's address to its own app, so the scheme isn't registered and no
   /// other app can send one.
   var url: URL { URL(string: "tinytransit://stop")!.appending(path: id) }
 
+  /// Opens the screen that chooses one.
+  static let setup = URL(string: "tinytransit://widget")!
+
   static func id(in url: URL) -> String? {
     url.scheme == "tinytransit" && url.host() == "stop" && url.pathComponents.count == 2 ? url.lastPathComponent : nil
   }
+}
+
+struct StopBadge: Codable, Sendable, Hashable {
+  let text, color, textColor: String
 }
 
 /// A stop's lines as `stopDepartures` in shared/src/stop-departures.ts has them.
@@ -83,11 +104,13 @@ extension StopBoard {
   /// Longer than the widget waits to ask again, so that only one that couldn't ask runs out.
   static let lasts = 45 * 60.0
   private static let step = 60.0
+  private static func life(_ reached: Bool) -> Double { reached ? lasts : fresh }
 
-  func moment(at date: Date) -> StopMoment {
+  /// `reached` is false when the server couldn't be asked since. Then nothing is left once it is no longer fresh.
+  func moment(at date: Date, reached: Bool = true) -> StopMoment {
     let seconds = date.timeIntervalSince(updated)
     // A clock that was set back says nothing about how old this is.
-    let age: StopMoment.Age = seconds < -Self.step || seconds >= Self.lasts ? .expired : seconds >= Self.fresh ? .old : .current
+    let age: StopMoment.Age = seconds < -Self.step || seconds >= Self.life(reached) ? .expired : seconds >= Self.fresh ? .old : .current
     let shown = age == .expired ? [] : lines.compactMap { line -> StopMoment.Line? in
       let left = line.times.filter { $0.at >= date.timeIntervalSince1970 }
       guard !left.isEmpty else { return nil }
@@ -102,18 +125,18 @@ extension StopBoard {
   }
 
   /// A moment for each minute while it is fresh, then one whenever something leaves, then the end.
-  func moments(from now: Date) -> [StopMoment] {
+  func moments(from now: Date, reached: Bool = true) -> [StopMoment] {
     var dates = [now]
-    let old = updated.addingTimeInterval(Self.fresh), end = updated.addingTimeInterval(Self.lasts)
+    let old = updated.addingTimeInterval(Self.fresh), end = updated.addingTimeInterval(Self.life(reached))
     while let next = dates.last?.addingTimeInterval(Self.step), next < old { dates.append(next) }
-    if old > now { dates.append(old) }
+    if old > now, old < end { dates.append(old) }
     // Just after each has left. Two within a minute of each other go together, when the second has.
     for gone in lines.flatMap(\.times).map({ Date(timeIntervalSince1970: $0.at + 1) }).sorted() where gone > dates.last! {
       let date = max(gone, dates.last!.addingTimeInterval(Self.step))
       if date < end { dates.append(date) }
     }
     if end > now { dates.append(end) }
-    return dates.map(moment)
+    return dates.map { moment(at: $0, reached: reached) }
   }
 }
 
@@ -123,7 +146,7 @@ enum WidgetPace {
   static let usual = 30 * 60.0
   /// After a failure, and when the last departure has left sooner.
   static let soonest = 15 * 60.0
-  /// Hours in San Francisco between which it doesn't ask by itself. The refresh button still works.
+  /// Hours in San Francisco between which it doesn't ask.
   static let night = 1..<5
   /// Widgets that all wait for the morning don't ask in the same second.
   static let spread = 15 * 60.0

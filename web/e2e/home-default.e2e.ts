@@ -24,19 +24,26 @@ test("someone who has just signed in gets it at once", async ({ page }) => {
 test("the demo and everyone who hasn't signed in get the older page", async ({ page }) => {
   await open(page, { url: "/", rows: false });
   await expect(page.locator(OLD)).toBeVisible();
+  // The account's own answer says so too.
+  await page.route("**/api/account", (r) => r.fulfill({ json: { signedIn: false } }));
+  await page.reload();
+  await expect(page.locator(OLD)).toBeVisible();
+  await expect(page.locator(NEW)).toHaveCount(0);
   await page.evaluate(signedIn);
   await page.goto("/?demo");
   await expect(page.locator(OLD)).toBeVisible();
   await expect(page.locator(NEW)).toHaveCount(0);
 });
 
-for (const [who, url, pass] of [["a subscription that is over", "/", 402], ["a session that has run out", "/", 401], ["a browser that refuses the cookie", "/?signin=ok", 200]] as const) test(`${who} ends at the demo, once, at the plain address`, async ({ page }) => {
-  if (url === "/") await page.addInitScript(signedIn);
+for (const [who, url, pass, signedIn] of [["a subscription that is over", "/", 402, true], ["a pass that has run out", "/", 401, true], ["a session that has run out", "/", 401, false], ["a browser that refuses the cookie", "/?signin=ok", 200, true]] as const) test(`${who} ends at the demo, once, at the plain address`, async ({ page }) => {
+  if (url === "/") await page.addInitScript(() => { if (!sessionStorage.getItem("begun")) localStorage.setItem("tt-account", "1"); sessionStorage.setItem("begun", "1"); });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
   let loads = 0;
   page.on("load", () => loads++);
   await page.route("**/api/**", (r) => {
     const path = new URL(r.request().url()).pathname;
-    return path === "/api/account" ? r.fulfill({ json: { signedIn: true, access: pass === 200, providers: ["google"], currency: "usd", identities: [], free: false, trialUsed: true, canSubscribe: true, subscriptions: [] } })
+    return path === "/api/account" ? r.fulfill({ json: { signedIn, access: pass === 200, providers: ["google"], currency: "usd", identities: [], free: false, trialUsed: true, canSubscribe: true, subscriptions: [] } })
       : r.fulfill({ status: path === "/api/pass" ? pass : 402, json: {} });
   });
   await page.goto(url);
@@ -44,4 +51,6 @@ for (const [who, url, pass] of [["a subscription that is over", "/", 402], ["a s
   await expect(page).toHaveURL(/\/$/);
   await page.waitForTimeout(1000);
   expect(loads).toBeLessThanOrEqual(2);
+  // The map draws behind the demo's label too.
+  expect(errors).toEqual([]);
 });

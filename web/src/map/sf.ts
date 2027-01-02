@@ -61,7 +61,7 @@ export const isStreetRail = (mode: Mode | "bus") => mode === "f" || mode === "ca
 export const FULL_SPRITES = 6;
 
 /** The scale the map opens at, whatever the shape of the screen. */
-const openingScale = (width: number, height: number) => height > width ? Math.max(width / SF.width, height / SF.height) : Math.min(width / 1440, height / 915);
+export const openingScale = (width: number, height: number) => height > width ? Math.max(width / SF.width, height / SF.height) : Math.min(width / 1440, height / 915);
 /** Streetcars and cable cars come in here on a screen of this size, one zoom step in from the opening view and never after buses. */
 export const streetRailFrom = (width: number, height: number) => Math.min(openingScale(width, height) * 1.25, VEHICLE_DETAIL);
 export const BUS_ROUTES = 9;

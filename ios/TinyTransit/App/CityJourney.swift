@@ -16,10 +16,20 @@ final class CityJourney {
 
   let planner = CityPlanner()
   let location = CityLocation()
+  /// For the phone's new home.
+  @ObservationIgnored private(set) lazy var commutes = PhoneCommutes(planner: planner, store: UserDefaults.standard)
   /// The end the search is open for, on either map.
   var picker: PickerStep?
   /// Where a trip should go that still needs a start, for the search to open with.
-  var wanted: SearchPlace?
+  var wanted: SearchPlace? {
+    didSet { wantedBy = nil }
+  }
+  /// The saved commute that `wanted` is the end of.
+  var wantedBy: Commute?
+  /// The saved commute that the trips are for. They go by its preferences, and have buses too.
+  private(set) var commute: Commute?
+  /// Its time to leave after, as the trips were planned.
+  private(set) var after: Double?
   /// Names the trip in hand, for its Live Activity.
   private(set) var id = UUID().uuidString
   /// Market Street's places on this map, once `locateCorridor` has run.
@@ -32,10 +42,122 @@ final class CityJourney {
         if oldValue != .active {
           progress = TripProgress()
           arrivedAt = nil
+          (off, aside, changes) = (false, false, [:])
+          keep()
         }
+      } else if oldValue == .active {
+        KeptTrip.forget(defaults)
       }
     }
   }
+
+  // MARK: - The phone's new home
+
+  /// Nothing about a trip under way changes until the rider says so, and it is kept for when the app is opened again.
+  var asks = false {
+    didSet { if asks != oldValue { changes = [:] } }
+  }
+  /// The rider has closed the sheet of a trip that goes on.
+  var aside = false
+  /// They have got off the last ride, with nowhere left to walk.
+  private(set) var off = false
+  private var changes: [TripChange.Of: TripChange] = [:]
+  /// The trip came back by itself: when the app was opened, or when its reports did. Server time.
+  private(set) var restoredAt: Double?
+  private var wasLost = false
+  /// What the rider asked for with this trip still under way.
+  var replacing: (pair: Pair, riding: String?, commute: Commute?)?
+  /// Counts those, as the next one can come before the map has shown the question.
+  private(set) var replacements = 0
+  private let defaults: UserDefaults
+
+  init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+  /// The trip on screen, rather than one that goes on behind the map.
+  var shownPair: Pair? { aside ? nil : pair }
+
+  func change(_ of: TripChange.Of, now: Double) -> TripChange? { changes[of].flatMap { !off && $0.isOpen(progress, now: now) ? $0 : nil } }
+
+  /// The reports that the trip is followed by are too old to go by.
+  func isLost(_ fresh: PhoneFresh) -> Bool {
+    guard feed != .waiting, !off, let selected, let ride = PhoneTrip.ride(selected, progress), ride.scheduled != true else { return false }
+    return !fresh.isFresh(ride.line)
+  }
+
+  /// Does what the rider's button said. False once there is nothing left to do but finish.
+  func press(_ does: PhoneTrip.Does, now: Double) -> Bool {
+    guard let trip = selected else { return false }
+    switch does {
+    case .finish: return false
+    case .board: selected = progress.board(in: trip, now: now)
+    case .exit:
+      if progress.step + 1 < trip.legs.count { selected = progress.done(in: trip, now: now) } else { off = true }
+    }
+    keep()
+    return true
+  }
+
+  /// The rider takes the other vehicle.
+  func accept(_ of: TripChange.Of, now: Double) {
+    guard let change = change(of, now: now), let trip = change.trip else { return }
+    selected = trip
+    progress.changed(change.step)
+    changes = [:]
+    keep()
+  }
+
+  /// Another trip takes the place of the one under way only once the rider has said so.
+  func ask(_ pair: Pair, riding: String? = nil, commute: Commute? = nil) {
+    guard asks, phase == .active else { return plan(pair, riding: riding, commute: commute) }
+    replacing = (pair, riding, commute ?? (wanted?.city == pair.to ? wantedBy : nil))
+    replacements += 1
+  }
+
+  /// Gives up the trips on screen. One that goes on behind the map is still the rider's.
+  func close() {
+    if !aside { plan(nil) }
+  }
+
+  private func keep() {
+    guard asks, phase == .active, let pair, let selected else { return }
+    KeptTrip(id: id, from: pair.from, to: pair.to, trip: selected, step: progress.step, aboard: progress.aboard, sure: progress.sure, off: off).save(defaults)
+  }
+
+  /// Takes up the trip that was under way when the app was closed.
+  func restore(now: Double) {
+    guard asks, pair == nil, let kept = KeptTrip.read(defaults, now: now) else { return }
+    resetBoard()
+    pair = Pair(from: kept.from, to: kept.to)
+    trips = [kept.trip]
+    selected = kept.trip
+    phase = .active
+    id = kept.id
+    progress = TripProgress(step: kept.step, aboard: kept.aboard, sure: kept.sure)
+    off = kept.off
+    restoredAt = now
+    keep()
+  }
+
+  /// What the planner found for the trip, but on the rider's own vehicles.
+  private func keepingOwn(_ trip: Trip, latest: Trip, from before: TripProgress, vehicles: [CitySnapshot.Vehicle], now: Double, here: Place?) async -> (Trip, [TripChange.Of: TripChange]) {
+    let fresh = PhoneFresh(vehicles, now: now, answered: reportedAt, stale: stale)
+    let (own, connection) = await TripChange.keepingOwn(trip, latest: latest, step: before.step, now: now) { leg in
+      fresh.isFresh(leg.line) && vehicles.contains { $0.key == leg.vehicleId }
+    } alone: { [planner] leg in
+      try? await planner.follow(Trip(legs: [leg], minutes: leg.minutes, walking: 0, live: true), step: 0, aboard: false, vehicles: vehicles, now: now, here: nil).legs.first
+    }
+    var changes: [TripChange.Of: TripChange] = [:]
+    changes[.connection] = connection
+    if before.canMiss(in: own, now: now), let ride = PhoneTrip.ride(own, before), now - (ride.startAt ?? now) <= TripChange.leftBehind,
+       let (next, step) = before.afterMissing(own, now: now) {
+      let trip = (try? await planner.follow(next, step: before.step, aboard: false, vehicles: vehicles, now: now, here: here)) ?? next
+      changes[.own] = TripChange(step: step, missed: ride.live && fresh.isFresh(ride.line), trip: trip)
+    }
+    return (own, changes)
+  }
+
+  /// A trip that came back says so for a moment.
+  func saysRestored(at now: Double) -> Bool { restoredAt.map { now - $0 < 60 } ?? false }
   private(set) var pair: Pair?
   private(set) var trips: [Trip] = []
   var selected: Trip?
@@ -43,6 +165,7 @@ final class CityJourney {
   private(set) var progress = TripProgress()
   var step: Int { progress.step }
   var displayedTrip: Trip? {
+    guard !aside else { return nil }
     guard let selected, phase == .active, selected.legs.indices.contains(step) else { return selected }
     var leg = selected.legs[step]
     // On board there is nothing to wait for.
@@ -131,8 +254,8 @@ final class CityJourney {
                                      arrivals: board.arrivals.filter { !hidden.hidesMode($0.mode) })
     }
     if pair != nil {
-      trips.removeAll { trip in trip.rides.contains { hidden.hidesRailMode($0.mode) } }
-      if let selected, selected.rides.contains(where: { hidden.hidesRailMode($0.mode) }) {
+      trips.removeAll { trip in trip.rides.contains { hidden.hidesMode($0.mode) } }
+      if let selected, selected.rides.contains(where: { hidden.hidesMode($0.mode) }) {
         self.selected = nil
         riding = nil
         phase = .choices
@@ -273,7 +396,7 @@ final class CityJourney {
     guard feed == .lost else { return [] }
     return (trips.isEmpty ? selected.map { [$0] } ?? [] : trips).filter { trip in
       guard let ride = trip.rides.first, ride.tracked, let at = ride.startAt else { return false }
-      return at > now && !trip.rides.contains { hidden.hidesRailMode($0.mode) }
+      return at > now && !trip.rides.contains { hidden.hidesMode($0.mode) }
     }
   }
 
@@ -310,23 +433,38 @@ final class CityJourney {
   private func followTrip(vehicles: [CitySnapshot.Vehicle], now: Double) async {
     guard let trip = selected else { return }
     let (id, before) = (self.id, progress)
+    var from = before
     // A trip planned from somewhere else starts there, not where the phone is.
     let starts = pair?.from.isLocation == true || before.step > 0
     let here = starts ? location.current : nil
     var next = trip
     var measured: CityPlanner.Point?
     if fed, !vehicles.isEmpty,
-       let followed = try? await planner.follow(trip, step: before.step, aboard: before.aboard, vehicles: vehicles, now: now, here: here) {
+       var followed = try? await planner.follow(trip, step: before.step, aboard: before.aboard && !(asks && before.mayWait(in: trip)), vehicles: vehicles, now: now, here: here) {
+      if asks, before.mayWait(in: trip) {
+        if TripChange.turnedUp(trip.legs[before.step], followed.legs[before.step], now: now) { from.stillWaits() } else {
+          followed = (try? await planner.follow(trip, step: before.step, aboard: true, vehicles: vehicles, now: now, here: here)) ?? trip
+        }
+      }
       // The rider may have ended the trip or pressed a button meanwhile.
       guard !Task.isCancelled, phase == .active, id == self.id, before == progress, trip == selected else { return }
       next = followed
+      if asks {
+        let (own, changes) = await keepingOwn(trip, latest: followed, from: from, vehicles: vehicles, now: now, here: here)
+        guard !Task.isCancelled, phase == .active, id == self.id, before == progress, trip == selected else { return }
+        next = own
+        self.changes = changes
+        progress = from
+      }
       measured = here?.point
       // A train that has dropped out of the reports keeps its last times, which soon stop being live.
       let train = followed.legs.dropFirst(before.step).first { !$0.walking }?.vehicleId ?? ""
       if train.isEmpty || vehicles.contains(where: { $0.key == train && now - $0.time < liveSeconds($0.line) }) { estimatedAt = now }
     }
-    selected = progress.advance(next, now: now, here: measured, locating: starts && location.locating)
+    selected = progress.advance(next, now: now, here: measured, locating: starts && location.locating, asks: asks)
     noteArrival(at: now)
+    if fed { (restoredAt, wasLost) = (wasLost ? now : restoredAt, false) } else if feed == .lost { wasLost = true }
+    keep()
   }
 
   /// From the preview back to every way there.
@@ -341,7 +479,9 @@ final class CityJourney {
   }
 
   /// `riding` is the train to ride, from its next stop.
-  func plan(_ next: Pair?, riding: String? = nil) {
+  func plan(_ next: Pair?, riding: String? = nil, commute: Commute? = nil) {
+    self.commute = commute ?? (next != nil && wanted?.city == next?.to ? wantedBy : nil)
+    after = nil
     resetBoard()
     self.riding = riding
     ridingDirection = nil
@@ -351,9 +491,17 @@ final class CityJourney {
     trips = []
     selected = nil
     progress = TripProgress()
+    (off, aside, changes, restoredAt, wasLost) = (false, false, [:], nil, false)
+    KeptTrip.forget(defaults)
     pair = next
     phase = next == nil ? .browse : .choices
     loading = next != nil
+  }
+
+  /// A trip that was found elsewhere, ready to start.
+  func take(_ trip: Trip, on pair: Pair, for commute: Commute? = nil) {
+    plan(pair, commute: commute)
+    (trips, selected, loading) = ([trip], trip, false)
   }
 
   /// Where the phone is, in the city. False when a newer fix has overtaken this one.
@@ -380,7 +528,14 @@ final class CityJourney {
   }
 
   func refresh(stop: CityRail.Stop?, vehicles: [CitySnapshot.Vehicle], now: Double) async {
-    if phase == .active { return await followTrip(vehicles: vehicles, now: now) }
+    if phase == .active {
+      await followTrip(vehicles: vehicles, now: now)
+      if aside, let stop {
+        do { try await loadBoard(stop, vehicles: vehicles, now: now) } catch { failed = !Task.isCancelled }
+        loading = false
+      }
+      return
+    }
     let hidden = hiddenAgencies
     do {
       // A mode hidden after the trip started takes its ride with it.
@@ -427,20 +582,28 @@ final class CityJourney {
         // Not a ride that was given up just now.
         let previewed = riding == nil && phase == .preview ? selected : nil
         let kept = riding == nil ? pending(hidden: hidden, now: now) : []
-        let planned = try await planner.trips(from: pair.from, to: pair.to, vehicles: vehicles, now: now, hidden: hidden,
-                                              stale: fed ? stale : nil, keeping: previewed)
+        let commute = self.commute
+        let planned = if let commute {
+          try await planner.trips(for: commute, from: pair.from, to: pair.to, vehicles: vehicles, now: now, hidden: hidden,
+                                  stale: fed ? stale : nil, keeping: previewed)
+        } else {
+          try await planner.trips(from: pair.from, to: pair.to, vehicles: vehicles, now: now, hidden: hidden,
+                                  stale: fed ? stale : nil, keeping: previewed)
+        }
+        let after: Double? = if let commute { try await planner.leaveAfter(commute, now: now) } else { nil }
         // In place of the same routes, whose known times would become a guess.
         let options = kept.filter { old in !planned.contains { $0.follows(old) } }
           + planned.map { new in kept.first { $0.follows(new) } ?? new }
         // Without any reports the planner lists what would run. Only an agency known to be reporting has lines left out.
         let closed = options.isEmpty
           ? try await !planner.trips(from: pair.from, to: pair.to, vehicles: [], now: now, hidden: hidden).isEmpty : false
-        guard !Task.isCancelled, hidden == hiddenAgencies, pair == self.pair, riding == self.riding, phase != .active else { return }
+        guard !Task.isCancelled, hidden == hiddenAgencies, pair == self.pair, riding == self.riding, commute == self.commute, phase != .active else { return }
         // A preview opened or closed meanwhile: plan again for what is on screen now.
         guard previewed == (riding == nil && phase == .preview ? selected : nil) else {
           return await refresh(stop: stop, vehicles: vehicles, now: now)
         }
         self.closed = closed
+        self.after = after
         let current = selected.flatMap { previous in
           options.first { $0.vehicleIDs == previous.vehicleIDs && $0.follows(previous) }
             ?? options.first { $0.follows(previous) }
@@ -459,16 +622,7 @@ final class CityJourney {
         selected = gaveUp ? trips.first : current ?? trips.first
         estimatedAt = now
       } else if let stop {
-        if board == nil { loading = true }
-        let next = try await planner.board(stop, vehicles: vehicles, now: now, hidden: hidden)
-        let planned = await self.planned([(stop.name, stop.x, stop.y)], vehicles: vehicles, now: now).first ?? []
-        guard !Task.isCancelled, hidden == hiddenAgencies, pair == nil else { return }
-        let name = directionName ?? returning
-        returning = nil
-        direction = name.flatMap { name in next.directions.firstIndex { $0.name == name } }
-        // The board says who is leaving, so a run that ends here is on neither it nor the map.
-        board = CityPlanner.Board(directions: next.directions, arrivals: next.arrivals.filter { !endsHere($0.destination, stop: stop.name) })
-        boardPlanned = planned.filter { !endsHere($0.destination, stop: stop.name) }
+        try await loadBoard(stop, vehicles: vehicles, now: now)
       }
       failed = false
     } catch {
@@ -481,6 +635,20 @@ final class CityJourney {
       if pair != nil { phase = .choices }
     }
     loading = false
+  }
+
+  private func loadBoard(_ stop: CityRail.Stop, vehicles: [CitySnapshot.Vehicle], now: Double) async throws {
+    let hidden = hiddenAgencies
+    if board == nil { loading = true }
+    let next = try await planner.board(stop, vehicles: vehicles, now: now, hidden: hidden)
+    let planned = await self.planned([(stop.name, stop.x, stop.y)], vehicles: vehicles, now: now).first ?? []
+    guard !Task.isCancelled, hidden == hiddenAgencies, shownPair == nil else { return }
+    let name = directionName ?? returning
+    returning = nil
+    direction = name.flatMap { name in next.directions.firstIndex { $0.name == name } }
+    // The board says who is leaving, so a run that ends here is on neither it nor the map.
+    board = CityPlanner.Board(directions: next.directions, arrivals: next.arrivals.filter { !endsHere($0.destination, stop: stop.name) })
+    boardPlanned = planned.filter { !endsHere($0.destination, stop: stop.name) }
   }
 }
 

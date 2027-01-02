@@ -1,0 +1,143 @@
+// Where the new home opens, what it lists away from any stop, its search, its vehicles and its keys.
+import { type Page, expect, test } from "@playwright/test";
+import { open, resize } from "./home-page";
+
+const title = (page: Page) => page.locator(".h-panel h1");
+const map = (page: Page) => page.locator(".h-map").evaluate((e) => {
+  const { scale, ox, oy } = (e as HTMLElement).dataset;
+  return { scale: Number(scale), x: (e.clientWidth / 2 - Number(ox)) / Number(scale), y: (e.clientHeight / 2 - Number(oy)) / Number(scale) };
+});
+const scale = async (page: Page) => (await map(page)).scale;
+const choice = (page: Page, name: string) => page.locator(".h-choice", { hasText: name });
+/** The pin for the rider is in the middle of the map. */
+const centred = (page: Page) => expect.poll(async () => {
+  const pin = (await page.locator("#h-pin").boundingBox())!, box = (await page.locator(".h-map").boundingBox())!;
+  return Math.abs(pin.x + pin.width / 2 - box.x - box.width / 2) + Math.abs(pin.y + pin.height / 2 - box.y - box.height / 2);
+}).toBeLessThan(60);
+
+for (const size of ["phone", "desktop"] as const) test(`opens around the rider with the buses in sight, and the location button goes back there (${size})`, async ({ page }) => {
+  await resize(page, size);
+  await open(page);
+  await expect.poll(() => scale(page)).toBeCloseTo(3, 1);
+  await centred(page);
+  await expect.poll(() => page.locator(".h-live").getAttribute("data-shown")).toContain("bus");
+  await page.locator("#h-layers").click();
+  await page.locator('[data-map="all"]').click();
+  await page.keyboard.press("Escape");
+  await expect.poll(() => scale(page)).toBeLessThan(1);
+  await page.locator("#h-locate").click();
+  await expect.poll(() => scale(page)).toBeCloseTo(3, 1);
+  await centred(page);
+});
+
+test("an open stop brings its next vehicles into sight, unless the rider has moved the map", async ({ page }) => {
+  await open(page);
+  await expect.poll(() => scale(page)).toBeCloseTo(3, 1);
+  await page.locator(".h-stop").first().click();
+  await expect.poll(async () => Number(await page.locator(".h-live").getAttribute("data-vehicles"))).toBeGreaterThan(1);
+  await page.goBack();
+  await expect.poll(() => scale(page)).toBeCloseTo(3, 1);
+  await page.locator(".h-map").focus().catch(() => {});
+  await page.keyboard.press("+");
+  const before = await map(page);
+  await page.locator(".h-stop").first().click();
+  await expect(title(page)).toHaveText("Haight St & Pierce St");
+  await page.waitForTimeout(300);
+  expect(await scale(page)).toBe(before.scale);
+});
+
+test("without a location it opens as the older map does, and lists every station", async ({ page }) => {
+  await open(page, { located: false, rows: false });
+  await expect(page.locator(".h-stations .h-choice").first()).toContainText("4th & King");
+  await expect.poll(() => scale(page)).toBeGreaterThan(0.7);
+  await choice(page, "West Portal").click();
+  await expect(title(page)).toHaveText("West Portal");
+  await page.goBack();
+  await page.locator("#h-find").click();
+  await expect(page.locator(".h-results h2")).toHaveText("Stations");
+  await expect(page.locator("[data-found]")).toHaveCount(22);
+});
+
+test("the search plans trips, and keeps the places that they went to", async ({ page }) => {
+  await open(page);
+  await page.locator("#h-find").click();
+  await expect(page.locator(".h-results .h-choice").first()).toContainText("Plan a trip");
+  await expect(page.locator(".h-results h2")).toHaveText(["Near you"]);
+  await page.locator("#h-query").fill("zzzz");
+  await expect(page.locator(".h-results")).toContainText("No matching stops or lines");
+  await choice(page, "Plan a trip").click();
+  await page.locator("#h-p-to").fill("Ferry Building");
+  await page.locator(".h-offers button", { hasText: "Ferry Building" }).first().click();
+  await page.locator("#h-p-find").click();
+  await expect(title(page)).not.toContainText("Plan");
+  await page.locator("#h-find").click();
+  await expect(page.locator(".h-results h2")).toHaveText(["Recent places", "Near you"]);
+  await choice(page, "Ferry Building").click();
+  await expect(page.locator(".h-panel")).toContainText("Ferry Building");
+  await expect(page.locator("#h-p-to")).toHaveCount(0);
+});
+
+test("a vehicle has its next stops with their times, and those ahead and behind", async ({ page }) => {
+  await open(page);
+  await page.locator("#h-find").click();
+  await page.locator("#h-query").fill("N");
+  await page.locator("[data-found]").first().click();
+  await expect(page.locator(".h-call").first()).toContainText(/(now|\d+ min)\s*~?\d+:\d\d/);
+  await expect(page.locator(".h-calling li")).toHaveCount(5);
+  const stops = await page.locator(".h-calling").innerText();
+  await page.locator(".h-near button").first().click();
+  await expect.poll(() => page.locator(".h-calling").innerText()).not.toBe(stops);
+  await page.goBack();
+  const first = (await page.locator(".h-call span").first().innerText()).trim();
+  await page.locator(".h-call").first().click();
+  await expect(title(page)).toHaveText(first);
+});
+
+test("the arrow keys move the map, and plus and minus zoom it", async ({ page }) => {
+  await resize(page, "desktop");
+  await open(page);
+  await expect.poll(() => scale(page)).toBeCloseTo(3, 1);
+  const start = await map(page);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(async () => (await map(page)).x - start.x).toBeCloseTo(80 / 3, 0);
+  await expect.poll(async () => (await map(page)).y - start.y).toBeCloseTo(80 / 3, 0);
+  await page.keyboard.press("+");
+  await expect.poll(async () => await scale(page) / start.scale).toBeCloseTo(1.5, 1);
+  await page.keyboard.press("-");
+  await expect.poll(() => scale(page)).toBeCloseTo(start.scale, 1);
+  // Not from a field.
+  await page.locator("#h-find").click();
+  await page.locator("#h-query").press("-");
+  await page.waitForTimeout(200);
+  expect(await scale(page)).toBeCloseTo(start.scale, 1);
+});
+
+test("a link to a trip opens it here for someone who has signed in, once", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("tt-account", "1"));
+  await open(page, { url: "/?from=powell&to=castro", rows: false });
+  await expect(page.locator(".h-panel")).toContainText("Castro");
+  await expect(title(page)).not.toContainText("Nearby stops");
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test("following a vehicle ends with an arrow key and with the location button", async ({ page }) => {
+  await resize(page, "desktop");
+  await open(page);
+  await expect.poll(() => scale(page)).toBeCloseTo(3, 1);
+  const home = await map(page);
+  await page.locator("#h-find").click();
+  await page.locator("#h-query").fill("N");
+  await page.locator("[data-found]").first().click();
+  for (const look of [() => page.keyboard.press("ArrowRight"), () => page.locator("#h-locate").click()]) {
+    await page.locator(".h-panel button", { hasText: "Follow vehicle" }).click();
+    await expect(page.locator(".h-panel")).toContainText("Stop following");
+    await page.waitForTimeout(300);
+    await look();
+    await expect(page.locator(".h-panel")).not.toContainText("Stop following");
+  }
+  // The map stays at the rider. Following would take it back to the vehicle at once.
+  await page.waitForTimeout(500);
+  const now = await map(page);
+  expect(Math.hypot(now.x - home.x, now.y - home.y)).toBeLessThan(1);
+});

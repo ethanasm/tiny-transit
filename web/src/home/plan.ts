@@ -51,6 +51,8 @@ export interface Host {
   before(): string | undefined;
   pop(title: string, body: string): void;
   update(): void;
+  /** Keeps the places of a trip that was asked for. */
+  chosen(places: Place[]): void;
   /** Keeps the view as it is now in the browser's history. */
   remember(): void;
   /** The words under a title, and the button for the agencies' notices. */
@@ -204,6 +206,7 @@ export function planning(page: Host) {
     if (hint || !from || !to) return page.update();
     const after = setOff(ask);
     page.remember();
+    page.chosen([to, from].filter((end) => end !== "here"));
     page.go({ is: "trips", ask: { from, to, ...(after && { after }) } }, "h-p-find");
     void refresh();
   }
@@ -306,11 +309,15 @@ export function planning(page: Host) {
     /** What the home opens for each of its views. */
     screens: { plan: screen<View<"plan">>(), trips: screen<View<"trips">>(), trip: screen<View<"trip">>() },
     refresh,
-    /** Opens a new trip's ends. */
-    plan(origin: string) {
+    /** Opens a new trip's ends, or goes on to the trips where the rider's place is known. */
+    plan(origin: string, to?: Place) {
       // The search takes a moment to load, so it starts while the rider types.
       void page.search().catch(() => {});
-      page.go({ is: "plan", ask: page.me() ? { from: "here" } : {} }, origin);
+      if (to && page.me()) {
+        page.chosen([to]);
+        return this.use({ from: "here", to }, origin);
+      }
+      page.go({ is: "plan", ask: { ...(page.me() && { from: "here" }), ...(to && { to }) } }, origin);
     },
     /** Opens the ways to go between two places, or one of them. */
     use(ask: Ask, origin: string, trip?: Trip) {
