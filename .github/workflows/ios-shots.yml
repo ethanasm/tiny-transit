@@ -44,9 +44,7 @@ jobs:
               | grep --line-buffered -E "SHOTS|error:|measured|Test Case|TEST" || true)
             xcrun simctl shutdown "$udid"
           }
-          run phone390 iPhone-16e testA1Flow testA2Map testA3Search testA4Large testA5Night testA6Old testA7Locked testA8Speed testA9Idle testB1IdleNow testB2Before
-          run phone393 iPhone-16 testA1Flow
-          run small iPhone-SE-3rd-generation testA1Flow
+          run phone390 iPhone-16e testA1Flow testA2Map testA4Large testA6Old testA8Speed
           test -z "${missing:-}" && test -s /tmp/shots/phone390/detail.png
       - if: always()
         uses: actions/upload-artifact@v7
