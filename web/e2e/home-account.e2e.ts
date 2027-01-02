@@ -400,11 +400,15 @@ for (const [width, size] of [[390, 100], [320, 100], [390, 200], [320, 200]] as 
       await press(dialog(page), plan);
       // The heading, both plans and the button. One may break only where the whole line is too narrow for it.
       const rates = await dialog(page).locator(".a-rate").evaluateAll((all) => (all as HTMLElement[]).map((rate) => {
-        const height = rate.offsetHeight, text = rate.textContent;
-        rate.style.cssText = "white-space: nowrap; max-width: none";
-        const broken = height > rate.offsetHeight * 1.5, line = rate.parentElement!.closest("h3, button")!, style = getComputedStyle(line);
-        const fits = rate.offsetWidth <= line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-        rate.style.cssText = "";
+        const range = document.createRange(), text = rate.textContent;
+        range.selectNodeContents(rate);
+        const broken = new Set([...range.getClientRects()].filter((r) => r.width).map((r) => Math.round(r.top))).size > 1;
+        const line = rate.closest("h3, button")!, style = getComputedStyle(line), alone = line.appendChild(document.createElement("span"));
+        // Without the place to break, which counts under nowrap too.
+        alone.textContent = text;
+        alone.style.cssText = `position: absolute; white-space: nowrap; font-weight: ${getComputedStyle(rate).fontWeight}`;
+        const fits = alone.getBoundingClientRect().width <= line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        alone.remove();
         return { text, wrong: broken && fits, broken };
       }));
       expect(rates).toHaveLength(4);
