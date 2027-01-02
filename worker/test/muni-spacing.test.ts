@@ -195,7 +195,7 @@ describe("feed after feed", () => {
     expect(got).toMatchObject({ generatedAt: T + 250, time: T + 240, expires: T + 840, known: true });
     expect(got.bunches).toMatchObject([{ since: T, seconds: 120 }]);
     expect(got.bunches[0]).not.toHaveProperty("sure");
-    expect(got.late).toMatchObject([{ tripId: "104_M1", since: T }]);
+    expect(got.late).toMatchObject([{ tripId: "104_M1", since: T, at: expect.any(Number) }]);
   });
 
   it("takes old predictions with a new time on them for the same ones", () => {

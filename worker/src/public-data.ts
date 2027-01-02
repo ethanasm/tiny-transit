@@ -1,9 +1,10 @@
 // The free map's data: where vehicles are and what the agencies say about service, with no arrival or
 // departure times. Every field is named here, so one added to the full data stays out until someone adds it.
 import type { Snapshot, Vehicle } from "../../shared/src/contract";
-import type { Elevators } from "./bart-details";
+import type { CancelledTrains, Elevators } from "./bart-details";
 import type { CityFeed } from "./poller";
-import type { Cancelled, Notice, Skipping } from "./service-facts";
+import type { CancelledRun, SkippingRun } from "./muni-cancelled";
+import type { Notice } from "./service-facts";
 import type { CityVehicle } from "./sf-vehicles";
 
 export type PublicView = "snapshot" | "rail" | "buses" | "regional" | "service";
@@ -26,7 +27,9 @@ export interface PublicService {
   /** BART's elevators that are out, in its words. Its notices leave them out. */
   elevators: Elevators;
   /** Muni trips. With `known` false others may be cancelled too. Both lists are empty when nothing recent says. */
-  trips: { time: number | null; known: boolean; cancelled: Cancelled[]; skipping: Skipping[] };
+  trips: { time: number | null; known: boolean; cancelled: CancelledRun[]; skipping: SkippingRun[] };
+  /** BART departures that won't run. */
+  trains: CancelledTrains;
 }
 
 /** Left out by JSON.stringify where undefined. */

@@ -41,7 +41,7 @@ describe("BART's older API", () => {
 
   it("reads departures, and doesn't believe an odd length", () => {
     expect(departuresOf(etd([{ minutes: "Leaving", delay: "186", length: "8" }, { length: "2" }, { length: "", delay: "" }, { minutes: "?" }])).items).toEqual([
-      { station: "EMBR", destination: "ANTC", platform: "2", time: T, cars: 8, delay: 186, cancelled: false },
+      { station: "EMBR", destination: "ANTC", sign: "ANTC", line: "Yellow", direction: 0, platform: "2", time: T, cars: 8, delay: 186, cancelled: false },
       expect.objectContaining({ cars: null, time: T + 660 }), expect.objectContaining({ cars: null, delay: null }),
     ]);
     for (const bad of ["<html>", "{}", '{"root":{"date":"12/31/2026","time":"10:30:03 PM PST","message":{"error":"x"}}}']) expect(() => departuresOf(bad)).toThrow();
@@ -176,6 +176,9 @@ describe("asking BART", () => {
   });
 });
 
+/** What the answers say of the departure that BART cancelled. */
+const GONE = { station: "EMBR", destination: "ANTC", sign: "ANTC", line: "Yellow", direction: 0, platform: "2", time: T + 1800 };
+
 describe("the answers", () => {
   const calls: string[] = [];
   const make = (feedAge = 5) => new Poller({
@@ -191,10 +194,13 @@ describe("the answers", () => {
   beforeEach(() => void (calls.length = 0));
 
   it("gives each train's length, and what BART cancelled", async () => {
-    expect(await make().bartTrains(T)).toEqual({ generatedAt: T, time: T, known: true, trains: { a: { cars: 9, delay: 0 } }, cancelled: [{ station: "EMBR", destination: "ANTC", platform: "2", time: T + 1800 }] });
+    expect(await make().bartTrains(T)).toEqual({ generatedAt: T, time: T, known: true, trains: { a: { cars: 9, delay: 0 } }, cancelled: [GONE], platforms: { a: { EMBR: "2" } } });
+    // The notice is for everyone.
+    expect((await make().service(T)).trains).toEqual({ time: T, known: true, cancelled: [GONE] });
   });
   it("joins nothing to live trains from minutes earlier", async () => {
-    expect(await make(200).bartTrains(T)).toMatchObject({ known: false, trains: {}, cancelled: [{ station: "EMBR" }] });
+    // Which platform comes with the trip, not with BART's list.
+    expect(await make(200).bartTrains(T)).toMatchObject({ known: false, trains: {}, cancelled: [{ station: "EMBR" }], platforms: { a: { EMBR: "2" } } });
   });
   it.each([15, 20, 30, 45, 60, 90])("matches every time for a rider who asks every %i seconds, though BART's list is 23 seconds old when it comes", async (every) => {
     let now = T;
