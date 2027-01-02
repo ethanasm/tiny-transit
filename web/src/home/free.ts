@@ -1,6 +1,6 @@
 // The pages that the free map is made of, most of which subscribers have too: a station, a vehicle and the search.
 import { shortSign } from "../ui/departures";
-import { type Group, ahead, choice, groupsOf, isRecent, lineName, linesAt, linesNote, main, modeName, nearestOf, say, sheetOf, soft, vehicleWay } from "./explore";
+import { type Group, ahead, choice, groupsOf, isRecent, lineName, linesAt, linesNote, main, modeName, nearestOf, say, sheetOf, soft, under, vehicleWay } from "./explore";
 import type { Stop } from "./finder";
 import { esc, icon } from "./html";
 import { NOTHING, badge } from "./map";
@@ -31,7 +31,7 @@ export const stationScreen = (page: Page): Screen<View<"station">> => ({
       if (g.key !== "bus" && g.rows.every((r) => r.line === line)) page.go({ is: "vehicle", id: nearestOf(line, stop, page.fixes, page.now())?.id ?? "", line }, id);
       else page.go({ is: "both", stop, only: g.key }, id);
     };
-    return sheetOf(`${page.head(stop.name, "Station · San Francisco", true)}${groupsOf(linesAt(stop, page.city, page.network, page.fixes)).map((g) =>
+    return sheetOf(`${page.head(stop.name, under("Station · San Francisco"), true)}${groupsOf(linesAt(stop, page.city, page.network, page.fixes)).map((g) =>
       choice(page.act(`h-k-${g.key}`, () => open(g, `h-k-${g.key}`)), g.key === "bus" ? "east" : "train", g.title, g.sub)).join("")}${page.offerButton()}${page.noticeRow()}`);
   },
   // Its lines are most of the network, so none stands out.
@@ -68,7 +68,7 @@ export const vehicleScreen = (page: Page): Screen<View<"vehicle">> => {
       const age = fix && ago(Math.max(0, now - fix.time)), calls = fix && seen ? ahead(fix, city, network, buses, now) : [], [next] = calls;
       // Stopping goes back to the map as it was before.
       const press = following ? soft(page.act("h-stop-follow", page.back), "Stop following") : main(page.act("h-follow", () => follow(v)), "Follow vehicle");
-      return sheetOf(`${page.head(fix?.destination ? shortSign(fix.destination) : lineName(v.line, buses), esc(`${mode}${age ? ` · ${seen ? "Position" : "Last position"} ${age}` : ""}`), true)}
+      return sheetOf(`${page.head(fix?.destination ? shortSign(fix.destination) : lineName(v.line, buses), under(`${mode}${age ? ` · ${seen ? "Position" : "Last position"} ${age}` : ""}`), true)}
         <div class="h-identity">${badge({ line: v.line, mode: by })}<span><b>${fix ? bound(vehicleWay(fix, network, buses)) : esc(lineName(v.line, buses))}</b>${next ? `<small>Next · ${esc(next.name)}</small>` : ""}</span></div>
         <div role="status">${seen ? "" : say("Position unavailable", following ? "Following pauses until this vehicle reports again." : "This vehicle hasn’t reported lately.")}</div>
         ${seen ? press : `${main(page.act("h-retry", page.retry), "Retry")}${following ? press : ""}`}
@@ -111,7 +111,7 @@ export const searchScreen = (page: Page): Screen<View<"search">> => ({
     };
     const none = !finder ? '<p class="h-none">The stops are still loading.</p>'
       : `${say("No matching stops", "Try a street, line number or destination.")}${soft(page.act("h-clear", clear), "Clear search")}`;
-    return sheetOf(`${page.head("Find a stop or line", "San Francisco", true)}<label class="h-field">Search<input type="search" id="h-query" value="${esc(v.query)}" placeholder="Street, station or destination" autocomplete="off" enterkeyhint="search"></label>
+    return sheetOf(`${page.head("Find a stop or line", under("San Francisco"), true)}<label class="h-field">Search<input type="search" id="h-query" value="${esc(v.query)}" placeholder="Street, station or destination" autocomplete="off" enterkeyhint="search"></label>
       <div class="h-results" aria-live="polite">${list.join("") || none}</div>${typed ? "" : choice(page.act("h-point", () => page.go({ is: "manual" }, "h-point")), "compass", "Use a map point", "Set a manual starting point")}`);
   },
   scene: () => page.around(),

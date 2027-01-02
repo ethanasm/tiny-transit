@@ -380,19 +380,23 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   /** Where the rider is has just become known, by their own doing. */
   function arrive() {
     whereabouts = undefined;
-    if (arriving) return;
+    if (arriving !== undefined) return;
     // The pages that led here aren't worth going back to, so the home takes the place of the first.
-    if (steps.length) {
-      arriving = true;
-      return history.go(-steps.length);
+    const led = (v: View | undefined) => !!v && ["permit", "nowhere", "manual", "search"].includes(v.is);
+    let first = steps.length;
+    if (led(view)) while (led(steps[first - 1]?.view)) first--;
+    if (steps[first - 1]?.view.is === "home") first--;
+    if (first < steps.length) {
+      arriving = first;
+      return history.go(first - steps.length);
     }
     swap({ is: "home" });
     if (me) map.camera.close(me, NEAR);
     map.queue();
     focusOn("");
   }
-  /** On the way back to the first page. */
-  let arriving = false;
+  /** On the way back to a page, by how many are before it. */
+  let arriving: number | undefined;
   /** Puts another page in place of the open one. */
   function swap(next: View) {
     open(kept(next));
@@ -571,9 +575,10 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   }
   history.scrollRestoration = "manual";
   addEventListener("popstate", ({ state }: { state: Saved | null }) => {
-    if (arriving) {
-      arriving = false;
-      steps = [];
+    if (arriving !== undefined) {
+      steps = steps.slice(0, arriving);
+      view = { is: "home" };
+      arriving = undefined;
       return arrive();
     }
     if (state?.forgotten !== forgotten || !state.home) return;
@@ -782,11 +787,17 @@ export async function start(app: HTMLElement, outcome: Outcome): Promise<void> {
   } catch { /* Then it starts at home. */ }
   if (before?.forgotten === forgotten && before.home) {
     restore(before.home);
-    // Back would lead to the sign-in or the payment, so the pages before this one are put in again.
-    if (returned) for (const i of [...steps, null].keys()) {
-      const state: Saved = { forgotten, home: i < steps.length ? { now: steps[i]!, steps: steps.slice(0, i) } : { now: stepNow(""), steps } };
-      if (i) history.pushState(state, "");
-      else history.replaceState(state, "");
+    // Back would lead to the sign-in or the payment, so the pages before this one are put in again. Their address
+    // doesn't say how that went: it has been heard, and a reload there would hear it again.
+    if (returned) {
+      const url = new URL(location.href);
+      for (const said of ["signin", "subscribe"]) url.searchParams.delete(said);
+      steps.forEach((step, i) => {
+        const state: Saved = { forgotten, home: { now: step, steps: steps.slice(0, i) } };
+        if (i) history.pushState(state, "", url);
+        else history.replaceState(state, "", url);
+      });
+      if (steps.length) history.pushState(saved(stepNow("")), "", url);
     }
   } else {
     update();

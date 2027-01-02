@@ -53,6 +53,7 @@ test("a station lists its lines, and one leads to a vehicle that can be followed
   await free(page);
   await row(page, "Embarcadero").click();
   await expect(title(page)).toHaveText("Embarcadero");
+  await expect(page.locator(".h-head .h-fresh")).toHaveText("Station · San Francisco");
   await expect(row(page, "Muni Metro")).toContainText("J · K · L · M · N");
   await expect(row(page, "BART")).toContainText("Blue · Green · Red · Yellow");
   await noTimes(page);
@@ -150,6 +151,12 @@ test("the stop and the map are as they were after the sign-in and the payment", 
   // Back is the page before, not the payment.
   await page.goBack();
   await expect(title(page)).toContainText("Explore San Francisco");
+  // A reload there isn't another sign-in, which would forget what this browser keeps.
+  expect(new URL(page.url()).search).toBe("?home=new");
+  await page.evaluate(() => localStorage.setItem("tt-account", "1"));
+  await page.reload();
+  await expect(title(page)).toContainText("Explore San Francisco");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
   await page.goForward();
   await expect(title(page)).toHaveText("Embarcadero");
   // Subscribed on another screen. A station has its departures now.
@@ -191,6 +198,16 @@ test("location is asked for when it is needed, and there is always another way",
   await page.locator("[id^=h-e-]").first().click();
   await page.goBack();
   await expect(page.locator(".h-part")).toHaveText("Near you");
+  // From a stop, that stop stays on the way back.
+  await page.locator("[id^=h-e-]").first().click();
+  const stop = await title(page).innerText();
+  await page.getByRole("button", { name: "Center on my location" }).click();
+  await button(page, "Choose a stop instead").click();
+  await row(page, "Choose a point on the map").click();
+  await button(page, "Use this point").click();
+  await expect(page.locator(".h-part")).toHaveText("Near you");
+  await page.goBack();
+  await expect(title(page)).toHaveText(stop);
   // The button leads from the chosen place to the real one.
   await page.getByRole("button", { name: "Center on my location" }).click();
   await expect(title(page)).toHaveText("Find nearby stops");

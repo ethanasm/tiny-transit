@@ -113,6 +113,8 @@ export function vehicleWay(fix: Fix, network: Network, buses: readonly BusRoute[
 }
 
 // ---------- markup ----------
+/** What is under a page's title. */
+export const under = (text: string) => `<span class="h-fresh">${esc(text)}</span>`;
 export const sheetOf = (html: string) => `<div class="h-page">${html}</div>`;
 /** `attrs` has the id and what it does. */
 export const choice = (attrs: string, mark: Icon, label: string, sub = "") =>
