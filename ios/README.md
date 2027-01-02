@@ -155,7 +155,7 @@ the app, so it keeps working offline.
 Without a subscription the app asks the server once, as it opens, for `/api/public/sf-vehicles`. While the Worker's
 `PUBLIC_MAP` is off the answer is 402 and the paywall shows. Once it is on, the same app shows the new home's free map
 (`UI/PhoneFree.swift`), and keeps that answer for the next launch. **Switching `PUBLIC_MAP` on therefore opens the map in every installed
-app that has this code.**
+app that has this code.** Switched off again, each of those shows the map for a moment at its next launch.
 
 ### Departures widget
 
@@ -265,7 +265,7 @@ Release. Pass launch arguments in the scheme or with `simctl launch`.
 |:--|:--|
 | `-allSF 1` or `-allSF 0` | Start on All SF or Market Street explicitly |
 | `-home phone`, `-home old` | All SF's first screen: the new one, with a stop and one way from it, or the one before it. Without either, the new one shows unless "New home screen" is off in the map menu. Recorded data always has the old one |
-| `-home free` | The new home as someone without a subscription has it: lines, stops and vehicles, and no times. Needs a server with its free map switched on, or the paywall shows |
+| `-home free` | The new home as someone without a subscription has it: lines, stops and vehicles, and no times. Needs a server with its free map switched on, or the home with times shows for a subscriber and the paywall for anyone else |
 | `-tripUpdatesShown 1` | On the new home, ask about trip updates as a trip starts. Sends nothing, as updates themselves stay off |
 | `-phoneTrip "<hex>"` | On the new home, take up this kept trip (`KeptTrip` as JSON, in hex between angle brackets), as after closing the app on the way |
 | `-fixture recorded` | Replay the recorded corridor snapshot on Market Street (like the page's `?fixture=1`) |

@@ -272,6 +272,8 @@ actor CityPlanner {
     for row in rows {
       var found: [(id: String, at: Double)] = []
       for vehicle in vehicles where FreeMap.goes(vehicle, as: row) && FreeMap.isRecent(vehicle, now: now) {
+        // Another stop is open by now.
+        try Task.checkCancellation()
         // One that isn't on a known run is left out.
         let next = (try? nextStops(of: vehicle, bus: bus, now: now)) ?? []
         if let call = next.first(where: { $0.name == stop.name && hypot($0.x - stop.x, $0.y - stop.y) < 30 }) { found.append((vehicle.key, call.at)) }

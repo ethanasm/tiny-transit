@@ -192,7 +192,7 @@ final class AppModel {
     do {
       if let ask { try await ask() } else { _ = try await source.loadPublicVehicles() }
       freeMapOpen = true
-    } catch where error is SubscriptionNeeded || (error as? HTTPError)?.status == 404 {
+    } catch where error is SubscriptionNeeded || [402, 404].contains((error as? HTTPError)?.status) {
       freeMapOpen = false
     } catch {}  // No answer says nothing.
   }

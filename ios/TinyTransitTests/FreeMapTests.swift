@@ -104,6 +104,17 @@ struct FreeMapTests {
     #expect(flow.isHome && flow.returned == "row" && flow.back() == nil)
   }
 
+  @Test func whatWasOpenStaysWhenASubscriptionEnds() {
+    let home = camera(1)
+    func kept(_ stop: CityRail.Stop?, _ vehicle: CitySnapshot.Vehicle?) -> FreeFlow { FreeFlow(keeping: stop, vehicle: vehicle, home: home) }
+    let bus = vehicle("a", "7")
+    var flow = kept(stop, bus)
+    #expect(flow.page == .stop(stop) && flow.homeCamera == home && flow.back() == home && flow.isHome)
+    flow = kept(nil, bus)
+    #expect(flow.page == .vehicle(line: bus.line, id: bus.key) && flow.vehicle == bus.key && flow.back() == home)
+    #expect(kept(nil, nil).isHome && kept(nil, nil).homeCamera == nil)
+  }
+
   @Test func bothWaysGoesBackOnlyToItsOwnStop() {
     var flow = FreeFlow()
     flow.open(.stop(stop), from: "", camera: .init())

@@ -248,3 +248,11 @@ struct FreeFlow: Equatable, Sendable {
     steps[0] = Step(page: first.page, camera: camera, origin: first.origin)
   }
 }
+
+extension FreeFlow {
+  /// What was open when a subscription ended, over the first page with its own map.
+  init(keeping stop: CityRail.Stop?, vehicle: CitySnapshot.Vehicle?, home: CityCamera) {
+    self.init()
+    if let stop { open(.stop(stop), from: "map", camera: home) } else if let vehicle { open(.vehicle(line: vehicle.line, id: vehicle.key), from: "map", camera: home) }
+  }
+}

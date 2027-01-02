@@ -315,6 +315,7 @@ struct FreeSheets: View {
       .frame(minHeight: 52)
       .background(PhoneTheme.card, in: RoundedRectangle(cornerRadius: 15))
       .onSubmit {
+        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         if let line = content.lines.first { act(.line(line.line, near: nil, from: "line \(line.line)")) }
         else if let stop = content.found.first { act(.open(.stop(stop), from: "found \(stop.key)")) }
       }

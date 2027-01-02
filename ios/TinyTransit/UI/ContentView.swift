@@ -95,6 +95,10 @@ struct ContentView: View {
       city.requestedWidget = stop
       city.requested = .init(name: stop.name, detail: "", x: stop.x, y: stop.y)
     }
+    // The free map is All SF's, and what is open on it stays once they subscribe.
+    .onChange(of: model.guest, initial: true) { _, guest in
+      if guest { allSF = true }
+    }
     // Another All SF trip, or none, ends the last one's Live Activity.
     .onChange(of: journey.id) { old, _ in
       if model.activities.trackedTripId == old { model.activities.end() }
@@ -138,6 +142,7 @@ struct ContentView: View {
   }
 
   private func planCity(_ pair: CityJourney.Pair) {
+    guard !model.guest else { return }
     city.clearSelection()
     city.modeFilter = nil
     journey.ask(pair)
