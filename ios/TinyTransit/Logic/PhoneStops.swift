@@ -137,9 +137,6 @@ struct PhoneRow: Sendable, Identifiable, Equatable {
     var right: String { arrival.tone == .scheduled ? "Scheduled" : Time(arrival).text }
   }
   var listed: [Listed] { times.map(Listed.init) }
-
-  /// The vehicle behind the large time, for the map.
-  var vehicle: String? { times.first.flatMap { $0.id.isEmpty ? nil : $0.id } }
 }
 
 /// "9:48 AM", in San Francisco.

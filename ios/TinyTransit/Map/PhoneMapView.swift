@@ -89,17 +89,12 @@ import UIKit
   }
 }
 
-/// What lies over that ground: names, one marker for each line, the open stop's pin with its route's ends, and the rider.
+/// What lies on that ground under the vehicles: names, the open stop's pin with its route's ends, and the rider.
 final class PhoneMarksView: UIView {
   private struct Hit {
     let tap: PhoneTap
     let centre: CGPoint
     let label: String
-  }
-  private struct Marker {
-    let id, label: String
-    let image: UIImage
-    let at, point: CGPoint
   }
   private struct Label {
     let text: String
@@ -110,7 +105,10 @@ final class PhoneMarksView: UIView {
   private var camera = CityCamera()
   private var night = false
   private var hits: [Hit] = []
-  private var markers: [Marker] = []
+  /// VoiceOver's way to a vehicle. Fingers go by where its marker is.
+  private var spoken: [Hit] = []
+  /// What the vehicles' markers keep clear of.
+  private(set) var reserved: [CGRect] = []
   private var names: [Label] = []
   private var ends: [Label] = []
   private var held: Set<String> = []
@@ -134,7 +132,6 @@ final class PhoneMarksView: UIView {
   private var unit: Double { map.large ? 1.2 : 1 }
   private var endFont: UIFont { .systemFont(ofSize: map.large ? 15 : 13, weight: .bold) }
   private var nameFont: UIFont { .systemFont(ofSize: map.large ? 15 : 12, weight: map.large ? .bold : .heavy) }
-  private func size(_ image: UIImage) -> CGSize { CGSize(width: image.size.width * unit, height: image.size.height * unit) }
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -146,28 +143,29 @@ final class PhoneMarksView: UIView {
 
   required init?(coder: NSCoder) { nil }
 
-  func update(_ map: PhoneMap, camera: CityCamera, night: Bool, vehicles: [CitySnapshot.Vehicle], area: CGRect, controls: CGRect?, fleet: CityVehicles) {
+  func update(_ map: PhoneMap, camera: CityCamera, night: Bool, vehicles: [CitySnapshot.Vehicle], area: CGRect, controls: CGRect?) {
     self.map = map
     self.camera = camera
     self.night = night
     hits = []
-    markers = []
+    spoken = []
     names = []
     ends = []
     // Clear of the search over the map and the sheet under it.
     let inside = CGRect(x: 6, y: area.minY, width: max(1, area.width - 12), height: max(1, area.height))
     var taken: [CGRect] = ([controls].compactMap { $0 } + map.covered).map { $0.insetBy(dx: -6, dy: -6) }
-    if let pin = map.pin { layoutStop(pin, vehicles, inside, &taken, fleet) } else { layoutHome(vehicles, inside, &taken, fleet) }
+    if let pin = map.pin { layoutStop(pin, vehicles, inside, &taken) } else { layoutHome(vehicles, inside, &taken) }
     if camera.isOverview {
       let names = map.large ? (map.pin == nil ? Self.largeHomeNames : Self.largeStopNames) : map.pin == nil ? Self.homeNames : Self.stopNames
       for (name, x, y) in names { layoutName(name, camera.screen(x, y), inside, taken) }
     }
+    reserved = taken + names.map(\.box)
     setNeedsDisplay()
   }
 
   private func box(_ p: CGPoint, _ side: Double) -> CGRect { CGRect(origin: p, size: .zero).insetBy(dx: -side / 2, dy: -side / 2) }
 
-  private func layoutHome(_ vehicles: [CitySnapshot.Vehicle], _ inside: CGRect, _ taken: inout [CGRect], _ fleet: CityVehicles) {
+  private func layoutHome(_ vehicles: [CitySnapshot.Vehicle], _ inside: CGRect, _ taken: inout [CGRect]) {
     var points: [CGPoint] = []
     if let here = map.here {
       let p = camera.screen(here.x, here.y)
@@ -178,40 +176,24 @@ final class PhoneMarksView: UIView {
       }
     }
     guard camera.isOverview else { return }
+    // One of each line is enough to hear. The list has the rest.
     let room = inside.insetBy(dx: 16, dy: 18)
     let placed = vehicles.map { (id: $0.key, line: $0.line, at: camera.screen($0.x, $0.y)) }.filter { mark in !taken.contains { $0.contains(mark.at) } }
     let picked = PhoneMarks.pick(placed, order: PhoneMarks.order, keeping: held, avoiding: points, in: room, apart: 38 * unit)
     held = Set(picked)
-    for id in picked {
-      guard let fix = vehicles.first(where: { $0.key == id }) else { continue }
-      add(fix, at: camera.screen(fix.x, fix.y), point: camera.screen(fix.x, fix.y), fleet, &taken)
-    }
+    for id in picked { if let fix = vehicles.first(where: { $0.key == id }) { speak(fix) } }
   }
 
-  private func add(_ fix: CitySnapshot.Vehicle, at p: CGPoint, point: CGPoint, _ fleet: CityVehicles, _ taken: inout [CGRect]) {
-    let marker = fleet.marker(fix), image = marker.image, size = CGSize(width: marker.size.width * unit, height: marker.size.height * unit)
+  private func speak(_ fix: CitySnapshot.Vehicle) {
     let label = [BadgeShape.bartLabels[fix.line] == nil ? fix.line : fix.line + " line", fix.destination.map { "to " + shortSign($0) }].compactMap { $0 }.joined(separator: " ")
-    markers.append(Marker(id: fix.key, label: label, image: image, at: p, point: point))
-    hits.append(Hit(tap: .vehicle(fix.key), centre: p, label: label))
-    taken.append(CGRect(origin: p, size: .zero).insetBy(dx: -size.width / 2 - 3, dy: -size.height / 2 - 3))
+    spoken.append(Hit(tap: .vehicle(fix.key), centre: camera.screen(fix.x, fix.y), label: label))
   }
 
-  private func layoutStop(_ pin: PhoneMap.Pin, _ vehicles: [CitySnapshot.Vehicle], _ inside: CGRect, _ taken: inout [CGRect], _ fleet: CityVehicles) {
+  private func layoutStop(_ pin: PhoneMap.Pin, _ vehicles: [CitySnapshot.Vehicle], _ inside: CGRect, _ taken: inout [CGRect]) {
     let p = camera.screen(pin.at.x, pin.at.y)
     if inside.contains(p) { hits.append(Hit(tap: .pin, centre: p, label: pin.label)) }
     taken.append(box(p, 42 * unit))
-    if camera.isOverview {
-      for fix in vehicles {
-        let at = camera.screen(fix.x, fix.y), own = fleet.marker(fix).size
-        let size = CGSize(width: own.width * unit, height: own.height * unit)
-        // Above where it is, further up where the pin or another one is in the way.
-        let offsets = [(0, -18), (0, -44), (-34, -20), (34, -20), (-34, -44), (34, -44), (0, 26)].map { CGPoint(x: $0.0 * unit, y: $0.1 * unit) }
-        guard inside.contains(at),
-              let spot = PhoneMarks.place(CGSize(width: size.width + 4, height: size.height + 4), around: at, offsets: offsets, avoiding: taken, in: inside)
-        else { continue }
-        add(fix, at: CGPoint(x: spot.midX, y: spot.midY), point: at, fleet, &taken)
-      }
-    }
+    for fix in vehicles where inside.contains(camera.screen(fix.x, fix.y)) { speak(fix) }
     // With several lines open their ends would cover the map.
     guard map.routes.count == 1, let route = map.routes.first else { return }
     for end in route.ends {
@@ -236,10 +218,10 @@ final class PhoneMarksView: UIView {
 
   // MARK: - Pressing
 
-  /// The nearest mark within a fingertip.
-  func hit(at p: CGPoint) -> PhoneTap? {
+  /// The nearest mark within a fingertip, or within less where a vehicle may be meant.
+  func hit(at p: CGPoint, within reach: Double = 24) -> PhoneTap? {
     guard !isHidden else { return nil }
-    return hits.map { (tap: $0.tap, gap: hypot($0.centre.x - p.x, $0.centre.y - p.y)) }.filter { $0.gap <= 24 }.min { $0.gap < $1.gap }?.tap
+    return hits.map { (tap: $0.tap, gap: hypot($0.centre.x - p.x, $0.centre.y - p.y)) }.filter { $0.gap <= reach }.min { $0.gap < $1.gap }?.tap
   }
 
   private final class MarkButton: UIAccessibilityElement {
@@ -254,7 +236,7 @@ final class PhoneMarksView: UIView {
   /// The same marks for VoiceOver, which keeps its place on one while the map is drawn again.
   func elements(in container: UIView, area: CGRect, press: @escaping (PhoneTap) -> Void) -> [UIAccessibilityElement] {
     var next: [String: MarkButton] = [:]
-    let out = hits.map { hit in
+    let out = (hits + spoken).map { hit in
       let id = "\(hit.tap)"
       let button = buttons[id] ?? MarkButton(accessibilityContainer: container)
       button.accessibilityTraits = .button
@@ -281,7 +263,6 @@ final class PhoneMarksView: UIView {
     for name in names { drawName(name) }
     drawHere(ctx)
     if let pin = map.pin { drawPin(ctx, pin) }
-    for marker in markers { drawMarker(ctx, marker) }
     for end in ends { drawEnd(ctx, end) }
   }
 
@@ -363,20 +344,6 @@ final class PhoneMarksView: UIView {
     let style = UIImage.SymbolConfiguration(pointSize: 15 * unit, weight: .bold)
     guard let symbol = UIImage(systemName: pin.symbol, withConfiguration: style)?.withTintColor(.white, renderingMode: .alwaysOriginal) else { return }
     symbol.draw(at: CGPoint(x: p.x - symbol.size.width / 2, y: p.y - symbol.size.height / 2))
-  }
-
-  private func drawMarker(_ ctx: CGContext, _ marker: Marker) {
-    if hypot(marker.at.x - marker.point.x, marker.at.y - marker.point.y) > 4 {
-      // A tail to where it is.
-      for (width, color) in [(4.0, UIColor.white), (2.0, UIColor(Color(hex: "#11263d")))] {
-        ctx.setLineWidth(width)
-        ctx.setLineCap(.round)
-        ctx.setStrokeColor(color.cgColor)
-        ctx.strokeLineSegments(between: [marker.point, marker.at])
-      }
-    }
-    let size = size(marker.image)
-    marker.image.draw(in: CGRect(x: marker.at.x - size.width / 2, y: marker.at.y - size.height / 2, width: size.width, height: size.height))
   }
 
   private func drawEnd(_ ctx: CGContext, _ end: Label) {

@@ -120,7 +120,7 @@ final class CityCanvas: UIView {
   var controls: CGRect?
   var phone: PhoneMap?
   private let phoneMarks = PhoneMarksView()
-  /// The phone's map has its own marks for the whole city and for an open stop.
+  /// The phone's map has names and marks of its own, not the stations, for the whole city and for an open stop.
   private var phoneMarked: Bool { phone != nil && !vehicleSelected && trip == nil && (camera.isOverview || phone?.pin != nil) }
   private let state: CityMapState
   private let rail: CityRail
@@ -229,8 +229,8 @@ final class CityCanvas: UIView {
     }
     super.init(frame: .zero)
     layer.addSublayer(fleet.pulses.layer)
-    addSubview(fleet)
     addSubview(phoneMarks)
+    addSubview(fleet)
     fleet.onSelectedMove = { [weak self] in self?.follow($0) }
     Task.detached(priority: .utility) { [weak self] in
       await self?.installClouds(Fog.cloud)
@@ -288,8 +288,7 @@ final class CityCanvas: UIView {
     guard trip == nil else { return }
     let point = g.location(in: self)
     if phoneMarked {
-      // With a stop open, its own vehicles are the only ones on the map.
-      if let hit = phoneMarks.hit(at: point) ?? (fleet.isHidden ? nil : fleet.hit(at: point).map { .vehicle($0) }) { state.phoneTap = hit }
+      if let hit = phoneMarks.hit(at: point, within: 12) ?? fleet.hit(at: point).map({ PhoneTap.vehicle($0) }) ?? phoneMarks.hit(at: point) { state.phoneTap = hit }
       return
     }
     if phone != nil, !vehicleSelected, phoneMarks.hit(at: point) == .here {
@@ -450,15 +449,15 @@ final class CityCanvas: UIView {
     fleet.modeFilter = modeFilter
     // An open stop's buses show at any scale.
     fleet.onlyRegionalBuses = onlyRegionalBuses || phone?.pin != nil
-    fleet.alwaysStreetRail = alwaysStreetRail
+    // The phone's map has every train at every scale.
+    fleet.alwaysStreetRail = alwaysStreetRail || phone != nil
     fleet.separateTracks = separateTracks
     fleet.update(camera: camera, selected: vehicle?.key, vehicles: vehicles, now: now, followers: Set((followers?.ids ?? []) + (followers?.ahead ?? [])))
     self.now = now
-    fleet.show(!phoneMarked || !camera.isOverview)
     phoneMarks.isHidden = phone == nil || vehicle != nil || trip != nil
     if let phone, !phoneMarks.isHidden {
-      phoneMarks.update(phone, camera: camera, night: night, vehicles: camera.isOverview ? vehicles.filter { $0.opacity(at: now) == 1 } : [],
-                        area: uncovered ?? bounds, controls: controls, fleet: fleet)
+      phoneMarks.update(phone, camera: camera, night: night, vehicles: phoneMarked ? vehicles.filter { $0.opacity(at: now) == 1 } : [],
+                        area: uncovered ?? bounds, controls: controls)
     }
     updateStationButtons()
     loadTiles()
@@ -595,7 +594,10 @@ final class CityCanvas: UIView {
     drawRoutes(ctx, scale: scale)
     ctx.restoreGState()
     if phone == nil { fog.draw(camera: camera, bounds: bounds, night: night) }
-    if phoneMarked { hitLabels.removeAll(keepingCapacity: true) } else { drawStops(ctx) }
+    if phoneMarked {
+      hitLabels.removeAll(keepingCapacity: true)
+      fleet.reserved = phoneMarks.reserved
+    } else { drawStops(ctx) }
     drawPins(ctx)
   }
 
@@ -666,8 +668,7 @@ final class CityCanvas: UIView {
       let quiet = phone.pin != nil
       if !quiet { drawBusRoutes(ctx, scale: scale) }
       let shown = routes.filter { route in
-        if let modeFilter, !quiet { return route.mode == modeFilter }
-        return route.mode != "cable" || camera.showStreetRail
+        quiet || modeFilter == nil || route.mode == modeFilter
       }
       PhoneArt.network(ctx, shown.map { ($0.projected(camera), $0.mode) }, scale: scale, quiet: quiet, night: night)
       PhoneArt.picked(ctx, phone.routes, scale: scale)

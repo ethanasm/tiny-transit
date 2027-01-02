@@ -889,12 +889,12 @@ struct AllSFView: View {
     state.camera.focus([.init(x: stop.x, y: stop.y)], in: open, maxScale: state.camera.scale)
   }
 
-  /// With a stop open and the whole city in view, the next vehicle of each row. Closer in, all that are coming.
+  /// With a stop open, all that are coming to it.
   private var mapVehicles: [CitySnapshot.Vehicle] {
     let shown = hiddenAgencies.visible(journey.visibleVehicles(vehicles))
     guard phoneShown, !flow.isHome else { return shown }
     let rows = detailKey.map { key in stopRows.filter { $0.key == key } } ?? stopRows
-    let ids = Set(state.camera.isOverview ? rows.compactMap(\.vehicle) : rows.flatMap { $0.times.map(\.id) })
+    let ids = Set(rows.flatMap { $0.times.map(\.id) })
     return shown.filter { ids.contains($0.key) }
   }
 
