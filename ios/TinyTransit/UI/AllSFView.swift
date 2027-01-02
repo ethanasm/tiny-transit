@@ -115,6 +115,8 @@ struct AllSFView: View {
   /// The camera as it was last put on the station or the trip.
   @State private var framed: CityCamera?
   @AppStorage("zoomButtons") private var showsZoom = false
+  /// A commute that was pressed, while its ends are looked up. Not for a subscription that has ended meanwhile.
+  @State private var commuteTask: Task<Void, Never>?
   @State private var notesHeight = 0.0
   /// The phone's new home, unless the map menu asks for the one before it. See PhoneHome.swift.
   @AppStorage(AppConfig.oldHomeKey) private var oldHome = false
@@ -1545,8 +1547,9 @@ struct AllSFView: View {
   /// Starts the trip that its row is about, without a look at the others.
   private func startCommute(_ line: PhoneCommutes.Line) {
     guard let commute = journey.commutes.shown, let trip = line.going else { return }
-    Task {
-      guard let pair = await journey.commutes.pair(for: commute, here: journey.location.place), journey.phase != .active else { return }
+    commuteTask?.cancel()
+    commuteTask = Task {
+      guard let pair = await journey.commutes.pair(for: commute, here: journey.location.place), !Task.isCancelled, journey.phase != .active else { return }
       state.clearSelection()
       state.modeFilter = nil
       journey.take(trip, on: pair, for: commute)
@@ -1556,9 +1559,12 @@ struct AllSFView: View {
 
   /// Plans its trip, or asks where from when it starts at the rider and that isn't known.
   private func use(_ commute: Commute) {
-    Task {
-      if let pair = await journey.commutes.pair(for: commute, here: journey.location.place) { return plan(pair, commute: commute) }
-      guard let to = await journey.commutes.end(of: commute) else { return }
+    commuteTask?.cancel()
+    commuteTask = Task {
+      let pair = await journey.commutes.pair(for: commute, here: journey.location.place)
+      guard !Task.isCancelled else { return }
+      if let pair { return plan(pair, commute: commute) }
+      guard let to = await journey.commutes.end(of: commute), !Task.isCancelled else { return }
       // The search would rather have the ends of a trip that is open.
       if journey.phase == .active { (tripPage, journey.aside) = (.ride, true) } else if journey.pair != nil { close() }
       journey.wanted = SearchPlace(to)
@@ -2090,6 +2096,7 @@ struct AllSFView: View {
   private func freeOpens() {
     let stop = flow.stop ?? state.selected, trip = journey.pair != nil, planned = journey.planning.page != nil
     let vehicle = vehicles.first { $0.key == state.vehicleID }
+    commuteTask?.cancel()
     (searching, pairing, choosingWidget, over, asked) = (false, false, false, nil, nil)
     (afterSearch, tripPage, journey.aside) = (nil, .ride, false)
     (journey.picker, journey.wanted) = (nil, nil)

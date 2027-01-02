@@ -363,7 +363,7 @@ struct PhonePlanSheet: View {
     // In place of the other words, where it is in view without scrolling.
     if let wrong {
       Text(wrong).phoneType(15.5, .bold).foregroundStyle(PhoneTheme.danger).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
-        .onAppear { AccessibilityNotification.Announcement(wrong).post() }
+        .onChange(of: wrong, initial: true) { AccessibilityNotification.Announcement(wrong).post() }
         .accessibilityIdentifier("phone-time-wrong")
     } else {
       Text(about(draft.mode)).phoneType(15.5).foregroundStyle(PhoneTheme.sub).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
