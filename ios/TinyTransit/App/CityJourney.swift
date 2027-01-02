@@ -168,8 +168,8 @@ final class CityJourney {
   private(set) var look = CityLook()
   /// The phone's home also lists what the rider can't reach any more, and the timetable's buses.
   private(set) var timetable = false
-  /// Where the list from before still holds.
-  private var nearbyFrom: (here: Place, hidden: HiddenAgencies)?
+  /// Where `nearby` was made, also while lines from then are kept in it.
+  private var nearbyFrom: Place?
   /// The timetable's buses at each stop of `nearby`, and at the open stop.
   private(set) var nearbyPlanned: [[CityPlanner.Arrival]] = []
   /// What is coming at each of them on lines that only its timetable had.
@@ -269,9 +269,12 @@ final class CityJourney {
     guard feed != .waiting else { return }
     let hidden = hiddenAgencies
     var next = try? await planner.nearby(here, vehicles: vehicles, now: now, hidden: hidden, looking: looking != nil || timetable)
-    if timetable, let last = nearby, let from = nearbyFrom, from.hidden == hidden, hypot(from.here.x - here.x, from.here.y - here.y) < 10,
+    var from = here
+    if timetable, let last = nearby, let made = nearbyFrom, stillNear(made, here),
        !PhoneFresh(vehicles, now: now, answered: reportedAt, stale: stale).isFresh("N") {
-      next = keeping(last, with: next ?? [])
+      let kept = keeping(last, with: next ?? [], hidden: hidden)
+      if kept != next { from = made }
+      next = kept
     }
     let planned = await self.planned((next ?? []).map { ($0.name, $0.x, $0.y) }, vehicles: vehicles, now: now)
     var more: [[CityPlanner.Arrival]] = []
@@ -282,7 +285,7 @@ final class CityJourney {
     }
     guard !Task.isCancelled, hidden == hiddenAgencies, looking == look.place else { return }
     nearby = next ?? []
-    nearbyFrom = (here, hidden)
+    nearbyFrom = from
     nearbyPlanned = planned
     nearbyMore = more
     nearbyPlace = looking
