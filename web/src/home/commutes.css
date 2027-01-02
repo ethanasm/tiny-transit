@@ -1,0 +1,24 @@
+/* Saved commutes: the answer above the nearby stops, and the form. The rest is in pieces.css. */
+.c-now { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
+.c-answer { flex: 1; display: flex; align-items: center; gap: 13px; min-width: 0; min-height: 64px; padding: 12px 1px; border-radius: 10px; text-align: left; }
+.c-answer svg { color: #005b95; }
+.c-answer span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.c-answer b { display: block; font-size: 1.06rem; font-weight: 705; line-height: 1.2; letter-spacing: -0.019em; }
+.c-answer small { display: block; margin-top: 4px; color: var(--sub); font-size: 0.91rem; font-weight: 530; line-height: 1.27; letter-spacing: -0.012em; }
+#app[data-home] .c-start { flex: none; min-width: 74px; min-height: 46px; padding: 9px 18px; border-radius: 24px; background: #005b95; color: #fff; font-size: 1rem; font-weight: 700; letter-spacing: -0.018em; }
+.c-page { max-width: 620px; margin: 0 auto; padding-bottom: 10px; }
+.c-under { margin-top: 5px; color: var(--sub); font-size: 0.91rem; font-weight: 530; letter-spacing: -0.012em; }
+.c-body { margin: 10px 0 16px; color: var(--sub); font-size: 1.03rem; font-weight: 515; line-height: 1.38; }
+.c-why { margin: 10px 0; color: #992d32; font-size: 0.91rem; font-weight: 600; }
+.c-to { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (hover: hover) {
+  #app[data-home] .c-answer:hover { background: var(--hover); box-shadow: 0 0 0 5px var(--hover); }
+}
+@media (max-width: 679px) {
+  #app[data-home]:has(.c-now):not(:has([data-expanded])) { --roof: clamp(202px, 100dvh - 555px, 43dvh); }
+}
+/* Larger text */
+@container (max-width: 20.5rem) {
+  .c-now { display: block; }
+  #app[data-home] .c-start { margin: 4px 0; }
+}
