@@ -40,10 +40,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      # CI runs can finish out of order: only deploy the commit that is still the tip of main.
+      # CI runs can finish out of order, and an older commit must not replace a newer one. So this deploys the tip
+      # of main, and any other commit on main that is newer than the live one: with merges coming faster
+      # than CI, none would be the tip any more once it has passed.
       # TestFlight version bumps (testflight.yml) don't count: they are [skip ci], so they never
       # deploy on their own, and they only touch the iPhone project.
-      - name: Check this is the tip of main
+      - name: Check this is newer than the live version
         id: tip
         env:
           SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
@@ -57,12 +59,19 @@ jobs:
             if [ "$ahead" = 0 ]; then
               echo "main is ahead of $SHA only by TestFlight version bumps; deploying $SHA."
               tip=$SHA
+            elif [ "$ahead" -gt 0 ]; then
+              # The site says which commit it runs. Without an answer, only the tip of main is deployed.
+              live=$(curl -fsS --max-time 10 --retry 2 https://tiny-transit.ethanasm.me/api/health | jq -r '.revision // ""') || live=
+              if [[ "$live" =~ ^[0-9a-f]{8}$ ]] && [ "$(gh api "repos/$GITHUB_REPOSITORY/compare/$live...$SHA" --jq .status)" = ahead ]; then
+                echo "main is now at $tip, and $SHA is newer than $live, which is live; deploying $SHA."
+                tip=$SHA
+              fi
             fi
           fi
           if [ "$tip" = "$SHA" ]; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::Skipping $SHA: main is now at $tip, which deploys on its own."
+            echo "::notice::Skipping $SHA: main is now at $tip, which deploys on its own, and the live version may be newer."
             echo "deploy=false" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.tip.outputs.deploy == 'true'
