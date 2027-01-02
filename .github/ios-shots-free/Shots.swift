@@ -7,9 +7,9 @@ final class Shots: XCTestCase {
 
   override func setUp() { continueAfterFailure = true }
 
-  func start(_ args: [String] = ["-home", "free"], night: Bool = false, size: String = "", wait: UInt32 = 9) {
+  func start(_ args: [String] = ["-home", "free"], night: Bool = false, size: String = "", zoom: Bool = false, wait: UInt32 = 9) {
     app.launchArguments = (size.isEmpty ? [] : ["-UIPreferredContentSizeCategoryName", size])
-      + ["-baseURL", "http://localhost:8787", "-mapLighting", night ? "night" : "day", "-fixture", "", "-allSF", "1", "-zoomButtons", "0"] + args
+      + ["-baseURL", "http://localhost:8787", "-mapLighting", night ? "night" : "day", "-fixture", "", "-allSF", "1", "-zoomButtons", zoom ? "1" : "0"] + args
     app.launch()
     sleep(wait)
     if args.contains("free"), !one("free-title").waitForExistence(timeout: 15) { say("MISSING phone home"); shot("no-home") }
@@ -178,5 +178,40 @@ final class Shots: XCTestCase {
     XCTAssertTrue(one("free-title").exists); XCTAssertFalse(one("phone-trip").exists)
     search("haight pierce"); row("Haight St & Pierce St"); shot("trip-stop"); XCTAssertTrue(title().contains("Haight"))
     server("open"); start([]); server("up")
+  }
+
+  // MARK: - The home's follow-up
+
+  /// The home a few miles from the rider: their own walks, and when to leave. Then the same in large text.
+  func testG1Moved() {
+    for (n, size) in [("moved", ""), ("moved-large", "UICTContentSizeCategoryAccessibilityL")] {
+      start(["-home", "phone"], size: size); shot("\(n)-before")
+      for _ in 0..<5 { drag() }
+      sleep(8); shot(n); say("\(n): " + app.buttons.matching(identifier: "phone-row").allElementsBoundByIndex.prefix(8).map(\.label).joined(separator: " || "))
+      say("\(n) stops: " + app.buttons.matching(NSPredicate(format: "label CONTAINS 'walk'")).allElementsBoundByIndex.prefix(8).map(\.label).joined(separator: " || "))
+      if n == "moved" { audit(n) } else { app.swipeUp(); shot("\(n)-end") }
+    }
+  }
+  /// Where VoiceOver's box is on the vehicles that are drawn: each picture is between two readings of the boxes.
+  func testG2Boxes() {
+    start(["-home", "phone"])
+    for i in 0..<3 {
+      let all = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'phone-vehicle-'")).allElementsBoundByIndex.prefix(4)
+      let read = { all.filter(\.exists).map { "\($0.identifier) \($0.frame)" }.joined(separator: " | ") }
+      say("boxes \(i) before: \(read())")
+      try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(out)/boxes-\(i).png"))
+      say("boxes \(i) after: \(read())"); sleep(5)
+    }
+  }
+  /// iPad: a line's card with the whole city in view, by day and by night.
+  func testG3Pad() {
+    XCUIDevice.shared.orientation = .landscapeLeft; sleep(2)
+    for night in [false, true] {
+      start(["-home", "phone"], night: night, zoom: true)
+      tap("phone-row")
+      let less = app.buttons["Zoom out"].firstMatch
+      if less.waitForExistence(timeout: 5) { for _ in 0..<8 where less.isEnabled { less.tap(); usleep(500_000) } } else { say("MISSING Zoom out") }
+      sleep(2); shot(night ? "pad-line-night" : "pad-line")
+    }
   }
 }

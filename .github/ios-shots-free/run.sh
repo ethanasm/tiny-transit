@@ -1,5 +1,6 @@
 #!/bin/bash
-# Usage: run.sh <checkout of the commit> <out folder> [test names, such as F11Located]. The free map's own pictures and checks, on one iPhone. Run it after
+# Usage: run.sh <checkout of the commit> <out folder> [test names, such as F11Located]. The free map's own pictures and checks, on one iPhone.
+# With DEVICE=pad it is an iPad: for G3Pad. Run it after
 # ../ios-shots/run.sh, which has the unit tests. Needs jq, and xcodegen or a Shots.xcodeproj beside it. Installs nothing.
 set -uo pipefail
 repo=$1 out=$2; shift 2; kit=$(cd "$(dirname "$0")" && pwd) work=$(mktemp -d)
@@ -11,7 +12,8 @@ test -d "$app" || { echo "the app didn't build"; exit 1; }
 test -d "$work/kit/Shots.xcodeproj" || (cd "$work/kit" && xcodegen) || exit 1
 python3 "$work/kit/serve.py" 8787 > "$out/serve.log" 2>&1 & server=$!
 runtime=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and (.identifier | test("SimRuntime.iOS-")))] | last.identifier')
-udid=$(xcrun simctl create free-map com.apple.CoreSimulator.SimDeviceType.iPhone-16e "$runtime") || { kill $server; exit 1; }
+type=iPhone-16e; [ "${DEVICE:-}" = pad ] && type=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.name | test("^iPad Air 11"))] | last.identifier | sub(".*\\."; "")')
+udid=$(xcrun simctl create free-map "com.apple.CoreSimulator.SimDeviceType.$type" "$runtime") || { kill $server; exit 1; }
 xcrun simctl bootstatus "$udid" -b > /dev/null
 xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100
 xcrun simctl install "$udid" "$app"
