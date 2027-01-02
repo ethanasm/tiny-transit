@@ -11,6 +11,7 @@ import numpy as np
 from geometry import DX, DY, INPUT, NORTH, OUT, WEST, H, W, project
 from scipy.interpolate import CubicSpline
 from shapely import LineString, Point, box
+from shapely.ops import substring
 
 # Stop coverage ends at the city limit. Regional tracks continue to the
 # edge of the artwork. Include a southern margin before projection because
@@ -334,6 +335,17 @@ def caltrain_approach(path, terminal):
     return result[::-1] if inbound else result
 
 
+def end_at(path, platform):
+    """Cut a path beside the platform it starts or ends at. A short turn that never gets there stays."""
+    line, stop = LineString(path), Point(platform)
+    if line.distance(stop) > 1:
+        return path
+    at = line.project(stop)
+    first = at < line.length / 2
+    kept = substring(line, at, line.length) if first else substring(line, 0, at)
+    return [[round(x, 2), round(y, 2)] for x, y in kept.coords]
+
+
 def build():
     routes, stops, bart = [], defaultdict(set), {}
     ways, rare = (defaultdict(lambda: defaultdict(set)) for _ in range(2))
@@ -342,28 +354,25 @@ def build():
             feed(agency, z, routes, stops, bart, ways, rare)
     stations = list(platforms(stops, bart, ways, rare))
     king = {
-        line: (p["x"], p["y"])
+        (line, way): (p["x"], p["y"])
         for p in stations
         if p["name"] == "4th & King"
         for line in p["lines"]
+        for way in ([p["oneWay"][line]] if line in p.get("oneWay", {}) else [0, 1])
     }
     for route in routes:
         if route["agency"] == "caltrain":
             route["paths"] = [
-                caltrain_approach(p, king["Caltrain"]) for p in route["paths"]
+                caltrain_approach(p, king["Caltrain", 0]) for p in route["paths"]
             ]
         elif route["line"] == "N":
             # The schedule shape carries on past the final passenger stop
-            # into a turnback. End the service line at the platform.
-            for path in route["paths"]:
-                distance = np.linalg.norm(np.array(path) - king["N"], axis=1)
-                idx = int(np.argmin(distance))
-                if distance[idx] > 1 or len(path) < 3:
-                    continue  # A short turn may never reach the station.
-                if idx < len(path) // 2:
-                    del path[:idx]
-                else:
-                    del path[idx + 1 :]
+            # into a turnback. End the service line at that way's platform,
+            # across the T from the shape's nearest corner.
+            route["paths"] = [
+                end_at(path, king["N", way])
+                for path, way in zip(route["paths"], route["directions"], strict=True)
+            ]
     data = {
         "routes": routes,
         "stops": stations,
