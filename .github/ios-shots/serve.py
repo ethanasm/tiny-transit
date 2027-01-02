@@ -11,6 +11,9 @@ QUIET = {"known": True, "items": []}
 SERVICE = {"notices": {"muni": QUIET, "bart": QUIET}, "elevators": {"known": True, "text": "", "stations": []}}
 start = int(time.time())
 mode = "up"
+# Shared rides, which the live site has switched off: on, off, full (ten are open) or stuck (a link can't be ended).
+sharing = "on"
+rides = {}
 
 def moved(x, by):
     if isinstance(x, dict): return {k: moved(v, by) for k, v in x.items()}
@@ -35,9 +38,30 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         for k, v in {"Content-Type": "application/json", "Content-Length": len(raw)}.items(): self.send_header(k, str(v))
         self.end_headers(); self.wfile.write(raw)
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.path != "/api/ride" or sharing == "off": return self.reply(b'{"error":"not found"}', 404)
+        if mode == "down": self.close_connection = True; self.connection.close(); return
+        if sharing == "full": return self.reply(b'{"error":"too many"}', 429)
+        n = len(rides) + 1
+        made = {"link": f"picture-link-{n}", "key": f"picture-key-{n}", "expiresAt": int(time.time()) + 7200}
+        rides[made["key"]] = made["link"]
+        self.reply(json.dumps(made).encode(), 201)
+    def do_DELETE(self):
+        if self.path != "/api/ride": return self.reply(b'{"error":"not found"}', 404)
+        if mode == "down" or sharing == "stuck": return self.reply(b'{"error":"unavailable"}', 503)
+        self.reply(b"{}", 200 if rides.pop(self.headers.get("ride-key"), None) else 410)
     def do_GET(self):
-        global mode
+        global mode, sharing
         path = self.path.split("?")[0].removeprefix("/api")
+        if path.startswith("/share-"):
+            sharing = path.removeprefix("/share-")
+            return self.reply(b"")
+        if path == "/ride" and mode != "down":
+            if sharing == "off": return self.reply(b'{"error":"not found"}', 404)
+            token = self.headers.get("ride-token")
+            if not token: return self.reply(b'{"error":"bad request"}', 400)
+            return self.reply(b"{}", 200 if token in rides.values() else 410)
         if path in ("/down", "/up", "/open", "/locked", "/stale", "/late", "/gone"):
             mode = path[1:]
             return self.reply(b"")

@@ -2,6 +2,8 @@ import XCTest
 
 /// The phone's new home, a stop both ways and one way from it. TEST_RUNNER_OUT is the folder.
 final class Shots: XCTestCase {
+  /// More to launch with.
+  var extra: [String] = []
   let app = XCUIApplication(bundleIdentifier: "me.ethanasm.tinytransit")
   var out: String { ProcessInfo.processInfo.environment["OUT"] ?? "/tmp/shots" }
 
@@ -9,7 +11,7 @@ final class Shots: XCTestCase {
 
   func start(_ args: [String] = ["-home", "phone"], night: Bool = false, size: String = "", wait: UInt32 = 9) {
     app.launchArguments = (size.isEmpty ? [] : ["-UIPreferredContentSizeCategoryName", size])
-      + ["-baseURL", "http://localhost:8787", "-mapLighting", night ? "night" : "day", "-fixture", "", "-allSF", "1", "-zoomButtons", "0"] + args
+      + ["-baseURL", "http://localhost:8787", "-mapLighting", night ? "night" : "day", "-fixture", "", "-allSF", "1", "-zoomButtons", "0"] + extra + args
     app.launch()
     sleep(wait)
     if args.contains("phone"), !args.contains("-phoneTrip"), !one("phone-nearby").waitForExistence(timeout: 15) { say("MISSING phone home"); shot("no-home") }
@@ -168,5 +170,85 @@ final class Shots: XCTestCase {
       for _ in 0..<4 where !one("city-track").isHittable { app.swipeUp() }
       tap("city-track"); lock("before"); 
     }
+  }
+
+  // MARK: - iPad, upright and on its side
+
+  private func turn(_ to: UIDeviceOrientation) { XCUIDevice.shared.orientation = to; sleep(3) }
+
+  private func pad(_ n: String) {
+    ride(); shot("\(n)-depart"); audit("\(n)-depart"); words()
+    tap("phone-onward", "on board"); shot("\(n)-aboard")
+    sleep(1); tap("phone-onward", "At my stop"); shot("\(n)-transfer"); words()
+    ride(2, aboard: true, off: true); tap("phone-onward"); shot("\(n)-finished")
+    ride(1, aboard: true); server("late"); sleep(20); shot("\(n)-late")
+    if tap("phone-connection") { shot("\(n)-change"); tap("phone-see"); shot("\(n)-change-next") }
+    server("up")
+  }
+  func testC1PadTall() { turn(.portrait); pad("tall") }
+  func testC2PadSide() { turn(.landscapeLeft); pad("side") }
+  /// A trip keeps its place as the iPad turns, and its Lock Screen card.
+  func testC3PadTurn() {
+    turn(.portrait); ride(); tap("phone-onward", "on board"); turn(.landscapeLeft); shot("turned-side"); words()
+    turn(.portrait); shot("turned-back"); words()
+    ride(size: "UICTContentSizeCategoryAccessibilityL"); shot("large-tall"); turn(.landscapeLeft); shot("large-side"); turn(.portrait)
+    ride(night: true); shot("night-tall"); tap("phone-updates"); app.alerts.buttons["Allow updates"].firstMatch.tap(); sleep(2)
+    lock("pad")
+  }
+
+  // MARK: - Watch My Train. The app needs subscriber.patch, and an iPad the device family "1,2".
+
+  private func said(_ n: String) { say("\(n): \(one("phone-said").exists ? one("phone-said").label : "nothing") | \(one("phone-trip-title").label)") }
+  /// Starts without the links of an earlier test.
+  private func clean() { extra = ["-sharedRides", "<>"] }
+  /// In the sheet, which an iPad doesn't have in the middle.
+  private func up() {
+    let at = { self.app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: $0)) }
+    at(0.85).press(forDuration: 0.05, thenDragTo: at(0.6)); sleep(1)
+  }
+  /// To the row, which is asked for once the trip is there and can be under the fold.
+  private func share() {
+    _ = one("phone-share").waitForExistence(timeout: 15)
+    for _ in 0..<3 where !one("phone-share").isHittable { up() }
+    tap("phone-share")
+  }
+  /// A link from nothing to ended, with an end that fails first.
+  private func sharing(_ n: String) {
+    clean(); server("share-on"); ride(); _ = one("phone-share").waitForExistence(timeout: 15)
+    shot("\(n)-row"); audit("\(n)-row"); share(); shot("\(n)-create"); audit("\(n)-create")
+    tap("phone-link"); _ = one("phone-copy").waitForExistence(timeout: 10); shot("\(n)-ready"); said("\(n) ready"); audit("\(n)-ready")
+    tap("phone-copy"); shot("\(n)-copied"); said("\(n) copied")
+    server("share-stuck"); tap("phone-revoke"); sleep(2); shot("\(n)-stuck"); said("\(n) stuck")
+    server("share-on"); tap("phone-revoke"); sleep(2); shot("\(n)-revoked")
+    if app.alerts["Link revoked"].exists { app.alerts.buttons["Done"].firstMatch.tap() } else { say("MISSING revoked alert") }
+    sleep(1); shot("\(n)-again"); said("\(n) again")
+  }
+  func testD1Share() { sharing("share") }
+  func testD2ShareLimits() {
+    clean(); server("share-full"); ride(); share(); tap("phone-link"); sleep(1); shot("share-full"); said("full")
+    // No word of the ride's vehicle.
+    server("share-on"); start(["-home", "phone", "-tripUpdatesShown", "1"] + kept { trip in
+      guard var plan = trip["trip"] as? [String: Any], var legs = plan["legs"] as? [[String: Any]] else { return }
+      legs = legs.map { var leg = $0; leg["vehicleId"] = ""; leg["later"] = nil; return leg }
+      plan["legs"] = legs; trip["trip"] = plan
+    })
+    share(); shot("share-no-vehicle"); say("no vehicle: create \(one("phone-link").exists)")
+    // The link stays when the app starts again on the same ride.
+    ride(1, aboard: true); share(); tap("phone-link"); sleep(1); extra = []; ride(1, aboard: true); share(); shot("share-kept"); say("kept: \(one("phone-copy").exists)")
+  }
+  func testD3ShareOff() {
+    clean(); server("share-off"); ride(); sleep(4); say("off: row \(one("phone-share").exists)"); shot("share-off"); server("share-on")
+  }
+  func testD4ShareLooks() {
+    clean(); server("share-on"); ride(night: true); share(); tap("phone-link"); sleep(1); shot("share-night")
+    ride(size: "UICTContentSizeCategoryAccessibilityL"); share(); shot("share-large"); up(); shot("share-large-end")
+  }
+  func testE1PadShareTall() { turn(.portrait); sharing("tall-share") }
+  func testE2PadShareSide() { turn(.landscapeLeft); sharing("side-share"); turn(.portrait) }
+  /// The sheet and its link stay as the iPad turns.
+  func testE3PadShareTurn() {
+    clean(); server("share-on"); turn(.portrait); ride(); share(); tap("phone-link"); sleep(1); turn(.landscapeLeft); shot("share-turned-side"); say("turned: \(one("phone-copy").exists)")
+    turn(.portrait); shot("share-turned-back"); say("turned back: \(one("phone-copy").exists)")
+    ride(size: "UICTContentSizeCategoryAccessibilityL"); share(); shot("share-large-tall"); turn(.landscapeLeft); shot("share-large-side"); turn(.portrait)
   }
 }

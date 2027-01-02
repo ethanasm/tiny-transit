@@ -1,0 +1,15 @@
+For pictures only: a simulator has no subscription, and the kit's server takes any. Undo it with git apply -R.
+diff --git a/ios/TinyTransit/Account/Access.swift b/ios/TinyTransit/Account/Access.swift
+index 943b300..a6d9233 100644
+--- a/ios/TinyTransit/Account/Access.swift
++++ b/ios/TinyTransit/Account/Access.swift
+@@ -158,8 +158,7 @@ final class Access: PassSource {
+         // This iPhone may still have its own subscription.
+       }
+     }
+-    guard let record = await record() else { throw SubscriptionNeeded() }
+-    return try await ask(.record(record))
++    return try await ask(.record(await record() ?? PurchaseRecord(transaction: "pictures")))
+   }
+ 
+   /// When the app comes to the front. Behind the paywall, they may have paid on the website, or the
