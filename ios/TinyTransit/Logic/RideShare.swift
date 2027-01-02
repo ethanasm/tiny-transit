@@ -7,14 +7,19 @@ import Observation
 struct SharedRide: Encodable, Equatable, Sendable {
   let vehicle, line, stop: String
   var direction: Int? = nil
+  /// Which of a bus line's stops, as two of them can have one name.
+  var stopIndex: Int? = nil
 
   /// None while no vehicle is known for the ride, or for Caltrain, whose trips the server doesn't keep.
-  init?(_ ride: CityPlanner.Leg?, direction: (String) -> Int?) {
+  init?(_ ride: CityPlanner.Leg?, stops: [CityBus.Stop] = [], direction: (String) -> Int?) {
     guard let ride, !ride.walking, !ride.vehicleId.isEmpty, ride.mode != "train" else { return nil }
     (vehicle, line, stop) = (ride.vehicleId, ride.line, ride.to)
     guard ride.mode != "bart" else { return }
     guard let way = direction(ride.vehicleId) else { return nil }
     self.direction = way
+    guard ride.mode == "bus", let end = ride.path.last else { return }
+    func far(_ i: Int) -> Double { hypot(stops[i].x - end.x, stops[i].y - end.y) }
+    stopIndex = stops.indices.filter { stops[$0].name == ride.to && stops[$0].direction == way }.min { far($0) < far($1) }
   }
 
   /// What tells a trip's ride from any other, for as long as its vehicle is known.
@@ -169,7 +174,7 @@ final class RideShare {
       let made = try await server.make(shared)
       guard asked == round else {
         // Made for a ride that is over, or for someone who has left. Nobody has seen it, and it is kept until it has ended.
-        kept.append(Kept(made: made, stop: "", ride: ride, over: true))
+        kept.append(Kept(made: made, stop: "", ride: "", over: true))
         return await retry()
       }
       kept = kept.filter { $0.over || $0.made.expiresAt > now() } + [Kept(made: made, stop: shared.stop, ride: ride)]

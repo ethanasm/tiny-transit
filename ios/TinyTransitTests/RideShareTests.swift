@@ -73,6 +73,12 @@ struct RideShareTests {
     let bart = try #require(SharedRide(Self.leg("bart", vehicle: "bart:7")) { _ in nil })
     #expect(try JSONSerialization.jsonObject(with: JSONEncoder().encode(bart)) as? NSDictionary == ["vehicle": "bart:7", "line": "N", "stop": "Powell"])
     #expect(SharedRide(Self.leg()) { _ in nil } == nil)
+    // Two stops of a bus line have that name, and a third is for the other way.
+    let bus = CityPlanner.Leg(kind: "ride", from: "Geary", to: "33rd Ave & Clement St", line: "18", mode: "bus", destination: "Stonestown", vehicleId: "muni:5",
+                              path: [.init(x: 0, y: 0), .init(x: 50, y: 50)], minutes: 4, stops: 2, wait: 0, metres: 0)
+    let stops = [(0.0, 1), (48, 0), (47, 1), (90, 1)].map { CityBus.Stop(name: bus.to, x: $0.0, y: $0.0, direction: $0.1) }
+    #expect(SharedRide(bus, stops: stops) { _ in 1 }?.stopIndex == 2)
+    #expect(SharedRide(bus) { _ in 1 }?.stopIndex == nil)
     #expect(SharedRide(Self.leg("train", vehicle: "caltrain:1")) { _ in 1 } == nil)
     #expect(SharedRide(Self.leg(vehicle: "")) { _ in 1 } == nil)
     #expect(SharedRide.id(trip: "a", Self.leg()) == "a muni:1 Powell")

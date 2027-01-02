@@ -931,7 +931,7 @@ struct AllSFView: View {
         }
       },
       stop: { asked = .stop }, reconnect: { retries += 1 }, credits: credits,
-      share: share, shared: SharedRide(ownRide) { id in listed.first { $0.key == id }?.direction })
+      share: share, shared: SharedRide(ownRide, stops: bus.routes.first { $0.line == ownRide?.line }?.stops ?? []) { id in listed.first { $0.key == id }?.direction })
   }
 
   /// The ride that the rider is on, waits for or walks to.
@@ -1352,7 +1352,7 @@ struct AllSFView: View {
       // Where the stops of its widgets are now.
       settle: { if let rail, !widgets.stops.isEmpty { widgets.settle(rail.aligningStops().stops + corners) } },
       makeWay: {
-        (searching, over, afterSearch) = (false, nil, nil)
+        (searching, pairing, over, afterSearch) = (false, false, nil, nil)
         closeCommutes()
         // A trip that is over is out of the way too, and the account's pages.
         tripPage = .ride

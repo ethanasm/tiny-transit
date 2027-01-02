@@ -433,21 +433,28 @@ final class CityJourney {
   private func followTrip(vehicles: [CitySnapshot.Vehicle], now: Double) async {
     guard let trip = selected else { return }
     let (id, before) = (self.id, progress)
+    var from = before
     // A trip planned from somewhere else starts there, not where the phone is.
     let starts = pair?.from.isLocation == true || before.step > 0
     let here = starts ? location.current : nil
     var next = trip
     var measured: CityPlanner.Point?
     if fed, !vehicles.isEmpty,
-       let followed = try? await planner.follow(trip, step: before.step, aboard: before.aboard, vehicles: vehicles, now: now, here: here) {
+       var followed = try? await planner.follow(trip, step: before.step, aboard: before.aboard && !(asks && before.mayWait(in: trip)), vehicles: vehicles, now: now, here: here) {
+      if asks, before.mayWait(in: trip) {
+        if TripChange.turnedUp(trip.legs[before.step], followed.legs[before.step], now: now) { from.stillWaits() } else {
+          followed = (try? await planner.follow(trip, step: before.step, aboard: true, vehicles: vehicles, now: now, here: here)) ?? trip
+        }
+      }
       // The rider may have ended the trip or pressed a button meanwhile.
       guard !Task.isCancelled, phase == .active, id == self.id, before == progress, trip == selected else { return }
       next = followed
       if asks {
-        let (own, changes) = await keepingOwn(trip, latest: followed, from: before, vehicles: vehicles, now: now, here: here)
+        let (own, changes) = await keepingOwn(trip, latest: followed, from: from, vehicles: vehicles, now: now, here: here)
         guard !Task.isCancelled, phase == .active, id == self.id, before == progress, trip == selected else { return }
         next = own
         self.changes = changes
+        progress = from
       }
       measured = here?.point
       // A train that has dropped out of the reports keeps its last times, which soon stop being live.

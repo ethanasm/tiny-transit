@@ -235,6 +235,12 @@ struct TripProgress: Equatable {
   /// The rider has set off: there is less to walk than there was.
   var underway: Bool { firstWalk.map { first in walk.map { $0.minutes < first } ?? false } ?? false }
 
+  /// On board by the timetable only, and nobody has said so: the bus may be late, with the rider still at the stop.
+  func mayWait(in trip: CityPlanner.Trip) -> Bool {
+    aboard && !sure && trip.legs.indices.contains(step) && !trip.legs[step].walking && trip.legs[step].scheduled == true
+  }
+  mutating func stillWaits() { aboard = false }
+
   /// The vehicle that the part under way is about.
   private func vehicle(in trip: CityPlanner.Trip) -> String {
     trip.legs.dropFirst(step).first { !$0.walking }?.vehicleId ?? ""

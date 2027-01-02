@@ -105,6 +105,11 @@ struct TripChange: Equatable, Sendable {
     return off <= same && was.later?.contains { ($0.line ?? was.line) == was.line && abs(at - $0.startAt) < off } != true
   }
 
+  /// Whether a bus that was due by the timetable is on the map now, and still on its way to the rider.
+  static func turnedUp(_ was: CityPlanner.Leg, _ now: CityPlanner.Leg, now at: Double) -> Bool {
+    !now.vehicleId.isEmpty && keeps(was, now) && (now.startAt ?? 0) + TripProgress.grace >= at
+  }
+
   /// The planner takes another vehicle as soon as a connection can't be made. Here the rider keeps the one they agreed
   /// to, with its own latest times from `alone`, and hears of the other.
   static func keepingOwn(_ before: CityPlanner.Trip, latest: CityPlanner.Trip, step: Int, now: Double, seen: @Sendable (CityPlanner.Leg) -> Bool,

@@ -203,8 +203,16 @@ struct PhoneTripTests {
     #expect(progress.aboard && !progress.sure && progress.canMiss(in: before, now: start + 120))
     let (next, _) = try #require(progress.afterMissing(before, now: start + 120))
     #expect(next.legs[0].startAt == start + 540 && next.legs[0].scheduled == true)
+    // It turns up late, with the rider at the stop.
+    var late = before.legs[0]
+    (late.vehicleId, late.scheduled, late.startAt) = ("b1", nil, start + 180)
+    #expect(progress.mayWait(in: before) && TripChange.turnedUp(before.legs[0], late, now: start + 120))
+    #expect(!TripChange.turnedUp(before.legs[0], before.legs[0], now: start + 120) && !TripChange.turnedUp(before.legs[0], late, now: start + 240))
+    var waits = progress
+    waits.stillWaits()
+    #expect(!waits.aboard)
     _ = progress.board(in: before, now: start + 130)
-    #expect(progress.sure)
+    #expect(progress.sure && !progress.mayWait(in: before))
   }
 
   @Test func aChangeIsOnOfferUntilItIsOfNoUse() {
