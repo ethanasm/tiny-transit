@@ -761,7 +761,7 @@ struct AllSFView: View {
 
   private var fresh: PhoneFresh { PhoneFresh(listed, now: store.serverNow, answered: journey.reportedAt, stale: journey.stale) }
   private var homeStops: [PhoneStop] {
-    phoneStops(journey.nearby ?? [], planned: journey.nearbyPlanned, fresh: fresh).filter { !$0.rows.isEmpty }
+    phoneStops(journey.nearby ?? [], planned: journey.nearbyPlanned, live: journey.nearbyMore, fresh: fresh).filter { !$0.rows.isEmpty }
   }
   private var detailKey: PhoneRow.Key? {
     if case .detail(let key) = flow.screen { return key }
@@ -779,8 +779,9 @@ struct AllSFView: View {
   private func way(_ key: PhoneRow.Key) -> PhoneWay? {
     guard let stop = flow.stop else { return nil }
     if let angle = bus.heading(key.line, direction: key.direction, at: stop) { return PhoneWay(angle: angle) }
-    guard let ways = journey.board?.directions, ways.indices.contains(key.direction) else { return nil }
-    return PhoneWay(angle: ways[key.direction].angle)
+    // A board has one angle each way, which is only right for one of its lines.
+    guard let mode = rail?.routes.first(where: { $0.line == key.line })?.mode else { return nil }
+    return rail?.heading(key.line, mode: mode, direction: key.direction, at: stop).map(PhoneWay.init(angle:))
   }
 
   private func phoneBadge(_ row: PhoneRow) -> CityBadge {

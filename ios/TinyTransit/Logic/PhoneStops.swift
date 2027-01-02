@@ -151,7 +151,7 @@ func clockAndHalf(_ t: Double) -> String {
 func phoneRows(_ arrivals: [CityPlanner.Arrival], planned: [CityPlanner.Arrival], fresh: PhoneFresh,
                elsewhere: Set<String> = [], limit: Int = 4) -> [PhoneRow] {
   typealias Key = PhoneRow.Key
-  func key(_ a: CityPlanner.Arrival) -> Key { Key(line: a.line, sign: shortSign(a.destination), direction: a.direction) }
+  func key(_ a: CityPlanner.Arrival) -> Key { Key(line: a.line, sign: signOf(a), direction: a.direction) }
   var modes: [Key: String] = [:]
   var times: [Key: [CityPlanner.Arrival]] = [:]
   for a in arrivals {
@@ -172,6 +172,9 @@ func phoneRows(_ arrivals: [CityPlanner.Arrival], planned: [CityPlanner.Arrival]
   }
 }
 
+/// The timetable writes "Fisherman`s Wharf".
+private func signOf(_ a: CityPlanner.Arrival) -> String { shortSign(a.destination).replacingOccurrences(of: "`", with: "'") }
+
 func wayID(_ a: CityPlanner.Arrival) -> String { "\(a.line):\(a.direction)" }
 
 /// A stop in the home's list.
@@ -181,12 +184,24 @@ struct PhoneStop: Sendable, Identifiable, Equatable {
   var id: String { stop.id }
 }
 
-/// `planned` has a list for each stop, in the same order.
-func phoneStops(_ stops: [CityPlanner.NearbyStop], planned: [[CityPlanner.Arrival]], fresh: PhoneFresh) -> [PhoneStop] {
+/// The ways that the timetable has at each stop and that are in no stop's live times, as their nearest stop is one that
+/// isn't listed. Each is with the first stop that has it.
+func unlisted(_ stops: [CityPlanner.NearbyStop], planned: [[CityPlanner.Arrival]]) -> [Set<String>] {
+  var shown = Set(stops.flatMap { $0.lines.flatMap(\.times) }.map(wayID))
+  return planned.map { here in
+    let ways = Set(here.map(wayID)).subtracting(shown)
+    shown.formUnion(ways)
+    return ways
+  }
+}
+
+/// `planned` has a list for each stop, in the same order, and `live` what is coming there on its `unlisted` ways.
+func phoneStops(_ stops: [CityPlanner.NearbyStop], planned: [[CityPlanner.Arrival]], live: [[CityPlanner.Arrival]] = [], fresh: PhoneFresh) -> [PhoneStop] {
   var shown = Set(stops.flatMap { $0.lines.flatMap(\.times) }.map(wayID))
   return stops.enumerated().map { i, stop in
     let here = planned.indices.contains(i) ? planned[i] : []
-    let rows = phoneRows(stop.lines.flatMap(\.times), planned: here, fresh: fresh, elsewhere: shown, limit: 2)
+    let more = live.indices.contains(i) ? live[i] : []
+    let rows = phoneRows(stop.lines.flatMap(\.times) + more, planned: here, fresh: fresh, elsewhere: shown, limit: 2)
     shown.formUnion(here.map(wayID))
     return PhoneStop(stop: stop, rows: rows)
   }
@@ -216,9 +231,49 @@ extension CityBus {
   /// Degrees clockwise from up that a line goes on from a stop. `direction` is an arrival's, which has inbound first.
   func heading(_ line: String, direction: Int, at stop: CityRail.Stop) -> Double? {
     let calls = routes.first { $0.line == line }?.stops?.filter { $0.direction == 1 - direction && $0.variant != true } ?? []
-    guard calls.count > 1, let i = calls.indices.min(by: { stop.distance(to: calls[$0]) < stop.distance(to: calls[$1]) }) else { return nil }
+    guard calls.count > 1, let i = calls.indices.min(by: { stop.distance(to: calls[$0]) < stop.distance(to: calls[$1]) }),
+          stop.distance(to: calls[i]) <= phoneHere else { return nil }
     let (a, b) = i + 1 < calls.count ? (calls[i], calls[i + 1]) : (calls[i - 1], calls[i])
     return (atan2(b.x - a.x, a.y - b.y) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
+  }
+}
+
+/// Map units. A line whose nearest call is further than this doesn't stop here.
+private let phoneHere = 30.0
+
+extension CityRail {
+  /// Degrees clockwise from up that a train goes on from a stop, over the next couple of blocks. At the end of its line,
+  /// how it came. `direction` is an arrival's.
+  func heading(_ line: String, mode: String, direction: Int, at stop: Stop) -> Double? {
+    let way = routeDirection(line: line, mode: mode, arrival: direction)
+    guard let path = mainPath(line, way: way) else { return nil }
+    var marks: [(at: CGPoint, along: Double)] = [(path[0], 0)], gap = phoneHere, along: Double?
+    for (a, b) in zip(path, path.dropFirst()) {
+      let (dx, dy) = (b.x - a.x, b.y - a.y), step = hypot(dx, dy), so = marks[marks.count - 1].along
+      guard step > 0 else { continue }
+      let t = min(1, max(0, ((stop.x - a.x) * dx + (stop.y - a.y) * dy) / (step * step)))
+      let far = hypot(stop.x - a.x - dx * t, stop.y - a.y - dy * t)
+      if far < gap { (gap, along) = (far, so + step * t) }
+      marks.append((b, so + step))
+    }
+    guard let along, marks.count > 1, let length = marks.last?.along else { return nil }
+    func point(_ at: Double) -> CGPoint {
+      let i = max(1, marks.firstIndex { $0.along >= at } ?? marks.count - 1), (a, b) = (marks[i - 1], marks[i])
+      let t = (at - a.along) / (b.along - a.along)
+      return CGPoint(x: a.at.x + (b.at.x - a.at.x) * t, y: a.at.y + (b.at.y - a.at.y) * t)
+    }
+    let ahead = 25.0, to = min(length, along + ahead), a = point(max(0, to - ahead)), b = point(to)
+    return (atan2(b.x - a.x, a.y - b.y) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
+  }
+
+  /// The first shape each way is the main service. The others are branches and ways to the yard.
+  func mainPath(_ line: String, way: Int) -> [CGPoint]? {
+    for route in routes where route.line == line {
+      guard let i = route.paths.indices.first(where: { route.paths[$0].count > 1 && route.directions?.indices.contains($0) == true && route.directions?[$0] == way })
+      else { continue }
+      return route.paths[i].compactMap { $0.count == 2 ? CGPoint(x: $0[0], y: $0[1]) : nil }
+    }
+    return nil
   }
 }
 

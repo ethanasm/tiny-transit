@@ -240,6 +240,35 @@ struct PhoneHomeTests {
     #expect((metro.first?.stops.count ?? 0) > 10)
   }
 
+  /// The stop's board has one angle each way, which was the J's here.
+  @Test func eachRailLineHasItsOwnWay() throws {
+    let rail = try JSONDecoder().decode(CityRail.self, from: Repo.data("web/public/sf/rail.json"))
+    func way(_ line: String, _ mode: String, _ direction: Int, at name: String) throws -> PhoneWay? {
+      let stop = try #require(rail.stops.first { $0.name.hasPrefix(name) && $0.lines.contains(line) })
+      return rail.heading(line, mode: mode, direction: direction, at: stop).map(PhoneWay.init(angle:))
+    }
+    #expect(try way("N", "metro", 1, at: "Duboce Park") == .west)
+    #expect(try way("N", "metro", 0, at: "Duboce Park") == .east)
+    // BART's directions are the feed's own: 1 is to Daly City, which the track leaves Balboa Park for southward.
+    #expect(try way("Yellow", "bart", 1, at: "Balboa Park") == .south)
+    #expect(try way("Yellow", "bart", 0, at: "Balboa Park") == .north)
+    let far = CityRail.Stop(name: "x", x: 300, y: 100, lines: [])
+    #expect(rail.heading("N", mode: "metro", direction: 1, at: far) == nil)
+  }
+
+  @Test func aLineWhoseNearestStopIsntListedIsStillLive() throws {
+    let stop = CityPlanner.NearbyStop(name: "Market St & 1st St", x: 0, y: 0, walk: 3, lines: [])
+    let planned = [[arrival("5R", 30, to: "Transit Center", scheduled: true)]]
+    #expect(unlisted([stop, stop], planned: planned + planned) == [["5R:1"], []])
+    let rows = phoneStops([stop], planned: planned, live: [[arrival("5R", 4, to: "Transit Center")]], fresh: try fresh("5R")).first?.rows
+    #expect(rows?.count == 1 && rows?.first?.first?.text == "4 min")
+  }
+
+  @Test func theTimetablesBacktickIsTheSameDestination() throws {
+    let rows = phoneRows([arrival("28", 4, to: "Fisherman's Wharf")], planned: [arrival("28", 20, to: "Fisherman`s Wharf", scheduled: true)], fresh: try fresh("28"))
+    #expect(rows.map(\.key.sign) == ["Fisherman's Wharf"] && rows.first?.times.count == 2)
+  }
+
   // MARK: - Notices
 
   private func service(known: Bool, _ items: String = "") throws -> PublicService {

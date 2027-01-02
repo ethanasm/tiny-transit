@@ -66,6 +66,8 @@ final class CityJourney {
   private(set) var timetable = false
   /// The timetable's buses at each stop of `nearby`, and at the open stop.
   private(set) var nearbyPlanned: [[CityPlanner.Arrival]] = []
+  /// What is coming at each of them on lines that only its timetable had.
+  private(set) var nearbyMore: [[CityPlanner.Arrival]] = []
   private(set) var boardPlanned: [CityPlanner.Arrival] = []
 
   func useTimetable() async {
@@ -162,9 +164,16 @@ final class CityJourney {
     let hidden = hiddenAgencies
     let next = try? await planner.nearby(here, vehicles: vehicles, now: now, hidden: hidden, looking: looking != nil || timetable)
     let planned = await self.planned((next ?? []).map { ($0.name, $0.x, $0.y) }, vehicles: vehicles, now: now)
+    var more: [[CityPlanner.Arrival]] = []
+    for (stop, ways) in zip(next ?? [], unlisted(next ?? [], planned: planned)) {
+      let here = CityRail.Stop(name: stop.name, x: stop.x, y: stop.y, lines: [])
+      let board = ways.isEmpty ? nil : try? await planner.board(here, vehicles: vehicles, now: now, hidden: hidden)
+      more.append(board?.arrivals.filter { ways.contains(wayID($0)) && !endsHere($0.destination, stop: stop.name) } ?? [])
+    }
     guard !Task.isCancelled, hidden == hiddenAgencies, looking == look.place else { return }
     nearby = next ?? []
     nearbyPlanned = planned
+    nearbyMore = more
     nearbyPlace = looking
   }
 
@@ -172,6 +181,7 @@ final class CityJourney {
   func forgetNearby() {
     nearby = nil
     nearbyPlanned = []
+    nearbyMore = []
     look = CityLook()
   }
 

@@ -79,10 +79,7 @@ func phoneRoutes(_ rows: [PhoneRow], rail: CityRail, bus: CityBus, color: (Strin
       let own = rail.routes.filter { $0.line == line }
       let known = rail.stops.filter { $0.lines.contains(line) }
       for way in ways.sorted() {
-        // The first shape each way is the main service. The others are branches and ways to the yard.
-        guard let path = own.lazy.compactMap({ route in
-          route.paths.indices.first { route.directions?.indices.contains($0) == true && route.directions?[$0] == way }.map { points(route.paths[$0]) }
-        }).first, path.count > 1 else { continue }
+        guard let path = rail.mainPath(line, way: way) else { continue }
         paths.append(path)
         func along(_ p: CGPoint) -> Int { path.indices.min { hypot(path[$0].x - p.x, path[$0].y - p.y) < hypot(path[$1].x - p.x, path[$1].y - p.y) } ?? 0 }
         let calls = known.map { (name: $0.name, at: CGPoint(x: $0.x, y: $0.y)) }.map { (call: $0, i: along($0.at)) }
