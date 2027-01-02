@@ -12,6 +12,7 @@ final class PhoneCommutes {
     let fix: LatLon?
     let vehicles: [CitySnapshot.Vehicle]
     let now: Double
+    let hidden: HiddenAgencies
     let stale: Snapshot.Stale?
     /// The reports can't be had any more.
     let down: Bool
@@ -24,6 +25,11 @@ final class PhoneCommutes {
     let press: Press
     /// A trip on reports that are still coming in, for the Start button.
     var going: CityPlanner.Trip?
+
+    /// Without the signs that VoiceOver would read out.
+    var spoken: String {
+      (title + ", " + text).replacing(" → ", with: " then ").replacing(" · ", with: ", ").replacing("~", with: "about ")
+    }
   }
 
   private(set) var list: [Commute] = []
@@ -35,6 +41,8 @@ final class PhoneCommutes {
   private var later: Double?
   private var text: String?
   private var asks = 0
+  /// Counts the riders who have gone, whose open list or form goes too.
+  private(set) var cleared = 0
   private let planner: CityPlanner
   private let store: KeyValueStore
 
@@ -43,15 +51,30 @@ final class PhoneCommutes {
     self.store = store
   }
 
-  /// Signing out clears them, and nothing here hears of it.
-  private func load() async {
-    let text = Commutes.load(store)
-    guard text != self.text || (text != nil && list.isEmpty) else { return }
-    guard let next = try? await planner.commutes(in: text) else { return }
+  /// What this iPhone keeps, which may be something else by the time the planner has read it.
+  func load() async {
+    while true {
+      let text = Commutes.load(store)
+      guard text != self.text, let next = try? await planner.commutes(in: text) else { return }
+      guard text == Commutes.load(store) else { continue }
+      return take(next, text)
+    }
+  }
+
+  private func take(_ next: [Commute], _ text: String?) {
+    // What is being planned was for the list before.
+    asks += 1
     self.text = text
     list = next
+    // What was edited or deleted doesn't show as it was while the new one is planned.
     if let shown, !next.contains(shown) { forget() }
     if shown == nil { shown = next.first }
+  }
+
+  /// The rider has signed out.
+  func clear() {
+    take([], Commutes.load(store))
+    cleared += 1
   }
 
   private func forget() {
@@ -63,14 +86,14 @@ final class PhoneCommutes {
 
   /// Plans again. With each answer of the feed, where the rider has moved, and when they come back.
   func refresh(_ known: Known) async {
+    await load()
     asks += 1
     let own = asks
-    await load()
     let order = (try? await planner.nearestFirst(list, here: known.fix)) ?? list
     for commute in order {
       let same = shown == commute
-      let next = try? await planner.now(commute, here: known.here, vehicles: known.vehicles, now: known.now, stale: known.stale,
-                                        down: known.down, before: same ? answer : nil)
+      let next = try? await planner.now(commute, here: known.here, vehicles: known.vehicles, now: known.now, hidden: known.hidden,
+                                        stale: known.stale, down: known.down, before: same ? answer : nil)
       let later = try? await planner.leaveAfter(commute, now: known.now)
       guard own == asks else { return }
       // At the end of this one already, so the next may be of use.
@@ -113,11 +136,15 @@ final class PhoneCommutes {
   /// `was` is the commute as the rider opened it, for one that is saved already. It may have gone since, with
   /// a session that ran out, and then it isn't brought back.
   func save(_ commute: Commute, was: Commute? = nil) async -> Commute.Problem? {
-    await load()
-    if let was, !list.contains(was) { return .changed }
-    guard let saved = try? await planner.put(commute, in: list) else { return .storage }
-    guard let next = saved.commutes else { return saved.problem ?? .storage }
-    return keep(next)
+    while true {
+      await load()
+      if let was, !list.contains(was) { return .changed }
+      let text = text
+      guard let saved = try? await planner.put(commute, in: list) else { return .storage }
+      guard text == Commutes.load(store) else { continue }
+      guard let next = saved.commutes else { return saved.problem ?? .storage }
+      return keep(next)
+    }
   }
 
   func delete(_ was: Commute) async -> Commute.Problem? {
@@ -127,18 +154,15 @@ final class PhoneCommutes {
 
   private func keep(_ next: [Commute]) -> Commute.Problem? {
     guard (try? Commutes.save(store, next)) != nil else { return .storage }
-    text = Commutes.load(store)
-    list = next
-    // What was edited or deleted doesn't show as it was while the new one is planned.
-    if let shown, !next.contains(shown) { forget() }
-    if shown == nil { shown = next.first }
+    take(next, Commutes.load(store))
     return nil
   }
 
   /// A new commute from a trip, named after where it goes. Nil when it goes to the rider, which is no place to keep.
-  func draft(from: CityPlanner.Place, to: CityPlanner.Place) async -> Commute? {
+  func draft(from: CityPlanner.Place, to: CityPlanner.Place, like other: Commute?, direct: Bool) async -> Commute? {
     guard case .place(let end) = try? await planner.commuteEnd(to), let start = try? await planner.commuteEnd(from) else { return nil }
-    return Commute(id: UUID().uuidString, name: String(end.name.prefix(Commute.longestName)), from: start, to: end)
+    return Commute(id: UUID().uuidString, name: String(end.name.prefix(Commute.longestName)),
+                   from: start, to: end, avoid: other?.avoid ?? [], direct: direct || other?.direct == true ? true : nil, after: other?.after)
   }
 
   func end(of commute: Commute) async -> CityPlanner.Place? { try? await planner.place(of: commute.to) }

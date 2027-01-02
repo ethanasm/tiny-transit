@@ -72,4 +72,142 @@ struct CommutesTests {
     #expect(now.times(at: board + 1, later: nil) == nil)
     #expect(try await planner.now(work, here: nil, vehicles: [train], now: 1000).state == .locate)
   }
+
+  // MARK: - Home's row
+
+  /// Two minutes' walk from Church, where it is about to call on its way downtown.
+  private let train = CitySnapshot.Vehicle(id: "first", destination: "Embarcadero", mode: "metro", line: "M", x: 665.21, y: 609.74, angle: 58, time: 1000)
+  private let church = LatLon(lat: 37.7675, lon: -122.431)
+
+  @MainActor private func keeping(_ all: Commute...) async throws -> PhoneCommutes {
+    let store = try #require(UserDefaults(suiteName: "commutes \(UUID().uuidString)"))
+    let commutes = PhoneCommutes(planner: CityPlanner(), store: store)
+    for commute in all.reversed() { #expect(await commutes.save(commute) == nil) }
+    return commutes
+  }
+
+  private func knowing(_ fix: LatLon?, hidden: HiddenAgencies = []) async throws -> PhoneCommutes.Known {
+    var here: CityPlanner.Place?
+    if let fix { here = try await CityPlanner().locate(fix) }
+    return .init(here: here, fix: fix, vehicles: [train], now: 1000, hidden: hidden, stale: nil, down: false)
+  }
+
+  @Test @MainActor func showsTheNearestThatTheRiderIsNotAtAlready() async throws {
+    let work = Commute(id: "1", name: "Work", from: .here, to: ferry), home = Commute(id: "2", name: "Home", from: .place(ferry), to: castro)
+    let commutes = try await keeping(work, home)
+    await commutes.refresh(try await knowing(LatLon(lat: ferry.lat, lon: ferry.lon)))
+    #expect(commutes.shown == home)
+    // One that was deleted while it was planned doesn't come back.
+    let asked = try await knowing(church)
+    async let planned: Void = commutes.refresh(asked)
+    #expect(await commutes.delete(home) == nil)
+    await planned
+    #expect(commutes.list == [work] && commutes.shown != home)
+  }
+
+  @Test @MainActor func saysWhyThereIsNoTime() async throws {
+    let commutes = try await keeping(Commute(id: "1", name: "Work", from: .here, to: ferry))
+    await commutes.refresh(try await knowing(nil))
+    func line(_ whereabouts: PhoneCommutes.Whereabouts, checking: Bool = false, down: Bool = false) -> PhoneCommutes.Line? {
+      commutes.line(at: 1000, checking: checking, down: down, whereabouts: whereabouts)
+    }
+    #expect(line(.outside)?.text == "You’re outside San Francisco")
+    #expect(line(.off)?.press == .use && line(.ask)?.press == .locate)
+    #expect(line(.finding)?.press == PhoneCommutes.Press.none && line(.known, checking: true)?.press == PhoneCommutes.Press.none)
+    #expect(line(.known, down: true)?.press == .retry)
+    await commutes.refresh(try await knowing(church))
+    let now = try #require(line(.known))
+    #expect(now.title == "Work · M" && now.going != nil && now.press == .use)
+    #expect(!now.spoken.contains("·") && !now.spoken.contains("~"))
+    #expect(line(.known, down: true)?.going == nil)
+  }
+
+  @Test @MainActor func opensTheTripThatItsRowShows() async throws {
+    let work = Commute(id: "1", name: "Work", from: .here, to: ferry, direct: true)
+    let commutes = try await keeping(work), known = try await knowing(church)
+    await commutes.refresh(known)
+    let pair = try #require(await commutes.pair(for: work, here: known.here))
+    #expect(await commutes.pair(for: work, here: nil) == nil)
+    let journey = CityJourney()
+    journey.plan(pair, commute: work)
+    await journey.refresh(stop: nil, vehicles: known.vehicles, now: known.now)
+    let first = try #require(journey.trips.first), shown = try #require(commutes.answer?.trip)
+    #expect(first.legs.map(\.line) == shown.legs.map(\.line) && first.rides.first?.vehicleId == shown.rides.first?.vehicleId)
+    // Those without a transfer are first.
+    let transfers = journey.trips.map { $0.rides.count > 1 }
+    #expect(transfers == transfers.filter { !$0 } + transfers.filter { $0 })
+    // The next search is an ordinary one.
+    journey.plan(pair)
+    #expect(journey.commute == nil)
+    // A start chosen for the commute's end keeps to it.
+    journey.wanted = SearchPlace(pair.to)
+    journey.wantedBy = work
+    journey.plan(pair)
+    #expect(journey.commute == work)
+  }
+
+  @Test @MainActor func leavesOutWhatTheRiderHasHidden() async throws {
+    let commutes = try await keeping(Commute(id: "1", name: "Work", from: .here, to: ferry))
+    await commutes.refresh(try await knowing(church, hidden: .all))
+    #expect(commutes.answer?.trip?.rides.isEmpty ?? true)
+  }
+
+  @Test @MainActor func signingOutTakesThemOffTheScreen() async throws {
+    let store = try #require(UserDefaults(suiteName: "commutes \(UUID().uuidString)"))
+    let commutes = PhoneCommutes(planner: CityPlanner(), store: store)
+    #expect(await commutes.save(Commute(id: "1", name: "Work", from: .place(castro), to: ferry)) == nil)
+    Commutes.clear(store)
+    commutes.clear()
+    #expect(commutes.list.isEmpty && commutes.shown == nil && commutes.cleared == 1)
+    await commutes.load()
+    #expect(commutes.list.isEmpty)
+  }
+
+  // MARK: - The list and the form
+
+  @Test @MainActor func backGoesToTheListOnceThereIsOne() async throws {
+    let commutes = try await keeping()
+    let page = PhoneCommutesPage(first: Commute(id: "1", name: "Work", from: .place(castro), to: ferry))
+    #expect(!page.back() && page.draft != nil)
+    page.name = String(repeating: "a", count: Commute.longestName + 5)
+    #expect(page.name.count == Commute.longestName)
+    page.name = "  "
+    page.direct = true
+    await page.save(in: commutes)
+    let saved = try #require(commutes.list.first)
+    #expect(page.draft == nil && page.last == "1" && saved.name == "My trip" && saved.direct == true && saved.after == nil)
+    page.edit(saved)
+    #expect(page.back() && page.draft == nil)
+    page.edit(saved)
+    page.reverse()
+    await page.save(in: commutes)
+    #expect(commutes.list.first?.to == castro)
+  }
+
+  @Test @MainActor func keepsTheTimeToLeaveAfter() async throws {
+    let commutes = try await keeping()
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+    let morning = try #require(calendar.date(from: DateComponents(year: 2027, month: 1, day: 4, hour: 8, minute: 20)))
+    let page = PhoneCommutesPage(first: Commute(id: "1", name: "Work", from: .place(castro), to: ferry), now: morning)
+    page.later = true
+    await page.save(in: commutes)
+    #expect(commutes.list.first?.after == 9 * 60)
+    page.edit(try #require(commutes.list.first), now: morning)
+    page.time = morning
+    await page.save(in: commutes)
+    #expect(commutes.list.first?.after == 8 * 60 + 20)
+  }
+
+  @Test @MainActor func saysWhatIsWrongUntilItIsChanged() async throws {
+    let work = Commute(id: "1", name: "Work", from: .place(castro), to: ferry)
+    let commutes = try await keeping(work)
+    let page = PhoneCommutesPage()
+    page.edit(work)
+    #expect(await commutes.delete(work) == nil)
+    await page.save(in: commutes)
+    #expect(page.problem == .changed && page.draft != nil && !page.saving)
+    page.name = "Office"
+    #expect(page.problem == nil)
+  }
 }

@@ -307,7 +307,7 @@ actor CityPlanner {
   /// `trip` as it stands now, with the rider on leg `step`. See `follow` in shared/src/city-trip.ts.
   func follow(_ trip: Trip, step: Int, aboard: Bool, vehicles: [CitySnapshot.Vehicle], now: Double, here: Place?) throws -> Trip {
     let object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(trip))
-    return try call("follow", [object, step, aboard, reports(vehicles), now] + (here.map { [$0.object] } ?? []))
+    return try call("follow", [object, step, aboard, reports(vehicles, includeBuses: trip.rides.contains { $0.mode == "bus" }), now] + (here.map { [$0.object] } ?? []))
   }
 
   func trips(from: Place, to: Place, vehicles: [CitySnapshot.Vehicle], now: Double, hidden: HiddenAgencies = [],
@@ -315,6 +315,18 @@ actor CityPlanner {
     let known = working(vehicles, now: now, stale: stale)
     let keep = try kept.map { [try JSONSerialization.jsonObject(with: JSONEncoder().encode($0))] } ?? []
     return try call("trips", [from.object, to.object, reports(vehicles), now, hidden.excludedModes, known] + keep)
+  }
+
+  /// What a saved commute's row on the home goes by: with Muni's buses, and its own preferences.
+  func trips(for commute: Commute, from: Place, to: Place, vehicles: [CitySnapshot.Vehicle], now: Double, hidden: HiddenAgencies = [],
+             stale: Snapshot.Stale? = nil, keeping kept: Trip? = nil) throws -> [Trip] {
+    let keep: Any = try kept.map { try object($0) } ?? NSNull()
+    let all: [Trip] = try call("journeys", [from.object, to.object, reports(vehicles, includeBuses: true), now, left(out: commute, hidden),
+                                            working(vehicles, now: now, stale: stale), keep, leaveAfter(commute, now: now) ?? now])
+    return commute.direct == true ? all.filter { $0.rides.count < 2 } + all.filter { $0.rides.count > 1 } : all
+  }
+  private func left(out commute: Commute, _ hidden: HiddenAgencies) -> [String] {
+    commute.avoid + hidden.hiddenModes.filter { !commute.avoid.contains($0) }
   }
 
   /// See `working` in shared/src/city-planner.ts. The buses it goes by aren't always passed on, so it is done here.
@@ -367,8 +379,10 @@ actor CityPlanner {
 
   /// How a commute stands now, with Muni's buses. `down` is when the reports can't be had any more, and then
   /// `before`, its last answer, stands while its vehicle can still be caught.
-  func now(_ commute: Commute, here: Place?, vehicles: [CitySnapshot.Vehicle], now: Double, stale: Snapshot.Stale? = nil,
-           down: Bool = false, before: Commute.Now? = nil) throws -> Commute.Now {
+  func now(_ commute: Commute, here: Place?, vehicles: [CitySnapshot.Vehicle], now: Double, hidden: HiddenAgencies = [],
+           stale: Snapshot.Stale? = nil, down: Bool = false, before: Commute.Now? = nil) throws -> Commute.Now {
+    var commute = commute
+    commute.avoid = left(out: commute, hidden)
     var options: [String: Any] = ["known": working(vehicles, now: now, stale: stale), "down": down, "buses": true]
     if let before { options["before"] = try object(before) }
     return try call("commuteNow", [object(commute), here.map { $0.object as Any } ?? NSNull(), reports(vehicles, includeBuses: true), now, options])

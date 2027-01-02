@@ -697,10 +697,10 @@ struct AllSFView: View {
     if tracking { activities.end() }
   }
 
-  private func plan(_ pair: CityJourney.Pair, riding vehicle: String? = nil) {
+  private func plan(_ pair: CityJourney.Pair, riding vehicle: String? = nil, commute: Commute? = nil) {
     state.clearSelection()
     state.modeFilter = nil
-    journey.plan(pair, riding: vehicle)
+    journey.plan(pair, riding: vehicle, commute: commute)
   }
 
   /// Swap a station's sheet for the card of a vehicle on its board.
@@ -952,6 +952,8 @@ struct AllSFView: View {
     PhoneSearch(finder: finder, nearby: homeStops.compactMap(platform), here: journey.location.place?.point,
                 badge: { CityBadge(line: $0, styles: styles) }, choose: { stop in
       searching = false
+      // Also for the stop that is open already.
+      if commutesOver { closeCommutes() }
       if stop != flow.stop { flow.openBoth(stop, from: "map", camera: state.camera) }
       select(stop)
     }, plan: {
@@ -968,7 +970,9 @@ struct AllSFView: View {
     let next = afterSearch
     afterSearch = nil
     switch next {
-    case .plan: search()
+    case .plan:
+      if commutesOver { closeCommutes() }
+      search()
     case .commutes: commutesPage = PhoneCommutesPage()
     case nil: break
     }
@@ -979,15 +983,17 @@ struct AllSFView: View {
   private func refreshCommutes() async {
     guard phone, flow.isHome, journey.feed != .waiting else { return }
     await journey.commutes.refresh(.init(here: journey.location.place, fix: journey.location.fix, vehicles: listed, now: store.serverNow,
-                                         stale: journey.stale, down: journey.feed == .lost))
+                                         hidden: hiddenAgencies, stale: journey.stale, down: commutesDown))
   }
 
   private var commuteLine: PhoneCommutes.Line? {
     let location = journey.location
-    let whereabouts: PhoneCommutes.Whereabouts = location.place != nil ? .known : location.denied ? .off : location.message != nil ? .outside
-      : location.undecided == true ? .ask : .finding
-    return journey.commutes.line(at: store.serverNow, checking: journey.feed == .waiting, down: journey.feed == .lost, whereabouts: whereabouts)
+    let whereabouts: PhoneCommutes.Whereabouts = location.place != nil ? .known : location.denied ? .off
+      : location.unfound || location.undecided == true ? .ask : location.message != nil ? .outside : .finding
+    return journey.commutes.line(at: store.serverNow, checking: journey.feed == .waiting, down: commutesDown, whereabouts: whereabouts)
   }
+  /// One answer that didn't come says little.
+  private var commutesDown: Bool { journey.feed == .lost && !(journey.reportedAt.map { store.serverNow - $0 < PhoneFresh.patience } ?? false) }
 
   private func openCommute(_ line: PhoneCommutes.Line) {
     guard let commute = journey.commutes.shown else { return }
@@ -1002,16 +1008,18 @@ struct AllSFView: View {
   /// Plans its trip, or asks where from when it starts at the rider and that isn't known.
   private func use(_ commute: Commute) {
     Task {
-      if let pair = await journey.commutes.pair(for: commute, here: journey.location.place) { return plan(pair) }
+      if let pair = await journey.commutes.pair(for: commute, here: journey.location.place) { return plan(pair, commute: commute) }
       guard let to = await journey.commutes.end(of: commute) else { return }
       journey.wanted = SearchPlace(to)
+      journey.wantedBy = commute
       journey.picker = .from
     }
   }
 
   // Typed by themselves, as the compiler gives up on them inside a view.
   private var commuteSaver: (() -> Void)? {
-    guard phone else { return nil }
+    // A commute ends at a place, and not wherever the rider is.
+    guard phone, journey.pair?.to.isLocation == false else { return nil }
     return { saveCommute() }
   }
   private var commutesSheet: Binding<PhoneCommutesPage?> {
@@ -1021,13 +1029,13 @@ struct AllSFView: View {
   private func saveCommute() {
     guard let pair = journey.pair else { return }
     Task {
-      guard let draft = await journey.commutes.draft(from: pair.from, to: pair.to) else { return }
+      guard let draft = await journey.commutes.draft(from: pair.from, to: pair.to, like: journey.commute, direct: journey.selected?.rides.count == 1) else { return }
       commutesPage = PhoneCommutesPage(first: draft)
     }
   }
 
   private func phoneCommutes(_ page: PhoneCommutesPage) -> some View {
-    PhoneCommutesView(commutes: journey.commutes, first: page.first, layout: phoneLayout, safe: safe, use: { commute in closeCommutes { use(commute) } },
+    PhoneCommutesView(commutes: journey.commutes, page: page, layout: phoneLayout, safe: safe, use: { commute in closeCommutes { use(commute) } },
                       plan: { closeCommutes { search() } }, credits: credits, close: { closeCommutes() })
   }
 
@@ -1041,9 +1049,9 @@ struct AllSFView: View {
     if over { commutesDone() }
   }
 
-  /// A stop or a vehicle that the rider pressed on the map, or found, takes their place.
+  /// A trip, a stop or a vehicle that the rider pressed on the map, or found, takes their place.
   private var commutesLeave: CommutesLeave {
-    CommutesLeave(screen: flow.screen, stop: flow.stop, vehicle: state.vehicleID) { closeCommutes() }
+    CommutesLeave(screen: flow.screen, stop: flow.stop, vehicle: state.vehicleID, trip: journey.id) { closeCommutes() }
   }
 
   private func commutesDone() {
@@ -1178,6 +1186,7 @@ private struct CommutesLeave: ViewModifier {
   let screen: PhoneFlow.Screen
   let stop: CityRail.Stop?
   let vehicle: String?
+  let trip: String
   let leave: () -> Void
 
   func body(content: Content) -> some View {
@@ -1185,6 +1194,7 @@ private struct CommutesLeave: ViewModifier {
       .onChange(of: screen) { _, _ in leave() }
       .onChange(of: stop) { _, _ in leave() }
       .onChange(of: vehicle) { _, _ in leave() }
+      .onChange(of: trip) { _, _ in leave() }
   }
 }
 
