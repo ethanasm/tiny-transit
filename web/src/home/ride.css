@@ -60,3 +60,7 @@
   .h-trip :is(.h-identity, .h-leg) { flex-wrap: wrap; }
   .h-trip .h-head { flex-wrap: nowrap; }
 }
+/* Where the vehicle is, and how far off. */
+.h-seen { display: flex; align-items: center; gap: 11px; padding: 0 0 14px; font-weight: 650; }
+.h-seen > svg { flex: none; color: var(--live); }
+.h-seen small { display: block; margin-top: 2px; color: var(--sub); font-size: 0.91rem; font-weight: 545; }

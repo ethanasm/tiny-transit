@@ -223,7 +223,8 @@ for (const size of ["phone", "desktop"] as const) test(`stations have their name
   await pressMiddle(page);
   await expect(page.locator(".h-head h1")).toHaveText("Glen Park");
   await page.goBack();
-  await expect(page.locator(".h-head h1")).toContainText("Nearby stops");
+  // The map is still there, so the list is about that.
+  await expect(page.locator(".h-head h1")).toContainText(/Near [A-Z0-9]/);
   // A station's name goes once none of its services is on the map.
   await page.locator("#h-layers").click();
   await page.getByRole("switch", { name: "BART" }).uncheck();

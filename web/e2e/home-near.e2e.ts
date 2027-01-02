@@ -224,3 +224,190 @@ test("a ride on a train says so when there is no feed as the page opens again", 
   await expect(page.locator(".h-plan")).toContainText("Live departures are unavailable right now.");
   await expect(page.locator(".h-plan")).not.toContainText("no longer");
 });
+
+for (const size of ["phone", "desktop"] as const) test(`the list follows the map when it is moved, and the location button takes it back (${size})`, async ({ page }) => {
+  await resize(page, size);
+  await open(page);
+  await expect(title(page)).toContainText("Nearby stops");
+  const mine = await page.locator(".h-stop").first().innerText();
+  for (let n = 0; n < 4; n++) await page.keyboard.press("ArrowRight");
+  await expect(title(page)).toContainText(/Near [A-Z0-9]/);
+  await expect(title(page)).not.toContainText("Nearby stops");
+  const there = page.locator(".h-stop").first();
+  expect(await there.innerText()).not.toBe(mine);
+  // The walk to each is the rider's, and not one from the middle of the map, which is around the corner.
+  const walks = page.locator(".h-groups .h-walk");
+  await expect(walks).toHaveCount(await page.locator(".h-groups .h-stop").count());
+  for (const walk of await walks.allInnerTexts()) expect(parseInt(walk)).toBeGreaterThan(8);
+  await expect(there).toHaveAccessibleName(/, \d+ minute walk$/);
+  await expect(page.locator(".h-groups")).toContainText(/leave (in|now)/i);
+  const near = await title(page).innerText(), moved = await map(page);
+  await there.click();
+  await expect(title(page)).not.toContainText(near);
+  await page.goBack();
+  await expect(title(page)).toContainText(near);
+  expect((await map(page)).x).toBeCloseTo(moved.x, 0);
+  await page.locator("#h-locate").click();
+  await expect(title(page)).toContainText("Nearby stops");
+  await expect(page.locator(".h-stop").first()).toHaveText(mine);
+});
+
+test("a departure opens its vehicle, with its line and its stops, and back leads to the stop", async ({ page }) => {
+  await open(page);
+  await page.locator(".h-row").first().click();
+  const next = page.locator("button.h-next");
+  await expect(next).toBeVisible();
+  const before = await title(page).innerText();
+  await next.click();
+  await expect(page.locator(".h-call").first()).toBeVisible();
+  await expect(page.locator(".h-stops")).toHaveAttribute("data-line", "7");
+  await page.goBack();
+  await expect(title(page)).toHaveText(before);
+  await expect(next).toBeFocused();
+});
+
+/** Moves the map until the list is about another place. */
+async function away(page: Page) {
+  for (let n = 0; n < 4; n++) await page.keyboard.press("ArrowRight");
+  await expect(title(page)).toContainText(/Near [A-Z0-9]/);
+}
+
+test("a reload near the rider stays about them when their location takes a while", async ({ page }) => {
+  await page.addInitScript(() => {
+    const own = navigator.geolocation.watchPosition.bind(navigator.geolocation);
+    navigator.geolocation.watchPosition = (ok, no, how) => {
+      setTimeout(() => own(ok, no, how), 1500);
+      return 1;
+    };
+  });
+  await open(page);
+  await page.locator("#h-locate").click();
+  await page.locator(".h-stop").first().click();
+  await expect(title(page)).toHaveText("Haight St & Pierce St");
+  await page.goBack();
+  await page.reload();
+  await expect(page.locator(".h-row").first()).toBeVisible();
+  await page.waitForTimeout(600);
+  await expect(title(page)).toContainText("Nearby stops");
+  await away(page);
+  const near = await title(page).innerText();
+  // A view kept in the history takes the map's place along.
+  await page.locator(".h-stop").first().click();
+  await page.goBack();
+  await page.reload();
+  await expect(title(page)).toContainText(near, { timeout: 8000 });
+});
+
+test("zooming in before the rider is found leaves the list theirs", async ({ page }) => {
+  await page.addInitScript(() => {
+    const own = navigator.geolocation.watchPosition.bind(navigator.geolocation);
+    navigator.geolocation.watchPosition = (ok, no, how) => {
+      setTimeout(() => own(ok, no, how), 4000);
+      return 1;
+    };
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await open(page, { rows: false });
+  await page.locator("#h-in").click();
+  await expect(page.locator(".h-row")).toHaveCount(0);
+  await expect(page.locator(".h-row").first()).toBeVisible();
+  await page.waitForTimeout(600);
+  await expect(title(page)).toContainText("Nearby stops");
+});
+
+test("search offers the rider's own stops while the map is elsewhere", async ({ page }) => {
+  await open(page);
+  await away(page);
+  await page.locator(".h-stop").first().click();
+  await page.goBack();
+  await expect(title(page)).toContainText(/Near [A-Z0-9]/);
+  await page.route("**/sf/bus.json*", async (route) => {
+    await new Promise((done) => setTimeout(done, 3000));
+    await route.continue();
+  });
+  await page.reload();
+  await page.locator("#h-find").click();
+  const panel = page.locator(".h-panel");
+  await expect(panel).toContainText("Near you", { timeout: 10_000 });
+  await expect(panel).toContainText("Haight St & Pierce St");
+  // And without those of a service that was switched off meanwhile.
+  await page.goBack();
+  await page.locator("#h-layers").click();
+  await page.getByRole("switch", { name: "Muni buses" }).uncheck();
+  await page.keyboard.press("Escape");
+  await page.locator("#h-find").click();
+  await expect(panel).not.toContainText("Haight St & Pierce St");
+});
+
+test("without the rider's location the list around the map has no walks", async ({ page }) => {
+  await open(page, { located: false, rows: false });
+  // Close enough for there to be a place in the middle.
+  await page.locator(".h-map").focus();
+  for (let n = 0; n < 3; n++) await page.keyboard.press("+");
+  await away(page);
+  await expect(page.locator(".h-row").first()).toBeVisible();
+  await expect(page.locator(".h-walk")).toHaveCount(0);
+  await expect(page.locator(".h-groups")).not.toContainText(/leave/i);
+});
+
+test("back from a departure's vehicle the home is the rider's again", async ({ page }) => {
+  await open(page);
+  await page.locator(".h-row").first().click();
+  await page.locator("button.h-next").click();
+  await expect(page.locator(".h-call").first()).toBeVisible();
+  await page.goBack();
+  await expect(page.locator("button.h-next")).toBeVisible();
+  await page.goBack();
+  await page.waitForTimeout(600);
+  await expect(title(page)).toContainText("Nearby stops");
+  await centred(page);
+});
+
+test("with the map elsewhere the search still has what is near the rider, and the whole city is theirs again", async ({ page }) => {
+  await open(page);
+  await away(page);
+  await page.locator("#h-find").click();
+  await expect(page.locator(".h-part", { hasText: "Near you" })).toBeVisible();
+  await expect(page.locator("[data-found]").first()).toContainText("Haight St & Pierce St");
+  await page.goBack();
+  await expect(title(page)).toContainText(/Near [A-Z0-9]/);
+  await page.locator("#h-layers").click();
+  await page.locator('[data-map="all"]').click();
+  await page.keyboard.press("Escape");
+  await expect(title(page)).toContainText("Nearby stops");
+});
+
+test("the pin of a place chosen by hand takes the map back there", async ({ page }) => {
+  await open(page);
+  await page.locator("#h-find").click();
+  await page.locator("#h-point").click();
+  await page.getByRole("button", { name: "Use this point" }).click();
+  await expect(title(page)).toContainText("Nearby stops");
+  for (let n = 0; n < 2; n++) await page.keyboard.press("ArrowRight");
+  await expect(title(page)).toContainText(/Near [A-Z0-9]/);
+  await page.locator("#h-pin").click();
+  await expect(title(page)).toContainText("Nearby stops");
+  await centred(page);
+});
+
+test("after a while away the title and the list stay about the same place", async ({ page }) => {
+  await page.addInitScript(() => {
+    let off = false, by = 0;
+    const now = Date.now;
+    Date.now = () => now() + by;
+    Object.defineProperty(document, "hidden", { get: () => off });
+    Object.assign(window, { leave() { off = true; document.dispatchEvent(new Event("visibilitychange")); }, back() { by += 400_000; off = false; document.dispatchEvent(new Event("visibilitychange")); } });
+  });
+  await open(page);
+  await page.evaluate(() => (window as unknown as { leave(): void }).leave());
+  await page.route("**/api/sf-vehicles?buses=1", () => {});
+  await page.evaluate(() => (window as unknown as { back(): void }).back());
+  await expect(page.locator(".h-head")).toContainText("Checking live times");
+  await away(page);
+  await expect(page.locator(".h-groups")).toHaveCount(0);
+  await page.locator("#h-locate").click();
+  await expect(title(page)).toContainText("Nearby stops");
+  await expect(page.locator(".h-stop").first()).toContainText("Haight St & Pierce St");
+  // Without the minutes from before.
+  await expect(page.locator(".h-row").first()).toContainText("Checking…");
+});
