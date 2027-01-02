@@ -15,6 +15,7 @@ import { type BillingEnv, billingConfig } from "./billing/config";
 import { type BillingDeps, defaults } from "./billing/routes";
 import type { CityFeed } from "./poller";
 import type { CityContext } from "../../shared/src/city-weather";
+import { isMissing } from "./share";
 import { isDailyRun } from "./upkeep";
 
 export interface BoardData {
@@ -236,21 +237,20 @@ async function read(request: Request, boards: Boards, access: (userId: string) =
   return json({ generatedAt: now, refresh: REFRESH_SECONDS, city, ...(weather && { weather }) });
 }
 
-/** Once an hour: deletes what has run out, and logs how many screens there are, but for the run that writes the day's line: one run can't log both (billing/jobs.ts). */
+/** Once an hour: deletes what has run out, also once it is switched off, and logs how many screens there are, but for the run that writes the day's line: one run can't log both (billing/jobs.ts). */
 export async function clearBoards(env: BillingEnv, overrides: Partial<Pick<BillingDeps, "now" | "log">> = {}): Promise<void> {
-  if (!on(env)) return;
   const { now, log } = { ...defaults, ...overrides };
   try {
     const accounts = accountsConfig(env);
     if (!accounts) return;
     const boards = new Boards(accounts.db), at = now();
     await boards.clear(at);
-    if (isDailyRun(at)) return;
+    if (!on(env) || isDailyRun(at)) return;
     const { all, active } = await boards.count("", at);
     const line = { ...usage("board_displays", all, MOST_DISPLAYS), active };
     log(JSON.stringify(all >= warnAt(MOST_DISPLAYS) ? { event: "limit.warning", ...line, threshold: WARN_AT * 100 } : { event: "limit.usage", ...line }));
   } catch (err) {
-    log(JSON.stringify({ event: "boards_clear_failed", error: reason(err) }));
+    if (on(env) || !isMissing(err)) log(JSON.stringify({ event: "boards_clear_failed", error: reason(err) }));
   }
 }
 
