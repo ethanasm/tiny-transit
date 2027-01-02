@@ -389,6 +389,26 @@ test("where nothing is for sale there is no price, and a subscriber can still si
   await expect(dialog(page).getByRole("link", { name: "Continue with Apple" })).toBeVisible();
 });
 
+for (const [width, size] of [[390, 100], [320, 100], [390, 200], [320, 200]] as const) {
+  test(`a plan's price stays with its period at ${width} wide, text at ${size}%`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await open(page, unpaid);
+    await page.addStyleTag({ content: `html { font-size: ${size}%; }` });
+    await account(page);
+    await press(page, "Commuter Pro");
+    for (const plan of ["Monthly", "Yearly"]) {
+      await press(dialog(page), plan);
+      // Two in the plans, one in the heading and one on the button, each on a single line.
+      const lines = await dialog(page).locator(".a-rate").evaluateAll((rates) => rates.map((rate) => {
+        const range = document.createRange();
+        range.selectNodeContents(rate);
+        return new Set([...range.getClientRects()].filter((r) => r.width).map((r) => Math.round(r.top))).size;
+      }));
+      expect(lines).toEqual([1, 1, 1, 1]);
+    }
+  });
+}
+
 for (const [width, height, size] of [[390, 844, 100], [320, 690, 200], [1440, 900, 200], [820, 1180, 100]] as const) {
   test(`everything fits, ${width}x${height} with text at ${size}%`, async ({ page }) => {
     await page.setViewportSize({ width, height });

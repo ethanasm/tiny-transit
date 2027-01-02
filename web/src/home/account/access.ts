@@ -45,7 +45,8 @@ const MOTION_KEY = "tiny-transit:reduce-motion";
 const UNREACHED = "Couldn’t reach your account. Check your connection and try again.";
 const para = (text: string) => `<p>${esc(text)}</p>`;
 /** A price goes onto two lines only where its unit starts. */
-const breaks = (text: string) => esc(text).replace("/", "/<wbr>");
+/** A text with a rate in it, which moves to the next line whole and breaks after its slash only where the line is too narrow for it. */
+const breaks = (text: string) => esc(text).replace(/(\S+\/)(\S+)/, '<span class="a-rate">$1<wbr>$2</span>');
 const row = (act: Act, id: string, label: string, mark: Icon, press: () => void, sub = "") =>
   `<button class="a-row" ${act(id, press)}>${icon(mark, 21)}<span>${esc(label)}${sub && `<small>${esc(sub)}</small>`}</span>${icon("chevron", 16, 2.4)}</button>`;
 const away = (href: string, label: string, mark: Icon, sub = "", own = true) =>
@@ -527,7 +528,7 @@ export class Access {
   private button(act: Act, id: string, label: string, press: () => void, look = "a-main"): string {
     const busy = this.busy === id;
     // It keeps the focus while it is busy, which a disabled button would lose.
-    return `<button class="${look}" ${act(id, press)}${busy ? ' aria-busy="true"' : ""}${this.busy && id !== "a-dismiss" ? ' aria-disabled="true"' : ""}>${esc(label)}</button>`;
+    return `<button class="${look}" ${act(id, press)}${busy ? ' aria-busy="true"' : ""}${this.busy && id !== "a-dismiss" ? ' aria-disabled="true"' : ""}>${breaks(label)}</button>`;
   }
 
   private providers(): string {

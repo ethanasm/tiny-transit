@@ -341,11 +341,11 @@ private struct PhoneDialog: View {
       if access.failing == .apple { Button("Fix payment", action: manage).buttonStyle(PhoneAction()) }
     } else if let plan = desk.plan {
       // The price is as large as the trial, which App Review looks for.
-      Text(PhoneDesk.title(plan)).phoneType(21, .bold, tight: 0.03, as: .title3).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+      Text(whole(PhoneDesk.title(plan))).phoneType(21, .bold, tight: 0.03, as: .title3).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
       PhoneWords("Live departures, transfer guidance and Metro Board.")
       VStack(spacing: 8) { ForEach(desk.plans) { pick($0) } }
       PhoneWords(PhoneDesk.terms(plan))
-      Button(PhoneDesk.button(plan)) { Task { await desk.buy() } }.buttonStyle(PhoneAction()).disabled(desk.busy)
+      Button(whole(PhoneDesk.button(plan))) { Task { await desk.buy() } }.buttonStyle(PhoneAction()).disabled(desk.busy)
     } else if desk.loading {
       ProgressView().frame(maxWidth: .infinity, minHeight: 120)
     } else {
@@ -366,7 +366,7 @@ private struct PhoneDialog: View {
     return Button { desk.choose(plan) } label: {
       SideBySide(spacing: 8, stackedSpacing: 2) {
         Text(plan.name).phoneType(15.5, .bold).frame(maxWidth: .infinity, alignment: .leading)
-        Text(PhoneDesk.rate(plan)).phoneType(15.5)
+        Text(whole(PhoneDesk.rate(plan))).phoneType(15.5)
       }
       .foregroundStyle(PhoneTheme.ink)
       .padding(.horizontal, 14).padding(.vertical, 10)
@@ -481,3 +481,6 @@ private struct PhoneLineLabel: View {
     .contentShape(.rect)
   }
 }
+
+/// Keeps a rate such as "$19.99/year" on one line, which could otherwise break after its slash.
+private func whole(_ text: String) -> String { text.replacing("/", with: "/\u{2060}") }
