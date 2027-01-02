@@ -3,9 +3,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { type Leg, type Vehicle, follow, setBuses } from "@tms/shared/city-planner";
 import { packTimes, stopsKey, unpackTimes } from "@tms/shared/city-bus-times";
 import type { Network } from "../map/sf";
-import { type Active, type Known, aboard, accept, advance, heardOnly, keepUp, offAt, readActive } from "./ride";
+import { type Active, type Known, aboard, accept, advance, heardOnly, keepUp, offAt, readActive, skipsExit } from "./ride";
 import { wayBetween } from "./routes";
-import { type Said, type Service, changesAt, saidOf } from "./service";
+import { type Said, type Service, busDue, changesAt, saidOf } from "./service";
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const recording = read("../../public/demo/sf.json"), buses = read("../../public/sf/bus.json").routes, network: Network = read("../../public/sf/rail.json");
@@ -25,7 +25,7 @@ const service = (cancelled: Cancelled, more: Partial<Service> = {}): Service => 
 };
 const known = (s: Service | undefined, more: Partial<Known> = {}): Known => {
   const now = more.now ?? T;
-  return { vehicles, now, fresh: () => true, said: (leg) => saidOf(s, leg, network, buses, now), ...more };
+  return { vehicles, now, fresh: () => true, said: (leg) => saidOf(s, leg, network, buses, now), due: (leg) => busDue(leg, more.vehicles ?? vehicles, buses), ...more };
 };
 
 beforeAll(() => setBuses(buses));
@@ -83,13 +83,22 @@ describe("what an agency says of a ride", () => {
     expect(said(skips(bus.from), bus)).toEqual({ skips: [bus.from] });
     expect(said(skips(bus.to), bus)).toEqual({ skips: [bus.to] });
     expect(said(skips(bus.from, {}, "muni:1"), bus)).toBe("runs");
-    // The trip that the same bus makes after this one, and the stop across the street.
-    expect(said(skips(bus.from, { at: bus.startAt! + 3600 }), bus)).toBe("runs");
+    // The trip that the same bus makes after this one, or this one very late. And the stop across the street.
+    expect(said(skips(bus.from, { at: bus.startAt! + 3600 }), bus)).toBeUndefined();
     const across = stops.findIndex((s, i) => s.name === bus.from && i !== place(bus.from));
     expect(across).toBeGreaterThan(-1);
     expect(said(skips(bus.from, { index: across }), bus)).toBe("runs");
+    expect(said(skips(bus.from, { at: bus.startAt! + 3600 }, undefined), { ...bus, vehicleId: "", scheduled: true })).toBe("runs");
+    expect(said(muni({ skipping: [{ ...skips(bus.from).trips!.skipping![0]!, vehicle: undefined }] }), bus)).toBeUndefined();
     // Without a time or a place it can't be told whether that is theirs.
     for (const more of [{ at: undefined }, { index: undefined }]) expect(said(skips(bus.from, more), bus)).toBeUndefined();
+  });
+  it("tells a train's platforms apart by its way", () => {
+    const ride: Leg = { ...bus, line: "N", mode: "metro", from: "Duboce Park", to: "Civic Center", vehicleId: "muni:2124", path: [{ x: 745, y: 535 }, { x: 901, y: 463 }] };
+    const way = wayBetween(network, ride)!, skip = (direction: number | null) => muni({ skipping: [{ tripId: "1", serviceDay: "20261230", line: "N", direction, vehicle: ride.vehicleId, stops: [{ stop: ride.from, at: ride.startAt! + 60 }] }] });
+    expect(said(skip(way), ride)).toEqual({ skips: [ride.from] });
+    expect(said(skip(1 - way), ride)).toBe("runs");
+    expect(said(skip(null), ride)).toBeUndefined();
   });
   it("tells of a ride from the timetable that skips it, by its time there", () => {
     expect(said(skips(bus.from, { at: bus.startAt }, undefined), planned)).toEqual({ skips: [bus.from] });
@@ -104,6 +113,31 @@ describe("what an agency says of a ride", () => {
     expect(keepUp(active, known(undefined), follow).active.off).toHaveLength(1);
     expect(keepUp(active, known(muni({})), follow).active.off).toBeUndefined();
     expect(keepUp(active, known(muni({}), { vehicles: without(bus.vehicleId) }), follow).active.off).toHaveLength(1);
+    // Reports from before or after it has that stop again, whatever time the trip had for it.
+    const late = vehicles.map((v) => v.id === bus.vehicleId ? { ...v, due: v.due!.map((n, i) => i === 2 ? n! + 400 : n) } : v), past = vehicles.map((v) => v.id === bus.vehicleId ? { ...v, due: packTimes(v.due![0]!, [{ index: place(bus.to), at: bus.endAt! }]) } : v);
+    const now = bus.startAt! + 60, then = (vehicles: Vehicle[]) => keepUp(active, known(service([], { generatedAt: now }), { now, vehicles }), follow).active.off;
+    expect(then(late)).toBeUndefined();
+    expect(then(past)).toHaveLength(1);
+  });
+  it("keeps a rider on the bus that skips where they get off, whether they said so or the clock did", () => {
+    const now = bus.startAt! + 120, past = known(skips(bus.to), { now, vehicles: vehicles.map((v) => v.id === bus.vehicleId ? { ...v, time: now - 20 } : v) });
+    for (const on of [true, false]) {
+      const { active, changes } = keepUp(at(1, on), past, follow);
+      expect(aboard(active, now)).toBe(true);
+      expect(skipsExit(active, now)).toBe(bus.to);
+      expect(changes.own).toBeUndefined();
+      // Kept with the trip, while nothing recent says otherwise.
+      const store = { getItem: () => JSON.stringify(active) } as never;
+      const again = heardOnly(readActive(store, now)!, { ...past, said: () => undefined }, {}).active;
+      expect(skipsExit(again, now)).toBe(bus.to);
+      expect(skipsExit(heardOnly(again, { ...past, said: () => "runs" }, {}).active, now)).toBeUndefined();
+      expect(advance(active, "exit", now)).toMatchObject({ step: 2 });
+    }
+    // Told before it came, so they weren't taken along by the clock, until they say that they got on.
+    const told = keepUp(at(1), known(skips(bus.to)), follow).active;
+    expect(offAt(told, 1)?.skips).toBe(bus.to);
+    expect(aboard(keepUp(told, past, follow).active, now)).toBe(false);
+    expect(skipsExit(keepUp({ ...told, on: true }, past, follow).active, now)).toBe(bus.to);
   });
   it("tells of a cancelled bus at a stop off its line's usual way", () => {
     // The 5's last stops at night, which its list has after all the others.

@@ -99,6 +99,12 @@ export function changesAt(service: Service | undefined, stop: Named, network: Ne
   return out.map((c) => ({ ...c, stop: stop.name })).filter((c) => c.at > now - PAST && c.at < now + AHEAD).sort((a, b) => a.at - b.at);
 }
 
+/** Whether it is the stop of that name nearest to the rider's, as the two sides of a street can have one name. */
+function isNearest(call: Named, name: string, p: Point, stops: readonly Named[] | undefined): boolean {
+  const far = (s: Point) => Math.hypot(s.x - p.x, s.y - p.y), gap = far(call);
+  return call.name === name && !stops?.some((s) => s.name === name && far(s) < gap);
+}
+
 /** Seconds between a train's time in BART's two feeds, one of which has whole minutes. The worker's APART. */
 const SAME_TRAIN = 90;
 /** Seconds between two times of one trip that are both from Muni's timetable. */
@@ -122,21 +128,29 @@ export function saidOf(service: Service | undefined, { line, from, to, path, des
     all = trains?.known;
   } else if (feed === "muni" && (vehicleId || scheduled)) {
     const stops = buses.find((b) => b.line === line)?.stops;
-    // The stop of that name nearest to the rider's, as the two sides of a street can have one name.
-    const isAt = (call: Point & { name: string }, name: string, p: Point) => {
-      const far = (s: Point) => Math.hypot(s.x - p.x, s.y - p.y), gap = far(call);
-      return call.name === name && !stops?.some((s) => s.name === name && far(s) < gap);
-    };
+    const isAt = (call: Named, name: string, p: Point) => isNearest(call, name, p, stops);
     const ends = [{ name: from, at: startAt, p: at }, { name: to, at: endAt, p: path.at(-1)! }];
-    const skipping = (trips?.skipping ?? []).filter((s) => s.line === line && (!vehicleId || s.vehicle === vehicleId));
-    const skips = ends.filter((e) => e.at !== undefined && skipping.some((s) => s.stops.some((stop) => {
-      if (stop.at === undefined || Math.abs(stop.at - e.at!) > (vehicleId ? SAME_LAP : SAME_TRIP)) return false;
-      const call = stop.index === undefined ? undefined : stops?.[stop.index];
-      return call ? isAt(call, e.name, e.p) : !stops && stop.stop === e.name;
-    })));
-    if (skips.length) return { skips: skips.map((e) => e.name) };
-    // One without its time or place may be theirs.
-    const unsure = skipping.some((s) => s.stops.some((stop) => ends.some((e) => e.name === stop.stop) && (stop.at === undefined || (stops && stop.index === undefined))));
+    const skips = new Set<string>(), way = stops ? undefined : wayBetween(network, { line, path });
+    let unsure = false;
+    for (const s of trips?.skipping ?? []) {
+      // A train's two platforms have one name, so there only its way tells them apart.
+      if (s.line !== line || (vehicleId && s.vehicle && s.vehicle !== vehicleId) || (!stops && s.direction !== null && s.direction !== way)) continue;
+      for (const stop of s.stops) for (const e of ends) {
+        const call = stop.index === undefined ? undefined : stops?.[stop.index];
+        if (call ? !isAt(call, e.name, e.p) : stop.stop !== e.name) continue;
+        const off = stop.at === undefined || e.at === undefined ? NaN : Math.abs(stop.at - e.at);
+        // It may still be theirs when it lacks something, or when a live one is this far from its timetable.
+        if (stops ? call : s.direction !== null) {
+          if (off <= (vehicleId ? SAME_LAP : SAME_TRIP) && (!vehicleId || s.vehicle)) {
+            skips.add(e.name);
+            continue;
+          }
+          if (!vehicleId && off > SAME_TRIP) continue;
+        }
+        unsure = true;
+      }
+    }
+    if (skips.size) return { skips: [...skips] };
     const own = vehicleId ? [] : trips?.cancelled?.filter((c) => c.line === line) ?? [];
     off = own.some((c) => {
       // Where it was to call and when tell it from the other way's, whose stops can have the same names across the street.
@@ -146,6 +160,14 @@ export function saidOf(service: Service | undefined, { line, from, to, path, des
     all = trips?.known && !unsure && !own.some((c) => c.due || c.branch ? !dueAt(c, stops) : !c.stops);
   }
   return off ? "off" : all && now - service.generatedAt < LASTS ? "runs" : undefined;
+}
+
+/** When a live bus will be where the rider gets on, by its own times. Muni has none for stops off the usual way, so there it is what the trip had last. */
+export function busDue({ line, from, path, vehicleId, startAt }: Leg, vehicles: readonly { id: string; due?: BusTimes }[], buses: readonly BusRoute[]): number | undefined {
+  const stops = buses.find((b) => b.line === line)?.stops, due = vehicles.find((v) => v.id === vehicleId)?.due, at = path[0];
+  if (!stops || !due || !at) return;
+  const here = (s: Named) => isNearest(s, from, at, stops);
+  return stops.find(here)?.variant ? startAt : unpackTimes(stopsKey(stops), due)?.find(({ index }) => here(stops[index]!))?.at;
 }
 
 // ---------- elevators ----------

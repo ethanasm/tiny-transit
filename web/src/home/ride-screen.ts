@@ -9,7 +9,7 @@ import { shortSign } from "../ui/departures";
 import { rideOf } from "../ui/sf-guide";
 import { esc, icon } from "./html";
 import { type Scene, NOTHING } from "./map";
-import { type Active, type Ask, type Changes, type Does, type Known, accept, advance, aboard, begin, byTheClock, currentRide, heardOnly, keepActive, keepUp, offAt, readActive, sharedLeg, wordsOf } from "./ride";
+import { type Active, type Ask, type Changes, type Does, type Known, accept, advance, aboard, begin, byTheClock, currentRide, heardOnly, keepActive, keepUp, offAt, readActive, sharedLeg, skipsExit, wordsOf } from "./ride";
 import { journeyOf } from "./routes";
 import type { Screen } from "./screens";
 import { type Fresh, type Row, clockAndHalf } from "./times";
@@ -151,11 +151,6 @@ export function rideScreen(host: Host) {
     const ride = active!.trip.legs[step]!, skips = offAt(active!, step)?.skips;
     return `${clockAndHalf(ride.startAt!)} ${noun(ride)} ${skips ? `skips ${skips}` : "canceled"}`;
   };
-  /** On board one that won't stop where the rider gets off. It is too late for another, so they have to ask. */
-  const skipsExit = () => {
-    const ride = active?.on ? currentRide(active) : undefined, is = ride && host.known().said?.(ride);
-    return typeof is === "object" && is.skips.includes(ride!.to) ? `This ${noun(ride!)} skips ${ride!.to}` : undefined;
-  };
 
   const isLost = (ride: Leg | undefined) => {
     const { checking, fresh } = host.known();
@@ -242,8 +237,8 @@ export function rideScreen(host: Host) {
     said = words.does;
     const own = change("own"), connection = change("connection"), next = own?.trip && rideOf(own.trip, own.step);
     const off = own?.why === "off" ? own : undefined, later = connection?.why === "off" ? connection : undefined, after = later?.trip?.legs[later.step];
-    const passes = skipsExit();
-    const which = passes ? box("warn", passes, ["Ask the driver for the closest stop", lost ? "Using saved times" : "Tracking this trip"])
+    const passes = skipsExit(active, now);
+    const which = passes ? box("warn", `This ${noun(ride!)} skips ${passes}`, ["Ask the driver for the closest stop", lost ? "Using saved times" : "Tracking this trip"])
       : off ? box("warn", lost ? "Using saved times" : offWords(off.step), [lost ? offWords(off.step) : next ? `Arrival depends on another ${noun(ride!)}` : `No later ${noun(ride!)} in sight yet`, lost ? "Check station displays" : "Tracking this trip"])
       : lost ? box("warn", "Using saved times", [words.title, later ? `Connecting ${offWords(later.step)}` : "", "Last confirmed · Check station displays"])
       : later ? box("warn", words.title, [`Connecting ${offWords(later.step)}`, "Arrival depends on your connection"])
