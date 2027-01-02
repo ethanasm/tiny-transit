@@ -18,7 +18,7 @@ const T = decodeFeed(VP).timestamp + 5;
 const BART = new Uint8Array([...fixture("bart_tu.pb"), ...encodeFeed(T - 5, {})]);
 const CHANGES: EncTripUpdate[] = [
   { trip: { tripId: "c1", routeId: "N", directionId: 1, startDate: "20261212", startTime: "08:15:00", relationship: 3 }, stops: [] },
-  { trip: { tripId: "s1", routeId: "J", directionId: 0, startDate: "20261212" }, stops: [{ stopId: "16994", relationship: 1, sequence: 4 }, { stopId: "16995", arrival: T + 300 }] },
+  { trip: { tripId: "s1", routeId: "J", directionId: 0, startDate: "20261212" }, vehicleId: "2001", stops: [{ stopId: "16994", relationship: 1, sequence: 4 }, { stopId: "16995", arrival: T + 300 }] },
 ];
 const join = (...feeds: Uint8Array[]) => new Uint8Array(feeds.flatMap((f) => [...f]));
 
@@ -88,7 +88,7 @@ describe("the free map's data", () => {
     const s = JSON.parse(await make().publicJson(T, "service"));
     expect(s.trips).toMatchObject({ known: true, time: expect.any(Number) });
     expect(s.trips.cancelled).toContainEqual({ tripId: "c1", line: "N", direction: 1, serviceDay: "20261212" });
-    expect(s.trips.skipping).toContainEqual({ tripId: "s1", line: "J", direction: 0, serviceDay: "20261212", stops: [expect.objectContaining({ stopId: "16994", sequence: 4 })] });
+    expect(s.trips.skipping).toContainEqual({ tripId: "s1", line: "J", direction: 0, serviceDay: "20261212", vehicle: "muni:2001", stops: [expect.objectContaining({ stopId: "16994", sequence: 4 })] });
     expect(s.trips.cancelled.some((c: { tripId: string }) => c.tripId === "s1")).toBe(false);
     expect(s.notices.muni).toMatchObject({ known: true, time: T - 60, items: [{ header: "N Judah detour", effect: "DETOUR", about: [{ line: "N" }] }] });
     expect(s.notices.bart.items).toMatchObject([{ header: "Elevator out at Powell", effect: "ACCESSIBILITY_ISSUE", about: [] }]);
