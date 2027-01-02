@@ -388,6 +388,20 @@ struct WidgetDeskTests {
     #expect(self.count.reloads == count && desk.stops.count == 1)
   }
 
+  /// Across Mission Street at 3rd, where each pole has the 14 one way and no name for it.
+  @Test func theOtherWayFromThePoleAcrossTheStreetIsAnotherFavorite() {
+    let desk = desk(store([])), era = desk.era
+    func pole(_ id: String, _ x: Double, _ y: Double, way: Int) -> WidgetStop {
+      WidgetStop(id: id, title: "Mission St & 3rd St", name: "Mission St & 3rd St", x: x, y: y, lines: ["14"], way: way)
+    }
+    #expect(desk.add(pole("1", 996, 413, way: 1), in: era)?.id == "1")
+    #expect(desk.add(pole("2", 1003, 409, way: 0), in: era)?.id == "2")
+    #expect(desk.add(pole("3", 997, 413, way: 1), in: era)?.id == "1" && desk.stops.count == 2)
+    // Without its own pole on the map, a stop further off isn't it.
+    desk.settle([CityRail.Stop(name: "Mission St & 3rd St", x: 1100, y: 409, lines: ["14"])])
+    #expect(desk.stops.map(\.x) == [996, 1003])
+  }
+
   @Test func aBusStopBesideTrainsFollowsTheMapToo() {
     let desk = desk(store([]))
     #expect(desk.add(WidgetStop(id: "1", title: "Church", name: "Church St & Duboce Ave", x: 3, y: 4, lines: ["22"]), in: desk.era) != nil)

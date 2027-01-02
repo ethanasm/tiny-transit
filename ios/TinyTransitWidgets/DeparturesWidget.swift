@@ -32,27 +32,27 @@ struct DeparturesEntry: TimelineEntry {
   let date: Date
   let content: DeparturesContent
   /// Here, as the face is drawn without asking for anything.
-  let hidesWhenLocked = WidgetStore.shared.hidesWhenLocked
+  let hidesWhenLocked: Bool
 }
 
 struct DeparturesProvider: AppIntentTimelineProvider {
   /// One for the whole extension, so widgets that iOS updates together share an answer.
   private static let feed = WidgetFeed(read: DepartureScript.read)
 
-  func placeholder(in context: Context) -> DeparturesEntry { DeparturesEntry(date: .now, content: .noStop) }
+  func placeholder(in context: Context) -> DeparturesEntry { DeparturesEntry(date: .now, content: .noStop, hidesWhenLocked: true) }
 
   /// Only what is already here: the gallery asks for this often.
   func snapshot(for choice: ChooseStop, in context: Context) async -> DeparturesEntry {
-    let store = WidgetStore.shared, now = Date.now
-    guard let id = choice.stop?.id, let board = store.boards.first(where: { $0.stop.id == id }) else { return DeparturesEntry(date: now, content: .noStop) }
-    return DeparturesEntry(date: now, content: .moment(board.stop, board.moment(at: now)))
+    let store = WidgetStore.shared, now = Date.now, hides = store.hidesWhenLocked
+    guard let id = choice.stop?.id, let board = store.boards.first(where: { $0.stop.id == id }) else { return DeparturesEntry(date: now, content: .noStop, hidesWhenLocked: hides) }
+    return DeparturesEntry(date: now, content: .moment(board.stop, board.moment(at: now)), hidesWhenLocked: hides)
   }
 
   func timeline(for choice: ChooseStop, in context: Context) async -> Timeline<DeparturesEntry> {
     let answer = if let id = choice.stop?.id { await Self.feed.answer(for: id) } else { WidgetFeed.Answer.noStop }
-    let now = Date.now
+    let now = Date.now, hides = WidgetStore.shared.hidesWhenLocked
     func only(_ content: DeparturesContent, _ policy: TimelineReloadPolicy) -> Timeline<DeparturesEntry> {
-      Timeline(entries: [DeparturesEntry(date: now, content: content)], policy: policy)
+      Timeline(entries: [DeparturesEntry(date: now, content: content, hidesWhenLocked: hides)], policy: policy)
     }
     switch answer {
     // The app asks for a new timeline when either changes, so until then nothing is asked of the server.
@@ -60,7 +60,7 @@ struct DeparturesProvider: AppIntentTimelineProvider {
     case .locked: return only(.locked, .never)
     case .unreachable: return only(WidgetStore.shared.stops.first { $0.id == choice.stop?.id }.map(DeparturesContent.unreachable) ?? .noStop, .after(WidgetPace.next(after: nil, reached: false, now: now)))
     case .board(let board, let reached):
-      let entries = board.moments(from: now, reached: reached).map { DeparturesEntry(date: $0.date, content: .moment(board.stop, $0)) }
+      let entries = board.moments(from: now, reached: reached).map { DeparturesEntry(date: $0.date, content: .moment(board.stop, $0), hidesWhenLocked: hides) }
       return Timeline(entries: entries, policy: .after(WidgetPace.next(after: board, reached: reached, now: now)))
     }
   }

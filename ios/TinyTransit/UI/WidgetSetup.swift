@@ -48,6 +48,10 @@ struct WidgetSetup: View {
     .presentationDetents([.fraction(0.72), .large])
     .presentationDragIndicator(.visible)
     .presentationCornerRadius(30)
+    .onChange(of: screen) { old, _ in
+      // What went wrong was with the last thing that was tried.
+      if old == .setup { problem = nil }
+    }
     .onAppear { (saved, hides) = (desk.stops, desk.hidesWhenLocked) }
     .sheet(isPresented: $searching) {
       PhoneSearch(finder: stops.finder, nearby: stops.nearby, here: stops.here, badge: stops.badge, choose: { stop in
@@ -131,9 +135,12 @@ struct WidgetSetup: View {
 
   private func add(_ choice: WidgetChoice) {
     problem = nil
-    let era = desk.era
+    let era = desk.era, from = screen
     Task {
-      guard let stop = await stops.stop(choice), let kept = desk.add(stop, in: era) else {
+      let stop = await stops.stop(choice)
+      // The rider went on to something else meanwhile.
+      guard screen == from else { return }
+      guard let stop, let kept = desk.add(stop, in: era) else {
         problem = desk.isFull ? nil : "That stop couldn’t be saved. Try again."
         screen = .setup
         return

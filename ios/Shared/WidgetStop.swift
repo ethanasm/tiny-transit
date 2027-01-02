@@ -24,9 +24,10 @@ struct WidgetStop: Codable, Sendable, Hashable, Identifiable {
   /// Map units. A place of the same name further away is another stop.
   static let near = 30.0
 
-  /// Whether it is the same way out of the same stop, though the map may have moved a little.
+  /// Whether it is the same way out of the same stop, though the map may have moved a little. The poles on both sides of
+  /// a street can be this near, and a pole for one way has no name for it.
   func isSame(as other: WidgetStop) -> Bool {
-    name == other.name && lines == other.lines && toward == other.toward && hypot(x - other.x, y - other.y) < Self.near
+    name == other.name && lines == other.lines && toward == other.toward && way == other.way && hypot(x - other.x, y - other.y) < Self.near
   }
 
   /// Opens the stop in the app. iOS hands a widget's address to its own app, so the scheme isn't registered and no

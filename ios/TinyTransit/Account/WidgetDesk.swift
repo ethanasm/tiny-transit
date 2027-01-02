@@ -50,9 +50,9 @@ final class WidgetDesk {
   func settle(_ known: [CityRail.Stop]) {
     save(stops.map { stop in
       func far(_ other: CityRail.Stop) -> Double { hypot(other.x - stop.x, other.y - stop.y) }
-      let named = known.filter { $0.name == stop.name }, serving = named.filter { Set(stop.lines ?? []).isSubset(of: $0.lines) }
+      let named = known.filter { $0.name == stop.name && far($0) < WidgetStop.near }, serving = named.filter { Set(stop.lines ?? []).isSubset(of: $0.lines) }
       // Where buses stop beside trains, the map's stop only has the trains.
-      guard let now = (serving.isEmpty ? named.filter { far($0) < WidgetStop.near } : serving).min(by: { far($0) < far($1) }) else { return stop }
+      guard let now = (serving.isEmpty ? named : serving).min(by: { far($0) < far($1) }) else { return stop }
       var stop = stop
       (stop.x, stop.y) = (now.x, now.y)
       return stop
