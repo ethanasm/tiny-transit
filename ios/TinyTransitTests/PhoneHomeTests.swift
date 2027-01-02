@@ -164,15 +164,16 @@ struct PhoneHomeTests {
     #expect(flow.screen == .detail(key) && flow.stop == pierce && flow.returned == "other" && flow.before == .both)
   }
 
-  @Test func afterTenMinutesHomeIsTheWholeCity() {
+  @Test func afterTenMinutesHomeOpensAgain() {
     var flow = PhoneFlow(), near = CityCamera(), whole = CityCamera()
     near.resize(size)
     near.zoom(4)
     whole.resize(size)
     whole.cover(PhoneLayout(screen: size, safeTop: 59).map)
     flow.openBoth(pierce, from: "a", camera: near)
+    #expect(flow.homeCamera == near)
     flow.forget(home: whole)
-    #expect(flow.close() == whole)
+    #expect(flow.close() == whole && flow.homeCamera == nil)
   }
 
   @Test func aStopClosedOrOpenedByOtherSheetsIsFollowed() {
@@ -193,6 +194,26 @@ struct PhoneHomeTests {
   }
 
   // MARK: - The map
+
+  @Test(arguments: [CGSize(width: 375, height: 667), CGSize(width: 390, height: 844), CGSize(width: 834, height: 1194), CGSize(width: 1194, height: 834)])
+  func itOpensAroundTheRiderWithTheBuses(_ size: CGSize) {
+    let layout = PhoneLayout(screen: size, safeTop: size.height < 700 ? 20 : 59)
+    let seen = layout.uncovered(over: layout.home)
+    var camera = CityCamera()
+    camera.resize(CGSize(width: layout.map.area.width, height: size.height))
+    camera.open(layout.map, at: .init(x: 743, y: 540), in: seen)
+    let rider = camera.screen(743, 540)
+    #expect(abs(rider.x - seen.midX) < 1 && abs(rider.y - seen.midY) < 1)
+    #expect(camera.scale == 3 && camera.showBuses && camera.cover == layout.map)
+    // At the city's southern edge they are still clear of the sheet.
+    camera.open(layout.map, at: .init(x: 1000, y: 994), in: seen)
+    #expect(seen.contains(camera.screen(1000, 994)))
+    // Until they are found it is downtown, as on the older home, and not the whole city.
+    camera.open(layout.map, at: nil, in: seen)
+    let downtown = camera.screen(880, 520)
+    #expect(abs(downtown.x - seen.midX) < 1 && abs(downtown.y - seen.midY) < 1)
+    #expect(!camera.showBuses && camera.scale > camera.least)
+  }
 
   @Test func theWholeCityCoversTheScreenWithoutEdges() {
     let layout = PhoneLayout(screen: size, safeTop: 59)

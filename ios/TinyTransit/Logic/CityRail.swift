@@ -326,6 +326,8 @@ struct CityCamera: Equatable {
   /// Streetcars and cable cars come in one zoom step from the opening view, and never after buses.
   var showStreetRail: Bool { scale >= min(2.5, openingScale * 1.25) }
   var showBuses: Bool { scale >= 2.5 }
+  /// How near the map goes to the rider: their street, with the buses.
+  static let nearby = 3.0
   var pulseOpacity: Double { max(0, min(1, (6 - scale) / 0.3)) }
   var showBusRoutes: Bool { scale >= 9 }
   private var initial = true
@@ -405,7 +407,18 @@ struct CityCamera: Equatable {
 
   /// Until the rider or a place moves the map, show downtown and the Mission in the part that the sheet leaves open.
   mutating func open(in area: CGRect) {
-    guard initial, size != .zero, area.width > 0, area.height > 0 else { return }
+    guard initial else { return }
+    showDowntown(in: area)
+  }
+
+  /// The phone's home as it opens: around the rider, or where the other home opens until they are found.
+  mutating func open(_ next: CityCover, at rider: CityPlanner.Point?, in area: CGRect) {
+    cover(next)
+    if let rider { focus([rider], in: area, maxScale: Self.nearby) } else { showDowntown(in: area) }
+  }
+
+  private mutating func showDowntown(in area: CGRect) {
+    guard size != .zero, area.width > 0, area.height > 0 else { return }
     focusArea = area
     scale = max(fitScale, min(openingScale, area.height / 560, area.width / 420))
     centre = CGPoint(x: 880 + (size.width / 2 - area.midX) / scale, y: 520 + (size.height / 2 - area.midY) / scale)

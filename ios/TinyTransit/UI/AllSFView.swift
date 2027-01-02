@@ -108,6 +108,8 @@ struct AllSFView: View {
   @State private var phoneRoutes: [PhoneMap.Route] = []
   /// The map as the rider had it before a card or a trip took it.
   @State private var phoneCamera: CityCamera?
+  /// The home's map as it opened, for as long as the rider leaves it there.
+  @State private var phoneOpened: CityCamera?
   @State private var news = PhoneNews()
   @State private var places: ServicePlaces?
   /// A screen about service, over the home or the open stop.
@@ -259,7 +261,7 @@ struct AllSFView: View {
         guard !phone, listed, !nearbyFramed else { return }
         nearbyFramed = true
         guard journey.look.place == nil, let here = journey.location.place else { return }
-        state.camera.focus([here.point], in: listMap, maxScale: max(3, state.camera.scale))
+        state.camera.focus([here.point], in: listMap, maxScale: max(CityCamera.nearby, state.camera.scale))
         journey.mapMoved(to: aimed)
       }
       .onChange(of: focused || state.vehicleID != nil) { _, open in
@@ -284,6 +286,12 @@ struct AllSFView: View {
         if journey.look.place != nil { nearbyFramed = true }
       }
       .modifier(phoneChanges)
+      // Once for each time the app is opened, unless the rider has moved the map meanwhile.
+      .onChange(of: journey.location.current != nil, initial: true) { _, found in
+        guard phone, found, !nearbyFramed else { return }
+        nearbyFramed = true
+        if homeUntouched { openHome() }
+      }
       .onChange(of: newHome) { _, _ in changeHome() }
       .onChange(of: routesKey) { _, key in
         guard let rail else { return }
@@ -348,14 +356,14 @@ struct AllSFView: View {
     }
     .frame(width: screen.width, height: screen.height)
     .onChange(of: mapSize, initial: true) { _, size in
-      state.camera.resize(size)
       if phone {
-        state.camera.keepCover(phoneCover)
+        coverPhone { state.camera.resize(size) }
         // The other home can list another place. This one's list is about the rider only.
         if journey.look.place != nil { journey.lookAtRider(middle: aimed) }
         frameSelection()
         return
       }
+      state.camera.resize(size)
       let turned = state.camera.cover != nil
       if turned { state.camera.cover(nil) }
       state.camera.open(in: listMap)
@@ -424,7 +432,7 @@ struct AllSFView: View {
         if Date.now.timeIntervalSince(left) > Self.reopened {
           nearbyFramed = false
           journey.forgetNearby()
-          if phone { wholeCity() }
+          if phone { openHome() }
         }
       }
       if phase != .active { awaitFeed() }
@@ -697,7 +705,7 @@ struct AllSFView: View {
   }
 
   private func center(_ place: CityPlanner.Place) {
-    if phone { return tripShown ? frameSelection() : state.camera.fit() }
+    if phone { return tripShown ? frameSelection() : focusRider() }
     state.clearSelection()
     // The list comes back with the map.
     state.camera.focus([place.point], in: listMap, maxScale: max(2, state.camera.scale))
@@ -783,7 +791,7 @@ struct AllSFView: View {
 
   private func fitMap(to room: MapRoom) {
     let moved = framed.map { state.camera != $0 } ?? false
-    if let cover = room.cover { state.camera.keepCover(cover) }
+    if room.cover != nil { coverPhone() }
     // A rider who moved the map keeps their view of it when the sheet changes height.
     if phoneShown, !flow.isHome { return keepStopOpen() }
     if focused, moved { state.camera.keepOpen(room.open) } else { frameSelection() }
@@ -1122,7 +1130,7 @@ struct AllSFView: View {
     // The way back from a stop is to the home's map, not the trip's.
     var before = state.camera
     if tripShown {
-      if let phoneCamera { before = phoneCamera } else { before.cover(phoneLayout.map) }
+      if let phoneCamera { before = phoneCamera } else { before = homeOpening }
       (tripPage, journey.aside) = (.ride, journey.pair != nil)
     }
     if stop != flow.stop { flow.openBoth(stop, from: "map", camera: before) }
@@ -1152,22 +1160,51 @@ struct AllSFView: View {
   /// This home and the map's own selection, which the sheets of a phone on its side and a visit to the other map change.
   private func followSelection() {
     guard phoneShown else { return }
-    var whole = state.camera
-    whole.cover(phoneLayout.map)
-    if let camera = flow.follow(state.selected, camera: whole) { restore(camera) }
+    if let camera = flow.follow(state.selected, camera: homeOpening) { restore(camera) }
   }
 
-  private func wholeCity() {
+  /// The home's map as it opens: around the rider, or downtown until they are found.
+  private var homeOpening: CityCamera {
     var camera = state.camera
-    camera.cover(phoneLayout.map)
-    phoneCamera = camera
+    camera.resize(mapSize)
+    camera.open(phoneLayout.map, at: journey.location.place?.point, in: phoneLayout.uncovered(over: phoneLayout.home))
+    return camera
+  }
+  /// Nobody has moved it since.
+  private var homeUntouched: Bool {
+    guard phone, !tripShown else { return false }
+    guard let phoneOpened else { return true }
+    return (flow.homeCamera ?? (phoneShown && state.camera.cover != nil ? state.camera : phoneCamera)) == phoneOpened
+  }
+
+  /// The window or the sheet has another size. The home's map opens again in it if the rider hasn't moved it, and a phone
+  /// that was on its side has the view from before.
+  private func coverPhone(_ resize: () -> Void = {}) {
+    let untouched = homeUntouched, turned = state.camera.cover == nil
+    resize()
+    state.camera.keepCover(phoneCover)
+    if untouched { openHome() } else if turned, kind == .home, phoneShown, flow.isHome, let phoneCamera { restore(phoneCamera) }
+  }
+
+  private func openHome() {
+    guard mapSize.width > 0, mapSize.height > 0 else { return }
+    let camera = homeOpening
+    phoneOpened = camera
+    // An open stop's own map is still what a card over it goes back to.
+    if flow.isHome { phoneCamera = camera }
     flow.forget(home: camera)
-    if phoneShown, flow.isHome { state.camera = camera }
+    if kind == .home, phoneShown, flow.isHome { state.camera = camera }
   }
 
   private func locatePhone() {
     if journey.location.place == nil { journey.location.request(center: !tripShown) }
-    if tripShown, journey.selected != nil { frameSelection() } else { state.camera.fit() }
+    if tripShown, journey.selected != nil { frameSelection() } else { focusRider() }
+  }
+
+  /// Without a place for the rider, the map goes back to where it opens.
+  private func focusRider() {
+    guard let here = journey.location.place else { return state.camera = homeOpening }
+    state.camera.focus([here.point], in: openMap, maxScale: max(CityCamera.nearby, state.camera.scale))
   }
 
   private func keepStopOpen() {
@@ -1272,7 +1309,7 @@ struct AllSFView: View {
   /// The map of the home from before, about the rider where that is known.
   private func frameRider() {
     if let here = journey.location.place {
-      state.camera.focus([here.point], in: listMap, maxScale: 3)
+      state.camera.focus([here.point], in: listMap, maxScale: CityCamera.nearby)
       journey.lookAtRider(middle: aimed)
     } else {
       state.camera.fit()
@@ -1291,8 +1328,9 @@ struct AllSFView: View {
       // This home's list is about the rider only.
       journey.lookAtRider(middle: aimed)
       state.camera.cover(phoneCover)
-      // After a trip it is the whole city.
-      phoneCamera = tripShown ? nil : state.camera
+      // After a trip it is as the app opens.
+      phoneCamera = nil
+      if !tripShown { openHome() }
     } else {
       state.camera.cover(nil)
       frameRider()
@@ -1490,7 +1528,7 @@ struct AllSFView: View {
   }
 
   private func returnHome() {
-    if kind == .home, let camera = flow.close() { restore(camera) } else if let phoneCamera { restore(phoneCamera) } else if !tripShown { wholeCity() }
+    if kind == .home, let camera = flow.close() { restore(camera) } else if let phoneCamera { restore(phoneCamera) } else if !tripShown { openHome() }
   }
 
   // MARK: - A vehicle

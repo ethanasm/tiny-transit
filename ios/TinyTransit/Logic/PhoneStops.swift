@@ -377,7 +377,10 @@ struct PhoneFlow: Equatable, Sendable {
     return step.camera
   }
 
-  /// Away for so long that the rider is somewhere else: home comes back as it is when the app opens.
+  /// The map that home comes back to, or nil at home.
+  var homeCamera: CityCamera? { steps.first?.camera }
+
+  /// Home comes back as it is when the app opens: after so long away that the rider is somewhere else, or once they are found.
   mutating func forget(home camera: CityCamera) {
     guard let first = steps.first else { return }
     steps[0] = Step(screen: .home, stop: nil, camera: camera, origin: first.origin)
@@ -435,7 +438,7 @@ struct PhoneLayout: Equatable, Sendable {
 
   // Over the map, from its own left edge.
 
-  /// The map's menu and the way back to the whole city.
+  /// The map's menu and the way to where the rider is.
   var controls: CGRect {
     guard form == .phone else { return CGRect(x: mapWidth - edge - control, y: top, width: control, height: control * 2) }
     return CGRect(x: screen.width - 14 - control, y: top + (low ? 57 : 69), width: control, height: control * 2)
