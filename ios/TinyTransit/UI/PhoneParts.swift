@@ -160,11 +160,12 @@ struct PhoneNotice: View {
 /// The credits that the sources want beside the map.
 struct PhoneCredits: View {
   let all: () -> Void
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     SideBySide(spacing: 4, stackedSpacing: 0) {
       Link(destination: Credits.cornerURL) { Text(Credits.cornerText).frame(minHeight: 44).contentShape(.rect) }
-      Text("·").accessibilityHidden(true)
+      if !typeSize.isAccessibilitySize { Text("·").accessibilityHidden(true) }
       Link(destination: Credits.mapURL) { Text(Credits.mapText).frame(minHeight: 44).contentShape(.rect) }
         .padding(.trailing, 4).frame(maxWidth: .infinity, alignment: .leading)
       Button(action: all) { Text("Credits").fontWeight(.bold).underline().frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(.rect) }
