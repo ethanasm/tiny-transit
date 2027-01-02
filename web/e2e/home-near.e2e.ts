@@ -39,6 +39,8 @@ test("an open stop brings its next vehicles into sight, unless the rider has mov
   await expect.poll(() => scale(page)).toBeCloseTo(3, 1);
   await page.locator(".h-map").focus().catch(() => {});
   await page.keyboard.press("+");
+  // The next frame has it.
+  await expect.poll(() => scale(page)).toBeGreaterThan(4);
   const before = await map(page);
   await page.locator(".h-stop").first().click();
   await expect(title(page)).toHaveText("Haight St & Pierce St");

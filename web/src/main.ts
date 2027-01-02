@@ -665,7 +665,11 @@ async function start(): Promise<void> {
     showNote();
   }
   const coverage = coverageControl({ app, sprites, fixture: !!fixture, lineOf, hidden: hiddenAgencies, controls, search, recents: () => recents });
-  mapSettings(app, { controls, hidden: hiddenAgencies, show: coverage.show, onChange: () => {
+  mapSettings(app, { controls, hidden: hiddenAgencies, show: (city) => {
+    // Opened from the new home, which has the other map.
+    if (city && params.get("home") === "market") location.assign("/");
+    else coverage.show(city);
+  }, onChange: () => {
     try { store?.setItem(hiddenAgenciesKey, JSON.stringify([...hiddenAgencies])); } catch { /* Session only. */ }
     coverage.agenciesChanged();
     updateServices();
@@ -1177,7 +1181,8 @@ async function start(): Promise<void> {
 
   // A shared corridor trip and a recording still open on Market Street.
   // Never let a hidden Market location prompt replace the city map's URL.
-  if (!fixture && !state.origin && !state.dest) {
+  const market = params.get("home") === "market";
+  if (!fixture && !market && !state.origin && !state.dest) {
     coverage.show(true);
     app.addEventListener("coveragechange", () => {
       if (!state.origin) void useLocation();

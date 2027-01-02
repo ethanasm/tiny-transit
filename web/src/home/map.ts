@@ -1,7 +1,7 @@
 // The home's map: the whole network over the art, or the open stop's lines over a quiet one, with a few markers.
 import type { LineSelection } from "@tms/shared";
 import type { Point } from "@tms/shared/city-planner";
-import { cityFilter } from "../map/agencies";
+import { type MapFilter, cityFilter } from "../map/agencies";
 import { type BusNetwork, type Fix, type Network, type Stop, FULL_SPRITES, SF_ART, VEHICLE_DETAIL, clamp, isStreetRail, streetRailFrom } from "../map/sf";
 import { type Box as Covered, CityArt, RailLayer, clipCity } from "../map/sf-draw";
 import { type CityFleet, type LineLookup, lineBadge } from "../map/sf-fleet";
@@ -43,6 +43,8 @@ export const NOTHING: Scene = { routes: [], oneWay: false, vehicles: [] };
 
 /** Edges and rings. */
 const INK = "#193659";
+/** What the lines have at their edges on the night map, as on the iPhone. */
+const NIGHT = "#0e1b2c";
 const TRACK = { metro: "#067865", f: "#bd7305", bart: "#263e69", train: "#c64242", cable: "#7c6146" } as const;
 type Box = [number, number, number, number];
 type Name = [number, number, string, "park"?];
@@ -58,8 +60,10 @@ const STOP_NAMES: Name[] = [[488, 345, "Richmond"], [935, 718, "Mission"], [505,
 export class HomeMap {
   readonly camera = new HomeCamera();
   scene: Scene = NOTHING;
-  rail = true;
+  /** The services that the rider has switched off. */
+  hidden: ReadonlySet<MapFilter> = new Set();
   names = true;
+  night = false;
   private readonly art = new CityArt(() => this.queue());
   private readonly canvases: [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement];
   private readonly marks: HTMLElement;
@@ -97,6 +101,8 @@ export class HomeMap {
     this.marks.before(this.stops, this.live);
     this.lines = new RailLayer(network);
     this.lines.tracksAndAreas = false;
+    const modes = new Map(network.routes.map((r) => [r.line, r.mode]));
+    this.lines.shows = (stop) => stop.lines.some((line) => !this.hidden.has(cityFilter(modes.get(line) ?? "bus", line)));
     // Those coming to an open stop show at any zoom. All else is as on today's map.
     fleet.focusBuses = true;
     void this.loadVehicles();
@@ -130,7 +136,12 @@ export class HomeMap {
   /** Not on a board, which nobody presses. With a stop open the whole city has only its lines, and a trip has only its own stops. */
   private get showsStops() {
     const { pin, journey } = this.scene;
-    return !!this.press && this.rail && !journey && (!pin || this.camera.scale >= VEHICLE_DETAIL);
+    return !!this.press && !journey && (!pin || this.camera.scale >= VEHICLE_DETAIL);
+  }
+  /** What is switched off, but for an open vehicle's own service. */
+  private shownWith(only: Scene["only"]): ReadonlySet<MapFilter> {
+    const open = only && this.fleet.get(only.id);
+    return open ? new Set([...this.hidden].filter((id) => id !== cityFilter(open.mode, open.fix.line))) : this.hidden;
   }
   /** An open vehicle's line in its own color with its stops, and no other, as on today's map. */
   light(line?: string, selection?: LineSelection) {
@@ -254,9 +265,11 @@ export class HomeMap {
     const art = artCanvas.getContext("2d")!;
     art.setTransform(dpr, 0, 0, dpr, 0, 0);
     art.clearRect(0, 0, cam.width, cam.height);
-    this.art.paint(art, cam, dpr, false);
-    art.fillStyle = "rgba(251,247,232,0.13)";
-    art.fillRect(0, 0, cam.width, cam.height);
+    this.art.paint(art, cam, dpr, this.night);
+    if (!this.night) {
+      art.fillStyle = "rgba(251,247,232,0.13)";
+      art.fillRect(0, 0, cam.width, cam.height);
+    }
     art.save();
     clipCity(art, cam);
     this.stations.drawHalls(art, cam);
@@ -273,19 +286,20 @@ export class HomeMap {
     const { scene, fleet } = this;
     // A trip has only its own, among the marks, and a place is chosen on a map without any.
     fleet.focus = scene.journey || scene.choosing ? new Set() : scene.pin ? new Set(scene.vehicles) : undefined;
-    fleet.hidden = this.rail || scene.pin || scene.only ? new Set() : RAIL;
+    // An open stop's own are those of the rows beside it, and an open vehicle shows too.
+    fleet.hidden = scene.pin ? new Set() : this.shownWith(scene.only);
     // Today's map fills the window, and its own rule goes by that.
     fleet.streetRail = streetRailFrom(innerWidth, innerHeight);
     // As one, so that lines on the same track are no stronger than one alone.
     net.style.opacity = this.scene.routes.length || this.scene.journey ? "0.25" : "0.95";
     this.lines.streetRail = fleet.showsStreetRail(cam.scale);
-    if (this.rail) {
-      over.save();
-      over.setTransform(dpr, 0, 0, dpr, 0, 0);
-      this.lines.draw(over, cam, false);
-      over.restore();
-      if (!this.lines.lit) this.drawNetwork(over);
-    }
+    this.lines.busesHidden = this.hidden.has("bus");
+    this.lines.busRoutes = !this.lines.busesHidden;
+    over.save();
+    over.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.lines.draw(over, cam, this.night);
+    over.restore();
+    if (!this.lines.lit) this.drawNetwork(over);
     for (const route of this.scene.routes) this.drawRoute(ctx, route);
     if (this.scene.journey) this.drawJourney(ctx, this.scene.journey);
     this.place();
@@ -301,7 +315,7 @@ export class HomeMap {
     lines.controls = [...covered, { x: 0, y: this.floor, w: cam.width, h: cam.height }];
     lines.names = this.names;
     lines.signs = this.stations.drawExits(ctx, cam);
-    if (this.showsStops) lines.drawStops(ctx, cam, false, vehicles?.reserved(cam, fleet, this.still(), now) ?? []);
+    if (this.showsStops) lines.drawStops(ctx, cam, this.night, vehicles?.reserved(cam, fleet, this.still(), now) ?? []);
     else lines.labels = [...lines.controls, ...lines.signs];
     stops.dataset.line = lines.lit ? lines.highlight!.line : "";
     stops.dataset.names = lines.labels.flatMap((l) => l.stop?.name ?? []).join("|");
@@ -344,15 +358,15 @@ export class HomeMap {
 
   private drawNetwork(ctx: CanvasRenderingContext2D) {
     // An open streetcar or cable car has its tracks at any zoom, as it shows at any itself.
-    const { wide } = this, { only } = this.scene, open = only && this.fleet.get(only.id)?.mode;
+    const { wide } = this, { only } = this.scene, open = only && this.fleet.get(only.id)?.mode, hidden = this.shownWith(only);
     const tracks = this.network.routes.flatMap(({ line, mode, paths }) => {
       // BART's four lines share their track here, and both ways of a train line.
-      if ((mode === "bart" && line !== "Yellow") || (isStreetRail(mode) && mode !== open && !this.fleet.showsStreetRail(this.camera.scale))) return [];
+      if (hidden.has(cityFilter(mode, line)) || (mode === "bart" && line !== "Yellow") || (isStreetRail(mode) && mode !== open && !this.fleet.showsStreetRail(this.camera.scale))) return [];
       const own = mode === "bart" || mode === "train" ? paths.slice(0, 1) : paths;
       // Side by side on Market Street, as their vehicles are.
       return [{ mode, path: mode === "bart" || mode === "f" ? marketLanes(own, mode, this.camera.scale) as Path[] : own }];
     });
-    for (const { mode, path } of tracks) this.stroke(ctx, path, "#fffefa", mode === "cable" ? (wide ? 4.4 : 3.6) : mode === "metro" ? (wide ? 6.5 : 5.1) : wide ? 7.6 : 5.8);
+    for (const { mode, path } of tracks) this.stroke(ctx, path, this.night ? NIGHT : "#fffefa", mode === "cable" ? (wide ? 4.4 : 3.6) : mode === "metro" ? (wide ? 6.5 : 5.1) : wide ? 7.6 : 5.8);
     for (const { mode, path } of tracks) {
       this.stroke(ctx, path, TRACK[mode], mode === "cable" ? (wide ? 2.2 : 1.8) : mode === "metro" ? (wide ? 3.6 : 2.8) : wide ? 4.6 : 3.6);
       if (mode !== "metro" && mode !== "cable") this.stroke(ctx, path, "#fff", 1.1, mode === "f" ? [] : [4, 3]);
@@ -506,7 +520,11 @@ export function badgeOf(line: string, mode: string) {
   return { ...own, bg: COLORS[line] ?? own.bg };
 }
 
-const RAIL = new Set((["metro", "bart", "train", "f", "cable"] as const).map((mode) => cityFilter(mode, "")));
+/** A service's line as the network has it, for the map menu. */
+export function trackSample(mode: keyof typeof TRACK) {
+  const line = (color: string, width: number, dash = "") => `<path d="M3 8H33" stroke="${color}" stroke-width="${width}"${dash && ` stroke-dasharray="${dash}"`}/>`;
+  return `<svg class="h-sample" aria-hidden="true" width="36" height="16" fill="none">${line(TRACK[mode], mode === "cable" ? 2.2 : mode === "metro" ? 3.6 : 4.6)}${mode === "metro" || mode === "cable" ? "" : line("#fff", 1.1, mode === "f" ? "" : "4 3")}</svg>`;
+}
 
 /** The same, for the vehicles that today's map draws. */
 const lookOf: LineLookup = ({ agency, line }) => {

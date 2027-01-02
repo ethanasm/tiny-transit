@@ -1,5 +1,5 @@
 /* The account's pages in the sheet, and the offer over the map: "Release UX v1" in the design notes. */
-#app[data-home] { --link: #005b95; --well: #eef2f5; --danger: #992d32; }
+#app[data-home] { --link: var(--n-link, #005b95); --well: var(--n-tint, #eef2f5); --danger: var(--n-danger, #992d32); }
 .a-page { padding-bottom: 16px; }
 .a-page .h-title .h-sub { margin-top: 5px; overflow-wrap: anywhere; }
 :is(.a-page, .a-dialog) p { margin: 0 0 12px; color: var(--sub); line-height: 1.38; }
@@ -22,9 +22,9 @@
   border: 0; border-radius: 15px; text-align: center; text-decoration: none; overflow-wrap: anywhere;
   font-size: 1.04rem; font-weight: 675; line-height: 1.25; letter-spacing: -0.018em;
 }
-#app[data-home] .a-main { background: var(--link); color: #fff; }
+#app[data-home] .a-main { background: #005b95; color: #fff; }
 #app[data-home] .a-soft { background: var(--well); color: var(--link); }
-#app[data-home] .a-danger { background: var(--danger); }
+#app[data-home] .a-danger { background: #992d32; }
 #app[data-home] .a-main:focus-visible { outline-color: #fff; box-shadow: 0 0 0 3px #0066cf; }
 #app[data-home] [aria-busy="true"] { opacity: 0.65; cursor: progress; }
 .a-providers svg { width: 20px; height: 20px; }
@@ -33,7 +33,7 @@
 
 .a-said { display: flex; gap: 10px; margin: 4px 0 12px; padding: 12px; border-radius: 12px; background: var(--well); }
 .a-said svg { margin-top: 1px; color: var(--live); }
-.a-said.wrong { background: #fbeceb; }
+.a-said.wrong { background: var(--n-wrong, #fbeceb); }
 .a-said.wrong svg { color: var(--danger); }
 #app[data-home] .a-said p { margin: 0; color: var(--ink); font-size: 0.97rem; }
 

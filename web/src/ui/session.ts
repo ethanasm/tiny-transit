@@ -56,7 +56,7 @@ export function returned(): URLSearchParams {
 
 /** What the new home puts in the address's `home` when it sends someone without a subscription to the older page. */
 export const HANDED_OVER = "demo";
-/** Everyone who has signed in here gets the new home, where the browser keeps that they did. /?home=old is the older one, and so is the demo. */
+/** Everyone who has signed in here gets the new home, where the browser keeps that they did. /?home=old is the older one, /?home=market its map of Market Street, and so is the demo. */
 export function getsNewHome(params: URLSearchParams): boolean {
   if (params.has("fixture")) return false;
   const home = params.get("home");
