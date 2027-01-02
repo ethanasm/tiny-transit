@@ -92,8 +92,8 @@ struct PublicService: Decodable, Sendable, Equatable {
     case .muni:
       notices.muni.known && trips?.known != false && !(trips?.cancelled ?? []).contains { lines.contains($0.line) && $0.stops == nil && $0.due == nil }
     case .bart: notices.bart.known && trains?.known != false
-    // Nothing tells us of Caltrain's.
-    case .caltrain: false
+    // Nothing tells us of the others'.
+    case .caltrain, .regional: false
     }
   }
 
@@ -101,7 +101,7 @@ struct PublicService: Decodable, Sendable, Equatable {
     switch feed {
     case .muni: notices.muni
     case .bart: notices.bart
-    case .caltrain: nil
+    case .caltrain, .regional: nil
     }
   }
 }
@@ -280,7 +280,9 @@ struct ServicePlaces: Sendable {
 
   /// What is known at these stops for these lines. It is only clear when every agency that they belong to has said so.
   func summary(_ service: PublicService?, stops: [CityRail.Stop], lines: Set<String>, now: Double) -> ServiceSummary {
-    guard let service, !lines.isEmpty else { return .unknown }
+    guard let service else { return .unknown }
+    // Without a line there are still those about no line, or about all.
+    guard !lines.isEmpty else { return ServiceSummary(notices: (service.notices.muni.items + service.notices.bart.items).filter { $0.concerns([]) }, known: false) }
     var seen = Set<String>()
     // The nearest stop's comes first, and stays.
     let changes = stops.flatMap { self.changes(service, at: $0, now: now) }.filter { lines.contains($0.line) && seen.insert($0.id).inserted }

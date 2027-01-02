@@ -63,6 +63,7 @@ extension TransitFeed {
     case .muni: "Muni"
     case .bart: "BART"
     case .caltrain: "Caltrain"
+    case .regional(let code): RegionalBus(rawValue: code)?.name ?? code
     }
   }
 }
@@ -151,7 +152,7 @@ func rowFacts(_ rows: [PhoneRow], changes: [ServiceChange], service: PublicServi
 /// For a line with nothing coming, or only the timetable's, when its agency's feed works and this one isn't in it.
 func unpredictedFact(_ row: PhoneRow, fresh: PhoneFresh, modes: [String: String]) -> PhoneFact? {
   let feed = TransitFeed(line: row.key.line)
-  guard feed != .caltrain, let answered = fresh.answered, fresh.isFresh(row.key.line), row.times.first.map({ $0.tone == .scheduled }) ?? true else { return nil }
+  guard feed == .muni || feed == .bart, let answered = fresh.answered, fresh.isFresh(row.key.line), row.times.first.map({ $0.tone == .scheduled }) ?? true else { return nil }
   return PhoneFact(id: "unpredicted", kind: .neutral, title: "No prediction for this \(vehicleWord(modes[row.key.line]))", text: "Check the posted schedule before boarding.",
                    source: "\(feed.agency) · Checked \(agoText(fresh.now - answered))")
 }
@@ -160,8 +161,10 @@ func unpredictedFact(_ row: PhoneRow, fresh: PhoneFresh, modes: [String: String]
 
 /// Everything that the agencies say about these lines, at a stop or, without one, at those near the rider.
 func serviceFacts(_ service: PublicService?, _ s: ServiceSummary, lines: Set<String>, rows: [PhoneRow], stop: String?, places: ServicePlaces, now: Double) -> PhoneFacts {
-  let feeds = [TransitFeed.muni, .bart, .caltrain].filter(Set(lines.map(TransitFeed.init)).contains)
-  let heard = feeds.filter { $0 != .caltrain }
+  let order = [TransitFeed.muni, .bart, .caltrain], all = Set(lines.map(TransitFeed.init))
+  let feeds = order.filter(all.contains) + all.subtracting(order).sorted { $0.agency < $1.agency }
+  // Nothing tells us of the others' changes.
+  let heard = feeds.isEmpty ? [.muni, .bart] : feeds.filter { $0 == .muni || $0 == .bart }
   var out = s.changes.map { change in
     var change = change
     // One that only skips the stop goes on to what its sign says, if its line has one sign that way.
@@ -180,7 +183,7 @@ func serviceFacts(_ service: PublicService?, _ s: ServiceSummary, lines: Set<Str
         if let at = notice.onlyAt { fact.source += " · \(at)" }
         out.append(fact.opening())
       }
-      if !service.toldAll(feed, lines: lines) {
+      if !feeds.isEmpty, !service.toldAll(feed, lines: lines) {
         out.append(.init(id: "unknown-\(feed.agency)", kind: .neutral, title: "\(feed.agency) notices unavailable",
                          text: "There may be changes that \(feed.agency) hasn’t been able to tell us.", source: "Check before you travel"))
       }
@@ -195,8 +198,9 @@ func serviceFacts(_ service: PublicService?, _ s: ServiceSummary, lines: Set<Str
     out.append(.init(id: "none", kind: .neutral, title: "No active notices", text: "Agencies don’t report every canceled trip.",
                      source: heard.map(\.agency).joined(separator: " · ")))
   }
-  if feeds.contains(.caltrain) {
-    out.append(.init(id: "caltrain", kind: .neutral, title: "Caltrain isn’t included", text: "We don’t have Caltrain’s notices. Check caltrain.com.", source: "Caltrain"))
+  for feed in feeds where !heard.contains(feed) {
+    out.append(.init(id: "without-\(feed.agency)", kind: .neutral, title: "\(feed.agency) isn’t included",
+                     text: "We don’t have \(feed.agency)’s notices. Check \(feed == .caltrain ? "caltrain.com" : "its website").", source: feed.agency))
   }
   for lift in s.lifts {
     var fact = PhoneFact(lift.is, time: service?.elevators.time, now: now, station: stop == nil ? places.stationName(lift.code) : nil)

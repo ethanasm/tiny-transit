@@ -171,6 +171,12 @@ struct PhoneAlertsTests {
     #expect(screen.facts.map(\.title) == ["No active notices", "No elevator outages reported"])
     #expect(screen.facts.first?.text == "Agencies don’t report every canceled trip." && screen.facts.first?.kind == .neutral)
     #expect(screen.status == "Muni and BART · Service & accessibility" && screen.elevators && screen.note == nil)
+    // Without a location there is no line yet, but a notice about all of them counts.
+    let wide = try service(muni: [notice("all", ""), notice("one", #"{"line":"7"}"#)])
+    let nowhere = serviceFacts(wide, places.summary(wide, stops: [], lines: [], now: now), lines: [], rows: [], stop: nil, places: places, now: now)
+    #expect(nowhere.facts.map(\.title) == ["all", "No lines to check"])
+    let bus = serviceFacts(s, places.summary(s, stops: [], lines: ["GG:130"], now: now), lines: ["GG:130"], rows: [], stop: "Stop", places: places, now: now)
+    #expect(bus.facts.map(\.title) == ["Golden Gate Transit isn’t included"])
     let none = serviceFacts(nil, .unknown, lines: ["7", "Caltrain"], rows: [], stop: nil, places: places, now: now)
     #expect(none.facts.map(\.title) == ["Notices unavailable", "Caltrain isn’t included"] && none.status == "Muni and Caltrain")
   }
