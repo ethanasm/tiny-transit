@@ -40,7 +40,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(b"")
         if path == "/trip":
             trip = json.loads((Path(__file__).parent / "trip.json").read_text())
-            return self.reply(json.dumps(moved(trip, int(time.time()) - int(trip.pop("made")))).encode())
+            return self.reply(json.dumps(moved(trip, int(time.time()) - int(trip.pop("made")) - (310 if mode == "gone" else 0))).encode())
         if mode == "down":  # As with no signal: the connection just drops.
             self.close_connection = True; self.connection.close(); return
         if path.endswith("sf-vehicles"):

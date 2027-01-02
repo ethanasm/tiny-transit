@@ -115,7 +115,7 @@ final class Shots: XCTestCase {
   func testA3Changes() {
     ride(1, aboard: true); server("late"); sleep(20); shot("late"); words()
     if tap("phone-connection") { shot("change"); audit("change"); tap("phone-see"); shot("change-next"); tap("phone-use"); shot("changed"); words() }
-    server("up"); ride(1); server("gone"); sleep(20); shot("gone"); words()
+    server("gone"); ride(1); _ = one("phone-own").waitForExistence(timeout: 90); shot("gone"); words()
     if tap("phone-own") { shot("own"); tap("phone-see"); shot("own-next"); tap("phone-use"); shot("own-used") }
     server("up")
   }
@@ -140,11 +140,19 @@ final class Shots: XCTestCase {
     sleep(1); shot("planned"); words()
     tap("phone-back"); plan("Powell"); shot("replace")
   }
+  /// What was there is taken out, and the first place found is picked.
+  func type(_ to: String, in field: XCUIElement) {
+    field.tap()
+    let old = (field.value as? String ?? "").count
+    field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: min(old, 40)) + to)
+    let found = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", to)).firstMatch
+    if found.waitForExistence(timeout: 10) { found.tap() } else { say("MISSING match \(to)"); shot("missing-match") }
+    sleep(6)
+  }
   func plan(_ to: String) {
     tap("phone-search"); tap("phone-plan"); sleep(3)
     let field = app.textFields["field-to"].firstMatch
-    if field.exists { field.tap(); field.typeText(to + "\n") }
-    sleep(5)
+    if field.exists { type(to, in: field) } else { say("MISSING field") }
   }
   /// What everybody has now.
   func testB1Before() {
@@ -152,8 +160,8 @@ final class Shots: XCTestCase {
     let where_ = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Where to?'")).firstMatch
     if where_.waitForExistence(timeout: 8) { where_.tap() } else { say("MISSING where to") }
     let to = app.textFields["field-to"].firstMatch
-    if to.waitForExistence(timeout: 8) { to.tap(); to.typeText("Balboa Park\n") }
-    sleep(6); shot("before-options")
+    if to.waitForExistence(timeout: 8) { type("Balboa Park", in: to) }
+    shot("before-options")
     if tap("city-start") {
       shot("before-trip")
       for _ in 0..<4 where !one("city-track").isHittable { app.swipeUp() }
