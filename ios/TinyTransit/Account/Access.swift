@@ -95,7 +95,7 @@ final class Access: PassSource {
 
   var signedIn: Bool { account?.signedIn == true }
   /// Someone is signed in here, and the server hasn't said who yet.
-  var unread: Bool { account == nil && vault.token != nil }
+  var unread: Bool { billing && account == nil && vault.token != nil }
 
   // MARK: - Passes
 

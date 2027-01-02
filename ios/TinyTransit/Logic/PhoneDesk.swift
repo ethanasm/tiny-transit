@@ -149,11 +149,18 @@ final class PhoneDesk {
     guard let plan, !busy else { return }
     // They got access another way while the offer was open.
     guard access.locked else { return passed() }
-    guard access.account?.access != true else {
-      said = Said(text: "Your account already has a subscription. Try Restore purchases in a minute.")
-      return
-    }
     await run { turn in
+      if self.access.account?.access == true {
+        // Who this is may have a subscription already, or had one until just now.
+        await self.access.loadAccount()
+        _ = try? await self.access.newPass(after: self.access.currentPass())
+        guard turn == self.turn else { return }
+        guard self.access.locked else { return self.passed() }
+        if self.access.account?.access == true {
+          self.said = Said(text: "Your account already has a subscription. Try Restore purchases in a minute.")
+          return
+        }
+      }
       do {
         let bought = try await self.access.buy(plan)
         guard turn == self.turn else { return }

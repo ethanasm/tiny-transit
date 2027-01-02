@@ -59,6 +59,8 @@ struct PhoneAccount: View {
     }
     // Also when it appears: behind the paywall they may have signed in or paid.
     .onChange(of: [access.locked, access.signedIn, access.joining], initial: true) { desk.settle() }
+    // The account's rows are other ones now.
+    .onChange(of: access.signedIn) { _, _ in pressed[.account] = nil }
     .onChange(of: desk.pages) { old, pages in
       if pages.isEmpty { expanded = false }
       point(at: pages.last, back: pages.count < old.count)
@@ -214,7 +216,7 @@ struct PhoneAccount: View {
       .padding(.bottom, 10)
       if access.locked { line("Public notices", "info.circle", press: notices) }
       line(desk.busy ? "Checking…" : "Restore purchases", "arrow.clockwise") { Task { await desk.restore() } }
-      if desk.paysApple { PhoneLink("Ask Apple for a refund", "creditcard", URL(string: "https://reportaproblem.apple.com/")!) }
+      if desk.paysApple || subscriptions.contains(where: \.fromApple) { PhoneLink("Ask Apple for a refund", "creditcard", URL(string: "https://reportaproblem.apple.com/")!) }
       if access.signedIn { line("Link another device", "iphone", last: true) { desk.open(.link) } }
       else { line("Sign in", "person", "Link purchases across devices", last: true) { desk.open(.login) } }
     }

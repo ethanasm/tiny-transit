@@ -245,6 +245,24 @@ struct PhoneDeskTests {
     #expect(!desk.access.unread && !desk.access.unreached && desk.access.signedIn)
   }
 
+  @Test func aSavedSessionWaitsForNothingWhilePaymentIsOff() async {
+    let desk = await desk(Server(["GET /api/account": (404, "{}"), "POST /api/pass": (200, Self.pass)]), token: "t", open: true)
+    #expect(!desk.access.billing && !desk.access.unread)
+  }
+
+  @Test func someoneWhoseSubscriptionJustEndedCanBuyAnother() async {
+    let server = Server(["GET /api/account": (200, Self.member)])
+    let desk = await desk(server, token: "t")
+    #expect(desk.access.locked && desk.access.account?.access == true)
+    desk.openOffer()
+    await settled(desk)
+    server.answer("GET /api/account", 200, Self.member.replacing(#""access":true"#, with: #""access":false"#))
+    shop.completes = false
+    await desk.buy()
+    // Apple's sheet opened, and they closed it.
+    #expect(desk.pop == .cancelled)
+  }
+
   @Test func theSameNewsTwiceIsNewsTwice() async {
     let desk = await desk(Server(["GET /api/account": (200, Self.stranger)]))
     desk.say("Done.")
